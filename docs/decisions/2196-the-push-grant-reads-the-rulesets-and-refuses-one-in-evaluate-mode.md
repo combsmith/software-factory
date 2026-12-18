@@ -12,9 +12,9 @@ The acceptance rests on evaluate mode being GitHub Enterprise's alone. GitHub's 
 
 The residual risk is a ruleset in evaluate mode that the token is never shown: the grant would stand with no error. It is accepted while no granted repo's organisation can create one, since none has Enterprise.
 
-P-110 is owed before `push_commits` is granted in any Enterprise organisation, or if the plan changes. The Maintainer's attempt to create an organisation ruleset in evaluate mode on the canary's branches is asked for P-110. If that attempt succeeds, this ruling lapses, and P-110 runs before the grant is relied on again.
+P-110 is owed before `push_commits` is granted in any Enterprise organisation, or if the plan changes. The Maintainer's attempt to create an organisation ruleset in evaluate mode on the canary's branches is asked for P-110, on issue 1967. If that attempt succeeds, this ruling lapses, and P-110 runs before the grant is relied on again.
 
-Limits: what a token is shown is not read; the trial's test waits, `tests/test_settings.py::Waiting.test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it`. It reads P-110's list only where the exchange's `as` name ends `permissions ` and then exactly the grant's `metadata: read`.
+Limits: no check reads an organisation's plan, so a move to Enterprise is held only by P-110 being owed; what a token is shown is not read; the trial's test waits, `tests/test_settings.py::Waiting.test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it`. It reads P-110's list only where the exchange's `as` name ends `permissions ` and then exactly the grant's `metadata: read`.
 
 ## Why
 

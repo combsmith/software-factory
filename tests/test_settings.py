@@ -89,7 +89,10 @@ def holds_only(who, minted: set) -> bool:
     name = who.get("name") if type(who) is dict and who.get("kind") in ("app", "workflow") else None
     if type(name) is not str or "permissions " not in name:
         return False
-    named = [PERMISSION.fullmatch(part) for part in name.rsplit("permissions ", 1)[1].split(", ")]
+    before, after = name.rsplit("permissions ", 1)
+    if PERMISSION.search(before):   # a permission named before the last `permissions ` is one more
+        return False
+    named = [PERMISSION.fullmatch(part) for part in after.split(", ")]
     return all(named) and len(named) == len(minted) and {m.groups() for m in named} == minted
 
 
