@@ -287,7 +287,8 @@ class Select(unittest.TestCase):
             with self.subTest(init=init):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
                                  {("tests/test_mixin.py", "Mixin")} if held else set())
-        # A module with a hook may be a TestCase: its own, set from outside, star-imported, or its class's.
+        # A module with a hook, or a __getattr__ that may give one, may be a TestCase: its own, set from outside,
+        # star-imported, or its class's. Two classes read the stores found once.
         getter = "import types\nimport unittest\n__all__ = ['__getattr__']\n\n\ndef __getattr__(name):\n    return lambda bases: (unittest.TestCase,)\n"
         for helpers, hook in (("from unittest import TestCase\n\n\ndef __mro_entries__(bases):\n    return (TestCase,)\n", ""),
                               ("import unittest\nglobals()['__mro_entries__'] = lambda bases: (unittest.TestCase,)\n", ""),
@@ -298,13 +299,15 @@ class Select(unittest.TestCase):
                               ("", "import tests.setup\n")):
             files = dict(plain, **{"tests/helpers.py": helpers, "tests/getter.py": getter + "\n\nclass Hooked(types.ModuleType):\n"
                                    "    def __mro_entries__(self, bases):\n        return (unittest.TestCase,)\n",
-                                   "tests/setup.py": "import tests.helpers as h\nimport unittest\n\nh.__mro_entries__ = "
-                                   "lambda bases: (unittest.TestCase,)\n" if "setup" in hook else "",
+                                   "tests/setup.py": "import tests.helpers as h\nimport unittest\n\n\ndef install():\n"
+                                   "    h.__mro_entries__ = lambda bases: (unittest.TestCase,)\n\n\ninstall()\n"
+                                   if "setup" in hook else "",
                                    "tests/test_mixin.py": "import unittest\nimport tests.helpers as Base\n"
-                                   + hook + "\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n"})
+                                   + hook + "\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n\n\n"
+                                   "class Other(Base):\n    def test_it(self):\n        pass\n"})
             with self.subTest(helpers=helpers):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
-                                 {("tests/test_mixin.py", "Mixin")})
+                                 {("tests/test_mixin.py", "Mixin"), ("tests/test_mixin.py", "Other")})
         # Nor one a module sets on the package from outside, nor a module whose __getattr__ may give a hook.
         for setter, module in (("import tests.pkg\ntests.pkg.Base = unittest.TestCase\n", ""),
                                ("", "import unittest\n\n\ndef __getattr__(name):\n    return lambda bases: (unittest.TestCase,)\n")):

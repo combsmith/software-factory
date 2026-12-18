@@ -137,6 +137,8 @@ MUTANTS = [
      '{name, "__class__", "__getattr__", "__mro_entries__"} &', '{"__class__", "__getattr__", "__mro_entries__"} &', BASES),
     ("a module's class set on it is not read", "tools/reach_run.py",
      '{name, "__class__", "__getattr__", "__mro_entries__"} &', '{name, "__getattr__", "__mro_entries__"} &', BASES),
+    ("the stores found once are lost at the next base", "tools/reach_run.py",
+     'return late["set"] if "set" in late else', 'return set() if "set" in late else', BASES),
     ("an attribute set in another module is not read", "tools/reach_run.py",
      "for tree in parsed.values() for node in ast.walk(tree)\n", "for tree in list(parsed.values())[-1:] for node in ast.walk(tree)\n", BASES),
     ("an attribute read is one set", "tools/reach_run.py",
