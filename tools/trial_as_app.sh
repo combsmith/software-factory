@@ -320,6 +320,13 @@ token=$(printf 'Authorization: Bearer %s\n' "$jwt" |
         -H "Content-Type: application/json" --data-binary "$mint" "$API/app/installations/$installation/access_tokens" |
     python3 -I -S -c '
 import json, re, sys
+
+def once(pairs):
+    # A member named twice says two things, and what is written keeps the last alone for the grant check (issue 2098).
+    if len({name for name, _ in pairs}) != len(pairs):
+        raise ValueError("a member named twice")
+    return dict(pairs)
+
 text = sys.stdin.read().replace("\r\n", "\n")
 # The headers are the block of the last status line: a proxy prints its own "Connection established" block before
 # the one from GitHub, and GitHub prints an empty list in its JSON across a blank line, so neither the first blank
@@ -334,7 +341,7 @@ elif cut < 0:
     head = text[starts[-1]:].split("\n", 1)[0]     # no blank line ends the head: its status line alone is kept
 else:
     try:
-        data = json.loads(body)
+        data = json.loads(body, object_pairs_hook=once)
     except ValueError:
         pass
 # Only an object whose token is a string is read as the answer GitHub gives; anything else is kept as nothing.

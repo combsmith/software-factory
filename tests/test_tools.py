@@ -13232,23 +13232,31 @@ esac
             bin_, ran = self.run_threads()
             self.assertEqual("is not the canary" not in ran.stderr, taken, (repo, ran.stderr))
             self.assertEqual((bin_ / "signed").exists(), taken, repo)
+            # The canary taken, the token minted for it is used.
+            self.assertEqual((bin_ / "calls").exists(), taken, (repo, ran.stderr))
             # The mint names the canary the lookup found, never one written into the script (issue 2098).
             minted = [json.loads(c)["argv"] for c in (bin_ / "curl-calls").read_text().splitlines()
                       if c and json.loads(c)["argv"][-1].endswith("/access_tokens")] if taken else []
             self.assertEqual([json.loads(m[m.index("--data-binary") + 1])["repositories"] for m in minted],
                              [["replacement"]] if taken else [], repo)
 
+    ASKED = {"repositories": [check_trials.CANARY],
+             "permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"}}
+
+    def assert_minted_as_asked(self, bin_, why) -> None:
+        """The one mint the run made asked for the canary alone, with the grant the trial uses (issue 2098)."""
+        mint = [c["argv"] for c in map(json.loads, (bin_ / "curl-calls").read_text().splitlines())
+                if c["argv"][-1].endswith("/access_tokens")]
+        self.assertEqual(len(mint), 1, why)
+        self.assertEqual(json.loads(mint[0][mint[0].index("--data-binary") + 1]), self.ASKED, why)
+        self.assertEqual(mint[0][mint[0].index("--data-binary") - 2:mint[0].index("--data-binary")],
+                         ["-H", "Content-Type: application/json"], why)
+
     def test_the_mint_asks_for_the_canary_alone_with_the_grant_the_trial_uses(self):  # issue 2098
         bin_, ran = self.run_threads()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        asked = {"repositories": [check_trials.CANARY],
-                 "permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"}}
-        mint = [c["argv"] for c in map(json.loads, (bin_ / "curl-calls").read_text().splitlines())
-                if c["argv"][-1].endswith("/access_tokens")]
-        self.assertEqual(len(mint), 1)
-        self.assertEqual(json.loads(mint[0][mint[0].index("--data-binary") + 1]), asked)
-        self.assertEqual(mint[0][mint[0].index("--data-binary") - 2:mint[0].index("--data-binary")],
-                         ["-H", "Content-Type: application/json"])
+        asked = self.ASKED
+        self.assert_minted_as_asked(bin_, "threads")
         out = pathlib.Path(ran.stdout.strip().splitlines()[-1].strip())
         exchanges = json.loads((out / "exchanges.json").read_text())["exchanges"]
         recorded = [e["request"] for e in exchanges if e["request"]["call"].endswith("/access_tokens")]
@@ -13259,6 +13267,9 @@ esac
         for name, granted in [("another repo too", {"repositories": [canary, {"full_name": "combsmith/software-factory"}]}),
                               ("every repo", {"repository_selection": "all"}),
                               ("no repo named", {"repositories": None}),
+                              ("an empty list of repos", {"repositories": []}),
+                              ("the factory first, then the canary", {"repositories": [{"full_name": "combsmith/software-factory"}, canary]}),
+                              ("no selection said", {"repository_selection": None}),
                               ("another repo alone", {"repositories": [{"full_name": "combsmith/software-factory"}]}),
                               ("a permission more", {"permissions": {"contents": "write", "metadata": "read",
                                                                      "pull_requests": "write", "workflows": "write"}}),
@@ -13268,6 +13279,10 @@ esac
                               # the answer before it.
                               ("a secrets permission more", {"permissions": {"contents": "write", "metadata": "read",
                                                                              "pull_requests": "write", "secrets": "write"}}),
+                              ("a permission lower", {"permissions": {"contents": "write", "metadata": "read",
+                                                                      "pull_requests": "read"}}),
+                              ("a permission fewer", {"permissions": {"contents": "write", "metadata": "read"}}),
+                              ("no permissions said", {"permissions": None}),
                               ("every repo, to open", {"repository_selection": "all"}),
                               ("every repo, to push", {"repository_selection": "all"})]:
             self.ACTION = {"every repo, to open": ("open", "trial/p-open"), "every repo, to push": ("push", "7")}.get(
@@ -13276,9 +13291,15 @@ esac
             self.assertEqual(ran.returncode, 1, (name, ran.stderr))
             self.assertIn("the token minted is not for the canary alone with the grant asked", ran.stderr, name)
             self.assertFalse((bin_ / "calls").exists(), name)
-            revocation = json.loads((bin_ / "curl-calls").read_text().splitlines()[-1])
+            self.assert_minted_as_asked(bin_, name)
+            curl_calls = [json.loads(line) for line in (bin_ / "curl-calls").read_text().splitlines()]
+            revocation = curl_calls[-1]
             self.assertEqual(revocation["argv"][-1], "https://api.github.com/installation/token", name)
+            self.assertEqual(revocation["argv"][revocation["argv"].index("-X") + 1], "DELETE", name)
+            self.assertIn(["-H", "@-"], [revocation["argv"][i:i + 2] for i in range(len(revocation["argv"]))], name)
             self.assertEqual(revocation["said"], "Authorization: Bearer %s\n" % self.TOKEN, name)
+            # The revocation is the one call that carried the token.
+            self.assertFalse([c for c in curl_calls[:-1] if self.TOKEN in c["said"] + " ".join(c["argv"])], name)
 
     def test_the_token_is_read_after_the_last_status_lines_headers(self):
         # The mint's answer as curl -i prints it: through a proxy a block of its own comes first, and GitHub
@@ -13308,7 +13329,10 @@ esac
                               ('{"token": "%s", "expires_at": "2026-10' % token, token),
                               # No blank line after the head, JSON that is not an object, a token that is not a string.
                               (head.replace("\r\n\r\n", "\r\n") + '{"token": "%s"}' % token, token),
-                              (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', "")):
+                              (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', ""),
+                              # A member named twice, at the top or within, says two things (issue 2098).
+                              (head + '{"token": "%s", "a": 1, "a": 2}' % token, token),
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "write"}}' % token, token)):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
             ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)

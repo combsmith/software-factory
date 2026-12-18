@@ -231,4 +231,7 @@ MUTANTS = [
     ("the App's mint asks for metadata write", "tools/trial_as_app.sh",
      """GRANT='{"contents":"write","metadata":"read",""", """GRANT='{"contents":"write","metadata":"write",""",
      ("tests.test_tools.AppThreads.test_the_mint_asks_for_the_canary_alone_with_the_grant_the_trial_uses",)),
+    ("the App's mint answer keeps the last of a member named twice", "tools/trial_as_app.sh",
+     "data = json.loads(body, object_pairs_hook=once)", "data = json.loads(body)",
+     ("tests.test_tools.AppThreads.test_a_mint_answer_that_is_not_json_is_never_kept_and_a_token_in_it_is_handed_on_to_be_revoked",)),
 ]
