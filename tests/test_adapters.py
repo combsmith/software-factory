@@ -13474,10 +13474,14 @@ class ClosedWalk(unittest.TestCase):
             listed.nodes[4999].update(state="MERGED" if merged else "CLOSED", closedAt="2026-12-01T00:00:00Z", mergedAt=merged)
             self.assertEqual(closed.ended(listed, FACTORY, ["2026-12-13", "2026-12-12"], sleep=self.fail),
                              {"2026-12-13": closed.PAST_BOUND, "2026-12-12": closed.PAST_BOUND}, msg=merged)
-        # The 50th page crosses 12-14's first second: read past it, 12-14 is whole.
-        crossed = closed.ended(Listed(range(5001, 0, -1), minutes("2026-12-17T11:18:00Z", 5001)), FACTORY,
-                               ["2026-12-14", "2026-12-13"], sleep=self.fail)
-        self.assertEqual((len(crossed["2026-12-14"]), crossed["2026-12-13"]), (1440, closed.PAST_BOUND))
+        # The 50th page crosses 12-14's first second: read past it, 12-14 is whole, its last node's end where it may be.
+        for merged in (False, "2026-12-01T00:00:00Z", None):
+            listed = Listed(range(5001, 0, -1), minutes("2026-12-17T11:18:00Z", 5001))
+            if merged is not False:
+                listed.nodes[4999].update(state="MERGED" if merged else "CLOSED", closedAt="2026-12-01T00:00:00Z",
+                                          mergedAt=merged)
+            crossed = closed.ended(listed, FACTORY, ["2026-12-14", "2026-12-13"], sleep=self.fail)
+            self.assertEqual((len(crossed["2026-12-14"]), crossed["2026-12-13"]), (1440, closed.PAST_BOUND), merged)
         with self.assertRaises(closed.PastBound):
             closed.ended_on(Listed(range(5001, 0, -1), minutes("2026-12-16T11:19:00Z", 5001)), FACTORY, "2026-12-13",
                             sleep=self.fail)
