@@ -205,14 +205,27 @@ class Task(unittest.TestCase):
                 built(findings=findings)
 
     def test_an_opening_admitted_at_a_commit_is_permitted_no_push(self):  # decision 0238
-        # It opens from the commit an earlier opening Run pushed, alone; the first opening, or another Intent, keeps it.
+        # It opens from the commit an earlier opening Run pushed, alone, as where no head is told; the first opening, or
+        # another Intent, keeps the push.
         intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
         for admit, kinds in (({"intent": "open-pull-request", "branch_head": "a" * 40}, ["open_pull_request"]),
                              ({"intent": "open-pull-request", "branch_head": None}, intent["permitted_effects"]),
-                             ({"intent": "open-pull-request"}, intent["permitted_effects"]),
-                             ({"intent": "implement-issue", "branch_head": "a" * 40}, intent["permitted_effects"])):
+                             ({"intent": "open-pull-request"}, ["open_pull_request"]),
+                             ({"intent": "implement", "branch_head": "a" * 40}, intent["permitted_effects"])):
             self.assertEqual(task.permitted(admit, intent), kinds, admit)
         self.assertEqual(intent["permitted_effects"], ["push_commits", "open_pull_request"])
+        # The Task a pass record's Decision admits is held to it as `apply` is.
+        r = copy.deepcopy(RECORD)
+        entry = r["issues"][0]
+        opener = dict(manifest(), name="dev-lead", intents=[dict(manifest()["intents"][0], name="open-pull-request",
+                                                                  permitted_effects=intent["permitted_effects"])])
+        for example, kinds in (("issue-decision.json", ["open_pull_request"]),
+                               ("issue-decision.the-first-opening-run.json", intent["permitted_effects"])):
+            decision = json.loads((ROOT / "examples" / example).read_text())
+            decision["item"], decision["admit"]["content_id"] = entry["facts"]["item"], entry["facts"]["content_id"]
+            entry.update(run="r_01JA7R", decision=decision)
+            t = task.build(r, "r_01JA7R", copy.deepcopy(entry["facts"]), [], opener, [], config())
+            self.assertEqual(t["permitted_effects"], kinds, example)
 
     def test_a_run_is_asked_only_if_shown_each_finding(self):  # issue 856
         # A review rules on a Finding only if it is shown what its Lens said: the text `finding:` and the Finding's id,

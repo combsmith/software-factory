@@ -53,9 +53,10 @@ class Refused(ValueError):
 
 
 def permitted(admit: dict, intent: dict) -> list:
-    """The Effects a Run admitted for `admit` may ask: its Intent's, but a push where it opens at a commit."""
+    """The Effects a Run admitted for `admit` may ask: its Intent's, but a push where it opens at a commit, or at a
+    branch head not told."""
     kinds = list(intent["permitted_effects"])
-    if admit["intent"] == OPENING and admit.get("branch_head") is not None:
+    if admit["intent"] == OPENING and ("branch_head" not in admit or admit["branch_head"] is not None):
         return [kind for kind in kinds if kind != PUSH]
     return kinds
 
