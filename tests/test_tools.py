@@ -13196,9 +13196,11 @@ esac
         def checkout(installs):
             """A copy of the script's root whose Apps, in order, are installed on `installs`."""
             root = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name))
-            for part in ("tools/trial_as_app.sh", "tools/token_trial.sh", "tools/redact_trial.py"):
+            for part in ("tools/trial_as_app.sh", "tools/token_trial.sh"):
                 (root / part).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / part, root / part)
+            # The redaction imports the whole tree; a stand-in passes the stand-ins' answers through, so a run goes on.
+            (root / "tools" / "redact_trial.py").write_text("import sys\nsys.stdout.write(sys.stdin.read())\n")
             apps = json.loads((ROOT / "config" / "apps.json").read_text())
             for app, installed_on in zip(apps["apps"].values(), installs):
                 app["installed_on"] = installed_on
@@ -13230,6 +13232,11 @@ esac
             bin_, ran = self.run_threads()
             self.assertEqual("is not the canary" not in ran.stderr, taken, (repo, ran.stderr))
             self.assertEqual((bin_ / "signed").exists(), taken, repo)
+            # The mint names the canary the lookup found, never one written into the script (issue 2098).
+            minted = [json.loads(c)["argv"] for c in (bin_ / "curl-calls").read_text().splitlines()
+                      if c and json.loads(c)["argv"][-1].endswith("/access_tokens")] if taken else []
+            self.assertEqual([json.loads(m[m.index("--data-binary") + 1])["repositories"] for m in minted],
+                             [["replacement"]] if taken else [], repo)
 
     def test_the_mint_asks_for_the_canary_alone_with_the_grant_the_trial_uses(self):  # issue 2098
         bin_, ran = self.run_threads()
@@ -13240,7 +13247,8 @@ esac
                 if c["argv"][-1].endswith("/access_tokens")]
         self.assertEqual(len(mint), 1)
         self.assertEqual(json.loads(mint[0][mint[0].index("--data-binary") + 1]), asked)
-        self.assertEqual(mint[0][mint[0].index("--data-binary") - 1], "Content-Type: application/json")
+        self.assertEqual(mint[0][mint[0].index("--data-binary") - 2:mint[0].index("--data-binary")],
+                         ["-H", "Content-Type: application/json"])
         out = pathlib.Path(ran.stdout.strip().splitlines()[-1].strip())
         exchanges = json.loads((out / "exchanges.json").read_text())["exchanges"]
         recorded = [e["request"] for e in exchanges if e["request"]["call"].endswith("/access_tokens")]
@@ -13255,7 +13263,15 @@ esac
                               ("a permission more", {"permissions": {"contents": "write", "metadata": "read",
                                                                      "pull_requests": "write", "workflows": "write"}}),
                               ("a permission higher", {"permissions": {"contents": "write", "metadata": "write",
-                                                                       "pull_requests": "write"}})]:
+                                                                       "pull_requests": "write"}}),
+                              # The redaction drops a permission whose name reads as a credential's; the check reads
+                              # the answer before it.
+                              ("a secrets permission more", {"permissions": {"contents": "write", "metadata": "read",
+                                                                             "pull_requests": "write", "secrets": "write"}}),
+                              ("every repo, to open", {"repository_selection": "all"}),
+                              ("every repo, to push", {"repository_selection": "all"})]:
+            self.ACTION = {"every repo, to open": ("open", "trial/p-open"), "every repo, to push": ("push", "7")}.get(
+                name, AppThreads.ACTION)
             bin_, ran = self.run_threads(STANDIN_GRANTED=json.dumps(granted))
             self.assertEqual(ran.returncode, 1, (name, ran.stderr))
             self.assertIn("the token minted is not for the canary alone with the grant asked", ran.stderr, name)

@@ -354,12 +354,15 @@ if data is None:
         "the token found in it is revoked as the script stops\n" if token else
         "if a token was minted it was not revoked, and expires within an hour\n"))
     sys.exit(3)' "$raw")
+# A token not exactly as asked writes nothing: the exit trap revokes it. The answer is read before its redaction, which
+# drops a permission whose name reads as a credential's, such as secrets.
+as_asked=1
+sed '1,/^$/d' "$raw" | granted_as_asked /dev/null "$GRANT" "$canary" || as_asked=0
 minting=""
 redact "$raw"
 jwt=""
 [ -n "$token" ] || { echo "no installation token was read: if one was minted it was not revoked, and expires within an hour" >&2; exit 1; }
-# A token of more than was asked writes nothing: the exit trap revokes it.
-sed '1,/^$/d' "$out/$id.clean" | granted_as_asked /dev/null "$GRANT" "$canary" ||
+[ "$as_asked" = 1 ] ||
     { echo "trial_as_app: the token minted is not for the canary alone with the grant asked; it is revoked as the script stops" >&2; exit 1; }
 
 as_installation GET installation/repositories
