@@ -13058,8 +13058,9 @@ class AppThreads(unittest.TestCase):
     ACTION = ("threads", "trial/p-threads")     # the action, and the branch or pull request it takes
     ARGUMENTS = ("action", "key", "repo", "target", "file")     # the names the script gives its arguments (issue 2098)
     # The stand-in gh: what the App's installation is answered, from the state it keeps beside itself.
-    # Run by the real interpreter, never a python3 stand-in (issue 2129).
-    GH = "#!%s\n" % sys.executable + r'''import json, os, pathlib, sys
+    # Run by the real interpreter, quoted, never a python3 stand-in (issue 2129).
+    HEAD = "#!/bin/sh\n''''exec %s \"$0\" \"$@\" # '''\n" % shlex.quote(sys.executable)
+    GH = HEAD + r'''import json, os, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 args = sys.argv[1:]
 with open(here / "calls", "a") as calls:
@@ -13129,7 +13130,7 @@ if path.endswith("/pulls/comments/201") and method == "DELETE":
 answer(404, {"message": "the stand-in does not know " + path})
 '''
     # The stand-in curl: the App's installation and its token, by its JWT; it records what it was asked.
-    CURL = "#!%s\n" % sys.executable + r'''import json, os, pathlib, sys
+    CURL = HEAD + r'''import json, os, pathlib, sys
 here = pathlib.Path(__file__).resolve().parent
 args = sys.argv[1:]
 said = sys.stdin.read()
@@ -13205,11 +13206,12 @@ esac
         program = self.SCRIPT.read_text().split("canary=$(python3 -I -S -c '", 1)[1].split("'", 1)[0]
         refused = [(action, repo) for action in (("threads", "trial/p-threads"), ("open", "trial/p-open"), ("push", "7"))
                    for repo in ("combsmith/software-factory", "combsmith/elsewhere", "someone/" + check_trials.CANARY,
-                                "COMBSMITH/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup",
+                                "COMBSMITH/" + check_trials.CANARY.upper(), "COMBSMITH/" + check_trials.CANARY,
+                                "combsmith/" + check_trials.CANARY.upper(), "combsmith/" + check_trials.CANARY + "-backup",
                                 "other-combsmith/" + check_trials.CANARY, "combsmith/not the canary",
                                 "combsmith/ghs_" + "R" * 36)]
         # The caller exports a marker no path holds (issue 2129).
-        marker = "exported-by-the-caller-" + os.urandom(8).hex()
+        marker = "exported-by-the-caller-2129"
         for self.ACTION, repo in refused:
             self.REPO = repo
             exported = {name: marker for name in self.ARGUMENTS}
@@ -13227,8 +13229,9 @@ esac
             env = (bin_ / "python-env").read_text().splitlines()
             self.assertFalse([line for line in env if line.startswith(tuple(name + "=" for name in self.ARGUMENTS))], repo)
             self.assertFalse([line for line in env if marker in line], repo)
-            given = {"%s=%s" % pair for pair in dict(self.environment(bin_), **exported).items()}
-            self.assertFalse([line for line in env if repo in line and line not in given], repo)
+            set_by_test = {"%s=%s" % pair for pair in dict(self.environment(bin_), **exported, PWD=self.CWD).items()}
+            set_by_test.add("PWD=" + os.path.realpath(self.CWD))
+            self.assertFalse([line for line in env if line not in set_by_test and (repo in line or "R" * 36 in line)], repo)
 
     def test_a_canary_that_cannot_be_read_refuses_even_the_canary(self):  # issue 1991
         self.OPENSSL = 'touch "$(dirname "$0")/signed"\n' + AppThreads.OPENSSL
@@ -13277,7 +13280,7 @@ esac
         apps = len(json.loads((ROOT / "config" / "apps.json").read_text())["apps"])
         for at in range(apps):
             for own in ([second, canary, factory], [canary, second, factory], [canary, factory, second], [factory, second],
-                        [factory, canary, second]):
+                        [factory, canary, second], [second]):
                 refused([own if i == at else [canary, factory] for i in range(apps)], 2, (at, own))
         refused([[factory]] * apps, 0, "none")
         # One other repo, alone beyond the Factory's own, is the canary: it is taken, and the old one refused.
