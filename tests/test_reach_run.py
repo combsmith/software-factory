@@ -260,6 +260,26 @@ class Select(unittest.TestCase):
             with self.subTest(module=module):
                 self.assertEqual(reach_run._cases({"tests/test_mixin.py": ast.parse(mixin)})[0],
                                  {("tests/test_mixin.py", "Concrete")})
+        # Nor is a module or a package of the tree (issue 2139), with or without its package's __init__.py; but a class
+        # its package defines under that name stays one.
+        plain = {"tests/test_low.py": "class Base:\n    pass\n", "tests/helpers.py": "", "tests/pkg/Base.py": ""}
+        for module, init, case in (("tests.helpers", "", False), ("tests.helpers", None, False), ("tests", "", False),
+                                   ("tests", None, False), ("tests.pkg.Base", "", False),
+                                   ("tests.pkg.Base", "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n", True)):
+            mixin = ("import unittest\nfrom tests.test_low import Base\n\n\ndef helper():\n    import %s as Base\n"
+                     "    return Base\n\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n\n\n"
+                     "class Concrete(Mixin, unittest.TestCase):\n    pass\n" % module)
+            files = dict(plain, **{"tests/test_mixin.py": mixin})
+            if init is not None:
+                files.update({"tests/__init__.py": "", "tests/pkg/__init__.py": init})
+            with self.subTest(module=module, init=init):
+                self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                                 {("tests/test_mixin.py", "Concrete")} | ({("tests/test_mixin.py", "Mixin")} if case else set()))
+        # A name the module binds, read through it, is not the module: it may be a TestCase.
+        files = dict(plain, **{"tests/helpers.py": "from unittest import TestCase as Case\n", "tests/test_mixin.py":
+                     "import tests.helpers as Base\n\n\nclass Mixin(Base.Case):\n    def test_it(self):\n        pass\n"})
+        self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                         {("tests/test_mixin.py", "Mixin")})
 
     def test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files(self):  # issue 2107
         # A's base is test_b's TestCase or, through a function never called, test_c's Base, which derives from A.

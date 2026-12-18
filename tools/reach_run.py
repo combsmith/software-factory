@@ -207,6 +207,8 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append("unittest" if name.endswith("TestCase") else "")
                 elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
+                elif not rest and named in under and (paths.get(module), name) not in classes:
+                    found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))
         return found[key]
