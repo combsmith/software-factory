@@ -128,7 +128,7 @@ GH_READS = (["pr", "view"], ["pr", "list"], ["pr", "checks"], ["pr", "diff"], ["
 # gh's commands that write nothing to GitHub. Any other is a write (issue 1949), alias and extension among them.
 GH_LOCAL = {"config", "help", "version", "completion", "search", "status", "browse"}
 # gh's options that take no value, so the word after one is the command's own: gh repo delete --yes HOST/O/R.
-GH_BOOLEAN = {"--yes", "--squash", "--merge", "--rebase", "--auto", "--admin", "-d", "--delete-branch", "-i", "--include",
+GH_BOOLEAN = {"--yes", "--squash", "--merge", "--rebase", "--auto", "--admin", "--delete-branch", "-i", "--include",
               "--paginate", "--silent", "--web", "-w", "--draft"}
 # The host a repository given to gh's -R names, as gh reads it: a URL, git's user@HOST:path, or HOST/OWNER/REPO.
 GH_REPO_HOST = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^:/?#]+)|(?:[^@/:]+@)?([^/:]+):(?!//)|([^/:]+)/[^/]+/")
@@ -576,6 +576,10 @@ def _gh_kind(words: list) -> str:
     if words[:1] != ["api"]:
         # All but a read of GH_READS or GH_LOCAL writes (issue 1949). An option not of GH_VALUED may take the next
         # word, so the verb after it is a write.
+        if verb == ["auth", "status"] and any(word.partition("=")[0] in ("-t", "--show-token") for word in words):
+            return "account"     # it prints the credential, as gh auth token does
+        if verb[:1] == ["config"] and "oauth_token" in words:
+            return "account"     # so does this
         if not verb or (verb[0] in GH_LOCAL and _known_before(words, 1)) or (verb in GH_READS and _known_before(words, 2)):
             return ""
         return "account"
@@ -673,9 +677,11 @@ def _hosts(words: list, env: dict) -> set:
     words = ["--repo", env.get("GH_REPO") or ""] + list(words)
     while i < len(words):
         option, given, value = words[i].partition("=")
+        if option[:2] == "-h" and len(option) > 2 and words[2:3] == ["auth"]:      # -hHOST, as -RO/R
+            option, given, value = "-h", "=", words[i][2:]
         if option == "-h" and words[2:3] == ["auth"]:      # gh auth's -h is its --hostname
             option = "--hostname"
-        if option in GH_VALUED | {"--hostname"} and not given:
+        if option in GH_VALUED and not given:
             i += 1
             value = words[i] if i < len(words) else ""
         elif option.startswith("-R") and len(option) > 2 and not option.startswith("--"):
@@ -686,11 +692,11 @@ def _hosts(words: list, env: dict) -> set:
             found = GH_REPO_HOST.match(value)
             hosts.append(found and (found.group(1) or found.group(2) or found.group(3)) or "")
         i += 1
-    # gh pr comment URL and gh api URL write to the URL's host, as gh repo edit HOST/O/R does to its. A word after an option
-    # may be its value, -b URL: unread. Every word after -- is the command's own.
+    # gh pr comment URL, gh api URL and gh repo edit HOST/O/R write to that host. A word after an option may be its
+    # value, -b URL: unread, but not after -XPOST, --x=v, one of GH_BOOLEAN or --.
     end = words.index("--", 2) if "--" in words[2:] else len(words)
-    given = [w for k, w in enumerate(words) if k > end or 0 < k < end and not w.startswith("-") and not (
-        words[k - 1].startswith("-") and "=" not in words[k - 1] and words[k - 1] not in GH_BOOLEAN)]
+    takes = [w.startswith("-") and "=" not in w and w not in GH_BOOLEAN and (w[:2] == "--" or len(w) == 2) for w in words]
+    given = [w for k, w in enumerate(words) if k > end or 0 < k < end and not w.startswith("-") and not takes[k - 1]]
     found = GH_REPO_HOST.match(" ".join(given[1 if given[:1] == ["api"] else 2:][:1]))
     hosts.append(found and (found.group(1) or given[:1] == ["repo"] and (found.group(2) or found.group(3))) or "")
     # gh reads a host of github.com's own, api.github.com or gist.github.com, as github.com.
