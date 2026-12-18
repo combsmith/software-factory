@@ -13078,14 +13078,13 @@ class ClosedItem(unittest.TestCase):
 
     def test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads(self):
         opened = "4e79181bcb648e5989121f49d8f3f98411968118"
-        got = self.item(self.exchanges(), end={"number": 36, "head": opened, "final": Contents.FINAL,
-                                                     "against": Contents.AGAINST})
+        got = self.item(self.exchanges(), end=dict(Contents.END, number=36, head=opened))
         self.assertEqual(got["opened"], {opened: Contents.FINAL})
         self.assertEqual([(r["run"], r["applied"]) for r in got["runs"]], [(self.RUN, lens_applied(self.RUN))])
         self.assertEqual((got["rulings"], got["later"], sorted(got["places"]), got["overridden"]),
                          ([(self.RUN, lens_applied(self.RUN)["rulings"])], {}, [Closed.A, Closed.B], None))
         own = self.exchanges(findings=[finding_on(Closed.A), finding_on(Closed.B)])
-        self.assertEqual(self.item(own, end={"number": 36, "head": self.HEAD, "final": None, "against": None})["opened"], {})
+        self.assertEqual(self.item(own)["opened"], {})
 
     def test_each_lens_asked_has_its_runs_read_but_only_the_owners_rulings_are_given(self):
         got = self.item(self.exchanges(lens="pr-security"), lenses=("pr-security", "pr-review"))
@@ -13176,25 +13175,25 @@ class ClosedItem(unittest.TestCase):
 
 
 class Contents(unittest.TestCase):
-    """The content of each commit a kept opener's thread was opened on, against the item's base (issue 2062, decision
-    2189; trials/P-89.json, exchanges 4 and 5, and 8 and 9: its first head compared to its second and third)."""
+    """Each kept opener's commit read against the base (decision 2189; trials/P-89.json, exchanges 4, 5, 8 and 9)."""
     AGAINST, COMMIT = "5cc31a1b0a527e530f8d569a04db0fa4576d96c8", "8cb0087e401bebc78c011c45954c26ef453cb80a"
     HEAD, FINAL = "000981951beb32a32e9dede7c95a34bc55150ff8", "sha256:" + "f" * 64     # the trial's fourth head
-    WHOLE = {"complete": True}
+    WHOLE, BARE = {"complete": True}, {"against": None, "final": None}
+    END = {"head": HEAD, "final": FINAL, "against": AGAINST}
+    ROWS, DIFF = exchanges("P-89")[4]["response"]["body"]["files"], exchanges("P-89")[5]["response"]["body"]
 
     @staticmethod
     def place(commit=COMMIT, by=("astra",)):
         return {"opened_on": commit, "opened_by": by and {"kind": "lens", "name": by[0]}}
 
-    def contents(self, found, places, runs=WHOLE, read=(), **end):
-        asked = github.Replay(found)
-        got = closed.contents(asked, canary(), runs, dict({"head": self.HEAD, "final": self.FINAL,
-                                                            "against": self.AGAINST}, **end), places, list(read))
+    def contents(self, found, places=..., runs=WHOLE, read=(), **end):
+        asked, places = github.Replay(found), {"t": self.place()} if places is ... else places
+        got = closed.contents(asked, canary(), runs, dict(self.END, **end), places, list(read))
         self.assertEqual(asked._left, [])     # each answer read, and no more
         return got
 
     def reads(self, commit=COMMIT, files=None, *diffs):
-        """The compare of `commit` as JSON, its files `files` if given, then as a diff answered by each of `diffs`."""
+        """The compare of `commit`, its `files` if given, then its diff answered by each of `diffs`."""
         listed = copy.deepcopy(exchanges("P-89")[4])
         if files is not None:
             listed["response"]["body"]["files"] = files
@@ -13211,7 +13210,7 @@ class Contents(unittest.TestCase):
             shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": canary()}}, "changed_files": counts[0],
                       "additions": counts[1], "deletions": counts[2]}
             wholes[commit] = pull.diff(github.Replay([exchanges("P-89")[at]]), shaped, self.AGAINST, strict=True)
-        self.assertEqual(self.contents(self.reads(), {"t": self.place()}), {self.COMMIT: wholes[self.COMMIT]["content_id"]})
+        self.assertEqual(self.contents(self.reads()), {self.COMMIT: wholes[self.COMMIT]["content_id"]})
         self.assertEqual([w["complete"] for w in wholes.values()], [True, True])
         found = self.reads() + [copy.deepcopy(exchanges("P-89")[n]) for n in (8, 9)]
         self.assertEqual(self.contents(found, {"t": self.place(), "u": self.place(list(wholes)[1])}),
@@ -13232,88 +13231,87 @@ class Contents(unittest.TestCase):
                                             "mine": self.place(), "noted": self.place(self.HEAD)}, read=own),
                          {self.HEAD: self.FINAL})
         others = {"mine": self.place(), "theirs": self.place("%040x" % 1), "person's": self.place("%040x" % 2)}
-        self.assertEqual(self.contents([], others, read=own, against=None, final=None),
+        self.assertEqual(self.contents([], others, read=own, **self.BARE),
                          {"%040x" % 1: None, "%040x" % 2: None})
 
     def test_a_commit_is_read_once(self):
         self.assertEqual(list(self.contents(self.reads(), {"t": self.place(), "u": self.place()})), [self.COMMIT])
 
     def test_no_base_gives_none(self):
-        got = self.contents([], {"t": self.place(), "u": self.place(self.HEAD)}, against=None, final=None)
+        got = self.contents([], {"t": self.place(), "u": self.place(self.HEAD)}, **self.BARE)
         self.assertEqual(got, {self.COMMIT: None, self.HEAD: None})
 
     def test_300_files_is_none_unasked(self):
-        row = exchanges("P-89")[4]["response"]["body"]["files"][0]
+        row = self.ROWS[0]
         many = [dict(row, filename="p89/f%03d.md" % n) for n in range(300)]
-        self.assertEqual(self.contents(self.reads(files=many)[:1], {"t": self.place()}), {self.COMMIT: None})
+        self.assertEqual(self.contents(self.reads(files=many)[:1]), {self.COMMIT: None})
         found = self.reads(self.COMMIT, many[1:], {}, {})     # at odds twice
-        self.assertEqual(self.contents(found + found[:1], {"t": self.place()}), {self.COMMIT: None})
+        self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
 
     def test_too_large_is_the_shas_content(self):
         found = self.reads(self.COMMIT, None, {"status": 406, "body": {"errors": [{"code": "too_large"}]}})
-        self.assertEqual(self.contents(found, {"t": self.place()}),
+        self.assertEqual(self.contents(found),
                          {self.COMMIT: "sha256:" + hashlib.sha256(self.COMMIT.encode()).hexdigest()})
 
     def test_gone_from_both_reads_is_none(self):
         found = self.reads(self.COMMIT, None, {"status": 404, "body": None})
         found[0]["response"].update(status=404, body=None)
-        self.assertEqual(self.contents(found, {"t": self.place()}), {self.COMMIT: None})
+        self.assertEqual(self.contents(found), {self.COMMIT: None})
         with self.assertRaises(github.Unanswered) as raised:
-            self.contents(found, {"t": self.place()}, runs={"complete": False})
+            self.contents(found, runs={"complete": False})
         self.assertIs(type(raised.exception), github.Unanswered)
-        self.assertIsNotNone(self.contents(self.reads(), {"t": self.place()}, runs={"complete": False})[self.COMMIT])
+        self.assertIsNotNone(self.contents(self.reads(), runs={"complete": False})[self.COMMIT])
 
     def test_gone_from_one_read_skips(self):
         found = self.reads()
         found[0]["response"].update(status=404, body=None)
         with self.assertRaises(github.Unanswered) as raised:
-            self.contents(found, {"t": self.place()})
+            self.contents(found)
         self.assertIs(type(raised.exception), github.Unanswered)
         with self.assertRaises(github.Unanswered) as raised:
-            self.contents(self.reads(self.COMMIT, None, {"status": 404, "body": None}), {"t": self.place()})
+            self.contents(self.reads(self.COMMIT, None, {"status": 404, "body": None}))
         self.assertIs(type(raised.exception), github.Unanswered)
 
     def test_at_odds_twice_or_binary_is_none(self):
-        rows = copy.deepcopy(exchanges("P-89")[4]["response"]["body"]["files"])
+        rows = copy.deepcopy(self.ROWS)
         rows[0]["additions"] += 1
         found = self.reads(self.COMMIT, rows, {}, {})
-        self.assertEqual(self.contents(found + found[:1], {"t": self.place()}), {self.COMMIT: None})
+        self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
         with self.assertRaises(github.Unanswered):     # moved
-            self.contents(found + self.reads(self.COMMIT, rows[:1])[:1], {"t": self.place()})
-        longer = {"body": exchanges("P-89")[5]["response"]["body"] + "diff --git a/p89/c.md b/p89/c.md\n"}
+            self.contents(found + self.reads(self.COMMIT, rows[:1])[:1])
+        longer = {"body": self.DIFF + "diff --git a/p89/c.md b/p89/c.md\n"}
         with self.assertRaises(github.Unanswered):
-            self.contents(self.reads(self.COMMIT, rows, {}, longer), {"t": self.place()})
-        binary = {"body": exchanges("P-89")[5]["response"]["body"] + EndedOn.BINARY}
-        blobbed = [dict(row, sha="%040x" % n) for n, row in enumerate(exchanges("P-89")[4]["response"]["body"]["files"], 1)]
+            self.contents(self.reads(self.COMMIT, rows, {}, longer))
+        binary = {"body": self.DIFF + EndedOn.BINARY}
+        blobbed = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)]
         for files, settled in ((blobbed, True), (None, False)):
             found = self.reads(self.COMMIT, files, binary, binary)
             found = found[:2] + found[:1] + found[2:] + found[:1] + found[:1]
             if settled:
-                self.assertEqual(self.contents(found, {"t": self.place()}), {self.COMMIT: None})
+                self.assertEqual(self.contents(found), {self.COMMIT: None})
             else:
                 with self.assertRaises(github.Unanswered):
-                    self.contents(found, {"t": self.place()})
+                    self.contents(found)
         named = blobbed + [{"filename": "p102/c.png", "status": "added", "additions": 0, "deletions": 0, "sha": "f" * 40}]
         found = self.reads(self.COMMIT, named, {"body": binary["body"]})
-        self.assertEqual(self.contents(found[:2] + found[:1] + found[:1], {"t": self.place()}), {self.COMMIT: None})
+        self.assertEqual(self.contents(found[:2] + found[:1] + found[:1]), {self.COMMIT: None})
         unblobbed = blobbed + [{"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0}]
         found = self.reads(self.COMMIT, unblobbed, {"body": binary["body"]})     # no blob
         with self.assertRaises(github.Unanswered):
-            self.contents(found[:2] + found[:1] + found[:1], {"t": self.place()})
+            self.contents(found[:2] + found[:1] + found[:1])
 
     def test_a_bad_compare_or_end_skips(self):
-        row = exchanges("P-89")[4]["response"]["body"]["files"][0]
+        row = self.ROWS[0]
         for files in ("p89/a.md", 5, [row, dict(row, additions=None)], [row, dict(row, deletions=-1)],
                       [dict(row, additions=True)], [dict(row, filename=None)], [dict(row, filename="")], [row, "p89/b.md"], [row, row]):
             asked = github.Replay(self.reads(files=files))
             with self.assertRaises(github.Unanswered, msg=files):
-                closed.contents(asked, canary(), self.WHOLE, {"head": self.HEAD, "final": self.FINAL,
-                                                              "against": self.AGAINST}, {"t": self.place()}, [])
+                closed.contents(asked, canary(), self.WHOLE, self.END, {"t": self.place()}, [])
             self.assertEqual(len(asked._left), 1, files)
         found = self.reads()[:1]
         found[0]["response"].update(status=502, body=None)
         with self.assertRaises(github.Answered):
-            self.contents(found, {"t": self.place()})
+            self.contents(found)
         for end in ({"head": self.HEAD + "\n"}, {"head": None}, {"final": "sha256:" + "F" * 64}, {"final": ""},
                     {"against": self.AGAINST[:39]}, {"against": 5}, {"against": None},
                     {"final": self.FINAL + "\n"}, {"against": self.AGAINST + "\n"}):     # a final with no base
@@ -13323,8 +13321,7 @@ class Contents(unittest.TestCase):
                 self.contents([], None, **end)
         for left in ("head", "final", "against"):
             with self.assertRaises(github.Unanswered, msg=left):
-                closed.contents(Silent(self), canary(), self.WHOLE, {k: v for k, v in (
-                    ("head", self.HEAD), ("final", None), ("against", None)) if k != left}, {}, [])
+                closed.contents(Silent(self), canary(), self.WHOLE, {k: v for k, v in self.END.items() if k != left}, {}, [])
         with self.assertRaises(github.Unanswered):
             closed.contents(Silent(self), canary(), self.WHOLE, None, {}, [])
 
@@ -13332,15 +13329,15 @@ class Contents(unittest.TestCase):
         with mock.patch.object(closed, "OPENED", 2):     # each read, up to the bound
             got = self.contents(self.reads("%040x" % 1) + self.reads("%040x" % 2),
                                 {"t%d" % n: self.place("%040x" % n) for n in (1, 2)})
-            self.assertEqual(len([c for c in got.values() if c is not None]), 2)
+            self.assertTrue(len(got) == 2 and None not in got.values())
             self.assertIsNone(self.contents([], {"t%d" % n: self.place("%040x" % n) for n in (1, 2, 3)}))
         many = {"t%d" % n: self.place("%040x" % n) for n in range(101)}
-        self.assertEqual(len(self.contents([], dict(list(many.items())[:-1]), against=None, final=None)), 100)
+        self.assertEqual(len(self.contents([], dict(list(many.items())[:-1]), **self.BARE)), 100)
         self.assertEqual(len(self.contents([], dict(list(many.items())[:-1], twice=self.place("%040x" % 0)),
                                            against=None, final=None)), 100)     # 101 threads on 100 commits
-        self.assertIsNone(self.contents([], many, against=None, final=None))
+        self.assertIsNone(self.contents([], many, **self.BARE))
         kept = dict(list(many.items())[:-1], unkept=self.place("%040x" % 100, by=None))
-        self.assertEqual(len(self.contents([], kept, against=None, final=None)), 100)
+        self.assertEqual(len(self.contents([], kept, **self.BARE)), 100)
         self.assertIsNone(self.contents([], many))
         self.assertIsNone(self.contents([], None))
 
@@ -13607,7 +13604,6 @@ class EndedOn(unittest.TestCase):
              "head": "ea737660af9fef96e986e58d401a0875fd2b8f52", "base": base},
             {"number": 149, "created": "2026-12-15T19:00:33Z", "ended": "merged", "merged_at": "2026-12-15T19:00:48Z",
              "head": "707ba4015912084a4391025c3adf67a32a828872", "base": base}])
-        # Each is read against its merge's first parent, or the base's commit where it closed (decision 2013).
         self.assertEqual([item["against"] for item in got], ["e6d83dc2116b430b160d510fa12348cd357e82f3"]
                          + ["88cba1082463f015c5d911541d18350790316735"] * 2)
         # Each merged one's final is the content its diff against the base's head gave while it was open.
