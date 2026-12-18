@@ -6,7 +6,12 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2112. Extends decisi
 
 No Factory App holds `actions`, `administration` or `actions_variables` at write, the release App included. Each may be held at read. `READ_ONLY` in `tools/check_apps.py` names the three and says what each does at write.
 
-Limits: the check reads `config/apps.json` and what trial P-39 recorded GitHub granted. It does not hold a workflow's own token (`pass`, `wake` and `lane` hold `actions: write`), the machine user's token or a person with write.
+Limits: the check reads the Apps `config/apps.json` names, and what trial P-39 recorded GitHub granted them. It does not hold:
+- any other installation, such as the org's other Apps, several of which hold `actions: write` on every repo;
+- a workflow token: every job named `pass`, `wake` or `lane` holds `actions: write` (`tools/check_workflows.py`);
+- the machine user's token, or a person with write;
+- the release App's `contents` and `workflows` at write, which can push a workflow whose own token holds `actions: write`. Only its key, kept in the job the Maintainer alone dispatches (decision 2113), holds that;
+- `pull_requests` at write, whose close and reopen re-runs a pull request's workflows and cancels one in flight; nor `checks` at write, whose re-request may re-run a suite, untried.
 
 ## Why
 

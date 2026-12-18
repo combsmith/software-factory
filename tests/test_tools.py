@@ -2606,14 +2606,19 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                     self.apps[app]["permissions"]["actions"] = {"level": level, "needs": ["read:records.runs"]}
                     said = "%s: holds actions at write" % app
                     self.assertEqual(caught(self.check(), said), level == "write")
-        name = "combsmith-sf-controller"
-        for level, need in (("read", "read:records.runs"), ("write", "write:rerun")):
-            with self.subTest(need=need):
+        # As GitHub granted it, a read passes clean for every App, and a write need the table maps to actions is refused.
+        for app, level, need in [(app, "read", "read:records.runs") for app in sorted(self.apps)] + [
+                ("controller", "write", "write:rerun")]:
+            with self.subTest(app=app, need=need):
                 self.setUp()
+                name = "combsmith-sf-" + app
                 self.needs[need] = {"permission": "actions", "level": level}
-                self.apps["controller"]["permissions"]["actions"] = {"level": level, "needs": [need]}
+                self.apps[app]["permissions"]["actions"] = {"level": level, "needs": [need]}
                 self.installed[name]["permissions"]["actions"] = level
-                self.registered[name]["permissions"]["actions"] = level
+                registered = dict(self.registered, **{e["response"]["body"]["slug"]: e["response"]["body"]
+                                                      for e in self.release["exchanges"]
+                                                      if e["request"]["call"].startswith(check_apps.REGISTRATION)})
+                registered[name]["permissions"]["actions"] = level
                 self.assertEqual(self.check(), [] if level == "read" else [
                     "controller: holds actions at write, which re-runs, cancels or dispatches workflows and changes "
                     "their artifacts; no Factory App may, so make it read"])
