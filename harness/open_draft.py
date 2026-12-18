@@ -23,14 +23,14 @@ from harness import apply, draft, push_loop
 
 TOLD = ("effect", "issue", "repo", "branch", "commit", "paths", "previous", "judged", "title", "body", "login")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TOLD_WRONGLY = "opening_told_wrongly"
-BASE_UNREAD = "opening_base_unread"     # the default branch's head could not be read
-BASE_MOVED = "opening_base_moved"       # or it moved between the checks and the write
-BASE_ELSEWHERE = "opening_base_elsewhere"  # the default branch is not the configured one
+TOLD_WRONGLY = base.OPENING_TOLD_WRONGLY
+BASE_UNREAD = base.OPENING_BASE_UNREAD     # the default branch's head could not be read
+BASE_MOVED = base.OPENING_BASE_MOVED       # or it moved between the checks and the write
+BASE_ELSEWHERE = base.OPENING_BASE_ELSEWHERE  # the default branch is not the configured one
 CLOSED = "opening_closed"               # a draft not read back as the push's was closed
 NOT_CLOSED = "opening_not_closed"       # and its close was not read back
-PUSHES_UNREAD = "opening_pushes_unread"  # the earlier opening Runs' pushes could not be read whole
-NOT_PUSHED = "opening_not_pushed"       # or none of them recorded pushing the work's commit to its branch
+PUSHES_UNREAD = base.OPENING_PUSHES_UNREAD  # the earlier opening Runs' pushes could not be read whole
+NOT_PUSHED = base.OPENING_NOT_PUSHED       # or none of them recorded pushing the work's commit to its branch
 
 
 def _home() -> dict:

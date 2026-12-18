@@ -11467,26 +11467,45 @@ class Push(unittest.TestCase):
         self.assertTrue(replay(moving, moved[9:10])["landed"])
 
     def test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is(self):
-        # Every code, of either module, is in the table, and nothing else: none is read with a default.
-        coded = re.compile(r"(?:push|patch|bundle)_[a-z_]+")
-        codes = {value for module in (patch, guard, push) for value in vars(module).values()
-                 if type(value) is str and coded.fullmatch(value)}
+        from adapters import opening, settings
+        from guards import grant, judged, workflows
+        from harness import open_draft, push_loop, push as pushing
+        # Each module that gives a push's or an opening's code: every code with these letters is in the table, and
+        # nothing else, so none is read with a default.
+        letters = r"(?:push|patch|bundle|opening|grant|settings|token|contract|consumer)_[a-z_]+|[a-z_]+_unread(?:able)?"
+        coded = (patch, guard, push, grant, workflows, settings, rules, judged, base)
+        codes = {value for module in coded for value in vars(module).values()
+                 if type(value) is str and re.fullmatch(letters, value)}
         self.assertEqual(set(push.WHOSE), codes)
-        # No code is written in place in either module, where the table would not see it.
+        # No code is written in place in any of them, nor in the opening or a step that hands a code on, but three
+        # an opening fails on, which no table reads.
         import ast
-        for module in (patch, guard, push):
+        failed = {"pulls_unreadable", open_draft.CLOSED, open_draft.NOT_CLOSED}
+        for module in coded + (opening, open_draft, push_loop, pushing):
             tree = ast.parse(pathlib.Path(module.__file__).read_text())
             written = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and type(node.value) is str
-                       and coded.fullmatch(node.value)}
-            self.assertLessEqual(written, codes, module.__name__)
-        # Each code's owner, by its letters: a read in no shape is a person's Hold, never the Role's attempt, nor the
-        # environment's fault, which is a read with no answer alone.
-        self.assertEqual(push.WHOSE, {"bundle_unreadable": "role", "patch_does_not_apply": "role", "push_not_a_file": "role",
-                                      "push_path_collision": "role", "push_reads_too_large": "role",
-                                      "push_tree_unreadable": "person", "push_tree_unfetched": "port",
-                                      "push_not_permitted": "person", "push_branch_moved": "superseded",
-                                      "push_answer_refused": "person", "push_unanswered": "port",
-                                      "push_rate_limited": "github_capacity"})
+                       and re.fullmatch(letters, node.value)}
+            self.assertLessEqual(written, codes | failed, module.__name__)
+        # Each code's owner, by its letters: the push's own tree read in no shape is a person's Hold, never the Role's
+        # attempt, nor the environment's fault, which is a read with no answer alone.
+        self.assertEqual({code: owner for code, owner in push.WHOSE.items() if not code.startswith("grant_")}, {
+            "bundle_unreadable": "role", "patch_does_not_apply": "role", "push_not_a_file": "role",
+            "push_path_collision": "role", "push_reads_too_large": "role", "push_tree_unreadable": "person",
+            "push_tree_unfetched": "port", "push_not_permitted": "person", "push_branch_moved": "superseded",
+            "push_answer_refused": "person", "push_unanswered": "port", "push_rate_limited": "github_capacity",
+            "settings_unreadable": "person", "settings_unlisted": "person", "settings_started": "person",
+            "push_base_off_default": "person", "opening_base_elsewhere": "person", "opening_branch_not_one": "person",
+            "opening_told_wrongly": "person", "push_not_sent": "person", "contract_unreadable": "person",
+            "push_base_moved": "superseded", "opening_base_moved": "superseded", "opening_branch_elsewhere": "superseded",
+            "token_default_unreadable": "port", "code_scanning_unreadable": "port", "branch_rules_unreadable": "port",
+            "rulesets_unreadable": "port", "check_suites_unreadable": "port", "commit_statuses_unreadable": "port",
+            "deployments_unreadable": "port", "push_list_unreadable": "port", "workflows_unreadable": "port",
+            "consumer_manifest_unread": "port", "push_base_unread": "port", "opening_base_unread": "port",
+            "opening_branch_unread": "port", "opening_pushes_unread": "port", "token_refused": "port",
+            "push_protected": "role", "opening_title_bytes": "role",
+            "opening_body_bytes": "role", "opening_unreadable": "role", "opening_not_pushed": "role"})
+        # The repo's settings or reports refusing a push are a person's to change, never counted toward the pause.
+        self.assertEqual({owner for code, owner in push.WHOSE.items() if code.startswith("grant_")}, {push.PERSON})
         # GitHub's limit is the outcome's own fault, which defers only the Runs that push (decision 1269).
         self.assertEqual(push.GITHUB, records.GITHUB_CAPACITY)
         self.assertEqual((push.READS_TOO_LARGE, push.TREE_UNFETCHED), ("push_reads_too_large", "push_tree_unfetched"))
