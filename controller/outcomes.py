@@ -13,10 +13,10 @@ CRITERION = re.compile(r"[A-Z]+-[0-9]+")     # finding-outcome/1's criterion; fi
 
 
 def at_close(item: dict, date: str, ended: str, final, overridden: bool, findings: list, runs: list,
-             lenses) -> dict:
+             lenses, *, every_run_read: bool) -> dict:
     """A `close` line for an item merged or closed on `date` at the content `final` (None where unread); `overridden`
-    is the pass record's `merged_by_override`. A Finding of no configured Lens is left out. The caller gives whole reads
-    alone."""
+    is the pass record's `merged_by_override`; `every_run_read` is `found`'s. A Finding of no configured Lens is left out.
+    Given whole reads alone."""
     # A Finding is finding/1's fields, `run`, and two answers of one step, None where unread: `reported_later`, on
     # the next content its Lens read, and `lines_changed`, by the push to it. `runs`: the owner's, `(id, rulings)`.
     kept = [f for f in findings if f["kind"] == HUMAN or f["lens"] in lenses]
@@ -27,6 +27,7 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
     if ended != "merged" and overridden is not False:
         overridden = None     # an Override of an item that did not merge is no reading
     whole = all(rulings is not None for _, rulings in runs)     # an unread Run may hold an adoption or a Finding
+    known = whole and every_run_read     # any Lens's unread Run may hold it too
     first = [_outcome(f, fid, final, overridden, runs, (), whole) for f, fid in zip(kept, ids)]
     # A third-party thread is acted on where a Finding adopting it is.
     outcomes = [_outcome(f, fid, final, overridden, runs, [first[a] for a in range(len(kept)) if adopted[a] == fid],
@@ -38,7 +39,7 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
                       "category": HUMAN if person else f["category"] or UNCATEGORISED,
                       "severity": None if person else f["severity"], "criterion": None if person else f["criterion"],
                       "content_id": f["content_id"], "run": None if person else f["run"], "outcome": outcomes[at],
-                      "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted, whole),
+                      "raised_elsewhere": None if person else _elsewhere(at, kept, named, ids, adopted, known),
                       "later": None})
     return {"schema": "finding-outcome/1", "stage": "close", "date": date,
             "item": {"repo": item["repo"], "number": item["number"]}, "ended": ended, "findings": lines,
@@ -46,8 +47,9 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
 
 
 def found(read: dict):
-    """`(findings, runs)` for `at_close` from `adapters/closed.item`'s reads of one item: the Findings of its Lens Runs
-    alone, a third party's or a person's left to their own read (issue 2062). None where the Runs were not read whole."""
+    """`(findings, runs, every_run_read)` for `at_close` from `adapters/closed.item`'s reads of one item: the Findings of
+    its Lens Runs alone, a third party's or a person's left to their own read (issue 2062). None where the Runs were not
+    read whole."""
     if read["runs"] is None:
         return None
     first, last = {}, {}
@@ -77,7 +79,8 @@ def found(read: dict):
                               "category": f["category"], "severity": f["severity"], "content_id": f["content_id"],
                               "criterion": f["criterion"] if CRITERION.fullmatch(f["criterion"] or "") else None,
                               "location": f.get("location"), "adopted_from": f.get("adopted_from")}, **told))
-    return findings, list(read["rulings"])
+    every_run_read = all(run["applied"] is not None for run in read["runs"])
+    return findings, list(read["rulings"]), every_run_read
 
 
 def _named(finding: dict, lenses) -> str:
@@ -141,9 +144,9 @@ def _ruled(run, fid: str, thread: str, overridden, runs: list) -> str:
     return "overridden" if overridden else "standing"
 
 
-def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, whole: bool):
+def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, known: bool):
     """Another Lens raised it on this content, same path, lines overlapping (decision 0185); an adoption or a person
-    is not another Lens. None where it has no lines, or an unread Run leaves a false unknown."""
+    is not another Lens. None where it has no lines, or an unread Lens Run leaves a false unknown."""
     place = _lines(kept[at])
     if place is None:
         return None
@@ -154,7 +157,7 @@ def _elsewhere(at: int, kept: list, named: list, ids: list, adopted: list, whole
             continue
         if there[0] == place[0] and place[1] <= there[2] and there[1] <= place[2]:
             return True
-    return False if whole else None
+    return False if known else None
 
 
 def _lines(finding: dict):
