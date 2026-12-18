@@ -21,6 +21,7 @@ LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 FOLDED = ("tests.test_reach_run.Select.test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole",)
+SWALLOWED = ("tests.test_reach_run.Select.test_a_removed_class_header_or_top_level_line_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
@@ -112,6 +113,19 @@ MUTANTS = [
      HUNKS),
     ("a hunk that removes a line touches no line after it", "tools/reach_run.py",
      "range(start - sides, start + count + sides)", "range(start - sides, start + count)", HUNKS + FOLDED),
+    # Issue 2166: a removed line at the top level, as a class header, touches line 0, outside every class.
+    ("a removed line at the top level touches no line 0", "tools/reach_run.py",
+     "            found[rel].add(0)\n", "            pass\n", HUNKS + SWALLOWED),
+    ("a removed comment touches line 0", "tools/reach_run.py",
+     'not in ("", " ", "\\t", "#")', 'not in ("", " ", "\\t")', HUNKS + SWALLOWED),
+    ("a removed indented line touches line 0", "tools/reach_run.py",
+     'not in ("", " ", "\\t", "#")', 'not in ("", "\\t", "#")', HUNKS + SWALLOWED),
+    ("a removed line indented by a tab touches line 0", "tools/reach_run.py",
+     'not in ("", " ", "\\t", "#")', 'not in ("", " ", "#")', HUNKS),
+    ("a removed blank line touches line 0", "tools/reach_run.py",
+     'not in ("", " ", "\\t", "#")', 'not in (" ", "\\t", "#")', HUNKS),
+    ("an added line at the top level touches line 0", "tools/reach_run.py",
+     'line[:1] == "-" and', 'line[:1] in "-+" and', HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",

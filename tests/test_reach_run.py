@@ -224,6 +224,22 @@ class Select(unittest.TestCase):
                 lines = reach_run.touched(header + hunk)
                 self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_folded.py",), lines), ["tests.test_folded"])
 
+    def test_a_removed_class_header_or_top_level_line_runs_the_module_whole(self):  # issue 2166
+        # `SHARED = 1` and Mid's header, lines 7 and 8, become one line in First; Uses reads SHARED.
+        head = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
+                "        pass\n    def test_m(self):\n        pass\n\n\n"
+                "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
+        header = "diff --git a/tests/test_swallow.py b/tests/test_swallow.py\n--- a/tests/test_swallow.py\n+++ b/tests/test_swallow.py\n"
+        with tree({"tests/test_swallow.py": head}) as at:
+            for hunk, run in (("@@ -7,2 +7 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
+                              ("@@ -7 +7 @@\n-class Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
+                              # A line removed inside First, or a comment, leaves First alone to run.
+                              ("@@ -7 +7 @@\n-        return\n+        pass\n", "tests.test_swallow.First"),
+                              ("@@ -7 +7 @@\n-# note\n+        pass\n", "tests.test_swallow.First")):
+                with self.subTest(hunk=hunk):
+                    self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_swallow.py",),
+                                                      reach_run.touched(header + hunk)), [run])
+
     def test_a_removal_between_two_adjacent_classes_runs_the_module_whole(self):
         # A removed `SHARED = 1` stood between First and Mid; Uses reads it. The diff touches lines 6 and 7.
         adjacent = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
@@ -352,11 +368,14 @@ class Select(unittest.TestCase):
                 # A hunk that removes a line touches the line on each side of it too, as a removal does.
                 "@@ -90,2 +100 @@\n-k\n-l\n+m\n@@ -110 +120,2 @@\n-n\n+o\n+p\n@@ -130,2 +140,2 @@\n-t\n-u\n+v\n+w\n"
                 # At a file's first line, the line before it is 0, as a removal's there is.
-                "diff --git a/w.py b/w.py\n--- a/w.py\n+++ b/w.py\n@@ -1,2 +1 @@\n-q\n-r\n+s\n"
-                "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 19, 20, 21, 39, 40, 41, 59, 60, 61,
+                "diff --git a/w.py b/w.py\n--- a/w.py\n+++ b/w.py\n@@ -1,2 +1 @@\n-    q\n-    r\n+s\n"
+                "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n"
+                # A removed line at the top level touches line 0 too (issue 2166); a blank, indented or comment one not.
+                "diff --git a/z.py b/z.py\n--- a/z.py\n+++ b/z.py\n@@ -5,4 +5 @@\n-\n-    y\n-\ty\n-# y\n+y\n"
+                "\\ No newline at end of file\n")
+        self.assertEqual(reach_run.touched(diff), {"x.py": {0, 4, 5, 11, 12, 19, 20, 21, 39, 40, 41, 59, 60, 61,
                                                                 79, 80, 81, 99, 100, 101, 119, 120, 121, 122, 139, 140, 141, 142},
-                                                       "w.py": {0, 1, 2}})
+                                                       "w.py": {0, 1, 2}, "z.py": {4, 5, 6}})
 
 
 class Run(unittest.TestCase):
