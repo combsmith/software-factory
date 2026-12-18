@@ -163,10 +163,28 @@ MUTANTS = [
      'before = [r for r in mine if r["started_at"]', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
     # Issue 420: an expired Run's open thread is marked expired, and superseded once its Lens reviews again. A mark the
     # facts arrive with is dropped. Issue 856: a thread its Lens's later review said nothing of gets no mark.
-    ("a thread its Lens's later review said nothing of is the Kernel's to resolve", 'kernel/derive.py',
+    # Issue 1970: the Kernel reads no word of a later review's silence, not even its form.
+    ("a word of a later review's silence that is no yes or no is read", 'kernel/derive.py',
+     '    if not th["resolved"] and th.get("resolved_by") is not None:\n        return True\n',
+     '    if not th["resolved"] and th.get("resolved_by") is not None:\n        return True\n'
+     '    if "dropped" in th and type(th["dropped"]) is not bool:\n        return True\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
+    ("a thread that says dropped is the Kernel's to resolve", 'kernel/derive.py',
      '    if not expired and not marked:\n        return facts\n',
      '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
      'dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in facts["threads"]])\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
+    ("a thread that says dropped beside an expired Run's is the Kernel's to resolve", 'kernel/derive.py',
+     '               for place, th in enumerate(plain)]\n',
+     '               for place, th in enumerate(plain)]\n'
+     '    threads = [dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in threads]\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
+    ("a thread its Lens's later review said nothing of is the Kernel's to resolve", 'kernel/derive.py',
+     '    if not expired and not marked:\n        return facts\n',
+     '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
+     'dict(th, superseded=True) if isinstance(th, dict) and (th.get("opened_by") or {}).get("kind") == "lens" and any('
+     'isinstance(r, dict) and r.get("role") == th["opened_by"].get("name") and r.get("conclusion") == "success" and '
+     'str(r.get("started_at")) > str(th.get("opened_at")) for r in runs) else th for th in facts["threads"]])\n',
      ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ('a mark the facts arrive with is kept', 'kernel/derive.py',
      '    plain = [{k: v for k, v in th.items() if k not in MARKS} if isinstance(th, dict) else th for th in facts["threads"]]',
@@ -536,11 +554,10 @@ MUTANTS = [
     ("a dependency update is excused on the list", "kernel/derive.py",
      "\n            and not touched(facts, config)):", "):", ("tests.test_decide.TheFactorysOwnRules",)),
     # A thread is read whole or it is unreadable: who opened it; whether it is resolved, a true or false; who resolved
-    # a resolved one, and no one for an open one; its ruling, a Kernel word or null; dropped, a yes or no (decision
-    # 0212); and, on a required model Lens's thread that is not closed, a category and a severity in the Kernel's
-    # words. An expired Run's thread needs neither a category nor a severity while open or resolved by the queue App,
-    # but one anyone else resolved does (issue 420). A Lens that is not required need write neither, and a model
-    # Lens's thread is read whatever the class.
+    # a resolved one, and no one for an open one; its ruling, a Kernel word or null; and, on a required model Lens's
+    # thread that is not closed, a category and a severity in the Kernel's words. An expired Run's thread needs neither
+    # a category nor a severity while open or resolved by the queue App, but one anyone else resolved does (issue 420).
+    # A Lens that is not required need write neither, and a model Lens's thread is read whatever the class.
     ('a ruling no Kernel word is read', 'kernel/derive.py',
      '    if "ruling" not in th or (th["ruling"] is not None and th["ruling"] not in t.RULINGS):\n        return True\n',
      '', ('tests.test_decide.OnlyAPersonEnds',)),
@@ -571,8 +588,6 @@ MUTANTS = [
     ("a thread from a Lens that is not required must be readable", "kernel/derive.py",
      'th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses\n',
      'th["opened_by"]["kind"] == "lens"\n', ("tests.test_decide.Convergence",)),
-    ('a word of dropped that is no yes or no is read', 'kernel/derive.py',
-     '    if "dropped" in th and type(th["dropped"]) is not bool:\n        return True\n', '', ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ('an expired thread resolved by anyone reads past', 'kernel/derive.py',
      '            and not (th.get("expired") is True and (not th["resolved"] or queued))\n',
      '            and th.get("expired") is not True\n', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
