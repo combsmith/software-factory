@@ -31,7 +31,7 @@ BRANCH = re.compile(r"[^\x00-\x20~^:?*\[\\\x7f]{1,255}")     # a branch's name a
 DESCENDS = ("ahead", "identical")     # a compare's status where the later head descends from the earlier
 SETTLED = ("diverged", "behind")     # a compare's status where the later head never will descend (decision 1994)
 FILES = 300     # a compare's files listed at most; at that many the diff cannot be checked against them (decision 1997)
-OPENED = 100     # opening commits of one item; past it none is read (decision 0000; the Maintainer's number to set)
+OPENED = 100     # opening commits of one item; past it none is read (decision 2189; the Maintainer's number to set)
 GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 HEADER = re.compile(r"@@ -([0-9]{1,10})(?:,([0-9]{1,10}))? \+([0-9]{1,10})(?:,([0-9]{1,10}))? @@")
 NONE = {"reported_later": None, "lines_changed": None}
@@ -613,7 +613,7 @@ def _span(where) -> tuple:
 
 def contents(transport, repo: str, runs: dict, end: dict, found, read) -> dict:
     """`{commit: content id or None}` of each commit a thread a kept opener opened was opened on, but a Run's own, read
-    against `end`'s `against`, the head's taking its `final`; None past `OPENED` or with `found` None (decision 0000)."""
+    against `end`'s `against`, the head's taking its `final`; None past `OPENED` or with `found` None (decision 2189)."""
     if found is None:
         return None
     head, final, against = (end.get(k, False) if isinstance(end, dict) else False for k in ("head", "final", "against"))

@@ -38,7 +38,7 @@ UNFLOORED = ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_cannot_be_f
 LENSES = ("tests.test_adapters.ClosedItem.test_each_lens_asked_has_its_runs_read_but_only_the_owners_rulings_are_given",)
 OVERRIDDEN = ("tests.test_adapters.ClosedItem.test_a_merged_items_settled_override_is_given",)
 
-# Issue 2062, part 2: the content of each commit a kept opener's thread was opened on (decision 0000).
+# Issue 2062, part 2: the content of each commit a kept opener's thread was opened on (decision 2189).
 CONTENTS_READ = ("tests.test_adapters.Contents.test_an_opening_commit_is_its_diff_against_the_items_base_as_the_trial_recorded",)
 CONTENTS_HEAD = ("tests.test_adapters.Contents.test_the_heads_commit_takes_the_items_final_and_is_not_read",)
 CONTENTS_NONE = ("tests.test_adapters.Contents.test_a_thread_of_no_kept_opener_or_commit_or_a_runs_own_asks_nothing",)

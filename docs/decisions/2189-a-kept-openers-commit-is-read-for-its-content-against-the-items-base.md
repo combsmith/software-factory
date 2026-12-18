@@ -1,4 +1,4 @@
-# 0000. A kept opener's commit is read for its content against the item's base
+# 2189. A kept opener's commit is read for its content against the item's base
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 2062. Extends decisions 2013 and 1994, which stand as they are.
 

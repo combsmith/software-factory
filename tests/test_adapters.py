@@ -13175,7 +13175,7 @@ class ClosedItem(unittest.TestCase):
 
 class Contents(unittest.TestCase):
     """The content of each commit a kept opener's thread was opened on, against the item's base (issue 2062, decision
-    0000; trials/P-89.json, exchanges 4 and 5, and 8 and 9: its first head compared to its second and third)."""
+    2189; trials/P-89.json, exchanges 4 and 5, and 8 and 9: its first head compared to its second and third)."""
     AGAINST, COMMIT = "5cc31a1b0a527e530f8d569a04db0fa4576d96c8", "8cb0087e401bebc78c011c45954c26ef453cb80a"
     HEAD, FINAL = "000981951beb32a32e9dede7c95a34bc55150ff8", "sha256:" + "f" * 64     # the trial's fourth head
     WHOLE = {"complete": True}
