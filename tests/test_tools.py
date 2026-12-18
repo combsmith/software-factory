@@ -6484,6 +6484,7 @@ class Workflows(unittest.TestCase):
             self.assertEqual(rest, words + (["bubblewrap"] if "install" in words else []), line)
 
     def test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome(self):
+        uploads = "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
         good = (self.LIVE / "run-jobs.yml").read_text()
         self.assertEqual(check_workflows.run_jobs_problems(good), [])
         model = "          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
@@ -6496,7 +6497,7 @@ class Workflows(unittest.TestCase):
         engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         handed = good[good.index("      - name: Write the readers' cost as the run job handed"):
                       good.index("      - if: always() && needs.run.outputs.artifact != ''")]
-        applying = good[good.index("      - name: Apply the Result\n"):good.index("      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: applied\n")]
+        applying = good[good.index("      - name: Apply the Result\n"):good.index("      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        timeout-minutes: 1\n        with:\n          name: applied\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6572,10 +6573,19 @@ class Workflows(unittest.TestCase):
             "an empty cost trusted once the Engine ran": good.replace(handed, handed.replace("        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')\n        env:", "        if: always() && needs.run.outputs.cost != ''\n        env:")),
             "a cost missing passes": good.replace(handed, handed.replace("          if-no-files-found: error\n", "          if-no-files-found: ignore\n")),
             "the cost uploaded after the Result is applied": good.replace(handed, "").replace(applying, applying + handed),
-            "apply's old limit": good.replace("    timeout-minutes: 13\n    environment: factory-apply\n", "    timeout-minutes: 12\n    environment: factory-apply\n"),
-            "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
-                                                "    timeout-minutes: 33\n    environment: factory-run\n"),
+            "apply's old limit": good.replace("    timeout-minutes: 15\n    environment: factory-apply\n", "    timeout-minutes: 13\n    environment: factory-apply\n"),
+            "the job's old limit": good.replace("    timeout-minutes: 65\n    environment: factory-run\n",
+                                                "    timeout-minutes: 64\n    environment: factory-run\n"),
         }
+        # Each upload has a minute of its own, so one that hangs fails its step and apply still leaves the outcome
+        # (issue 1958): with any one's limit gone, the jobs are not the Run's.
+        upload = "%s        timeout-minutes: 1\n" % uploads
+        self.assertEqual(good.count(upload), 8)
+        at = 0
+        for n in range(8):
+            at = good.index(upload, at)
+            broken["upload %d with no limit of its own" % n] = good[:at] + uploads + good[at + len(upload):]
+            at += len(upload)
         for why, text in broken.items():
             self.assertNotEqual(text, good, why)
             self.assertTrue(caught(check_workflows.run_jobs_problems(text), "it is not the Run's jobs"), why)
@@ -6763,8 +6773,8 @@ class Workflows(unittest.TestCase):
                 ("a command after an allowed start", good.replace('-o /tmp/claude "${url}"\n', '-o /tmp/claude "${url}"; make\n')),
                 ("a version that is a path", good.replace('CLI_VERSION: "2.1.306"', 'CLI_VERSION: "2.1.306/../x"')),
                 ("a local action", good.replace("        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
-                                                " # v7.0.2\n        with:\n          name: result\n",
-                                                "        uses: ./\n        with:\n          name: result\n")),
+                                                " # v7.0.2\n        timeout-minutes: 1\n        with:\n          name: result\n",
+                                                "        uses: ./\n        timeout-minutes: 1\n        with:\n          name: result\n")),
                 ("the Engine from the head's folder", good.replace(engine_step, engine_step + "        working-directory: task/head\n")),
                 ("the Engine in another shell", good.replace(engine_step, engine_step + "        shell: bash ./x {0}\n")),
                 ("the run job's defaults", good.replace("    environment: factory-run\n", "    environment: factory-run\n"
@@ -6778,8 +6788,8 @@ class Workflows(unittest.TestCase):
                 ("the item handed on as the commit", good.replace("      commit: ${{ steps.commit.outputs.commit }}\n",
                                                                   "      commit: ${{ inputs.item }}\n")),
                 ("the commit handed on by another step", good.replace("        id: commit\n", "        id: other\n")),
-                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 64\n",
-                                                     "    runs-on: self-hosted\n    timeout-minutes: 64\n")),
+                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 65\n",
+                                                     "    runs-on: self-hosted\n    timeout-minutes: 65\n")),
                 ("the Result uploaded from the harness", good.replace("          path: result/\n", "          path: harness/\n")),
                 ("the Result downloaded into the Release's folder", good.replace(
                     "          artifact-ids: ${{ needs.run.outputs.artifact }}\n          path: result\n      - name: Verify the Result\n",
