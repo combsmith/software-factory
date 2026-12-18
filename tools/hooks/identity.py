@@ -237,7 +237,7 @@ API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input",
 DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
 DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
 # A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read passes
-# only if what precedes its first unread mark settles it: a repository and its section.
+# only if what precedes its first unread mark settles it: a repository, a section, then not actions/workflows.
 DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
 UNREAD = re.compile(r"[$`{}*?\[\\%#:~]")
 SETTLED = re.compile(r"/?repos/([^/]+/[^/]+)/([^/]+)/(?:([^/]+)/)?")
@@ -634,7 +634,7 @@ def _release_dispatch(words: list, env: dict) -> list:
     elif said[:1] == ["api"] and said[1:]:
         path, plain = said[1], not DOTTED.search(said[1])     # a dotted path's workflow and repository are unread
         found = DISPATCHES.search(path)
-        unread = PLACEHOLDER.sub("\0", URL.sub("", path))     # gh fills {owner}, {repo}, {branch}; $R may hold a /
+        unread = PLACEHOLDER.sub("\0", URL.sub("", path))     # gh fills {owner}, :owner and the like; $R may hold /
         settled = SETTLED.match(UNREAD.split(unread, 1)[0])
         if not found and plain and (_plainly(unread, ":~") or settled and (
                 settled.group(2).lower() != "actions" or (settled.group(3) or "workflows").lower() != "workflows" or (
