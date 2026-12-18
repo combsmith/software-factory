@@ -1246,6 +1246,7 @@ class OnlyAPersonEnds(unittest.TestCase):
                                  ("addressing", "security_thread_needs_person", sorted(th["id"] for th in threads),
                                   "nothing", "needs_you"), (runs, threads))
                 self.assertEqual(feed.next_actor(d, table), "maintainer")
+                self.assertEqual(feed.asked(d, table)["choices"], ["resolve_thread", "close"])
         d = go(facts(**OURS, queue=True, reviews=APPROVED, threads=stuck), REVIEWED)
         self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T3", "T2"], "dequeue"))
         # Beside it, a gate that is a Role's turn is worked first, alone, and a person's answered thread is named with it.

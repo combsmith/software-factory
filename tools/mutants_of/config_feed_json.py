@@ -41,4 +41,8 @@ MUTANTS = [
      '    {\n      "reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n      ]\n    },\n',
      '',
      ('tests.test_tools.Examples.test_every_reason_that_needs_a_person_says_what_is_asked',)),
+    ("a person is offered no way to resolve again a security thread the queue App resolved", 'config/feed.json',
+     '"reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n',
+     '"reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "close"\n',
+     ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
 ]
