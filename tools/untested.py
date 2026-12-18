@@ -425,12 +425,12 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
         if not names and not _reaches(tree, set(), modules):
             continue
-        # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it.
+        # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it. So
+        # does a class read as a case: it may be a helper only (issue 2217).
         helpers, grown = set(), True
         while grown:
             more = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                    and (name, node.name) not in cases and node.name not in helpers
-                    and _reaches(node, names | helpers, modules)}
+                    and node.name not in helpers and _reaches(node, names | helpers, modules)}
             grown, helpers = bool(more), helpers | more
         known[name] = names | helpers
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
