@@ -653,4 +653,15 @@ MUTANTS = [
     ("apply holds an opening admitted at a commit to its Intent's push", 'harness/apply.py',
      '"permitted_effects": task_.permitted(admit, intents[0])',
      '"permitted_effects": list(intents[0]["permitted_effects"])', ('tests.test_apply.Job.test_an_opening_admitted_at_a_commit_may_push_none',)),
+    # Issue 2133: each field of the work first used after the mint is refused before it, of a wrong type.
+    ('a work whose reader sends nothing is given', 'harness/apply.py',
+     'callable(getattr(work["reader"], "send", None))', 'work["reader"] is not None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work whose runs are no read of them is given', 'harness/apply.py',
+     'type(work["runs"]) is dict', 'work["runs"] is not None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work whose branch head is any text is given', 'harness/apply.py',
+     'isinstance(head, str) and sending.SHA.fullmatch(head) is not None', 'isinstance(head, str)', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work judged by a contract of any length is given', 'harness/apply.py',
+     'type(contract) is tuple and len(contract) == 2', 'type(contract) is tuple', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work judged by a list is given', 'harness/apply.py',
+     'type(contract) is tuple and len(contract) == 2', 'len(contract) == 2', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
 ]
