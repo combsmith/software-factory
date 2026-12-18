@@ -13098,6 +13098,7 @@ elif url.endswith("/access_tokens"):
     granted = {"permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"},
                "repository_selection": "selected", "repositories": [{"full_name": os.environ["STANDIN_REPO"]}]}
     granted.update(json.loads(os.environ.get("STANDIN_GRANTED", "{}")))
+    granted = {name: value for name, value in granted.items() if value != "(left out)"}
     print("HTTP/2.0 201 Created\r\nContent-Type: application/json\r\n\r\n" + json.dumps(dict(granted, token="''' + "ghs_" + "S" * 36 + r'''", expires_at="2026-10-22T00:00:00Z")))
 else:
     print("HTTP/2.0 404 Not Found\r\n\r\n{}")
@@ -13270,6 +13271,10 @@ esac
                               ("an empty list of repos", {"repositories": []}),
                               ("the factory first, then the canary", {"repositories": [{"full_name": "combsmith/software-factory"}, canary]}),
                               ("no selection said", {"repository_selection": None}),
+                              # A member left out is not one said null, nor one taken as asked.
+                              ("no repos member", {"repositories": "(left out)"}),
+                              ("no selection member", {"repository_selection": "(left out)"}),
+                              ("no permissions member", {"permissions": "(left out)"}),
                               ("another repo alone", {"repositories": [{"full_name": "combsmith/software-factory"}]}),
                               ("a permission more", {"permissions": {"contents": "write", "metadata": "read",
                                                                      "pull_requests": "write", "workflows": "write"}}),
@@ -13332,7 +13337,8 @@ esac
                               (head + '[{"token": "%s"}]' % token, token), (head + '{"token": null}', ""),
                               # A member named twice, at the top or within, says two things (issue 2098).
                               (head + '{"token": "%s", "a": 1, "a": 2}' % token, token),
-                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "write"}}' % token, token)):
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "write"}}' % token, token),
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "read"}}' % token, token)):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
             ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)
