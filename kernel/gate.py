@@ -24,12 +24,12 @@ def is_person(actor) -> bool:
 def closed(th: dict) -> bool:
     """Whether a thread was resolved by someone who may close it (L-17).
 
-    A person's thread is closed only by that person. A Lens's is closed only by a person, or by the queue App on that
-    Lens's accepted ruling (issue 389): the Lens judges, and resolving the thread is the Kernel's act, which the queue
-    App carries out; or, for a thread whose Run's record is past retention, by the queue App once a later review by that
-    Lens has superseded it, with no ruling, since its Finding is gone (issue 420). So no Role decides a Finding about its own work, the author agent resolving the threads that hold
-    it closes none, and nor does the Lens's own App. Resolved by anyone else, a thread stays open. A thread that gates
-    nothing is closed by whoever resolves it.
+    A person's thread is closed only by that person. A Lens's is closed by a person, or by the queue App doing the
+    Kernel's act: on that Lens's accepted ruling (issue 389), or once a later review by that Lens superseded an expired
+    Run's thread, with no ruling, since its Finding is gone (issue 420). Only a person closes a security Finding's
+    thread a Lens opened, whatever its ruling (decision 1954). So no Role decides a Finding about its own work: not the
+    author agent, nor the Lens's own App. Anyone else's resolution leaves a thread open. A thread that gates nothing is
+    closed by whoever resolves it.
     """
     if not th["resolved"]:
         return False
@@ -37,6 +37,8 @@ def closed(th: dict) -> bool:
     if is_person(opener):
         return is_person(by) and by["name"] == opener["name"]
     if opener["kind"] == "lens":
+        if by["kind"] == "queue" and th.get("category") == SECURITY:
+            return False
         return is_person(by) or (by["kind"] == "queue" and (th["ruling"] == "accepted" or th.get("superseded") is True))
     return True
 

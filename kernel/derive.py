@@ -497,7 +497,7 @@ def required_model_lenses(facts: dict, config: dict) -> list:
 
 def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool:
     """Whether a thread cannot be read whole: who opened it, whether it is resolved and by whom, the Lens's ruling on
-    it, or, on a required Lens's open thread, its category or severity.
+    it, or, on a required Lens's open thread, its category or severity, and on one the queue App resolved, its category.
 
     Who opened and who resolved a thread, and the ruling, decide whether it is closed (closed), so a thread with any of
     them unread could be a person's, or a Lens's, left open. Who resolved a thread belongs to a resolved one alone, as
@@ -514,12 +514,13 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
     # What the port says of a later review is a yes or a no, while `facts/1` carries the word.
     if "dropped" in th and type(th["dropped"]) is not bool:
         return True
-    # An expired Run's open thread has no category to read, and gates as if it were a security Finding (as_read, issue
-    # 420), open or resolved by the queue App ahead of the review that lets it close. One resolved by anyone else is not
-    # the queue App's to resolve, and stays unreadable.
-    return (not closed(th) and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses
-            and not (th.get("expired") is True and (not th["resolved"] or th["resolved_by"]["kind"] == "queue"))
-            and (th.get("category") not in t.CATEGORIES or th.get("severity") not in t.SEVERITIES))
+    # The queue App closes by category, so it is read (issue 1972). An expired Run's thread has none and gates as a
+    # security Finding (as_read), open or resolved by the queue App; by another who may not close it, it
+    # is unreadable.
+    queued = th["resolved"] and th["resolved_by"]["kind"] == "queue"
+    return ((not closed(th) or queued) and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] in lenses
+            and not (th.get("expired") is True and (not th["resolved"] or queued))
+            and (th.get("category") not in t.CATEGORIES or (not closed(th) and th.get("severity") not in t.SEVERITIES)))
 
 
 def unreadable_threads(facts: dict, config: dict) -> list:

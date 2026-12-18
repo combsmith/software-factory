@@ -1181,9 +1181,54 @@ class OnlyAPersonEnds(unittest.TestCase):
         # The other side: the queue App on the accepted ruling, or a person with write access whatever the ruling,
         # closes it.
         for who, ruling in ((QUEUE_APP, "accepted"), (MAINTAINER, None), (COLLEAGUE, "rejected")):
-            for th in (thread(resolved=True, resolved_by=who, ruling=ruling),
-                       thread(severity=None, category=None, resolved=True, resolved_by=who, ruling=ruling)):
-                self.assertEqual(go(facts(threads=[th]), REVIEWED)["action"], "issue_approval", (who, ruling))
+            th = thread(resolved=True, resolved_by=who, ruling=ruling)
+            self.assertEqual(go(facts(threads=[th]), REVIEWED)["action"], "issue_approval", (who, ruling))
+        # A person's resolution closes a thread whatever it says; the queue App's turns on its category (issue 1972).
+        for who, ruling in ((MAINTAINER, None), (COLLEAGUE, "rejected")):
+            th = thread(severity=None, category=None, resolved=True, resolved_by=who, ruling=ruling)
+            self.assertEqual(go(facts(threads=[th]), REVIEWED)["action"], "issue_approval", (who, ruling))
+
+    def test_a_security_findings_thread_the_queue_app_resolved_stays_open(self):  # issue 1972
+        # No security Finding's thread is the Kernel's to resolve (decision 1954), so the queue App's resolution of one
+        # closes nothing, whatever ruling the facts carry; a person's still closes it. Before, an accepted ruling closed it.
+        for ruling, severity in (("accepted", "blocking"), ("accepted", "major"), ("accepted", "minor"), ("accepted", "info"),
+                                 (None, "minor"), ("rejected", "minor")):
+            th = thread(category="security", severity=severity, resolved=True, resolved_by=QUEUE_APP, ruling=ruling)
+            d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), th)
+            d = go(facts(queue=True, reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["reason"], d.get("action")), ("gate_open", "dequeue"), th)
+        # Still open, its severity is read too, null or missing.
+        th = thread(category="security", severity=None, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+        for th in (th, {k: v for k, v in th.items() if k != "severity"}):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=[th]), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d.get("action")),
+                                 (None, "thread_unreadable", ["T1"], "dequeue" if queue else None), th)
+        # Whether the queue App's resolution closes a thread turns on its category, so one it cannot read defers.
+        for category in ("Security", " security", "SECURITY", None, 1, "bogus"):
+            th = thread(category=category, resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+            d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), category)
+        th = thread(resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+        d = go(facts(reviews=APPROVED, threads=[{k: v for k, v in th.items() if k != "category"}]), REVIEWED)
+        self.assertEqual(d["reason"], "thread_unreadable")
+        # So does one its category or severity leaves unread, approved, queued or neither.
+        for th in (dict(th, category=None, severity=None), dict(th, category="functional", severity=None, ruling="rejected")):
+            for given, action in (({}, None), ({"reviews": APPROVED}, None), ({"queue": True, "reviews": APPROVED}, "dequeue")):
+                d = go(facts(threads=[th], **given), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d.get("action")), (None, "thread_unreadable", action), th)
+        # An advisory Lens's thread gates nothing, so its category is not read.
+        th = thread(kind="lens", name="coderabbit", category=None, severity=None, resolved=True, resolved_by=QUEUE_APP)
+        self.assertEqual(go(facts(reviews=APPROVED, threads=[th]), REVIEWED)["action"], "enqueue")
+        # The other side: another category's thread the queue App resolved on its accepted ruling, or a security one a
+        # person resolved, is closed.
+        for th in (thread(category="functional", resolved=True, resolved_by=QUEUE_APP, ruling="accepted"),
+                   thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling=None),
+                   thread(category="security", resolved=True, resolved_by=MAINTAINER, ruling="accepted"),
+                   thread(category="security", resolved=True, resolved_by=COLLEAGUE, ruling="rejected")):
+            d = go(facts(reviews=APPROVED, threads=[th]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d.get("action")), ("converged", "approved", "enqueue"), th)
 
     def test_a_thread_whose_ruling_cannot_be_read_defers(self):  # issue 389
         # A ruling decides whether the queue App's resolution closes a Lens's thread, so one missing, or a word the
@@ -1414,7 +1459,7 @@ class OnlyAPersonEnds(unittest.TestCase):
             self.assertEqual((d["state"], d["reason"]), (None, "facts_incomplete"), odd)
         # A mark the facts arrive with is no fact: only the Kernel's reading makes one, of each thread by its place, so a
         # thread that shares an expired one's id takes none of its marks.
-        rejected = thread(tid="T8", category="security", severity="minor", ruling="rejected", resolved=True,
+        rejected = thread(tid="T8", category="functional", severity="major", ruling="rejected", resolved=True,
                           resolved_by=dict(QUEUE_APP))
         for marks in ({"superseded": True}, {"expired": True, "superseded": True}):
             d = go(facts(threads=[dict(rejected, **marks)]), [old, fresh])
@@ -2247,8 +2292,10 @@ class Convergence(unittest.TestCase):
             for severity in ("blocking", "major", "minor", "info"):
                 d = go(facts(threads=[thread(severity=severity, category=category)]), REVIEWED)
                 self.assertNotEqual(d["reason"], "thread_unreadable", (category, severity))
-        resolved = thread(severity=None, category=None, resolved=True)
-        self.assertEqual(go(facts(threads=[resolved]), REVIEWED)["state"], "converged")
+        # One resolved is not read, but for the category of one the queue App resolved, which decides whether it closes.
+        for resolved in (thread(severity=None, category=None, resolved=True, resolved_by=MAINTAINER),
+                         thread(severity=None, resolved=True)):
+            self.assertEqual(go(facts(threads=[resolved]), REVIEWED)["state"], "converged", resolved)
         # A Lens that is not required gates nothing, and may write both only as prose; a person's thread has no
         # severity, and gates whatever it says.
         advisory = thread(name="coderabbit", can_write=False, severity=None, category=None)
