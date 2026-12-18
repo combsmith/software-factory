@@ -1,0 +1,647 @@
+{
+ "schema": "trial/1",
+ "trial": "P-109",
+ "question": "In the canary, with `actions/upload-artifact` at cf430e030ddbb5b0abf93d22962f4752f3646cd9 (v7.0.2): when a job uploads three artifacts and a last step of that job, under `if: always()` and holding no secret, has a name that is an expression of the three uploads' `artifact-id` outputs, does the REST answer for the run's jobs give that step's name as evaluated, with the three ids in it, whole; and does a re-run of the workflow give the new attempt's step the ids of that attempt's own uploads? (issue 2071)",
+ "pass": "Stated before the run, from the Factory Builder's ruling of 2026-12-18 on issue 2071, after the Solution Architect's: a later read could take what a job uploaded by the ids the job itself named. Pass if, for the first attempt and for a re-run of all the jobs as the second, `GET /repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs` answers with the last step's name holding three numbers, each the id of an artifact of its name that `GET /repos/{repo}/actions/runs/{run_id}/artifacts?name={name}` lists once that attempt has completed, none cut short, and the second attempt's three differ from the first's. A fail means the ids cannot be read from the step's name, and a job of its own, needing the uploading job, is tried in its place. Recorded, deciding nothing: the step's name as the jobs answer gives it, and its length; what the list by each name holds after each attempt; the name a step shows while it is queued. Not asked: a self-hosted runner; a re-run of the failed jobs alone; a name longer than three ids need. Every read is through the Maintainer's login in the canary alone. The runs are of a trial workflow on the branch `trial/p-109`, with no secret. The branch and its runs are deleted after the run.",
+ "repo": "combsmith/software-factory-canary",
+ "ran_at": "2026-12-18T08:11:27Z",
+ "exchanges": [
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/1/jobs (gh api, at 2026-12-18T08:11:38Z): attempt 1's jobs as first read, once the run was listed (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:38 GMT",
+     "x-github-request-id": "E82A:26068E:ABFCA3:1ED91D9:6B24EABA"
+    },
+    "body": {
+     "total_count": 1,
+     "jobs": [
+      {
+       "id": 154997583941,
+       "run_id": 50254493501,
+       "run_attempt": 1,
+       "name": "apply",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T08:11:30Z",
+       "completed_at": "2026-12-18T08:11:37Z",
+       "steps": [
+        {
+         "number": 1,
+         "name": "Set up job",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "name": "Write three small records",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 5,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 6,
+         "name": "sealed applied=17207946953 outcome=17208500995 advice-cost=17206953134",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 7,
+         "name": "Complete job",
+         "status": "completed",
+         "conclusion": "success"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/1/jobs (gh api, at 2026-12-18T08:11:39Z): attempt 1's jobs once it completed (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:39 GMT",
+     "x-github-request-id": "E82D:FF5B5:A5A564:1DA98AE:6B24EABB"
+    },
+    "body": {
+     "total_count": 1,
+     "jobs": [
+      {
+       "id": 154997583941,
+       "run_id": 50254493501,
+       "run_attempt": 1,
+       "name": "apply",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T08:11:30Z",
+       "completed_at": "2026-12-18T08:11:37Z",
+       "steps": [
+        {
+         "number": 1,
+         "name": "Set up job",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "name": "Write three small records",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 5,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 6,
+         "name": "sealed applied=17207946953 outcome=17208500995 advice-cost=17206953134",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 7,
+         "name": "Complete job",
+         "status": "completed",
+         "conclusion": "success"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=applied&per_page=100 (gh api, at 2026-12-18T08:11:39Z): the list by name applied once attempt 1 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:39 GMT",
+     "x-github-request-id": "E82E:296CDF:A946:1E99B:6B24EABB"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17207946953,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNzk0Njk1Mw==",
+       "name": "applied",
+       "size_in_bytes": 155,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207946953",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207946953/zip",
+       "expired": false,
+       "digest": "sha256:b9c3bc2dc551c9b195f57cb8165ea8268ba8a1518ee6d527e75927c16e6bbc65",
+       "created_at": "2026-12-18T08:11:33Z",
+       "updated_at": "2026-12-18T08:11:33Z",
+       "expires_at": "2027-03-18T08:11:28Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=outcome&per_page=100 (gh api, at 2026-12-18T08:11:40Z): the list by name outcome once attempt 1 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:40 GMT",
+     "x-github-request-id": "E82F:3911B8:A8E715:1E486C0:6B24EABC"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17208500995,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwODUwMDk5NQ==",
+       "name": "outcome",
+       "size_in_bytes": 155,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17208500995",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17208500995/zip",
+       "expired": false,
+       "digest": "sha256:e693ec602de78bc11956fc97dfc1bbf6ab6e97d25f4a0bbbf26f23e38ffc044b",
+       "created_at": "2026-12-18T08:11:34Z",
+       "updated_at": "2026-12-18T08:11:34Z",
+       "expires_at": "2027-03-18T08:11:28Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=advice-cost&per_page=100 (gh api, at 2026-12-18T08:11:40Z): the list by name advice-cost once attempt 1 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:40 GMT",
+     "x-github-request-id": "E830:9569:A4739D:1D88DD8:6B24EABC"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17206953134,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNjk1MzEzNA==",
+       "name": "advice-cost",
+       "size_in_bytes": 163,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17206953134",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17206953134/zip",
+       "expired": false,
+       "digest": "sha256:097acc74c6dce38de83ef7bb675e73abe62407afb8c6e1f0543dc11393f5c88c",
+       "created_at": "2026-12-18T08:11:36Z",
+       "updated_at": "2026-12-18T08:11:36Z",
+       "expires_at": "2027-03-18T08:11:28Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/2/jobs (gh api, at 2026-12-18T08:11:45Z): attempt 2's jobs as first read, 4 seconds after the run_started_at of that attempt; the request for the re-run of all the jobs is not kept (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:45 GMT",
+     "x-github-request-id": "E833:318F8A:9C9C05:1C28003:6B24EAC1"
+    },
+    "body": {
+     "total_count": 1,
+     "jobs": [
+      {
+       "id": 154997704523,
+       "run_id": 50254493501,
+       "run_attempt": 2,
+       "name": "apply",
+       "status": "queued",
+       "conclusion": null,
+       "started_at": "2026-12-18T08:11:43Z",
+       "completed_at": null,
+       "steps": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/2/jobs (gh api, at 2026-12-18T08:11:56Z): attempt 2's jobs once it completed (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:56 GMT",
+     "x-github-request-id": "E842:3E4B61:9F4E48:1C97E10:6B24EACC"
+    },
+    "body": {
+     "total_count": 1,
+     "jobs": [
+      {
+       "id": 154997704523,
+       "run_id": 50254493501,
+       "run_attempt": 2,
+       "name": "apply",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T08:11:45Z",
+       "completed_at": "2026-12-18T08:11:51Z",
+       "steps": [
+        {
+         "number": 1,
+         "name": "Set up job",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "name": "Write three small records",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 5,
+         "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 6,
+         "name": "sealed applied=17207541462 outcome=17206544232 advice-cost=17207356806",
+         "status": "completed",
+         "conclusion": "success"
+        },
+        {
+         "number": 7,
+         "name": "Complete job",
+         "status": "completed",
+         "conclusion": "success"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=applied&per_page=100 (gh api, at 2026-12-18T08:11:57Z): the list by name applied once attempt 2 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:57 GMT",
+     "x-github-request-id": "E843:1BDBFE:A8C5C6:1E34B4A:6B24EACD"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17207541462,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNzU0MTQ2Mg==",
+       "name": "applied",
+       "size_in_bytes": 155,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207541462",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207541462/zip",
+       "expired": false,
+       "digest": "sha256:19ed5d6b4f7966120d06a6c93b853cec220821d17ec1e8fddaaf8dfb87b51cd7",
+       "created_at": "2026-12-18T08:11:47Z",
+       "updated_at": "2026-12-18T08:11:47Z",
+       "expires_at": "2027-03-18T08:11:42Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=outcome&per_page=100 (gh api, at 2026-12-18T08:11:57Z): the list by name outcome once attempt 2 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:57 GMT",
+     "x-github-request-id": "E844:101F08:9BF02E:1BFB325:6B24EACD"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17206544232,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNjU0NDIzMg==",
+       "name": "outcome",
+       "size_in_bytes": 155,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17206544232",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17206544232/zip",
+       "expired": false,
+       "digest": "sha256:8669ce66e2412e1ba8710c24ad6543c4904cbcdf25c0332ecc9a945929ceedd2",
+       "created_at": "2026-12-18T08:11:48Z",
+       "updated_at": "2026-12-18T08:11:48Z",
+       "expires_at": "2027-03-18T08:11:42Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/artifacts?name=advice-cost&per_page=100 (gh api, at 2026-12-18T08:11:58Z): the list by name advice-cost once attempt 2 completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:58 GMT",
+     "x-github-request-id": "E845:1229E0:A2F48F:1D3AA84:6B24EACE"
+    },
+    "body": {
+     "total_count": 1,
+     "artifacts": [
+      {
+       "id": 17207356806,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNzM1NjgwNg==",
+       "name": "advice-cost",
+       "size_in_bytes": 163,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207356806",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17207356806/zip",
+       "expired": false,
+       "digest": "sha256:167d4a972ccd4fa7e456c9941635e6ddc42da25dcacd24bed2a77e99895f0652",
+       "created_at": "2026-12-18T08:11:50Z",
+       "updated_at": "2026-12-18T08:11:50Z",
+       "expires_at": "2027-03-18T08:11:42Z",
+       "workflow_run": {
+        "id": 50254493501,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-109",
+        "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501 (gh api, at 2026-12-18T08:11:58Z): the run of p109-step-name (of the run, id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:58 GMT",
+     "x-github-request-id": "E847:298DC0:A28CBB:1D2EFC2:6B24EACE"
+    },
+    "body": {
+     "id": 50254493501,
+     "name": "p109-step-name",
+     "path": ".github/workflows/p109-step-name.yml",
+     "head_branch": "trial/p-109",
+     "head_sha": "727cdf7edadcca78afcab1ba7ce53a3d4af0f128",
+     "event": "push",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 2,
+     "run_number": 1,
+     "created_at": "2026-12-18T08:11:27Z",
+     "updated_at": "2026-12-18T08:11:52Z",
+     "run_started_at": "2026-12-18T08:11:41Z"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p109-step-name.yml?ref=727cdf7edadcca78afcab1ba7ce53a3d4af0f128 (gh api, at 2026-12-18T08:11:59Z): the trial's workflow, read after the run at its head_sha (the whole file is kept)",
+    "headers": {
+     "accept": "application/vnd.github.raw"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 08:11:59 GMT",
+     "x-github-request-id": "E84A:155C6D:A45A08:1D92F4D:6B24EACF"
+    },
+    "body": "# Platform trial P-109 (combsmith/software-factory#2071): does the jobs answer give a step's name as evaluated, when\n# that name is an expression of three uploads' artifact ids, and does a re-run carry its own? No secret.\nname: p109-step-name\non:\n  push:\n    branches: [\"trial/p-109\"]\n    paths: [\".github/workflows/p109-step-name.yml\"]\npermissions: {}\njobs:\n  apply:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Write three small records\n        run: |\n          mkdir -p a b c\n          echo \"{\\\"attempt\\\": $GITHUB_RUN_ATTEMPT}\" > a/applied.json\n          echo \"{\\\"attempt\\\": $GITHUB_RUN_ATTEMPT}\" > b/outcome.json\n          echo \"{\\\"attempt\\\": $GITHUB_RUN_ATTEMPT}\" > c/advice-cost.json\n      - id: applied\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: applied\n          path: a/applied.json\n          overwrite: true\n      - id: outcome\n        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: outcome\n          path: b/outcome.json\n          overwrite: true\n      - id: cost\n        if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: advice-cost\n          path: c/advice-cost.json\n          overwrite: true\n      - name: sealed applied=${{ steps.applied.outputs.artifact-id }} outcome=${{ steps.outcome.outputs.artifact-id }} advice-cost=${{ steps.cost.outputs.artifact-id }}\n        if: always()\n        run: \"true\""
+   }
+  }
+ ],
+ "removed": [
+  "exchanges[0].request.headers.authorization",
+  "exchanges[1].request.headers.authorization",
+  "exchanges[2].request.headers.authorization",
+  "exchanges[3].request.headers.authorization",
+  "exchanges[4].request.headers.authorization",
+  "exchanges[5].request.headers.authorization",
+  "exchanges[6].request.headers.authorization",
+  "exchanges[7].request.headers.authorization",
+  "exchanges[8].request.headers.authorization",
+  "exchanges[9].request.headers.authorization",
+  "exchanges[10].request.headers.authorization",
+  "exchanges[11].request.headers.authorization"
+ ],
+ "verdict": "pass"
+}
