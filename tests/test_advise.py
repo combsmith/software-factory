@@ -1221,8 +1221,8 @@ class Advise(unittest.TestCase):
         self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
                          (2, None))
         # Whatever the answer's status or the act it answers: a rate limit, or a polling read (issue 2084).
-        limited = dict(LIMITED, body=dict(LIMITED["body"], model="another-model"))
-        for first, asks in (([limited], 3), ([response("queued", ""), response("in_progress", "", model="another-model")], 2)):
+        elsewhere = dict(LIMITED, body=dict(LIMITED["body"], model="another-model"))
+        for first, asks in (([elsewhere], 3), ([response("queued", ""), response("in_progress", "", model="another-model")], 2)):
             self.assertEqual(spent(advised(first + [response(), completion()])[1]), (asks, None), first)
         with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
             self.assertEqual(spent(advised([response("queued", "", model="another-model"), RuntimeError("boom"),
