@@ -5,21 +5,23 @@ Nothing here reaches the network: the transport is a stand-in that keeps what it
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import hashlib
 import io
 import json
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 from unittest import mock
 
-from adapters import azure
+from adapters import artifacts, azure
 from controller import advisory
-from harness import advise, shared, steps, unasked
+from harness import advise, handed, shared, steps, unasked
 from tests import support
 from tools import jsonschema_lite
 
@@ -1165,6 +1167,8 @@ class Advise(unittest.TestCase):
         self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.25}, None)), (2, 0.250001))
         # Each billed cost is summed at its own whole millionths, so a float's noise in the sum is never billed.
         self.assertEqual(cost(({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)), (2, 0.3))
+        # A bill's float product may fall under its whole millionths: 0.000249 is 248.99999999999997 of them (issue 2084).
+        self.assertEqual(cost(({"asks": 1, "cost_usd": 0.000249}, None)), (1, 0.000249))
         self.assertEqual(cost((unknown, small), ({"asks": 1, "cost_usd": 0.1}, None), ({"asks": 1, "cost_usd": 0.2}, None)),
                          (3, 0.300001))
         # Worst cases are summed exactly before the sum is counted up: two halves of a millionth are one.
@@ -1218,6 +1222,10 @@ class Advise(unittest.TestCase):
         # So is a reader shown another model before its answer named its own, or that has no Result after it.
         self.assertEqual(spent(advised([response("queued", "", model="another-model"), response(), completion()])[1]),
                          (2, None))
+        # Whatever the answer's status or the act it answers: a rate limit, or a polling read (issue 2084).
+        elsewhere = dict(LIMITED, body=dict(LIMITED["body"], model="another-model"))
+        for first, asks in (([elsewhere], 3), ([response("queued", ""), response("in_progress", "", model="another-model")], 2)):
+            self.assertEqual(spent(advised(first + [response(), completion()])[1]), (asks, None), first)
         with mock.patch.object(advise.advice, "unasked", side_effect=[mock.DEFAULT] * 2 + [ValueError("none")]):
             self.assertEqual(spent(advised([response("queued", "", model="another-model"), RuntimeError("boom"),
                                             response("cancelled", ""), completion()])[1]), (2, None))
@@ -1527,8 +1535,9 @@ class Advise(unittest.TestCase):
                                                                        clock=clock, sleep=clock.sleep)), \
                     mock.patch.object(sys, "stdout", io.StringIO()):
                 self.assertEqual(advise.main(["task", "advice"], dict(KEYED, GITHUB_OUTPUT=str(output))), 0)
-            said = output.read_text()
-            self.assertEqual(said.count("\n"), 1)
+            said = "".join(line for line in output.read_text().splitlines(True) if not line.startswith("cost="))
+            self.assertEqual(said.count("\n"), 1)     # beside the cost's two lines (issue 1846), which stay
+            self.assertEqual(len([line for line in output.read_text().splitlines() if line.startswith("cost=")]), 2)
             self.assertTrue(said.startswith("digests=") and said.endswith("\n"), said)
             digests = json.loads(said[len("digests="):])
             self.assertEqual(digests, {lens: (base / "advice" / ("advice.%s.sha256" % lens)).read_text().strip()
@@ -1560,6 +1569,52 @@ class Advise(unittest.TestCase):
                     self.assertEqual(advise.main(["task", "advice"], env), 0)
                 self.assertEqual(said.getvalue() == "", env != {"GITHUB_OUTPUT": where}, env)
             self.assertEqual(os.listdir(where), [])
+
+
+    def test_the_step_hands_on_the_runs_cost_before_its_first_ask_and_again_as_it_ends(self):  # issue 1846
+        # `apply` uploads the output `cost` over the run job's `advice-cost`. A stopped step hands on its last line
+        # (trial P-104), so the worst case goes before any ask; each line is the file's as it then stands.
+        for answers, stops in (([response(), completion()], None), ([KeyboardInterrupt()], KeyboardInterrupt), ([], None)):
+            with tempfile.TemporaryDirectory() as where:
+                base, seen = pathlib.Path(where), []
+                output = base / "output"
+
+                def lines():
+                    said = output.read_text() if output.exists() else ""
+                    self.assertTrue(all(line.startswith("cost=") for line in said.splitlines()), said)
+                    return [json.loads(line[len("cost="):]) for line in said.splitlines()]
+                folder(base, ask=bool(answers))
+                clock, stand_in = Clock(), Azure(answers, lambda: seen.append((lines(), cost_in(base))))
+                with contextlib.ExitStack() as stack:
+                    if stops:
+                        stack.enter_context(self.assertRaises(stops))
+                    advise.job("task", "advice", dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)), base=base,
+                               transport=stand_in, clock=clock, sleep=clock.sleep)     # as in a workflow
+                worst = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": cost_in(base)["release"],
+                         "asks": 4, "cost_usd": None}
+                if answers:
+                    self.assertEqual(seen[0], ([worst], worst))
+                    self.assertEqual(lines()[:1], [worst])
+                self.assertEqual(len(lines()), 2 if answers else 1)
+                self.assertEqual(lines()[-1], cost_in(base))
+                if stops:
+                    self.assertEqual(spent(lines()[-1]), (1, None))
+        # An output that cannot be written raises before any ask: nothing is asked, and the file is not written.
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base)
+            stand_in = Azure([response(), completion()])
+            with self.assertRaises(OSError):
+                advise.job("task", "advice", dict(KEYED, GITHUB_OUTPUT=where), base=base, transport=stand_in,
+                           clock=Clock(), sleep=Clock().sleep)
+            self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))     # nor is the file written
+        for env in (dict(KEYED, GITHUB_ACTIONS="true"), dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT="")):
+            with tempfile.TemporaryDirectory() as where:     # nor in a workflow with no output
+                base, stand_in = pathlib.Path(where), Azure([response(), completion()])
+                folder(base)
+                with self.assertRaises(OSError):
+                    advise.job("task", "advice", env, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))
 
 
 class Unwritable:
@@ -1656,6 +1711,62 @@ class Unasked(unittest.TestCase):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             os.chdir(here)
             self.assertEqual(os.listdir(where), [])
+
+
+class Handed(unittest.TestCase):
+    def test_apply_writes_the_cost_the_run_job_handed_on_as_it_is(self):  # issue 1846
+        # `apply` uploads the run job's output `cost` from this file over the `advice-cost` found by name. The step
+        # judges nothing: one that breaks advice-cost/1, or is past what the pass reads, is read as no cost there.
+        started = os.getcwd()
+        self.addCleanup(os.chdir, started)     # started in a folder of its own, so a write beside it is seen
+        for said in ('{"asks":4,"cost_usd":null}', "not a cost", "x" * 5000, "\u00e9t\u00e9", '{"asks":0}' + " " * 5000, "\udc80"):
+            with tempfile.TemporaryDirectory() as where:
+                data = said.encode("utf-8", "surrogateescape")     # as the runner's environment gave it
+                os.mkdir(os.path.join(where, "job"))
+                os.chdir(os.path.join(where, "job"))                # into the folder the job starts in
+                try:
+                    told = handed.job({"COST": said})
+                finally:
+                    os.chdir(started)                               # out before the folder goes
+                self.assertEqual(told, "advice-cost.json %d bytes" % len(data))
+                self.assertEqual((os.listdir(where), os.listdir(os.path.join(where, "job")),
+                                  (pathlib.Path(where) / "job" / "cost" / "advice-cost.json").read_bytes()),
+                                 (["job"], ["cost"], data))
+        # None handed on: the runner may have dropped it, so the worst case, a document that is no cost (decision 2135),
+        # never asks 0 with no cost, which the pass counts as nought.
+        self.assertTrue(shared.errors(json.loads(handed.WORST), "advice-cost"))
+        for env in ({}, {"COST": ""}):
+            with tempfile.TemporaryDirectory() as where:
+                with mock.patch.object(sys, "stdout", io.StringIO()) as out:
+                    self.assertEqual(steps.run(handed.job, env, where), 0, env)
+                self.assertEqual(out.getvalue(), "advice-cost.json 26 bytes\n", env)
+                self.assertEqual(pathlib.Path(where, "cost", "advice-cost.json").read_bytes(), handed.WORST, env)
+        self.assertEqual(handed.WORST, b'{"schema":"advice-cost/1"}')
+        with mock.patch.object(artifacts, "read", return_value=(handed.WORST, True)):     # as the pass reads it
+            self.assertEqual(artifacts.advice_cost(None, "o/r", 1, "r_01JA7Q", 1), (None, False))
+        self.assertEqual(advisory._own({"status": "completed", advisory.COST: None}, 7.5), 7.5)     # at the worst case
+        # A folder or file already there fails the step, and the upload after it is skipped.
+        for there in ("cost", "cost/advice-cost.json"):
+            with tempfile.TemporaryDirectory() as where:
+                os.makedirs(os.path.join(where, "cost"))
+                if there == "cost/advice-cost.json":     # a file of the checkout's, left as it was
+                    pathlib.Path(where, there).write_bytes(b'{"asks":0}')
+                with mock.patch.object(sys, "stdout", io.StringIO()) as out:
+                    self.assertEqual(steps.run(handed.job, {"COST": "{}"}, where), 1, there)
+                self.assertEqual(out.getvalue(), "out_exists\n", there)
+                file = pathlib.Path(where, "cost", "advice-cost.json")
+                self.assertEqual(file.read_bytes() if file.is_file() else None,
+                                 b'{"asks":0}' if there == "cost/advice-cost.json" else None, there)
+        # As the workflow runs it: the module takes `COST` from its environment, and a write refused exits non-zero.
+        for said, there, status in (('{"asks":4,"cost_usd":null}', False, 0), ('{"asks":4,"cost_usd":null}', True, 1)):
+            with tempfile.TemporaryDirectory() as where:
+                if there:
+                    os.makedirs(os.path.join(where, "cost"))
+                done = subprocess.run([sys.executable, "-B", "-m", "harness.handed"], cwd=where, capture_output=True,
+                                      env={"COST": said, "PYTHONPATH": str(ROOT)}, timeout=60, check=False)
+                self.assertEqual(done.returncode, status, done.stderr)
+                file = pathlib.Path(where, "cost", "advice-cost.json")
+                self.assertEqual(file.read_bytes() if file.is_file() else None, None if there else said.encode())
 
 
 if __name__ == "__main__":

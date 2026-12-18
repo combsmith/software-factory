@@ -121,7 +121,17 @@ GH_API_READING = {"--jq", "-q", "--paginate", "--include", "-i", "--silent", "--
                   "--verbose", "-H", "--header", "-p", "--preview"}
 GH_READS = (["pr", "view"], ["pr", "list"], ["pr", "checks"], ["pr", "diff"], ["pr", "status"], ["issue", "view"], ["issue", "list"],
             ["run", "view"], ["run", "list"], ["release", "view"], ["release", "list"], ["repo", "view"], ["workflow", "view"],
-            ["workflow", "list"], ["label", "list"], ["auth", "status"])
+            ["workflow", "list"], ["label", "list"], ["auth", "status"], ["issue", "status"], ["run", "watch"],
+            ["repo", "list"], ["gist", "view"], ["gist", "list"], ["secret", "list"], ["variable", "list"],
+            ["variable", "get"], ["ruleset", "list"], ["ruleset", "view"], ["ruleset", "check"], ["cache", "list"],
+            ["org", "list"], ["auth", "switch"], ["auth", "setup-git"])
+# gh's commands that write nothing to GitHub. Any other is a write (issue 1949), alias and extension among them.
+GH_LOCAL = {"config", "help", "version", "completion", "search", "status", "browse"}
+# gh's options that take no value, so the word after one is the command's own: gh repo delete --yes HOST/O/R.
+GH_BOOLEAN = {"--yes", "--squash", "--merge", "--rebase", "--auto", "--admin", "--delete-branch", "-i", "--include",
+              "--paginate", "--silent", "--web", "-w", "--draft"}
+# The host a repository given to gh's -R names, as gh reads it: a URL, git's user@HOST:path, or HOST/OWNER/REPO.
+GH_REPO_HOST = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/?#]*@)?([^:/?#]+)|(?:[^@/:]+@)?([^/:]+):(?!//)|([^/:]+)/[^/]+/")
 # Where a program that only prints sends what it prints, and is still read as printing it: nowhere a script reads.
 PRINTED_TO = {"/dev/null"}
 WRITE_TEXT = re.compile(r"\bgit\b[\s\S]*\b(%s)\b|\bgh\b[\s\S]*\b(pr|release|api)\b" % "|".join(sorted(WRITES)))
@@ -563,10 +573,16 @@ def _gh_kind(words: list) -> str:
     verb = _positional(words)[:2]
     if verb == ["pr", "create"]:
         return "push"
-    if verb in (["pr", "merge"], ["pr", "review"], ["release", "create"]):
-        return "account"    # gh pr review names no commit, so it is never the approval _approval reads
     if words[:1] != ["api"]:
-        return ""
+        # All but a read of GH_READS or GH_LOCAL writes (issue 1949). An option not of GH_VALUED may take the next
+        # word, so the verb after it is a write.
+        if verb == ["auth", "status"] and any(word.partition("=")[0] in ("-t", "--show-token") for word in words):
+            return "account"     # it prints the credential, as gh auth token does
+        if verb[:1] == ["config"] and "oauth_token" in words:
+            return "account"     # so does this
+        if not verb or (verb[0] in GH_LOCAL and _known_before(words, 1)) or (verb in GH_READS and _known_before(words, 2)):
+            return ""
+        return "account"
     if _approval(words):
         return "approve"
     method, fields, i = None, False, 1
@@ -579,11 +595,11 @@ def _gh_kind(words: list) -> str:
                 i += 1
                 value = words[i] if i < len(words) else ""
             method = value.upper()
-        elif option in ("-f", "-F", "--field", "--raw-field", "--input"):
+        elif option in ("-f", "-F", "--field", "--raw-field", "--input") or option[:2] in ("-f", "-F"):     # -fbody=x
             fields = True
         i += 1
     method = method or ("POST" if fields else "GET")
-    return "account" if method in ("POST", "PUT", "PATCH", "DELETE") else ""
+    return "" if method in ("GET", "HEAD") else "account"     # a method the hook cannot read, -X $M, writes
 
 
 def _approval(words: list):
@@ -634,6 +650,57 @@ def _only_reads(tool: str, words: list) -> bool:
         return not any("$" in w or w.startswith(("`", "{")) or (w.startswith("-") and w.partition("=")[0] not in GH_API_READING)
                        for w in words)
     return _positional(words)[:2] in GH_READS
+
+
+def _known_before(words: list, count: int) -> bool:
+    """Whether only options of GH_VALUED stand before gh's `count`th positional word."""
+    seen, skip = 0, False
+    for word in words:
+        if seen == count:
+            return True
+        if skip:
+            skip = False
+        elif word.startswith("-"):
+            option = word.partition("=")[0]
+            if option in GH_VALUED:
+                skip = "=" not in word
+            elif not (word.startswith("-R") and not word.startswith("--")):
+                return False
+        else:
+            seen += 1
+    return seen == count
+
+
+def _hosts(words: list, env: dict) -> set:
+    """The hosts a gh command and the environment name: the hook reads github.com's account alone."""
+    hosts, i = [env.get("GH_HOST") or ""], 0
+    words = ["--repo", env.get("GH_REPO") or ""] + list(words)
+    while i < len(words):
+        option, given, value = words[i].partition("=")
+        if option[:2] == "-h" and len(option) > 2 and words[2:3] == ["auth"]:      # -hHOST, as -RO/R
+            option, given, value = "-h", "=", words[i][2:]
+        if option == "-h" and words[2:3] == ["auth"]:      # gh auth's -h is its --hostname
+            option = "--hostname"
+        if option in GH_VALUED and not given:
+            i += 1
+            value = words[i] if i < len(words) else ""
+        elif option.startswith("-R") and len(option) > 2 and not option.startswith("--"):
+            option, value = "-R", words[i][2:]
+        if option == "--hostname":
+            hosts.append(value)
+        elif option in ("-R", "--repo"):
+            found = GH_REPO_HOST.match(value)
+            hosts.append(found and (found.group(1) or found.group(2) or found.group(3)) or "")
+        i += 1
+    # gh pr comment URL, gh api URL and gh repo edit HOST/O/R write to that host. A word after an option may be its
+    # value, -b URL: unread, but not after -XPOST, --x=v, one of GH_BOOLEAN or --.
+    end = words.index("--", 2) if "--" in words[2:] else len(words)
+    takes = [w.startswith("-") and "=" not in w and w not in GH_BOOLEAN and (w[:2] == "--" or len(w) == 2) for w in words]
+    given = [w for k, w in enumerate(words) if k > end or 0 < k < end and not w.startswith("-") and not takes[k - 1]]
+    found = GH_REPO_HOST.match(" ".join(given[1 if given[:1] == ["api"] else 2:][:1]))
+    hosts.append(found and (found.group(1) or given[:1] == ["repo"] and (found.group(2) or found.group(3))) or "")
+    # gh reads a host of github.com's own, api.github.com or gist.github.com, as github.com.
+    return {"github.com" if host.lower().endswith(".github.com") else host.lower() for host in hosts if host}
 
 
 def _positional(words: list) -> list:
@@ -836,7 +903,10 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
             elif sub in RUNNERS and WRITE_TEXT.search(" ".join(words)):
                 always.append(("command_unreadable", "git %s runs a command the hook cannot read" % sub))
         else:
-            kind = _gh_kind(words)
+            kind = _gh_kind(words if _known_before(rest, 1) else rest)     # an unknown option before the verb may hide it
+            if kind and _hosts(rest, env or {}) - {"github.com"}:
+                inline.append(("account_unreadable", "gh writes to a host other than github.com, as an account the "
+                                                     "hook does not read"))
         # What it is given may be what it prints for the script to read, or set for it: --format='git push' | sh.
         if _only_reads(tool, words) and not WRITE_TEXT.search(" ".join(_bare(w) for i, w in enumerate(marked) if i != at)):
             reading.add(index)

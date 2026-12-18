@@ -369,6 +369,7 @@ jobs:
       reader: ${{ steps.reader.outputs.artifact-id }}
       advice: ${{ steps.advice.outputs.artifact-id }}
       advice_digests: ${{ steps.advise.outputs.digests }}
+      cost: ${{ steps.advise.outputs.cost }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -485,7 +486,7 @@ jobs:
       - verify
     if: always() && needs.run.outputs.commit != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 11
+    timeout-minutes: 13
     environment: factory-apply
     permissions:
       contents: read
@@ -497,6 +498,22 @@ jobs:
           ref: ${{ needs.run.outputs.commit }}
           fetch-tags: true
           persist-credentials: false
+      - name: Write the readers' cost as the run job handed it on, which no step after its Engine could change
+        id: handed
+        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')
+        env:
+          COST: ${{ needs.run.outputs.cost }}
+        timeout-minutes: 1
+        run: python3 -m harness.handed
+      - name: Upload it over the cost the run job uploaded, which the pass finds by its name alone
+        if: always() && steps.handed.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: advice-cost
+          path: cost/advice-cost.json
+          overwrite: true
+          if-no-files-found: error
       - if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
@@ -871,8 +888,11 @@ RELEASE_ON = """on:
     - cron: "41 6 * * 1-5"
 """
 RELEASE_RUNNER = {"runs-on": "ubuntu-24.04", "timeout-minutes": "15"}
-RELEASE_IF = ("github.event_name == 'workflow_dispatch' || (vars.FACTORY_RELEASE_AUTO == 'true' && "
-              "(vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false'))")
+# Its job runs on a first attempt, on the Maintainer's dispatch by his id, which reads neither the Pause nor the
+# switch, or on the schedule only as they allow (record 2113): a refused dispatch reaches no schedule.
+RELEASE_IF = ("github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.actor_id == '%d') || "
+              "(github.event_name == 'schedule' && vars.FACTORY_RELEASE_AUTO == 'true' && "
+              "(vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')))")
 RELEASE_JOB_KEYS = {"if", "runs-on", "timeout-minutes", "environment", "concurrency", "permissions", "steps"}
 RELEASE_CONCURRENCY = {"group": "sf-release", "cancel-in-progress": "false"}
 RELEASE_GRANTED = [("contents", "read")]       # the job's own token: its writes are the App's
@@ -1644,11 +1664,23 @@ def _release_kind(step: dict):
     return "step" if _lines(step.get("run")) == [RELEASE_STEP] and "uses" not in step else None
 
 
-def release_problems(text: str) -> list:
+def release_problems(text: str, root: pathlib.Path = ROOT) -> list:
     """What is wrong with release.yml's shape (issue 197, ruling 4′), each a sentence: RELEASE_TOP above one job,
     `release`, dispatched and scheduled as RELEASE_ON writes, run only as RELEASE_IF says, on the environment
     `factory-release`, granted `contents: read` alone, one at a time; its steps RELEASE_ORDER, each given exactly what
     RELEASE_GIVEN says. Every other spelling is refused: a check reads what it names, never what it can guess."""
+    try:
+        accounts = json.loads((root / "config" / "controller.json").read_text())["accounts"]
+        maintainer = accounts["maintainer"]["id"]
+        others = [one.get("id") for name, held in accounts.items() if name != "maintainer"
+                  for one in (held if isinstance(held, list) else list(held.values())
+                              if isinstance(held, dict) and "id" not in held else [held]) if isinstance(one, dict)]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        maintainer, others = None, []
+    if type(maintainer) is not int or maintainer < 1:
+        return ["config/controller.json names no Maintainer's account, so no dispatcher of a release can be held"]
+    if maintainer in others:
+        return ["config/controller.json gives the Maintainer another account's id, so no dispatcher of a release can be held"]
     entries, bad = read(text)
     if bad:
         return ["line %d is not in the narrow form" % bad[0]]
@@ -1670,9 +1702,9 @@ def release_problems(text: str) -> list:
     if {k: inside[k]["value"] for k in RELEASE_RUNNER if k in inside} != RELEASE_RUNNER:
         problems.append("its job runs on GitHub's own runner, %s, for at most %s minutes"
                         % (RELEASE_RUNNER["runs-on"], RELEASE_RUNNER["timeout-minutes"]))
-    if "if" in inside and inside["if"]["value"] != RELEASE_IF:
-        problems.append("its job runs on a dispatch, or on the schedule only when FACTORY_RELEASE_AUTO is true and no "
-                        "Pause is set: if: %s" % RELEASE_IF)
+    if "if" in inside and inside["if"]["value"] != RELEASE_IF % maintainer:
+        problems.append("its job runs on a first attempt, on the Maintainer's dispatch, or on the schedule only when "
+                        "FACTORY_RELEASE_AUTO is true and no Pause is set: if: %s" % (RELEASE_IF % maintainer))
     held = {e["key"]: e["value"] for e in entries if e["path"] == ["jobs", RELEASE_JOB, "concurrency"]}
     if held != RELEASE_CONCURRENCY:
         problems.append("its job runs one at a time and never cancels one in progress: concurrency %s" % RELEASE_CONCURRENCY)
@@ -2210,7 +2242,7 @@ def run(root: pathlib.Path = ROOT) -> list:
                     problems.append("%s: line %d names the eval job's environment, the held-out home or its steps, "
                                     "which are eval.yml's alone" % (path.relative_to(root), number))
         if path.name == RELEASE_WORKFLOW:
-            problems += ["%s: %s" % (path.relative_to(root), p) for p in release_problems(raw(path))]
+            problems += ["%s: %s" % (path.relative_to(root), p) for p in release_problems(raw(path), root)]
         else:
             for number, line in enumerate(raw(path).split("\n"), 1):
                 if RELEASE_ONLY.search(line):

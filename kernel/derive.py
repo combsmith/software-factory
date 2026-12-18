@@ -137,8 +137,8 @@ def as_read(facts: dict, runs: list, config: dict) -> dict:
     once its Lens has a review that succeeded and started after the Run that opened it, on any content. `kernel/gate.py`
     reads the marks: such a thread gates at any severity, since it may have been a security Finding, and the queue App's
     resolution closes it once it is superseded, with no ruling, since its Finding is gone (decision 0075). Its category,
-    severity and ruling stay as the port gave them. A thread the port says its Lens's later review `dropped` gets no
-    mark: that review's silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
+    severity and ruling stay as the port gave them. A later review's silence alone gives a thread no mark: that
+    silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
     this reading makes one. The facts given are never changed."""
     expired = expired_threads(facts, runs, config)
     marked = isinstance(facts.get("threads"), list) and any(isinstance(th, dict) and set(th) & MARKS for th in facts["threads"])
@@ -510,9 +510,6 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
     if th["resolved"] and not readable_actor(th.get("resolved_by"), facts, config):
         return True
     if not th["resolved"] and th.get("resolved_by") is not None:
-        return True
-    # What the port says of a later review is a yes or a no, while `facts/1` carries the word.
-    if "dropped" in th and type(th["dropped"]) is not bool:
         return True
     # The queue App closes by category, so it is read (issue 1972). An expired Run's thread has none and gates as a
     # security Finding (as_read), open or resolved by the queue App; by another who may not close it, it
@@ -1472,7 +1469,13 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if due and "resolve_due" not in past and not any(g["by"]["kind"] == "human" for g in open_gates):
         return {"state": t.ADJUDICATING, "reason": "resolve_due", "evidence": due}
     if open_gates:
-        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates}
+        # A Lens's security thread the queue App resolved is no Role's to close: once no gate is a Role's turn, a person
+        # is told, with every other wait on a person (decisions 1954, 0207).
+        lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
+        stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
+                 and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
+        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates
+                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}
         for_author = [gid for gid, who in turns.items() if who == "author"]
         for_owner = [gid for gid, who in turns.items() if who == "owner"]
         if for_author:
@@ -1481,6 +1484,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
             return {"state": t.ADDRESSING, "reason": "findings_open", "evidence": for_author}
         if for_owner:
             return {"state": t.ADJUDICATING, "reason": "proposals_await_owner", "evidence": for_owner}
+        if stuck:
+            return {"state": t.ADDRESSING, "reason": "security_thread_needs_person",
+                    "evidence": sorted(stuck) + sorted(turns)}
         return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": sorted(turns)}
 
     # Then the acceptance contract's evidence, where the item has one: every criterion has passing evidence on this

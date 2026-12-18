@@ -1,7 +1,7 @@
 """What the outcome job reads of a pull request that merged or closed, for `controller/outcomes.at_close` (design
 section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel; a read never whole is None, never fewer.
 
-- `places`: each thread's `isOutdated`, `path` and `line`. Outdated means a later push changed its line; `line` is the
+- `places`: each thread's `isOutdated`, `path`, `line`, opener. Outdated means a later push changed its line; `line` is the
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
 - `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
@@ -41,7 +41,16 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
       reviewThreads(first: %d, after: $after) {
         totalCount
         pageInfo { hasNextPage endCursor }
-        nodes { id isOutdated path line startLine diffSide }
+        nodes {
+          id isOutdated path line startLine diffSide originalLine originalStartLine
+          comments(first: 1) {
+            nodes {
+              replyTo { id }
+              author { __typename login ... on User { databaseId } ... on Bot { databaseId } }
+              originalCommit { oid }
+            }
+          }
+        }
       }
     }
   }
@@ -66,20 +75,64 @@ CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int
           "}")
 
 
-def _place(node) -> tuple:
-    """`(id, {outdated, path, line, start, side})` of one thread, or None where a part cannot be read."""
-    if not isinstance(node, dict) or not all(k in node for k in ("line", "startLine", "diffSide")):
+def _place(node, accounts) -> tuple:
+    """`(id, place)` of one thread, or None where a part cannot be read."""
+    if not isinstance(node, dict) or not all(k in node for k in ("line", "startLine", "diffSide", "originalLine",
+                                                                  "originalStartLine")):
         return None
     ident, outdated, path, line = node.get("id"), node.get("isOutdated"), node.get("path"), node.get("line")
     start = node["startLine"]
     if not isinstance(ident, str) or not ident or type(outdated) is not bool or not isinstance(path, str) or not path \
-            or not all(at is None or (type(at) is int and at >= 1) for at in (line, start)):
+            or not all(at is None or (type(at) is int and at >= 1)
+                       for at in (line, start, node["originalLine"], node["originalStartLine"])):
         return None
-    return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"]}
+    first = node.get("comments")
+    first = first.get("nodes") if isinstance(first, dict) else None
+    first = first[0] if isinstance(first, list) and len(first) == 1 else None
+    if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
+        return None
+    reply = first["replyTo"]
+    if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):
+        return None
+    commit = first["originalCommit"]
+    oid = commit.get("oid") if isinstance(commit, dict) else None
+    if commit is not None and not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):
+        return None
+    return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"],
+                   "original_line": node["originalLine"], "original_start": node["originalStartLine"],
+                   "opened_on": oid if commit is not None and reply is None else None,
+                   "opened_by": None if reply is not None else _opener(first["author"], accounts)}
 
 
-def places(transport, repo: str, number: int):
-    """`{thread id: {outdated, path, line}}` of every review thread of the pull request; None for more than are read."""
+def _opener(author, accounts):
+    """`human` for a person who can write, a configured Lens's App as that Lens, by id; else None (design 3.3)."""
+    if author is None:
+        return None
+    kind = author.get("__typename") if isinstance(author, dict) else None
+    if not isinstance(kind, str) or not kind:
+        raise Unanswered("a thread's opener cannot be read")
+    if kind not in ("User", "Bot"):
+        return None
+    login, ident = author.get("login"), author.get("databaseId")
+    if not isinstance(login, str) or not login or type(ident) is not int or ident < 1:
+        raise Unanswered("a thread's opener cannot be read")
+    if kind == "Bot":
+        return {"kind": "lens", "name": accounts.lenses[(ident, kind)]} if (ident, kind) in accounts.lenses else None
+    if (ident, kind) == accounts.approver:     # the machine user is no person
+        return None
+    seen = accounts.actor({"login": login, "id": ident, "type": kind})
+    # The permission read answers an account by the login asked; one that answers another id or type cannot be read,
+    # and skips the date.
+    if accounts.typed(login, ident) != "User":
+        raise Unanswered("a thread's opener answers as another account")
+    return {"kind": "human"} if seen["can_write"] else None
+
+
+def places(transport, repo: str, number: int, accounts):
+    """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 2159), the
+    opener read by `accounts`; None for more than are read."""
+    if accounts.repo != repo:
+        raise ValueError("an opener's write access is read on another repo")
     owner, _, name = repo.partition("/")
     found, after, total, cursors = {}, None, None, set()
     for _ in range(PAGES):
@@ -99,7 +152,7 @@ def places(transport, repo: str, number: int):
         if type(counted) is not int or counted != total:
             raise Unanswered("the threads of %d were counted twice apart" % number)
         for node in listed["nodes"]:
-            held = _place(node)
+            held = _place(node, accounts)
             if held is None or held[0] in found:
                 raise Unanswered("a thread of %d was not read whole" % number)
             found[held[0]] = held[1]
@@ -276,7 +329,7 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
         return None     # more passes than one page lists
     if not isinstance(listed, list) or type(total) is not int or total != len(listed) or len(listed) > passes.PAGE \
-            or not all(isinstance(r, dict) and type(r.get("id")) is int and type(r.get("run_attempt")) is int
+            or not all(isinstance(r, dict) and passes._id(r.get("id")) and passes._id(r.get("run_attempt"))
                        and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
@@ -553,7 +606,7 @@ def _span(where) -> tuple:
 
 
 def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
-         created: str, merged_at, now: str, lenses, owner: str, sleep=time.sleep) -> dict:
+         created: str, merged_at, now: str, lenses, owner: str, accounts, sleep=time.sleep) -> dict:
     """`recorded`, the owner's `rulings`, `later` on the heads `posted_on` reads, `places` and `override` of one pull
     request, at the job's `now`; `merged_at` None where it closed unmerged. `Unanswered` where a read may yet be whole
     (decision 1994)."""
@@ -564,10 +617,12 @@ def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep, floor=floor, outcomes=False)
     if runs.get("complete") is not True:     # a Run listed short may yet be read: no settled none is written of it
         raise Unanswered("the item's Runs were not listed whole")
+    if runs.get("unidentified") != []:     # one listed under its workflow's name may be this item's, as in `applied`
+        raise Unanswered("a Run of the item's list is not yet named")
     read = recorded(transport, repo, runs, number, lenses)
     return {"runs": read, "rulings": rulings(read, owner),
             "later": later(transport, repo, runs, read, posted_on(transport, read)),
-            "places": places(transport, repo, number),
+            "places": places(transport, repo, number, accounts),
             "overridden": None if merged_at is None
             else override(transport, repo, branch, poller, number, merged_at, now)}
 
@@ -597,7 +652,7 @@ def _ended(node) -> bool:
     merged = node.get("state") == "MERGED"
     times = (node.get("updatedAt"), node.get("closedAt")) + ((node.get("mergedAt"),) if merged else ())
     return node.get("state") in ("MERGED", "CLOSED") and (merged or node.get("mergedAt") is None) \
-        and all(isinstance(at, str) and TIME.fullmatch(at) for at in times) and times[0] >= max(times[1:])
+        and all(_moment(at) for at in times) and times[0] >= max(times[1:])
 
 
 class _Moved(Unanswered):
@@ -624,7 +679,7 @@ def listed(transport, repo: str, since: str, sleep=time.sleep) -> list:
 
 def _walked(transport, repo: str, since: str, sleep) -> tuple:
     """`_walk`'s `(found, reached)`, walked again while the list moved."""
-    if not isinstance(since, str) or not TIME.fullmatch(since):
+    if not _moment(since):
         raise Unanswered("the time the closed list is read back to is no time")
     for tried in range(LISTED_TRIES):     # a list that moved may stay put a few seconds later (decision 2018)
         if tried:
@@ -734,7 +789,7 @@ def _by_date(transport, repo: str, dates: list, sleep) -> dict:
 
 def _item(transport, repo: str, node: dict, at: str, merged: bool) -> dict:
     created, base = node.get("createdAt"), node.get("baseRefName")
-    if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
+    if not _moment(created) or created > at \
             or not isinstance(base, str) or not BRANCH.fullmatch(base):
         raise Unanswered("a closed pull request's creation or base branch cannot be read")
     return {"number": node["number"], "created": created, "ended": "merged" if merged else "closed",
@@ -773,11 +828,12 @@ def _final(transport, repo: str, node: dict, merged: bool):
         if gone["status"] != 404:
             raise Unanswered("a diff not found whose compare answers %d" % gone["status"]) from None
         return None
-    if read.get("uncut"):
-        return None     # a binary file the compare's files, read whole, name no row of
+    # Its counts first: a diff at odds is read twice before either rule settles it (decision 2147).
     if read["complete"] is not True:
         again = pull.diff(transport, shaped, base, strict=True)
         if again["content_id"] != read["content_id"]:
             raise Unanswered("a closed pull request's diff disagrees with its counts, not alike twice")
         return None     # read twice alike, and at odds with its counts
+    if read.get("uncut"):
+        return None     # a binary file the compare's files, read whole, name no row of
     return read["content_id"]

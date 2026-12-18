@@ -15,6 +15,13 @@ MUTANTS = [
     ("a digest in the form a trial recorded is refused", 'adapters/artifacts.py',
      'DIGEST = re.compile(r"sha256:[0-9a-f]{64}")',
      'DIGEST = re.compile(r"sha512:[0-9a-f]{64}")', ('tests.test_adapters.Records.test_the_port_reads_the_artifact_a_trial_recorded_and_the_helper_is_in_its_shapes',)),
+    # Issue 2110: a digest is held whole and in lower case, before any download.
+    ("a digest is held only at its start", 'adapters/artifacts.py',
+     'DIGEST.fullmatch(digest)', 'DIGEST.match(digest)',
+     ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)),
+    ("a digest may be in upper case", 'adapters/artifacts.py',
+     'DIGEST = re.compile(r"sha256:[0-9a-f]{64}")', 'DIGEST = re.compile(r"sha256:[0-9a-fA-F]{64}")',
+     ("tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date",)),
     # Issue 346: a Lens review whose applied/1 is past retention on an open pull request is asked for again.
     ("an applied/1 past retention is one never uploaded", 'adapters/artifacts.py',
      '    if told:\n        return EXPIRED, True\n', '', ('tests.test_adapters',)),
@@ -72,7 +79,7 @@ MUTANTS = [
      ':', ('tests.test_adapters',)),
     ('two outcomes are read as one', 'adapters/artifacts.py',
      ' or len(named) > 1:',
-     ':', ('tests.test_adapters',)),
+     ':', ('tests.test_adapters.Artifacts.test_trial_p106s_two_artifacts_of_one_name_are_not_whole',)),
     ('a list filtered loosely is read', 'adapters/artifacts.py',
      'if len(named) != len(listed) or len(named) > 1:',
      'if len(named) > 1:', ('tests.test_adapters',)),
@@ -111,7 +118,12 @@ MUTANTS = [
     # a Lens thread's category and severity joined from its one Finding the Lens owns.
     ('a run listing none where one is required is whole', 'adapters/artifacts.py',
      '        return None, not required\n',
-     '        return None, True\n', ('tests.test_adapters.Recorded.test_a_lens_runs_applied_record_is_read_by_the_one_github_run_its_name_names',)),
+     '        return None, True\n', ('tests.test_adapters.Recorded.test_a_lens_runs_applied_record_is_read_by_the_one_github_run_its_name_names',
+                                  'tests.test_adapters.Artifacts.test_a_runs_record_deleted_after_its_upload_is_read_as_one_never_written')),
+    # Issue 2071: a record its Run uploaded and a finished job's token deleted is read as one never written (2128).
+    ('a record listed by none is not whole', 'adapters/artifacts.py',
+     '        return None, not required\n',
+     '        return None, False\n', ('tests.test_adapters.Artifacts.test_a_runs_record_deleted_after_its_upload_is_read_as_one_never_written',)),
     ('a record nested past what Python parses ends the pass', 'adapters/artifacts.py',
      '    except (ValueError, RecursionError):\n        return None, False\n',
      '    except ValueError:\n        return None, False\n', ('tests.test_adapters.Recorded.test_what_a_lens_recorded_that_cannot_be_read_is_not_whole',)),

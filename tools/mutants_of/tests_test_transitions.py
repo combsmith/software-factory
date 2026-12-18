@@ -15,7 +15,7 @@ MUTANTS = [
      'lambda pr: set_fact(mergeable=False, queue=False)(pr) if pr["facts"]["mergeable"] is True else None),',
      'lambda pr: set_fact(mergeable=False)(pr) if pr["facts"]["mergeable"] is True else None),',
      ("tests.test_transitions.Transitions.test_a_conflict_worked_out_at_once_is_explored",)),
-    # Issue 950, items 5 and 6: a resolved thread is said dropped again by the next review, and I-11 as the Kernel's due.
+    # Issue 950, items 5 and 6: the explorer's push that keeps the diff as it was.
     ("the explorer's push that keeps the diff gives the default diff", "tests/test_transitions.py",
      '    diff = f["diff"] if keep else diff or {"files": 2, "lines": 40, "truncated": False, "characters": 1600}\n',
      '    diff = diff or {"files": 2, "lines": 40, "truncated": False, "characters": 1600}\n', ('tests.test_transitions.Transitions.test_a_push_that_leaves_the_diff_as_it_was_asks_a_gating_lens_again',)),

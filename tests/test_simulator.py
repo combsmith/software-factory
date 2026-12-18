@@ -28,9 +28,8 @@ MENDED_SEED, UNMENDED_SEED, CONFIRMED_SEED = 15, 11, 31
 # its attempts held the item (test_the_seeds_serve_a_review_that_left_a_criterion_uncovered).
 HOLD_SEED, LOST_SEED, GATE_SEED, APP_SEED, LANE_SEED, ISSUE_LANE_SEED, UNCOVERED_SEED = 1, 237, 351, 57, 2, 54, 221
 # The first seed on which a Lens's review is asked again on unchanged content, the head pushed past it with the diff as
-# it was while its thread stands, and the first on which a later review of the Lens drops a thread, which stays open
-# (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped).
-AGAIN_SEED, DROPPED_SEED = 261, 46
+# it was while its thread stands (test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_ask_a_lens_again).
+AGAIN_SEED = 261
 # The first seed on which a push deletes the contract, past a run of forty seeds such as the mutation check's
 # (test_the_seeds_serve_items_with_an_acceptance_contract_and_without).
 DELETED_SEED = 47
@@ -1559,20 +1558,19 @@ class Simulation(unittest.TestCase):
             else:
                 self.assertRaises(world.Broken, w.invariants)
 
-    def test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_say_a_thread_dropped(self):  # issue 855
-        # A person's push now and then leaves the diff as it was, its content the same (trials/P-29.base.json); a Lens's
-        # later review now and then drops a thread, which the queue App never resolves on no accepted ruling (issue
-        # 856); and the Lens is asked again on unchanged content, pushed past while its thread stood. Every invariant
-        # holds throughout: the check on the act takes an accepted thread alone, and I-11 allows that review.
-        contents, dropped, resolved, again = [], False, False, False
-        for seed in sorted(set(SEEDS) | {AGAIN_SEED, DROPPED_SEED}):
+    def test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_ask_a_lens_again(self):  # issue 855
+        # A person's push now and then leaves the diff as it was, its content the same (trials/P-29.base.json); the
+        # queue App never resolves a thread on no accepted ruling (issue 856); and the Lens is asked again on unchanged
+        # content, pushed past while its thread stood. Every invariant holds throughout: the check on the act takes an
+        # accepted thread alone, and I-11 allows that review.
+        contents, resolved, again = [], False, False
+        for seed in sorted(set(SEEDS) | {AGAIN_SEED}):
             w = World(seed)
             for _ in range(250):
                 before, lines = w.cid(), len(w.trace)
                 w.step()
                 if any(line.endswith("pushed a head that leaves the diff as it was") for line in w.trace[lines:]):
                     contents.append((seed, before, w.cid()))
-            dropped = dropped or any(th.get("dropped") is True for th in w.threads)
             resolved = resolved or any(th["resolved"] and th["ruling"] != "accepted"
                                        and th["resolved_by"] == world.QUEUE_APP for th in w.threads)
             reviews = [r["content_id"] for r in w.runs if r["intent"] == "review-change" and r["conclusion"] == "success"]
@@ -1580,17 +1578,16 @@ class Simulation(unittest.TestCase):
         # Every push that left the diff as it was kept the content, on every seed.
         self.assertTrue(contents)
         self.assertEqual([c for c in contents if c[1] != c[2]], [])
-        self.assertEqual((dropped, resolved, again), (True, False, True))
+        self.assertEqual((resolved, again), (False, True))
 
     def test_the_queue_app_resolves_no_thread_a_later_review_said_nothing_of(self):  # issue 856
-        # The world's check on the queue App's act takes a Lens's open thread only on its accepted ruling. One the port
-        # says a later review dropped, with a push before that review, breaks the world: the Kernel never asks it.
+        # The world's check on the queue App's act takes a Lens's open thread only on its accepted ruling. One a later
+        # review said nothing of, with a push before that review, breaks the world: the Kernel never asks it.
         w = World(2)
         w.minute = 30
         w.last_push = w.at(20)
         th = {"id": "D", "resolved": False, "opened_by": {"kind": "lens", "name": "pr-review", "can_write": True},
-              "category": "functional", "severity": "major", "resolved_by": None, "opened_at": w.at(10), "ruling": None,
-              "dropped": True}
+              "category": "functional", "severity": "major", "resolved_by": None, "opened_at": w.at(10), "ruling": None}
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
                   "content_id": w.cid(), "status": "completed", "conclusion": "success", "started_at": w.at(25)}
 
@@ -1601,16 +1598,13 @@ class Simulation(unittest.TestCase):
             with mock.patch.object(world, "decide", lambda *a: dict(d)):
                 w.apply_action(d)
             return w.threads[0]
-        for accepted in (dict(th, ruling="accepted"), dict(th, ruling="accepted", dropped=False)):
-            self.assertEqual(resolving(accepted)["resolved_by"], world.QUEUE_APP)
-        # The other side: silence or a rejected ruling, said dropped or not; a security Finding's thread whatever its
-        # ruling; an accepted thread a person who cannot write opened, which no gate holds (issue 1979); a resolved one.
-        for broken in (th, dict(th, ruling="rejected"), dict(th, dropped=False), dict(th, ruling="rejected", dropped=False),
-                       dict(th, category="security"),
+        self.assertEqual(resolving(dict(th, ruling="accepted"))["resolved_by"], world.QUEUE_APP)
+        # The other side: silence or a rejected ruling; a security Finding's thread whatever its ruling; an accepted
+        # thread a person who cannot write opened, which no gate holds (issue 1979); a resolved one.
+        for broken in (th, dict(th, ruling="rejected"), dict(th, category="security"),
                        dict(th, ruling="accepted", opened_by=dict(th["opened_by"], kind="human")),
                        dict(th, ruling="accepted", resolved=True),
-                       dict(th, category="security", ruling="accepted"),
-                       dict(th, category="security", ruling="accepted", dropped=False)):
+                       dict(th, category="security", ruling="accepted")):
             with self.assertRaises(world.Broken):
                 resolving(broken)
 
@@ -1642,42 +1636,9 @@ class Simulation(unittest.TestCase):
             with self.assertRaises(world.Broken):
                 resolving(threads, asked)
 
-    def test_a_thread_the_queue_app_resolved_stays_closed_past_a_push_and_i11_allows_an_accepted_security_thread(self):
-        # Issue 950, items 5 and 6. A push of new content takes the port's word "dropped" off every thread, resolved or
-        # not. The next review of the Lens that succeeds on the new content says it again of each older thread it does
-        # not record, resolved ones too, as adapters/applied.py does, so a thread the queue App resolved on a drop is
-        # never read as an open gate after the push.
-        w = World(2)
-        w.faults, w.minute = [], 30
+    def test_i11_allows_a_review_again_past_a_push_while_an_accepted_security_thread_stands(self):
+        # Issue 950, item 6.
         lens = {"kind": "lens", "name": "pr-review", "can_write": True}
-        resolved = {"id": "T1", "resolved": True, "opened_by": dict(lens), "category": "functional", "severity": "major",
-                    "resolved_by": dict(world.QUEUE_APP), "opened_at": w.at(5), "ruling": None, "dropped": True}
-        w.threads = [resolved]
-        w.push(world.MAINTAINER["name"], writer=True)
-        self.assertNotIn("dropped", resolved)
-        w.minute += 5
-        review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
-                  "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(w.minute - 1)}
-        w.runs.append(review)
-        w.ending(review)
-        self.assertEqual((review["conclusion"], resolved.get("dropped"), resolved["resolved"]), ("success", True, True))
-        # A resolved thread opened at the review's start, or after it, is no older thread: it is not said dropped.
-        for opened in (review["started_at"], w.at(w.minute)):
-            later = dict(resolved, id="T2", opened_at=opened)
-            later.pop("dropped", None)
-            w.threads = [resolved, later]
-            run = dict(review, run="r" + str(len(w.runs)), status="in_progress", conclusion=None)
-            w.runs.append(run)
-            w.ending(run)
-            self.assertNotIn("dropped", later, opened)
-        w.threads = [resolved]
-        # Another Lens's review says nothing of it, nor does one on content that is not the head's, which apply refuses.
-        for other in ({"role": "another-lens"}, {"content_id": "sha256:other"}):
-            resolved.pop("dropped", None)
-            run = dict(review, run="r" + str(len(w.runs)), status="in_progress", conclusion=None, **other)
-            w.runs.append(run)
-            w.ending(run)
-            self.assertNotIn("dropped", resolved, other)
         # I-11 lets a Lens's review be asked again on unchanged content past a push while a security Finding's thread
         # its Lens accepted still stands, since the Kernel's `due` leaves no security Finding out, whatever its ruling.
         # An accepted thread of any other category asks nothing again, and the second review breaks I-11.
@@ -1699,8 +1660,8 @@ class Simulation(unittest.TestCase):
         self.assertEqual(started("security", "minor"), "in_progress")
         with self.assertRaises(world.Broken):
             started("functional", "major")
-        # A thread the queue App resolved on a drop stands again once the head is pushed past every review, as
-        # kernel/gate.py reads it: the review asked again to refresh it is allowed (the readers of df7b1b1).
+        # A thread the queue App resolved on no accepted ruling stands again once the head is pushed past every review,
+        # as kernel/gate.py reads it: the review asked again to refresh it is allowed (the readers of df7b1b1).
         w = World(2)
         w.faults, w.minute = [], 40
         w.last_push = w.at(30)
@@ -1709,8 +1670,7 @@ class Simulation(unittest.TestCase):
         queued = dict(done, run="r1", status="queued", conclusion=None, started_at=w.at(35))
         w.runs = [done, queued]
         w.threads = [{"id": "T1", "resolved": True, "opened_by": dict(lens), "category": "functional",
-                      "severity": "major", "resolved_by": dict(world.QUEUE_APP), "opened_at": w.at(10), "ruling": None,
-                      "dropped": True}]
+                      "severity": "major", "resolved_by": dict(world.QUEUE_APP), "opened_at": w.at(10), "ruling": None}]
         admitted = {"outcome": "admit", "state": "verifying", "reason": "review_due", "evidence": [],
                     "admit": {"role": "pr-review", "intent": "review-change", "content_id": w.cid()}}
         with mock.patch.object(world, "decide", lambda *a: admitted), mock.patch.object(w, "passed", lambda k: True):
@@ -1756,11 +1716,11 @@ class Simulation(unittest.TestCase):
         lens = [th for th in w.threads if th["opened_by"]["kind"] == "lens" and not th["resolved"]]
         self.assertTrue(lens and w.waits_for_its_author(last))
         self.assertFalse(w.waits_on_what_came_after_the_mend(last))
-        # An expired Run's thread the queue App resolved on a review's dropped word is closed only on what it read, so
+        # An expired Run's thread the queue App resolved once its Lens reviewed again is closed only on what it read, so
         # the person takes it; one on the Lens's accepted ruling stays the queue App's, save a security Finding's. A Lens's
         # thread another person resolved stays theirs, and a person's thread is no Lens's: the mend leaves it open.
         for tid, ruling in (("taken", None), ("ruled", "accepted")):
-            # The dropped one is an expired Run's, superseded, which the gate takes as closed on the content that review read.
+            # The taken one is an expired Run's, superseded, which the gate takes as closed on what that review read.
             w.threads.append(dict(lens[0], id=tid, resolved=True, resolved_by=dict(world.QUEUE_APP), ruling=ruling,
                                   superseded=ruling is None, expired=ruling is None,
                                   category=ruling and "functional", severity=ruling and lens[0]["severity"]))

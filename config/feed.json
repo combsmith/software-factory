@@ -208,6 +208,14 @@
       ]
     },
     {
+      "reason": "security_thread_needs_person",
+      "question": "a_person_is_asked",
+      "choices": [
+        "resolve_thread",
+        "close"
+      ]
+    },
+    {
       "reason": "approver_is_author_or_last_pusher",
       "question": "approval_does_not_count",
       "choices": [
@@ -566,6 +574,7 @@
     "run_unidentified": "The Factory waits to start another job while a recent job is still unmatched to its work.",
     "run_unreadable": "A person checks why an agent run's record could not be read or contradicts itself.",
     "runs_unnamed": "The Factory waits: it cannot yet tell what too many recent jobs ran for.",
+    "security_thread_needs_person": "Once satisfied, a person unresolves then resolves again the security thread the queue App resolved.",
     "thread_unreadable": "A person checks why the Factory could not read a review thread.",
     "timeline_bounded": "A person checks this: it has more comments or reviews than the Factory reads.",
     "too_large": "A person splits this or closes it: it is too large to review whole."

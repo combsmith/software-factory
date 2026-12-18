@@ -3057,7 +3057,8 @@ class PushLoop(unittest.TestCase):
         from guards import grant
         # So is an id that is no whole number from 1, one App's among the others' (issue 2164).
         ids = ('{"apps": {"a": {"app_id": 7}, "b": {"app_id": %s}}}' % said for said in ("null", '"7"', "true", "0"))
-        for text in ("{", '{"apps": {"a": 7}}', None, *ids):
+        for text in ("{", "{}", '{"apps": []}', '{"apps": {"a": 7}}', '{"apps": {"a": {}}}',
+                     '{"apps": {"a": {"app_id": 7}, "b": {}}}', None, *ids):
             with tempfile.TemporaryDirectory() as root:
                 (pathlib.Path(root) / "config").mkdir()
                 if text is not None:

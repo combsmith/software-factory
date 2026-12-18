@@ -825,7 +825,8 @@ class TheSet(unittest.TestCase):
         head, tree = pinned["pins"]["head_sha256"], pinned["pins"]["tree_sha256"]
         wrong = [{"head_sha256": head}, {"tree_sha256": tree}, dict(pinned["pins"], at=head), head]
         for key, pin in (("head_sha256", head), ("tree_sha256", tree)):
-            for value in (pin[:63], pin + "a", pin.upper(), "g" * 64, "sha256:" + pin[7:], pin + "\n", None):
+            for value in (pin[:63], pin + "a", pin.upper(), "g" * 64, "sha256:" + pin[7:], "sha256:" + pin, pin + "\n",
+                          None):
                 wrong.append(dict(pinned["pins"], **{key: value}))
         for pins in wrong:
             self.assertEqual(len(validate(dict(pinned, pins=pins), known["eval-case"], schemas=known)), 1, pins)

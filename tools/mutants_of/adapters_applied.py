@@ -210,11 +210,10 @@ MUTANTS = [
      'if r.get("reviewed") is True and r.get("content_id")', 'if r.get("content_id")', ('tests.test_adapters.Recorded.test_only_a_later_review_that_succeeded_supersedes',)),
     ('a thread the later review records is released', 'adapters/applied.py',
      'all(run in later for run in finding["runs"])', 'any(run in later for run in finding["runs"])', ('tests.test_adapters.Recorded.test_a_thread_both_reviews_record_is_still_held_to_its_opener',)),
-    # Issue 833: a thread a later review of its Lens superseded is said dropped.
-    ('a thread a later review superseded is not said dropped', 'adapters/applied.py',
-     '            if th["id"] in past:\n                th["dropped"] = True\n', '', ('tests.test_adapters.Recorded.test_a_thread_a_later_review_of_its_lens_no_longer_records_is_said_dropped',)),
-    ('every thread a Lens recorded is said dropped', 'adapters/applied.py',
-     '            if th["id"] in past:\n', '            if True:\n', ('tests.test_adapters.Recorded.test_a_thread_a_later_review_of_its_lens_no_longer_records_is_said_dropped',)),
+    # Issue 1970: the port writes no word of a later review's silence on a thread it still reads.
+    ("a thread a later review superseded is said dropped", "adapters/applied.py",
+     '        joined.append(th)\n', '        joined.append(dict(th, dropped=True) if th["id"] in past else th)\n',
+     ("tests.test_adapters.Recorded.test_a_thread_a_later_review_of_its_lens_no_longer_records_keeps_its_finding",)),
     # Argon's reads of #348, #355 and #379, owed while it had no quota (no record; Boundaries rows on 0070, 0075, 0080).
     ("no current content supersedes", 'adapters/applied.py',
      '    if not isinstance(content_id, str) or not content_id:\n        return set()\n', '', ('tests.test_adapters.Recorded.test_a_later_review_by_the_same_lens_on_the_current_content_releases_a_thread_that_is_gone',)),
