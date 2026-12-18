@@ -374,5 +374,12 @@ MUTANTS = [
     ("an async test method of a slow class is not run", "tools/untested.py",
      "if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))", "if isinstance(method, ast.FunctionDef)", SLOW_HELD),
     ("a method of a slow class that names its base reaches the change", "tools/untested.py",
-     "_reaches(method, direct.get(name, set()), modules)", "_reaches(method, known.get(name, set()), modules)", SLOW_HELD),
+     "_reaches(method, near, modules)", "_reaches(method, known.get(name, set()), modules)", SLOW_HELD),
+    ("a helper of a slow class that reaches only through its base reaches the change", "tools/untested.py",
+     "                        own.add(base[1])\n", "                        pass\n", SLOW_HELD),
+    ("a slow class's bases are left out one step only", "tools/untested.py",
+     "                        climb.append(base)\n", "                        pass\n", SLOW_HELD),
+    ("a case at the top carries no change to a method of a slow class", "tools/untested.py",
+     "and top.name not in near | own and", "and top.name not in near | own | {key[1] for key in cases if key[0] == name} and",
+     SLOW_HELD),
 ]
