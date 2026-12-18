@@ -201,7 +201,7 @@ MUTANTS = [
     ("runs in another kind of tuple are judged", 'guards/grant.py',
      'if not (type(runs) is tuple and all(type(run) is tuple', 'if not (isinstance(runs, tuple) and all(isinstance(run, tuple)',
      RUN_SHAPE),
-    ("a run that is no tuple is judged", 'guards/grant.py',
+    ("an unsized run raises instead of being unreadable", 'guards/grant.py',
      'all(type(run) is tuple and len(run)', 'all(len(run)', RUN_SHAPE),
     ("a seen path outside the workflows' folder is judged", 'guards/grant.py',
      ' and all(_workflow(path) for path in seen)):', '):', RUN_SHAPE),
