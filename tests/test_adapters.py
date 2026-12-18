@@ -7756,7 +7756,8 @@ class PassRecords(unittest.TestCase):
         others = [a_pass(40, path=".github/workflows/run.yml"), a_pass(41, head_branch="other"),
                   a_pass(42, status="queued", created_at=LATER), a_pass(43, event="push"),
                   a_pass(44, repository={"full_name": "a/fork"}), a_pass(45, head_repository={"full_name": "a/fork"}),
-                  a_pass(46, repository=HOME), a_pass(47, head_repository=None)]
+                  a_pass(46, repository=HOME), a_pass(47, head_repository=None),
+                  a_pass(48, event=["schedule"]), a_pass(49, event={"schedule": 1})]     # issue 2156
         got = self.read(passes_listed(others + [a_pass(10)]), pass_stored(10, pass_zip(before)))
         self.assertEqual(got, [before])
         # No pass before this one is none, and a record past its retention ends the reading.
