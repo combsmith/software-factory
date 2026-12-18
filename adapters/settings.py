@@ -1,16 +1,17 @@
-"""A repo's settings and a commit's reports that decision 0239's push grant rests on, read with its caller's
-token (issue 1901). A guard judges them.
+"""A repo's settings and a commit's reports that decision 0239's push grant rests on, read with its caller's token
+(issue 1901). A guard judges them.
 
-- `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
-- `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
-- `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule in order as `(type, checks,
-  keys, tools)`: checks as `(context, integration_id or None)`, its parameters' names, a scanning rule's tools.
+- `token_default(transport, repo)`: `read` or `write`.
+- `scan_setup(transport, repo)`: default setup as P-36 recorded it, `configured` or `not-configured`.
+- `branch_rules(transport, repo, branch)`: each active rule in order as `(type, checks, keys, tools)`.
+- `protected_checks(transport, repo, branch)`: classic protection's required checks.
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
-  `(app_id, runs)`, its status count, each deployment's App a person's token used, or None, and its runs as `(event, path)`.
+  `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
-Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
-trial recorded them; a page that holds 100 or names a next is unreadable; rulesets' rules, classic protection and
-an App that builds the branches are not read; an unposted report is not seen."""
+A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
+are GitHub's documented ones where no trial recorded them; a page that holds 100 or names a next is unreadable;
+rulesets' rules and an App that builds the branches are not read; classic protection requires no deployment; an
+unposted report is not seen."""
 from __future__ import annotations
 
 import re
@@ -22,11 +23,16 @@ TOKEN_UNREADABLE = "token_default_unreadable"
 SCAN_UNREADABLE = "code_scanning_unreadable"
 RULES_UNREADABLE = "branch_rules_unreadable"
 RULESETS_UNREADABLE = "rulesets_unreadable"
+PROTECTION_UNREADABLE = "branch_protection_unreadable"
+BRANCH_MISSING = "branch_protection_branch_missing"
 SUITES_UNREADABLE = "check_suites_unreadable"
 STATUSES_UNREADABLE = "commit_statuses_unreadable"
 DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
 RUNS_UNREADABLE = "workflow_runs_unreadable"
 TOKEN_DEFAULTS = ("read", "write")
+UNPROTECTED = "Branch not protected"
+NOT_FOUND = "Branch not found"
+ANY_APP = -1        # classic protection's app_id for a check any App may meet
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
 SCANNING = "code_scanning"
@@ -143,6 +149,42 @@ def branch_rules(transport, repo, branch) -> tuple:
             return None, RULES_UNREADABLE
         rules.append((kind, checks, keys, tools))
     return tuple(rules), None
+
+
+def _classic(required):
+    """Classic protection's required checks as `(context, app_id or None)` pairs, or None if malformed or if a context
+    is listed in no check."""
+    if required is None:
+        return ()
+    listed, contexts = (required.get("checks", []), required.get("contexts", [])) if type(required) is dict else (0, 0)
+    if type(listed) is not list or type(contexts) is not list:
+        return None
+    found = []
+    for check in listed:
+        context, app = (check.get("context"), check.get("app_id", 0)) if type(check) is dict else (None, 0)
+        if not (type(context) is str and context) or not (app is None or type(app) is int and (app > 0 or app == ANY_APP)):
+            return None
+        found.append((context, None if app in (None, ANY_APP) else app))
+    named = {context for context, _ in found}
+    if not all(type(context) is str and context in named for context in contexts):
+        return None
+    return tuple(found)
+
+
+def protected_checks(transport, repo, branch) -> tuple:
+    """`(checks, None)`, classic protection's required checks on `branch`, none if unprotected; else `(None, code)`."""
+    if not _named(branch) or not _askable(repo):
+        return None, PROTECTION_UNREADABLE
+    try:
+        answer = transport.send(request("GET", "/repos/%s/branches/%s/protection" % (repo, "%2F".join(branch.split("/")))))
+    except Unanswered:
+        return None, PROTECTION_UNREADABLE
+    body = answer["body"]
+    said = body.get("message") if type(body) is dict else None
+    if answer["status"] == 404 and type(said) is str and said in (UNPROTECTED, NOT_FOUND):
+        return ((), None) if said == UNPROTECTED else (None, BRANCH_MISSING)
+    checks = _classic(body.get("required_status_checks")) if answer["status"] == 200 and type(body) is dict else None
+    return (checks, None) if checks is not None else (None, PROTECTION_UNREADABLE)
 
 
 def rulesets(transport, repo) -> tuple:

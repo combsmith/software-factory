@@ -17,6 +17,9 @@ LISTED_ASKED = ('tests.test_settings.Rulesets.test_a_repo_that_names_no_repo_is_
 RUNS = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_with_each_event_and_path',)
 RUNS_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_are_unreadable',)
 RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_next_page_are_unreadable',)
+CLASSIC = ('tests.test_settings.ProtectedChecks.test_classic_protections_required_checks_are_read_by_the_port',)
+CLASSIC_READ = ('tests.test_settings.ProtectedChecks.test_classic_protection_not_read_whole_is_unreadable',)
+CLASSIC_ASKED = ('tests.test_settings.ProtectedChecks.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_protection',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -266,4 +269,32 @@ MUTANTS = [
      '    except Unanswered:\n        return None, RUNS_UNREADABLE\n',
      '    got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))\n',
      UNANSWERED),
+    # Issue 1929: classic protection's required checks, read for decision 0239's grant.
+    ("a 404 of a missing branch is taken as unprotected", 'adapters/settings.py',
+     'return ((), None) if said == UNPROTECTED else (None, BRANCH_MISSING)', 'return ((), None)', CLASSIC),
+    ("any 404 is taken as unprotected", 'adapters/settings.py',
+     'and said in (UNPROTECTED, NOT_FOUND):', ':', CLASSIC_READ),
+    ("a 404's message of another type is read", 'adapters/settings.py',
+     'answer["status"] == 404 and type(said) is str and', 'answer["status"] == 404 and', CLASSIC_READ),
+    ("an app_id of -1 is taken as pinned", 'adapters/settings.py',
+     'found.append((context, None if app in (None, ANY_APP) else app))', 'found.append((context, app))', CLASSIC),
+    ("an app_id of 0 or below is read", 'adapters/settings.py',
+     'type(app) is int and (app > 0 or app == ANY_APP)', 'type(app) is int', CLASSIC_READ),
+    ("an app_id that is a bool is read", 'adapters/settings.py',
+     'type(app) is int and (app > 0 or app == ANY_APP)', 'isinstance(app, int) and (app > 0 or app == ANY_APP)',
+     CLASSIC_READ),
+    ("a check with no context is read", 'adapters/settings.py',
+     "if not (type(context) is str and context) or not (app", "if not (type(context) is str) or not (app", CLASSIC_READ),
+    ("a context listed in no check is let through", 'adapters/settings.py',
+     'if not all(type(context) is str and context in named for context in contexts):',
+     'if not all(type(context) is str for context in contexts):', CLASSIC_READ),
+    ("a protection GitHub refused is read", 'adapters/settings.py',
+     'if answer["status"] == 200 and type(body) is dict else None', 'if type(body) is dict else None', CLASSIC_READ),
+    ("an unprotected branch is unreadable", 'adapters/settings.py',
+     'return ((), None) if said == UNPROTECTED else', 'return (None, PROTECTION_UNREADABLE) if said == UNPROTECTED else',
+     CLASSIC),
+    ("no required checks are unreadable", 'adapters/settings.py',
+     '    if required is None:\n        return ()\n', '', CLASSIC),
+    ("a branch that names none is asked for its protection", 'adapters/settings.py',
+     '    if not _named(branch) or not _askable(repo):\n        return None, PROTECTION_UNREADABLE\n', '', CLASSIC_ASKED),
 ]

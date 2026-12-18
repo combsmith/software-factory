@@ -1,5 +1,5 @@
 """Whether a branch's rules and a commit's reports let decision 0239 grant `push_commits` (issue 1901; the Solution
-Architect, 2026-12-13 and 2026-12-14).
+Architect, 2026-12-13, 2026-12-14).
 
 0239 grants no push where anything the workflows' read cannot see builds or reports on the branch. A required check is
 seen only where pinned to the Actions App. Default setup, configured, refuses whatever the rules.
@@ -11,7 +11,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
-values are not read but a tool's name; classic protection waits for issue 1929.
+values are not read but a tool's name; classic protection is one more rule (issue 1929).
 """
 from __future__ import annotations
 
