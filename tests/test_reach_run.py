@@ -243,6 +243,7 @@ class Select(unittest.TestCase):
                               ("@@ -7 +7 @@\n-        pass\rSHARED = 1\rclass Mid(unittest.TestCase):\n+        pass\n",
                                "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-        pass\rSHARED = 1\r# note\n+        pass\n", "tests.test_swallow"),
+                              ("@@ -7 +7 @@\n-        pass\rclass Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-    \f    \fclass Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-        pass\r        pass\rSHARED = 1\rclass Mid(unittest.TestCase):\n+        pass\n",
                                "tests.test_swallow"),

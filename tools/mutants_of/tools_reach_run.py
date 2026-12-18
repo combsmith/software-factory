@@ -139,6 +139,8 @@ MUTANTS = [
      'for part in line[1:].split("\\r"))', "for part in (line[1:],))", SWALLOWED),
     ("a CR at a removed line's end ends a line", "tools/reach_run.py",
      'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r")[:1] + [line[1:].split("\\r")[-1] or "x"])', SWALLOWED),
+    ("a removed line's last piece past a lone CR is not read", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', 'for part in line[1:].rsplit("\\r", 1)[0].split("\\r"))', SWALLOWED),
     ("a lone CR ends only the first line of a removed one", "tools/reach_run.py",
      'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r", 1))', SWALLOWED),
     ("any form feed in a removed line's indent sets it at column 0", "tools/reach_run.py",
