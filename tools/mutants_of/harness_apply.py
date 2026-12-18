@@ -641,4 +641,13 @@ MUTANTS = [
     # Issue 2088: only an annotation is adopted by a held id, never an alert, a check or a role.
     ("any surface but a thread is adopted by a held id", 'harness/apply.py',
      '            if surface["type"] == "annotation":\n', '            if surface["type"] != "thread":\n', ('tests.test_apply.Apply.test_a_finding_is_adopted_through_an_annotation_only_by_an_id_of_its_lenss_result_held',)),
+    # Issue 2122: a work of a truthy wrong type is refused as not given, before anything is minted.
+    ('a work that is a list of its keys is given', 'harness/apply.py',
+     'if type(work) is not dict or not set(WORK)', 'if not work or not set(WORK)', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work whose login is no text is given', 'harness/apply.py',
+     'isinstance(work["login"], str) and bool(work["login"])', 'bool(work["login"])', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work whose fetch is anything but none is given', 'harness/apply.py',
+     'callable(work.get("fetch", bundle.fetch_bundle))', 'work.get("fetch", bundle.fetch_bundle) is not None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ('a work whose branch is truthy but no text is given', 'harness/apply.py',
+     'if isinstance(work["branch"], str) else None', 'if work["branch"] else None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
 ]
