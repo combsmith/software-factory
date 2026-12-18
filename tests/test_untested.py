@@ -521,8 +521,9 @@ class FirstTests(unittest.TestCase):
         # Its base's name binds more modules of the tree than are read, so it may carry any test and reach any change.
         many = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n) for n in range(9))
         tree(self.root, {"tests/test_low.py": "import unittest\n\n\nclass Low(unittest.TestCase):\n    pass\n",
-                         "tests/test_sub.py": many + "class Sub(Low):\n    pass\n"})
+                         "tests/test_sub.py": many + "class Sub(Low):\n    pass\n", "tools/check_y.py": "B = 1\n"})
         self.assertIn("tests.test_sub.Sub", untested.first_tests(self.root, "tools/check_x.py"))
+        self.assertEqual(untested.first_tests(self.root, "tools/check_y.py"), ("tests.test_sub.Sub",))    # none other reaches
 
     def test_a_slow_class_that_reaches_only_through_a_base_is_named_whole(self):  # issue 1896
         tree(self.root, {"tests/test_tools.py": "import unittest\nfrom tools import check_x\n\n\nclass Base(unittest.TestCase):\n"

@@ -354,6 +354,8 @@ MUTANTS = [
      "                if node.level > len(parts):\n                    break\n", PAST_TOP),
     ("a base past the modules read does not carry a change to its subclasses", "tools/untested.py",
      "list(reaching) + [ANY]", "list(reaching)", PAST_READ),
+    ("a base past the modules read carries a change only where another class reaches it", "tools/untested.py",
+     "list(reaching) + [ANY]", "list(reaching) + ([ANY] if reaching else [])", PAST_READ),
     ("a base that reaches a change does not carry it to its subclasses", "tools/untested.py",
      "            subclasses.setdefault(base, []).append(key)\n", "            pass\n", INHERITED),
     ("a test module that reaches a change only through a base is skipped", "tools/untested.py",
