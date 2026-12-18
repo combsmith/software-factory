@@ -89,6 +89,14 @@ def tracking(issue: dict, controller) -> bool:
     return (ident, kind) == tuple(controller) and effects.causes_of(_field(issue, "body")) is not None
 
 
+def _snapshot(issue) -> tuple:
+    """An issue's time, state and label names, each read or refused."""
+    state = _field(issue, "state")
+    if state not in STATES:
+        raise Unanswered("the issue's state cannot be read")
+    return timeline._time(_field(issue, "updated_at")), state, _names(_field(issue, "labels"), "name")
+
+
 def _field(node, key: str):
     """`node[key]`, which must be there: a key left out is never read as null (decision 0218)."""
     if not isinstance(node, dict) or key not in node:
@@ -324,26 +332,22 @@ def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dic
         return _stood(transport, repo, number, accounts, moved.seen)
 
 
-def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, since=None) -> dict:
+def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=None) -> dict:
     """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
-    one is read once more after its timeline, and `Moved` if its time, state or labels moved: a time is to the second.
+    one is read once more after its timeline, and `Moved` if its time, state or labels moved, carrying the newer read:
+    a time is to the second. A read after `seen` must be newer than it, or the same.
     Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
-    issue = own(transport, repo, number)
-    state, at = _field(issue, "state"), _field(issue, "updated_at")
-    if state not in STATES:
-        raise Unanswered("the issue's state cannot be read")
-    if since is not None and not (type(at) is str and at >= since):
+    first = _snapshot(own(transport, repo, number))
+    if seen is not None and (first[0] < seen[0] or first[0] == seen[0] and first != seen):
         raise Unanswered("the issue read again is older than it was seen")
+    state = first[1]
     if state == "closed":
         return {"state": state, "label_events": [], "complete": {"timeline": False}}
     events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})
     labels = timeline.label_events(events, accounts)
-    again = own(transport, repo, number)
-    if _field(again, "state") not in STATES or type(_field(again, "updated_at")) is not str:
-        raise Unanswered("the issue's state cannot be read")
-    if [_field(again, k) for k in ("updated_at", "state")] != [_field(issue, k) for k in ("updated_at", "state")] \
-            or _names(_field(again, "labels"), "name") != _names(_field(issue, "labels"), "name"):
+    again = _snapshot(own(transport, repo, number))
+    if again != first:
         moved = facts.Moved("the issue changed while it was read")
-        moved.seen = _field(again, "updated_at")
+        moved.seen = again if again[0] >= first[0] else first
         raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}
