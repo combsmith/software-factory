@@ -204,6 +204,16 @@ class Task(unittest.TestCase):
             with self.assertRaises(task.Refused, msg=repr(findings)):
                 built(findings=findings)
 
+    def test_an_opening_admitted_at_a_commit_is_permitted_no_push(self):  # decision 0238
+        # It opens from the commit an earlier opening Run pushed, alone; the first opening, or another Intent, keeps it.
+        intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
+        for admit, kinds in (({"intent": "open-pull-request", "branch_head": "a" * 40}, ["open_pull_request"]),
+                             ({"intent": "open-pull-request", "branch_head": None}, intent["permitted_effects"]),
+                             ({"intent": "open-pull-request"}, intent["permitted_effects"]),
+                             ({"intent": "implement-issue", "branch_head": "a" * 40}, intent["permitted_effects"])):
+            self.assertEqual(task.permitted(admit, intent), kinds, admit)
+        self.assertEqual(intent["permitted_effects"], ["push_commits", "open_pull_request"])
+
     def test_a_run_is_asked_only_if_shown_each_finding(self):  # issue 856
         # A review rules on a Finding only if it is shown what its Lens said: the text `finding:` and the Finding's id,
         # under its writer's trust, before the issue's. A Task that lists one with no such text among those it keeps,

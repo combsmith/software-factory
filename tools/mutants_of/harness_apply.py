@@ -650,4 +650,7 @@ MUTANTS = [
      'callable(work.get("fetch", bundle.fetch_bundle))', 'work.get("fetch", bundle.fetch_bundle) is not None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
     ('a work whose branch is truthy but no text is given', 'harness/apply.py',
      'if isinstance(work["branch"], str) else None', 'if work["branch"] else None', ('tests.test_apply.Job.test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted',)),
+    ("apply holds an opening admitted at a commit to its Intent's push", 'harness/apply.py',
+     '"permitted_effects": task_.permitted(admit, intents[0])',
+     '"permitted_effects": list(intents[0]["permitted_effects"])', ('tests.test_apply.Job.test_an_opening_admitted_at_a_commit_may_push_none',)),
 ]
