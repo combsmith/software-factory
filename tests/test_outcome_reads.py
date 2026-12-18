@@ -25,15 +25,15 @@ def ended(number: int, merged: bool = True, final=None) -> dict:
 class Reads:
     """`closed.ended` and `closed.item` as a fixture gives them: an item's number to its read, or to the fault raised."""
 
-    def __init__(self, dates: dict, faults=None, walk=None, overridden=None):
-        self.dates, self.faults, self.walk, self.asked, self.walked = dates, faults or {}, walk, [], []
+    def __init__(self, dates: dict, faults=None, broken=None, overridden=None):
+        self.dates, self.faults, self.broken, self.asked, self.walked = dates, faults or {}, broken, [], []
         self.overridden = overridden or {}     # an item's number to its pass record's override, else merged
 
     def ended(self, transport, repo, dates, sleep):
         assert (transport, repo, sleep) == (TRANSPORT, REPO, SLEEP)
         self.walked.append(list(dates))
-        if self.walk is not None:
-            raise self.walk
+        if self.broken is not None:
+            raise self.broken
         return {date: got for date, got in self.dates.items() if date in dates}
 
     def item(self, transport, repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses,
@@ -146,10 +146,10 @@ class OutcomeReads(unittest.TestCase):
     def test_a_walk_that_raises_gives_each_due_date_its_code(self):
         for fault, said in ((github.Answered(403, SECRET), "token_refused"), (github.Unanswered(SECRET), "unanswered")):
             with self.subTest(code=said):
-                read, codes = Reads({FIRST: []}, walk=fault).read(first="2026-09-07", last="2026-09-08")
+                read, codes = Reads({FIRST: []}, broken=fault).read(first="2026-09-07", last="2026-09-08")
                 self.assertEqual(read, {"2026-09-08": ([], False)})
                 self.assertEqual(codes, {"2026-09-07": "past_retention", "2026-09-08": said})
-                read, codes = Reads({FIRST: []}, walk=fault).read(last=SECOND)
+                read, codes = Reads({FIRST: []}, broken=fault).read(last=SECOND)
                 self.assertEqual(read, {FIRST: ([], False), SECOND: ([], False)})
                 self.assertIsNot(read[FIRST][0], read[SECOND][0])
                 self.assertEqual(codes, {FIRST: said, SECOND: said})
