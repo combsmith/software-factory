@@ -92,6 +92,7 @@
     {"path": "tools/mutants_of/tools_pr_title.*", "is": "the mutants of the title check, which imports code a Role may push"},
     {"path": "tools/mutants_of/tools_verify.*", "is": "the mutants of verify, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_advise.*", "is": "the mutants of the advise step, which reaches code a Role may push"},
+    {"path": "tools/mutants_of/harness_handed.*", "is": "the mutants of apply's writer of the cost, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_apply.*", "is": "the mutants of what apply writes, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_apply_step.*", "is": "the mutants of apply's step, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_approve.*", "is": "the mutants of the approving act, which reaches code a Role may push"},

@@ -6434,6 +6434,9 @@ class Workflows(unittest.TestCase):
         cost = good[good.index("      - name: Upload what the readers cost"):good.index("      - name: Run the Engine\n")]
         advice = good[good.index("      - name: Upload each reader's Result"):good.index("      - name: Run the Engine\n")]
         engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
+        handed = good[good.index("      - name: Write the readers' cost as the run job handed"):
+                      good.index("      - if: always() && needs.run.outputs.artifact != ''")]
+        applying = good[good.index("      - name: Apply the Result\n"):good.index("      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: applied\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6497,6 +6500,19 @@ class Workflows(unittest.TestCase):
                                                            "      - name: Upload what the readers cost, which the Controller's pass reads\n"),
             "a cost the Engine can rewrite": good.replace(cost + engine, engine + cost),
             "advice the Engine can rewrite or add to": good.replace(advice + engine, engine + advice),
+            # The cost the advise step handed on goes up over the run job's, first but for the checkout (issue 1846).
+            "no cost handed on": good.replace("      cost: ${{ steps.advise.outputs.cost }}\n", ""),
+            "no cost uploaded by apply": good.replace(handed, ""),
+            "the cost handed on beside the run job's, not over it": good.replace("          overwrite: true\n", ""),
+            "the cost not written once a step failed": good.replace(handed, handed.replace("        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')\n        env:", "        if: (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')\n        env:")),
+            "the cost not uploaded once a step failed": good.replace(handed, handed.replace("        if: always() && steps.handed.outcome == 'success'\n", "        if: steps.handed.outcome == 'success'\n")),
+            "a file uploaded that the writer did not write": good.replace(handed, handed.replace("        if: always() && steps.handed.outcome == 'success'\n", "        if: always() && needs.run.outputs.cost != ''\n")),
+            "the cost's upload with no limit of its own": good.replace(handed, handed.replace("        timeout-minutes: 1\n        with:\n", "        with:\n")),
+            "the worst case written where the Engine was skipped": good.replace(handed, handed.replace("        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')\n        env:", "        if: always()\n        env:")),
+            "an empty cost trusted once the Engine ran": good.replace(handed, handed.replace("        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')\n        env:", "        if: always() && needs.run.outputs.cost != ''\n        env:")),
+            "a cost missing passes": good.replace(handed, handed.replace("          if-no-files-found: error\n", "          if-no-files-found: ignore\n")),
+            "the cost uploaded after the Result is applied": good.replace(handed, "").replace(applying, applying + handed),
+            "apply's old limit": good.replace("    timeout-minutes: 13\n    environment: factory-apply\n", "    timeout-minutes: 12\n    environment: factory-apply\n"),
             "the job's old limit": good.replace("    timeout-minutes: 64\n    environment: factory-run\n",
                                                 "    timeout-minutes: 33\n    environment: factory-run\n"),
         }
@@ -6568,14 +6584,16 @@ class Workflows(unittest.TestCase):
         self.assertEqual(value(run[0], "ref"), "${{ job.workflow_sha }}")
         self.assertEqual((value(run[1], "id"), value(run[1], "run")), ("commit", "python3 -m harness.steps"))
         self.assertFalse([e for step in run[:2] for e in step if "secrets." in e["value"]])
-        for job, first in (("verify", "python3 -m harness.verify"), ("apply", "python3 -m harness.apply_step")):
+        # apply's first step only writes the cost the run job handed on, with no secret (issue 1846).
+        for job, first in (("verify", ["python3 -m harness.verify"]),
+                           ("apply", ["python3 -m harness.handed", "python3 -m harness.apply_step"])):
             these = steps_of(job)
             self.assertEqual(value(these[0], "ref"), "${{ needs.run.outputs.commit }}", job)
             self.assertEqual(value(these[0], "fetch-tags"), "true", job)
             factory = [n for n, step in enumerate(these) if (value(step, "run") or "").startswith("python3 -m ")]
-            self.assertEqual(value(these[factory[0]], "run"), first, job)
+            self.assertEqual([value(these[n], "run") for n in factory[:len(first)]], first, job)
             # No step before it holds a secret, and it names its Release before it reads one (tests/test_steps.py).
-            self.assertFalse([e for step in these[:factory[0]] for e in step if "secrets." in e["value"]], job)
+            self.assertFalse([e for step in these[:factory[len(first) - 1]] for e in step if "secrets." in e["value"]], job)
 
     def test_no_job_of_a_run_runs_the_items_code(self):  # decision 0239, issue 952
         # Every job of a Run's workflow can reach ACTIONS_RUNTIME_TOKEN, and the run job the model's credential, so none
@@ -6593,13 +6611,13 @@ class Workflows(unittest.TestCase):
                 ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ADVISORY_GOOGLE_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
                            "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
-                           "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY"},
+                           "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY", "COST"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
-                "actions/upload-artifact": {"name", "path", "if-no-files-found"},
+                "actions/upload-artifact": {"name", "path", "if-no-files-found", "overwrite"},
                 "actions/download-artifact": {"artifact-ids", "path"}}
         fixed = {"runs-on": "ubuntu-24.04", "CLAUDE_CLI": "/usr/local/bin/claude", "commit": "${{ steps.commit.outputs.commit }}"}
         paths = {"result/", "result", "task/outcome.json", "verdict/", "reader-outcome", "applied/applied.json",
-                 "outcome/outcome.json", "advice/advice-cost.json", "advice/advice.*", "advice"}
+                 "outcome/outcome.json", "advice/advice-cost.json", "advice/advice.*", "advice", "cost/advice-cost.json"}
         shapes = {"CLI_VERSION": r"[0-9]+\.[0-9]+\.[0-9]+", "CLI_CHECKSUM": r"[0-9a-f]{64}"}
         debs = " ".join("'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://%s/ubuntu %s main'" % (host, suite)
                         for host in ("azure.archive.ubuntu.com", "mirrors.edge.kernel.org")

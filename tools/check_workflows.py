@@ -369,6 +369,7 @@ jobs:
       reader: ${{ steps.reader.outputs.artifact-id }}
       advice: ${{ steps.advice.outputs.artifact-id }}
       advice_digests: ${{ steps.advise.outputs.digests }}
+      cost: ${{ steps.advise.outputs.cost }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -485,7 +486,7 @@ jobs:
       - verify
     if: always() && needs.run.outputs.commit != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 11
+    timeout-minutes: 13
     environment: factory-apply
     permissions:
       contents: read
@@ -497,6 +498,22 @@ jobs:
           ref: ${{ needs.run.outputs.commit }}
           fetch-tags: true
           persist-credentials: false
+      - name: Write the readers' cost as the run job handed it on, which no step after its Engine could change
+        id: handed
+        if: always() && (needs.run.outputs.cost != '' || needs.run.outputs.engine != 'skipped')
+        env:
+          COST: ${{ needs.run.outputs.cost }}
+        timeout-minutes: 1
+        run: python3 -m harness.handed
+      - name: Upload it over the cost the run job uploaded, which the pass finds by its name alone
+        if: always() && steps.handed.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: advice-cost
+          path: cost/advice-cost.json
+          overwrite: true
+          if-no-files-found: error
       - if: always() && needs.run.outputs.artifact != '' && needs.verify.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         timeout-minutes: 1
