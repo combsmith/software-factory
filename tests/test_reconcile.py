@@ -163,7 +163,7 @@ class Matching(unittest.TestCase):
                  recorded(written_=[written(("status_on_item", ITEM, None, "CR_s", "already_applied"))]))]
         for write, done in rows:
             found = check(seen(write), done if "applied" in done else recorded([done]), accounts=QUEUED)
-            self.assertEqual(found["unmatched"], [], write)
+            self.assertEqual((found["unmatched"], found["short"]), ([], False), write)
 
     def test_the_controllers_writes_are_matched_to_what_the_pass_recorded(self):  # decision 0051
         status = written(("status_on_item", ITEM, None, "CR_s", "applied"))

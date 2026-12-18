@@ -330,8 +330,9 @@ def carried(before, effects, seen, now: str, unread=(), gone=(), unread_issues=(
 
 
 def _keys(effects: dict, before=None, since=None) -> tuple:
-    """`(keys, items)`: the key of every Effect recorded as landed, by where it was recorded and its type; and of a
-    write matched by its item, each credit on each, by when its Run began. Those a record before this pass carried count too."""
+    """`(keys, items)`: the key of every Effect recorded as landed, a resolution only as written (decision 2219), by
+    where recorded and type; and of a write matched by its item, each credit, by when its Run began. Those
+    the last record carried count too."""
     keys, items = {}, {}
     held = _last(before)
     for e in held["keys"]:
