@@ -12931,6 +12931,14 @@ class ClosedItem(unittest.TestCase):
             listed = slice_of(rows[:1] + unnamed + rows[1:], len(rows) + many) + found[1:2]
             with self.assertRaises(github.Unanswered, msg=many):
                 self.item(listed + copy.deepcopy(listed) + found[2:])
+        runs = records.runs     # a list read whole that says nothing of the Runs it could not name is not known to have none
+
+        def unsaid(*args, **kwargs):
+            got = runs(*args, **kwargs)
+            got.pop("unidentified")
+            return got
+        with mock.patch.object(records, "runs", unsaid), self.assertRaises(github.Unanswered):
+            self.item(found)
 
     def test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date(self):
         for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
