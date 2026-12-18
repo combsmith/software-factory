@@ -18759,11 +18759,15 @@ class Mutants(unittest.TestCase):
                         and read(n.value) for t in getattr(n, "targets", [getattr(n, "target", None)])
                         if isinstance(t, ast.Name) or (isinstance(t, ast.Attribute) and dotted(t.value) == "self")}
 
+            def sets(function) -> set:
+                return {dotted(t) for n in ast.walk(function) if isinstance(n, ast.Assign) and not read(n.value)
+                        for t in n.targets if isinstance(t, ast.Attribute) and dotted(t.value) == "self"}
+
             def measures(function, kept: set) -> bool:
-                """Whether a helper subtracts one clock reading from another, or judges a spend. A poll to a deadline fails
-                only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
-                # `kept`: what any method of the test's class holds on self.
-                held = holds(function) | kept
+                """Whether a helper or test subtracts one clock reading from another, or judges a spend. A poll to a deadline
+                fails only on a hang (record 0027). Missed: a helper returning a reading for its caller to subtract."""
+                # `kept`: what any method of the test's class holds on self, less what this one sets to no reading.
+                held = holds(function) | (kept - sets(function))
                 return any((isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)
                             and all(read(side) or dotted(side) in held for side in (n.left, n.right)))
                            or (isinstance(n, ast.Call) and clocked(n)) for n in ast.walk(function))
@@ -18840,6 +18844,7 @@ class Mutants(unittest.TestCase):
 
                 def setUp(self):
                     self.begun = time.monotonic()
+                    self.ended = time.monotonic()
 
                 def since(self):
                     return time.monotonic() - self.begun
@@ -18872,6 +18877,14 @@ class Mutants(unittest.TestCase):
                     self.stop()
                     self.assertLess(self.end - self.begun, 1)
 
+                def test_subtracting_two_held_by_set_up(self):
+                    self.assertLess(self.ended - self.begun, 1)
+
+                def test_subtracting_two_set_to_no_reading(self):
+                    self.begun = 2
+                    self.end = 5
+                    self.assertEqual(self.end - self.begun, 3)
+
                 def test_a_duration_on_self(self):
                     self.windowed()
 
@@ -18895,7 +18908,8 @@ class Mutants(unittest.TestCase):
         self.assertEqual(found, {("p.py", "T", test) for test in ("test_inherited", "test_module_function",
                                                                   "test_helper_through_a_helper", "test_judged",
                                                                   "test_held_on_self", "test_held_by_another_method",
-                                                                  "test_subtracting_two_held_on_self")})
+                                                                  "test_subtracting_two_held_on_self",
+                                                                  "test_subtracting_two_held_by_set_up")})
         self.assertIn(("test_harness.py", "StructureCost", "test_a_long_dotted_chain_costs_no_more_than_its_length"), reads,
                       "a test timed through a helper of its class reads the clock")
         self.assertNotIn(("test_tools.py", "AppCleanUp", "test_a_signal_during_the_mint_says_a_token_may_be_live"), reads,
