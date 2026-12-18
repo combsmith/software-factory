@@ -3055,7 +3055,8 @@ class PushLoop(unittest.TestCase):
         self.assertNotIn(57789, push_loop.own())
         # A configuration not read whole admits no App, so the guard refuses the grant as unreadable.
         from guards import grant
-        for text in ("{", '{"apps": {"a": 7}}', None):
+        for text in ("{", "{}", '{"apps": []}', '{"apps": {"a": 7}}', '{"apps": {"a": {}}}',
+                     '{"apps": {"a": {"app_id": 7}, "b": {}}}', None):
             with tempfile.TemporaryDirectory() as root:
                 (pathlib.Path(root) / "config").mkdir()
                 if text is not None:
