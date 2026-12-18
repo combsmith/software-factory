@@ -55,6 +55,8 @@ SUITE_PAIR = ("app", "runs")
 RULESET_PAIR = ("target", "enforcement")
 RUN_PAIR = ("event", "path")
 FOLDER = ".github/workflows/"    # the folder whose files alone the workflows' read sees
+ENDINGS = (".yml", ".yaml")
+NAMED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"   # a workflow name's, as the read's
 DYNAMIC = "dynamic"     # GitHub's own run, Pages' or Dependabot's or Copilot's, of no workflow file in the repo
 TAGS = "tag"            # a ruleset of tags holds no branch
 BRANCHES = "branch"
@@ -158,8 +160,9 @@ def evaluated(rulesets):
 
 
 def _workflow(path) -> bool:
-    """Whether `path` names a file right in the workflows' folder, as the read gives it."""
-    return path.startswith(FOLDER) and bool(path[len(FOLDER):]) and "/" not in path[len(FOLDER):]
+    """Whether `path` names a workflow right in the workflows' folder, in the characters and endings the read gives."""
+    name = path[len(FOLDER):]
+    return path.startswith(FOLDER) and name.casefold().endswith(ENDINGS) and all(char in NAMED for char in name)
 
 
 def ran(runs, seen):
@@ -169,8 +172,8 @@ def ran(runs, seen):
     if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
             and _words(seen) and all(_workflow(path) for path in seen)):
         return UNREADABLE
-    # No runs pass, as does a run GitHub had not yet listed when the port read them. A run is matched by its file's
-    # path, not the text that ran, a pull request's merge ref's among them.
+    # No runs pass, but prove nothing alone: the push loop must reconcile them with the Actions suite's count (issue
+    # 1930). A run is matched by its file's path, not the text that ran, a pull request's merge ref's among them.
     for event, path in runs:
         if event == DYNAMIC or path not in seen:
             return RUN

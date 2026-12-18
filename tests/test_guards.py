@@ -3124,6 +3124,7 @@ class Grant(unittest.TestCase):
 
     def test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
+        self.assertIsNone(grant.ran((("push", ".github/workflows/Pages.YML"),), (".github/workflows/Pages.YML",)))
         for runs in ((), ((("push", seen[0]),)), (("pull_request", seen[0]), ("merge_group", seen[1])),
                      (("schedule", seen[1]), ("push", seen[1]))):
             self.assertIsNone(grant.ran(runs, seen), runs)
@@ -3152,7 +3153,9 @@ class Grant(unittest.TestCase):
             self.assertEqual(grant.ran(runs, seen), "grant_unreadable", runs)
         for paths in (None, [], list(seen), good[1], ("",), (None,), (Text(good[1]),), Pair(seen), (good[1], ""),
                       ("", good[1]), {good[1]: "on: push"}, ("dynamic/dependabot/dependabot-updates",),
-                      (".github/workflows/sub/verify.yml",), ("verify.yml",), (".github/workflows/",), (".github/verify.yml",),
+                      (".github/workflows/sub/verify.yml",), ("verify.yml",), (".github/workflows/",),
+                      (".github/workflows/README.md",), (".github/workflows/..",), (".github/workflows/verify",),
+                      (".github/workflows/ver ify.yml",), (".github/workflows/v%41.yml",), (".github/workflowsXverify.yml",), (".github/verify.yml",),
                       (good[1], "other/.github/workflows/verify.yml")):
             self.assertEqual(grant.ran((good,), paths), "grant_unreadable", paths)
             self.assertEqual(grant.ran((), paths), "grant_unreadable", paths)
