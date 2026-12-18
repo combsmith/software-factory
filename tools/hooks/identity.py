@@ -236,6 +236,10 @@ API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input",
               "--method", "--cache", "-p", "--preview"} | GH_VALUED
 DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
 DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
+# A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read is read
+# loosely: as a dispatch where it names one, a workflow, or no segment at all ($E).
+DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
+LOOSELY = re.compile(r"(?i)dispatch|workflow|^[^/]*$")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -617,54 +621,56 @@ def _release_dispatch(words: list, env: dict) -> list:
     read (below)."""
     # A re-run is left to release.yml's run_attempt gate (decision 2113): which workflow a run is, only the network
     # says, and the hook reads none (decision 0024).
-    said = _positional(words)[:2]
-    if said == ["workflow", "run"]:
-        workflow, i = None, words.index("run", words.index("workflow")) + 1
-        while i < len(words) and workflow is None:
-            if words[i] in WORKFLOW_RUN_VALUED:
-                i += 1
-            elif not words[i].startswith("-"):
-                workflow = words[i]
-            i += 1
-        repo = _named_repo(words, env)
-    elif said[:1] == ["api"] and any(DISPATCHES.search(w) and not w.startswith("-") and words[i - 1] not in API_VALUED
-                                     for i, w in enumerate(words)):
-        path = next(w for i, w in enumerate(words) if DISPATCHES.search(w) and not w.startswith("-")
-                    and words[i - 1] not in API_VALUED)
-        workflow = DISPATCHES.search(path).group(1)
+    said, repo = _gh_words(words, WORKFLOW_RUN_VALUED if words[:1] != ["api"] else API_VALUED)
+    if said[:2] == ["workflow", "run"]:
+        workflow = said[2] if said[2:] else None
+        repo, marks = repo if repo is not None else env.get("GH_REPO") or "", ""     # a URL's : is plain
+    elif said[:1] == ["api"] and said[1:]:
+        path = said[1]
+        found = DISPATCHES.search(path)
+        if not found and (_plainly(path) and not DOTTED.search(path) or not LOOSELY.search(path)):
+            return []
+        workflow = found.group(1) if found else None
         found = DISPATCH_REPO.search(path)
-        repo = found.group(1) if found else ""
+        repo, marks = (found.group(1) if found else ""), ":"     # gh api fills :owner and :repo
     else:
         return []
     home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
-    named = os.path.basename(workflow or "").lower()
-    if _plainly(workflow) and named not in (RELEASE_FILE, RELEASE_NAME) and not named.isdigit():
+    named = (workflow or "").lower()
+    if _plainly(workflow) and named != RELEASE_NAME and os.path.basename(named) != RELEASE_FILE and not named.isdigit():
         return []
-    if _plainly(repo) and repo.lower().removesuffix(".git") != home.lower():
+    if _plainly(repo, marks) and _owner_repo(repo).lower() != home.lower():
         return []
     return [("release_dispatch", "the command may dispatch the release workflow, %s, in %s; a session never "
                                  "dispatches it, the Maintainer does (decision 2113)" % (RELEASE_FILE, home))]
 
 
-def _plainly(word) -> bool:
-    """Whether `word` is named, and plain: no placeholder, variable, substitution or wildcard the hook cannot read."""
-    return bool(word) and not any(mark in word for mark in "$`{}*?[\\:")
-
-
-def _named_repo(words: list, env: dict) -> str:
-    """OWNER/REPO, as a gh command's -R names it, else GH_REPO; "" when neither does, and gh reads it from git."""
-    named, i = env.get("GH_REPO") or "", 0
+def _gh_words(words: list, valued: set) -> tuple:
+    """(gh's positional words, the last -R or --repo given, else None), each option's value taken by its arity."""
+    said, repo, i = [], None, 0
     while i < len(words):
         option, given, value = words[i].partition("=")
+        if option in valued and not given:
+            value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
         if option in ("-R", "--repo"):
-            if not given:
-                i += 1
-                value = words[i] if i < len(words) else ""
-            named = value
+            repo = value
         elif option.startswith("-R") and not option.startswith("--"):
-            named = words[i][2:]
+            repo = words[i][2:]
+        elif not option.startswith("-"):
+            said.append(words[i])
         i += 1
-    return "/".join(re.split(r"[/:]", named.rstrip("/"))[-2:]) if named.count("/") or ":" in named else named
+    return said, repo
+
+
+def _plainly(word, marks: str = ":") -> bool:
+    """Whether `word` is named, and plain: no variable, substitution, wildcard or escape, nor one of `marks`."""
+    return bool(word) and not any(mark in word for mark in "$`{}*?[\\%#" + marks)
+
+
+def _owner_repo(named: str) -> str:
+    """OWNER/REPO of a repository given to gh as OWNER/REPO, HOST/OWNER/REPO, a URL or user@HOST:OWNER/REPO.git."""
+    parts = [part for part in re.split(r"[/:]", named) if part]
+    return "/".join(parts[-2:]).removesuffix(".git")
 
 
 def _approval(words: list):
