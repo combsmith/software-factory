@@ -681,4 +681,10 @@ MUTANTS = [
      'why = why if isinstance(why, str) and re.fullmatch(r"\\S+", why) else NOT_READ_BACK', ('tests.test_apply.Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out',)),
     ('a push with an empty reason beside a landed commit is applied', 'harness/apply.py',
      '(issue 2140).\n        if why is not None:\n', '(issue 2140).\n        if why:\n', ('tests.test_apply.Job.test_a_push_not_applied_leaves_the_opening_refused_and_never_sent',)),
+    ("a push's reason that is no string is matched as a code", 'harness/apply.py',
+     '"reason": why} if isinstance(why, str) and CODE.fullmatch(why) else {}', '"reason": why} if CODE.fullmatch(why) else {}',
+     ('tests.test_apply.Job.test_a_push_not_applied_leaves_the_opening_refused_and_never_sent',)),
+    ("a recovery's reason that is no string is matched as a code", 'harness/apply.py',
+     'why = why if isinstance(why, str) and CODE.fullmatch(why) else NOT_READ_BACK',
+     'why = why if CODE.fullmatch(why) else NOT_READ_BACK', ('tests.test_apply.Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out',)),
 ]
