@@ -8829,48 +8829,64 @@ class Issues(unittest.TestCase):
         self.assertFalse([p for p in asked if p.endswith("page=11")])
         self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
         self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
-        # A state GitHub does not give is refused, at either read of the issue, and not read again (record 2197).
-        left = []
+        # A state GitHub does not give is refused, at either read of the issue, and not read again (record 2197). A
+        # closed issue needs no time and no labels.
+        left, cut = [], [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=2", {})]
+
+        class Asked(github.Replay):
+            asked = 0
+
+            def send(self, req):
+                self.asked += 1
+                return super().send(req)
 
         def reads(*answers, before=()):
-            exchanges = list(before) + [e for first, last in answers
-                                        for e in issue_read(**first)[:2] + [issue_read(**last)[-1]]]
-            replay = github.Replay(exchanges)
+            exchanges = list(before) + [e for first, last in answers for e in issue_read(**first)[:2]
+                                        + cut * first.get("more", False) + [issue_read(**last)[-1]]]
+            replay = Asked(exchanges)
             left[:] = [replay]
             router = Router(replay, {"don-petry": "admin"})
             return issues.stood(router, "o/r", 41, timeline.Accounts(router, "o/r", MACHINE, {}))
         with self.assertRaises(github.Unanswered):
             stood(state="Closed")
         self.assertEqual(reads(({}, {}))["state"], "open")
+        self.assertEqual(reads(before=issue_read(state="closed", updated_at=None, labels=None)[:1])["state"], "closed")
         for before, answers in ((issue_read(state="Closed")[:1], [({}, {})]), ((), [({}, {"state": "Closed"}), ({}, {})]),
                                 ((), [({}, {"updated_at": None}), ({}, {})]), (issue_read(updated_at=None)[:1], [({}, {})]),
-                                ((), [({}, {"updated_at": "2026-10-11 12:59"}), ({}, {})]),
+                                ((), [({}, {"updated_at": "2026-10-11 12:59:00Z"}), ({}, {})]),
+                                ((), [({}, {"updated_at": "2026-10-11T1:00:00Z"}), ({}, {})]),
                                 (issue_read(labels=None)[:1], [({}, {})]), ((), [({}, {"labels": [{}]}), ({}, {})])):
             with self.assertRaises(github.Unanswered, msg=answers):
                 reads(*answers, before=before)
-            self.assertEqual(len(left[0]._left), 3, answers)
+            self.assertEqual((left[0].asked, len(left[0]._left)), (3 - 2 * bool(before), 3), answers)
         with self.assertRaises(github.Unanswered):
             reads(({"state": "Closed"}, {}), ({}, {}))
-        # Moved: its time, or in the same second its state or its labels (Astra). One that moved is read once more and
-        # told; one that moved twice is refused, never read a third time (record 2197).
+        # Moved: its time, or in one second its state or labels (Astra). One that moved is read once more, newer, and
+        # told; one that moved twice is refused, never read a third time.
         later, latest = {"updated_at": "2026-10-11T12:59:00Z"}, {"updated_at": "2026-10-11T13:00:00Z"}
-        for change in (later, {"state": "closed"}, {"labels": [{"name": "factory:hold"}]}):
-            self.assertEqual(reads(({}, change), (change, change))["state"], change.get("state", "open"), change)
+        for change in (later, {"state": "closed", "labels": None}, {"labels": [{"name": "factory:hold"}]}):
+            newer = dict(change, **latest)
+            self.assertEqual(reads(({}, change), (newer, newer))["state"], change.get("state", "open"), change)
+            self.assertEqual(len(left[0]._left), 2 * ("state" in change), change)
             with self.assertRaises(facts.Moved, msg=change):
                 reads(({}, change), (latest, dict(latest, labels=[])), ({}, {}))
             self.assertEqual(len(left[0]._left), 3, change)
-        # The second read is read whole, its own label events told.
+        # The second read is read whole: its own label events told, and a cut timeline not whole.
         held = [issue_event("labeled", 1, label={"name": "factory:hold"})]
         told = reads(({}, later), (dict(later, events=held), later))
         self.assertEqual(([e["at"] for e in told["label_events"]], told["complete"]["timeline"]), ([minute(1)], True))
-        # A read again older than the issue was seen, or unlike it in that second, is refused: a close or a Hold seen
-        # is never lost. The newer of two reads is the one seen (Astra).
-        for retry in (({}, {}), ({"state": "closed"}, {}), (later, later), (dict(later, labels=[]), later)):
+        self.assertFalse(reads(({}, later), (dict(later, more=True), later))["complete"]["timeline"])
+        # A read again older than the newer read seen, or of a second the issue read two ways in, is refused: a close
+        # or a Hold seen is never lost (Astra).
+        hold = {"labels": [{"name": "factory:hold"}]}
+        for first, retry in ((dict(later, **hold), ({}, {})), (dict(later, **hold), ({"state": "closed"}, {})),
+                             (dict(later, **hold), (later, later)), (dict(later, **hold), (dict(later, labels=[]), later)),
+                             ({"state": "closed"}, ({}, {})), (hold, ({}, {})), (hold, (hold, hold))):
             with self.assertRaises(github.Unanswered, msg=retry) as refused:
-                reads(({}, dict(later, labels=[{"name": "factory:hold"}])), retry)
+                reads(({}, first), retry)
             self.assertNotIsInstance(refused.exception, facts.Moved, retry)
         with self.assertRaises(github.Unanswered):
-            reads((latest, later), (later, later))
+            reads((latest, later), (dict(updated_at="2026-10-11T12:59:30Z"),) * 2)
         self.assertEqual(reads((latest, later), (latest, latest))["state"], "open")
 
     def test_an_issues_timeline_is_whole_only_when_its_last_page_names_no_next(self):  # P-33, decision 0218

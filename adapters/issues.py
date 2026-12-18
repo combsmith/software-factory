@@ -90,11 +90,14 @@ def tracking(issue: dict, controller) -> bool:
 
 
 def _snapshot(issue) -> tuple:
-    """An issue's time, state and label names, each read or refused."""
+    """An issue's time, state and an open one's label names, each read or refused."""
     state = _field(issue, "state")
     if state not in STATES:
         raise Unanswered("the issue's state cannot be read")
-    return timeline._time(_field(issue, "updated_at")), state, _names(_field(issue, "labels"), "name")
+    at = timeline._time(_field(issue, "updated_at"))
+    if len(at) != len("2026-01-01T00:00:00Z"):
+        raise Unanswered("the issue's time cannot be read")
+    return at, state, _names(_field(issue, "labels"), "name") if state == "open" else ()
 
 
 def _field(node, key: str):
@@ -334,10 +337,13 @@ def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dic
 
 def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=None) -> dict:
     """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
-    one is read once more after its timeline, and `Moved` if its time, state or labels moved, carrying the newer read:
-    a time is to the second. A read after `seen` must be newer than it, or the same.
+    one is read once more after its timeline, and `Moved` if its time, state or labels moved, carrying the newer read,
+    or its second alone where both share it: a time is to the second. A read after `seen` must be newer, or the same.
     Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
-    first = _snapshot(own(transport, repo, number))
+    issue = own(transport, repo, number)
+    if seen is None and _field(issue, "state") == "closed":
+        return {"state": "closed", "label_events": [], "complete": {"timeline": False}}
+    first = _snapshot(issue)
     if seen is not None and (first[0] < seen[0] or first[0] == seen[0] and first != seen):
         raise Unanswered("the issue read again is older than it was seen")
     state = first[1]
@@ -348,6 +354,6 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
     again = _snapshot(own(transport, repo, number))
     if again != first:
         moved = facts.Moved("the issue changed while it was read")
-        moved.seen = again if again[0] >= first[0] else first
+        moved.seen = first if first[0] > again[0] else again if again[0] > first[0] else (again[0],)
         raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}
