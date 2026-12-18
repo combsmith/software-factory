@@ -41,29 +41,38 @@ BINDINGS = 8            # the modules a base's name is read through
 ANY = (None, None)      # a base past the modules of the tree read: any test, any change
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
 # A selected class that is no TestCase is skipped, not red (issue 2136).
-UNITTEST = """import os, sys
+UNITTEST = """import importlib, inspect, os, sys
 sys.path.append(os.getcwd())
 import unittest
 
 
+def no_case(name):
+    # Judged before unittest loads, so nothing named is called; a name it cannot read is unittest's to load.
+    try:
+        parts = name.split(".")
+        for end in range(len(parts), 0, -1):
+            try:
+                held = importlib.import_module(".".join(parts[:end]))
+                break
+            except ImportError:
+                if end == 1:
+                    return False
+        parent = None
+        for part in parts[end:]:
+            held, parent = getattr(held, part), held
+    except Exception:
+        return False
+    judged = held if isinstance(held, type) else parent if inspect.isroutine(held) else None
+    return isinstance(judged, type) and not issubclass(judged, unittest.TestCase)
+
+
 class Loader(unittest.TestLoader):
     def loadTestsFromName(self, name, module=None):
-        try:
-            return super().loadTestsFromName(name, module)
-        except TypeError:
-            parts = name.split(".")
-            found = next((end for end in range(len(parts), 0, -1) if ".".join(parts[:end]) in sys.modules), 0)
-            held, parent = sys.modules.get(".".join(parts[:found])), None
-            for part in parts[found:]:
-                held, parent = getattr(held, part, None), held
-            if not isinstance(held, type):
-                held = parent
-            if not isinstance(held, type) or issubclass(held, unittest.TestCase):
-                raise
-
+        if module is None and no_case(name):
             def skipped():
                 raise unittest.SkipTest("not a TestCase")
             return self.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
+        return super().loadTestsFromName(name, module)
 
 
 unittest.main(module=None, testLoader=Loader())
