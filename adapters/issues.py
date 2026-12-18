@@ -38,6 +38,7 @@ from kernel import gate
 from tools.jsonschema_lite import validate
 
 SHA = re.compile(r"[0-9a-f]{40}")
+TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 PAGE = 100            # changes of type read at most; more is not the whole timeline
 STATES = ("open", "closed")
 # Where each change of type names the type before and after: none, where it names neither.
@@ -94,8 +95,8 @@ def _snapshot(issue) -> tuple:
     state = _field(issue, "state")
     if state not in STATES:
         raise Unanswered("the issue's state cannot be read")
-    at = timeline._time(_field(issue, "updated_at"))
-    if len(at) != len("2026-01-01T00:00:00Z"):
+    at = _field(issue, "updated_at")
+    if type(at) is not str or not TIME.fullmatch(at):
         raise Unanswered("the issue's time cannot be read")
     return at, state, _names(_field(issue, "labels"), "name") if state == "open" else ()
 
@@ -332,13 +333,14 @@ def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dic
     try:
         return _stood(transport, repo, number, accounts)
     except facts.Moved as moved:
-        return _stood(transport, repo, number, accounts, moved.seen)
+        return _stood(transport, repo, number, accounts, moved.seen, moved.told)
 
 
-def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=None) -> dict:
+def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=None, told=()) -> dict:
     """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
     one is read once more after its timeline, and `Moved` if its time, state or labels moved, carrying the newer read,
-    or its second alone where both share it: a time is to the second. A read after `seen` must be newer, or the same.
+    or its second alone where both share it, and its label events. A read after `seen` is newer, or the same, and tells
+    each of `told`.
     Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
     issue = own(transport, repo, number)
     if seen is None and _field(issue, "state") == "closed":
@@ -351,9 +353,12 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
         return {"state": state, "label_events": [], "complete": {"timeline": False}}
     events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})
     labels = timeline.label_events(events, accounts)
+    if any(event not in labels for event in told):
+        raise Unanswered("the issue's timeline read again is older than it was seen")
     again = _snapshot(own(transport, repo, number))
     if again != first:
         moved = facts.Moved("the issue changed while it was read")
         moved.seen = first if first[0] > again[0] else again if again[0] > first[0] else (again[0],)
+        moved.told = labels
         raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}

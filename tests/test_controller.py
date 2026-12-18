@@ -2488,7 +2488,7 @@ class Entry(unittest.TestCase):
             if number == 45 and (self.HOME, 45, True) not in asked or number == 44:
                 asked.append((repo, number, accounts is readers[-1]))
                 moved = entry.facts_.Moved("moved")
-                moved.seen = "2026-10-12T10:00:00Z"
+                moved.seen, moved.told = "2026-10-12T10:00:00Z", []
                 raise moved
             return read(transport, repo, number, accounts)
         got = passed(at="_stood", given=once)

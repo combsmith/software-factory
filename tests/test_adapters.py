@@ -8831,7 +8831,7 @@ class Issues(unittest.TestCase):
         self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
         # A state GitHub does not give is refused, at either read of the issue, and not read again (record 2197). A
         # closed issue needs no time and no labels.
-        left, cut = [], [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=2", {})]
+        left, short = [], [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=2", {})]
 
         class Asked(github.Replay):
             asked = 0
@@ -8842,7 +8842,7 @@ class Issues(unittest.TestCase):
 
         def reads(*answers, before=()):
             exchanges = list(before) + [e for first, last in answers for e in issue_read(**first)[:2]
-                                        + cut * first.get("more", False) + [issue_read(**last)[-1]]]
+                                        + short * first.get("more", False) + [issue_read(**last)[-1]]]
             replay = Asked(exchanges)
             left[:] = [replay]
             router = Router(replay, {"don-petry": "admin"})
@@ -8855,6 +8855,7 @@ class Issues(unittest.TestCase):
                                 ((), [({}, {"updated_at": None}), ({}, {})]), (issue_read(updated_at=None)[:1], [({}, {})]),
                                 ((), [({}, {"updated_at": "2026-10-11 12:59:00Z"}), ({}, {})]),
                                 ((), [({}, {"updated_at": "2026-10-11T1:00:00Z"}), ({}, {})]),
+                                ((), [({}, {"updated_at": "2026-10- 1T13:00:00Z"}), ({}, {})]),
                                 (issue_read(labels=None)[:1], [({}, {})]), ((), [({}, {"labels": [{}]}), ({}, {})])):
             with self.assertRaises(github.Unanswered, msg=answers):
                 reads(*answers, before=before)
@@ -8871,11 +8872,17 @@ class Issues(unittest.TestCase):
             with self.assertRaises(facts.Moved, msg=change):
                 reads(({}, change), (latest, dict(latest, labels=[])), ({}, {}))
             self.assertEqual(len(left[0]._left), 3, change)
-        # The second read is read whole: its own label events told, and a cut timeline not whole.
+        # The second read is read whole: its own label events told, a timeline read short not whole, and one that has
+        # lost a label event the first read told refused.
         held = [issue_event("labeled", 1, label={"name": "factory:hold"})]
         told = reads(({}, later), (dict(later, events=held), later))
         self.assertEqual(([e["at"] for e in told["label_events"]], told["complete"]["timeline"]), ([minute(1)], True))
         self.assertFalse(reads(({}, later), (dict(later, more=True), later))["complete"]["timeline"])
+        with self.assertRaises(github.Unanswered) as refused:
+            reads(({"events": held}, later), (later, later))
+        self.assertNotIsInstance(refused.exception, facts.Moved)
+        with self.assertRaises(facts.Moved):
+            reads(({}, later), (later, latest))
         # A read again older than the newer read seen, or of a second the issue read two ways in, is refused: a close
         # or a Hold seen is never lost (Astra).
         hold = {"labels": [{"name": "factory:hold"}]}
@@ -8887,6 +8894,8 @@ class Issues(unittest.TestCase):
             self.assertNotIsInstance(refused.exception, facts.Moved, retry)
         with self.assertRaises(github.Unanswered):
             reads((latest, later), (dict(updated_at="2026-10-11T12:59:30Z"),) * 2)
+        with self.assertRaises(github.Unanswered):
+            reads((dict(latest, **hold), dict(later, labels=[])), (dict(latest, labels=[]),) * 2)
         self.assertEqual(reads((latest, later), (latest, latest))["state"], "open")
 
     def test_an_issues_timeline_is_whole_only_when_its_last_page_names_no_next(self):  # P-33, decision 0218

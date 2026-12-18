@@ -1733,7 +1733,7 @@ class Reread(unittest.TestCase):
         # An issue that moved once while read is read once more, as the pass reads it, and the act stands (record 2197).
         del asked[:]
         moved = reread.facts_.Moved("moved")
-        moved.seen = "2026-10-11T12:00:00Z"
+        moved.seen, moved.told = "2026-10-11T12:00:00Z", []
         got = again([moved, open_], at="_stood")
         self.assertEqual((got["issue_stands"], asked), ("open", [(True, HOME, 41, True)] * 2))
         self.assertTrue(still_wanted(decided, td.go(got, td.REVIEWED)))
