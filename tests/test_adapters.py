@@ -1770,12 +1770,13 @@ class Records(unittest.TestCase):
                                facts.opener_role(kernel))
         self.assertEqual(found, {"named": {26: [("r_0000001A", 36)]}, "unreadable": set(), "whole": True})
         # A key longer than a pull request number can be is unreadable, before int() can stop the pass (issue 2165).
-        for key, found in (("9" * 19, {"named": {int("9" * 19): [("r_0000001A", 36)]}, "unreadable": set()}),
-                           ("9" * 20, {"named": {}, "unreadable": {36}}), ("9" * 5000, {"named": {}, "unreadable": {36}})):
+        for key, want in (("9" * 19, {"named": {int("9" * 19): [("r_0000001A", 36)]}, "unreadable": set()}),
+                          ("1" + "0" * 19, {"named": {}, "unreadable": {36}}),
+                          ("9" * 5000, {"named": {}, "unreadable": {36}})):
             record["effects"][0]["key"] = key
-            got_back = applied.opened(github.Replay(applied_stored(canary(), row["id"], record)), canary(), got,
-                                      facts.opener_role(kernel))
-            self.assertEqual(got_back, dict(found, whole=True), len(key))
+            found = applied.opened(github.Replay(applied_stored(canary(), row["id"], record)), canary(), got,
+                                   facts.opener_role(kernel))
+            self.assertEqual(found, dict(want, whole=True), len(key))
 
     def test_the_walk_ends_at_the_page_that_crosses_the_floor_in_the_first_slice_or_a_later_one(self):  # issue 1742
         rows = [nth_run(n) for n in range(300)]
