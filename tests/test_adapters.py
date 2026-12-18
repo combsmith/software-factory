@@ -12523,6 +12523,10 @@ class Closed(unittest.TestCase):
     def test_a_window_of_more_passes_than_one_page_lists_is_none(self):
         rows = [a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2)) for at in range(passes.PAGE)]
         self.assertIsNone(self.override(rows, total=passes.PAGE + 1))
+        # A full page with a row not read whole may yet be read whole, so it skips the date.
+        for row in ({"id": None}, {"id": rows[1]["id"]}, {"run_attempt": None}, {"created_at": None}):
+            self.unknown([dict(rows[0], **row)] + rows[1:], total=passes.PAGE + 1, msg=row)
+        self.unknown(rows[1:] + [None], total=passes.PAGE + 1)
         # Exactly a page is read whole: here, a pass of it not completed skips the date.
         self.unknown(rows[1:] + [dict(rows[0], status="in_progress")])
 
