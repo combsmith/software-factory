@@ -168,7 +168,7 @@ def _defines(node) -> set:
 
 def _cases(parsed: dict) -> tuple:
     """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
-    found}. A name defined twice is its last class. tools/untested.py shares it."""
+    found}, ANY among them. A name defined twice is its last class. tools/untested.py shares it."""
     classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}

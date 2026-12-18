@@ -291,4 +291,9 @@ MUTANTS = [
     ("a base past the modules read carries no test", "tools/reach_run.py", "ANY in bases(key) or any(", "any(", MANY),
     ("a base past the modules read carries no change", "tools/reach_run.py", "list(reaching) + [ANY]", "list(reaching)",
      MANY),
+    ("a base past the modules read carries only a change another class reaches", "tools/reach_run.py",
+     "list(reaching) + [ANY]", "list(reaching) + ([ANY] if reaching else [])", MANY),
+    ("a name bound in as many scopes as are read is read through the modules of the tree alone", "tools/reach_run.py",
+     "each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else", "each = sorted(bound[first]) if len(bound[first]) < BINDINGS else",
+     MANY),
 ]

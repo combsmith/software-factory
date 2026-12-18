@@ -289,10 +289,12 @@ class Select(unittest.TestCase):
                 self.assertEqual(bases[("tests/test_many.py", "Many")], [(None, "Low")] + (
                     [("tests/test_low.py", "A%d" % n) for n in sorted(range(kept), key=str)] if kept == reach_run.BINDINGS
                     else [reach_run.ANY]))
-        # Whose tests and change a subclass still takes, as it would from any of them.
+        # Whose tests and any change a subclass still takes, a dotted base too, as it would from any of them.
         low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    PATH = 'config/sub.json'\n\n    def test_low(self):\n        pass\n"
-        with tree({"tests/test_low.py": low, "tests/test_sub.py": text + "class Sub(Low):\n    pass\n"}) as at:
-            self.assertIn("tests.test_sub.Sub", reach_run.select(pathlib.Path(at), ("config/sub.json",), {}))
+        with tree({"tests/test_low.py": low, "tests/test_sub.py": text + "class Sub(Low):\n    pass\n\n\n"
+                   "class Dotted(Low.Inner):\n    pass\n"}) as at:
+            selected = reach_run.select(pathlib.Path(at), ("config/other.json",), {})
+            self.assertEqual([test for test in selected if "test_sub" in test], ["tests.test_sub.Sub", "tests.test_sub.Dotted"])
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
