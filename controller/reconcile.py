@@ -40,13 +40,15 @@ MATCHES = {
     "role": {"review": (APPLIED, "submit_review"), "comment": (APPLIED, "comment"),
              "check_run": (APPLIED, "create_check_run")},
     # No Role resolves a thread, enqueues or dequeues: the queue App does, each the Kernel's act, recorded by its
-    # own Run (decision 1966).
+    # own Run (decision 1966), and credited only where it wrote (decision NNNN).
     "queue": {"resolution": (APPLIED, "resolve_thread"), "enqueue": (APPLIED, "enqueue"),
               "dequeue": (APPLIED, "dequeue")},
     "controller": {"check_run": (WRITTEN, "status_on_item")},
 }
 # A write GitHub gives no key for, an event of the timeline, is matched by its item: each recorded once.
 BY_ITEM = ("enqueue", "dequeue")
+# A keyed Effect whose key names its target, not a write: found done, it names no write of its identity (decision NNNN).
+BY_TARGET = ("resolve_thread",)
 DISPATCHES = ("dispatch_run", "dispatch_approval", "dispatch_queue")
 # A Decision that says the item had what a merge needs: an approval of its content standing, read by the Kernel.
 MERGEABLE = ("converged", "queued")
@@ -356,7 +358,7 @@ def _keys(effects: dict, before=None, since=None) -> tuple:
                     and item.get("type") in ("pull_request", "issue") and isinstance(item.get("repo"), str)
                 slot = (e["type"], key(item) if told else "")
                 items.setdefault(slot, []).append(stamps.get(done["run"]))
-            elif e["state"] in LANDED and e["key"] is not None:
+            elif e["key"] is not None and e["state"] in (("applied",) if e["type"] in BY_TARGET else LANDED):
                 keys.setdefault((APPLIED, e["type"]), set()).add(e["key"])
         # An advisory Lens's check run, shown by the Role's App beside its Effects, is the Run's too (decision 0224).
         for a in done.get("advisory", ()):
