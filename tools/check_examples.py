@@ -112,15 +112,15 @@ def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
         kinds = schema.get("type")
-        if not names and not narrows and ("object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties"
-                                          in schema) and not (extra is False or (isinstance(extra, dict) and set(extra)
+        shape = "object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties" in schema
+        if not names and not narrows and shape and not (extra is False or (isinstance(extra, dict) and set(extra)
                                                                                  & {"type", "enum", "const", "$ref"})):
             out.append(path)
         for key, value in schema.items():
             if key == "if" and not names:
                 continue
             out += _open(value, "%s.%s" % (path, key), not names and key in ("properties", "$defs"),
-                         not names and key == "then")
+                         not names and key == "then" and shape)
     return out
 
 
@@ -297,9 +297,9 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
                      owner, condition)
     # A schema is swept once of each kind, and once more where it stands at the top: what the top alone exempts, the
     # feed's sentences, is swept wherever a reference brings it below (issue 1179).
-    if (kind, id(schema), path == "$") in seen:
+    if (kind, id(schema), path == "$", condition) in seen:
         return []
-    seen.add((kind, id(schema), path == "$"))
+    seen.add((kind, id(schema), path == "$", condition))
     out = []
     kinds = schema.get("type")
     kinds = kinds if isinstance(kinds, list) else [kinds]
@@ -520,7 +520,7 @@ def run(root: pathlib.Path = ROOT) -> list:
         for where in _open(schema):
             problems.append("schema %s accepts unknown fields at %s" % (kind, where))
         for where in _unread(schema):
-            problems.append("schema %s names a keyword the validator does not read at %s" % (kind, where))
+            problems.append("schema %s holds what the validator does not read at %s" % (kind, where))
     for kind, schema in sorted(schemas.items()):
         problems += _envelope(kind, schema)
     for kind in sorted(set(ENVELOPE) - set(schemas)):

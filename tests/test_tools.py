@@ -451,6 +451,9 @@ class Examples(unittest.TestCase):
             self.assertEqual(check_examples._open({"type": "object", "additionalProperties": nothing}), ["$"], nothing)
         narrowed = dict(shut, then={"required": ["a"], "properties": {"a": {"const": "x"}, "b": {"type": "object"}}})
         self.assertEqual(check_examples._open(narrowed), ["$.then.properties.b"])
+        alone = {"type": "object", "additionalProperties": False, "properties": {"x": {
+            "if": {"type": "object"}, "then": {"type": "object", "properties": {"a": {"type": "integer"}}}}}}
+        self.assertEqual(check_examples._open(alone), ["$.properties.x.then"])      # a then beside no shape is one
         self.assertEqual(check_examples._open({"type": "object", "additionalProperties": False,
                                                "properties": {"properties": {"type": "integer"}}}), [])
         self.assertEqual(check_examples._open({"type": "object", "additionalProperties": False,
@@ -468,7 +471,7 @@ class Examples(unittest.TestCase):
             self.assertEqual(check_examples._unread({"properties": {"n": lone}}),
                              ["$.properties.n: an if without its then, or one not a schema"], lone)
         root = clone({"schemas/zz.schema.json": json.dumps(dict(deep, additionalProperties=False))})
-        self.assertTrue(caught(check_examples.run(root), "schema zz names a keyword the validator does not read"))
+        self.assertTrue(caught(check_examples.run(root), "schema zz holds what the validator does not read"))
 
     def test_text_under_a_condition_is_caught_in_what_a_run_carries(self):  # issue 2168
         for key in ("if", "then"):
@@ -485,6 +488,10 @@ class Examples(unittest.TestCase):
                              ["schema task comes round to itself at $.%s" % key], key)
             schema["$defs"]["a"][key] = {"$ref": "#/$defs/t"}
             self.assertEqual(check_examples._free(schema, {}, schema, "task", "$", set()), [], key)
+        shared = {"$defs": {"t": {"maxLength": 9}}, "type": "object", "properties": {     # a condition first, a field after
+            "p": {"type": "object", "if": {"required": ["a"]}, "then": {"$ref": "#/$defs/t"}}, "q": {"$ref": "#/$defs/t"}}}
+        self.assertEqual(check_examples._free(shared, {}, shared, "task", "$", set()),
+                         ["schema task admits text at $.q; a string a Run carries is a code, unless it is named body"])
 
     def test_an_outcome_line_holds_codes_alone(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith(("finding-outcome", "invalid/finding-outcome", "schema finding-outcome "))], [])
