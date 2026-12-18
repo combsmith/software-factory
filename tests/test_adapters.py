@@ -12087,11 +12087,12 @@ class Closed(unittest.TestCase):
         node["comments"]["nodes"][0].update(first)
         return self.places(places_answer([node]), accounts=accounts)[self.B]
 
-    def permission(self, level="admin", status=200):
+    def permission(self, level="admin", status=200, ident=MAINTAINER):
         """The machine's accounts reader, whose one read of a person's write access, trials/P-53.json's, answers `level`."""
         found = copy.deepcopy(exchanges("P-53")[3])
         found["response"].update(status=status)
         found["response"]["body"]["permission"] = level
+        found["response"]["body"]["user"]["id"] = ident
         found["request"]["call"] = found["request"]["call"].replace(canary(), "o/r", 1)
         return openers(github.Replay([found]), "o/r")
 
@@ -12110,6 +12111,10 @@ class Closed(unittest.TestCase):
             for field in fields:
                 self.assertIn(" %s " % field, mine, field)
                 self.assertIn(" %s " % field, asked, field)
+        self.assertIn("comments(first: 1)", closed.QUERY)     # the thread's first comment, never its last
+        # An opening start line is kept as given.
+        several = dict(trial_threads("P-88", 6)[1], originalStartLine=6)
+        self.assertEqual(self.places(places_answer([several]))[self.B]["original_start"], 6)
 
     def test_a_person_with_write_access_opens_as_human_and_one_without_as_none(self):
         self.assertEqual(self.opened(self.PERSON, self.permission("admin"))["opened_by"], {"kind": "human"})
@@ -12123,6 +12128,9 @@ class Closed(unittest.TestCase):
             got = self.opened(author)["opened_by"]
             self.assertEqual(got, None if author["databaseId"] != LENS_BOT["databaseId"] else
                              {"kind": "lens", "name": "astra"}, author)
+        # A person under the Lens App's id is no Lens: the type is held too.
+        person = dict(self.PERSON, databaseId=LENS_BOT["databaseId"])
+        self.assertEqual(self.opened(person, self.permission(ident=person["databaseId"]))["opened_by"], {"kind": "human"})
 
     def test_an_unconfigured_app_and_the_machine_user_open_as_none(self):
         for author in ({"__typename": "Bot", "login": "coderabbitai", "databaseId": 136622811},
@@ -12132,7 +12140,8 @@ class Closed(unittest.TestCase):
 
     def test_a_deleted_opener_or_a_reply_first_opens_as_none_and_the_date_is_written(self):
         self.assertIsNone(self.opened(None)["opened_by"])
-        self.assertIsNone(self.opened(self.PERSON, replyTo={"id": "PRRC_kwDOVFD6786"})["opened_by"])     # no read
+        reply = self.opened(self.PERSON, replyTo={"id": "PRRC_kwDOVFD6786"})     # no read
+        self.assertEqual((reply["opened_by"], reply["opened_on"]), (None, None))     # its commit is the reply's
 
     def test_a_permission_read_that_fails_skips_the_date(self):
         for status in (404, 403, 502):
@@ -12161,7 +12170,8 @@ class Closed(unittest.TestCase):
             self.skips(places_answer([{k: v for k, v in node.items() if k != field}]), msg=field)
         for change in ({"originalLine": 0}, {"originalLine": True}, {"originalStartLine": "8"},
                        {"comments": {"nodes": []}}, {"comments": {}}, {"comments": {"nodes": None}},
-                       {"comments": None}, {"comments": {"nodes": ["x"]}}):
+                       {"comments": None}, {"comments": {"nodes": ["x"]}},
+                       {"comments": {"nodes": node["comments"]["nodes"] + [None]}}):
             self.skips(places_answer([dict(node, **change)]), msg=change)
         for reply in ("PRRC_kwDOVFD6786", {}, {"id": ""}, {"id": 7}):
             with self.assertRaises(github.Unanswered, msg=reply):
@@ -12171,7 +12181,7 @@ class Closed(unittest.TestCase):
             del bare["comments"]["nodes"][0][field]
             self.skips(places_answer([bare]), msg=field)
         for author in ({}, dict(LENS_BOT, __typename=None), dict(LENS_BOT, __typename=""), dict(LENS_BOT, login=None),
-                       dict(LENS_BOT, login=""), dict(LENS_BOT, databaseId=0), dict(LENS_BOT, databaseId=True),
+                       dict(LENS_BOT, login=""), dict(LENS_BOT, login=7), dict(LENS_BOT, databaseId=0), dict(LENS_BOT, databaseId=True),
                        {k: v for k, v in LENS_BOT.items() if k != "databaseId"}, "combsmith-sf-trial-author"):
             with self.assertRaises(github.Unanswered, msg=author):
                 self.opened(author)

@@ -9,10 +9,10 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2062. Extends decisi
 | The read | The one threads query also reads each thread's opening lines and, from its first comment, its opening commit, whether it replies, and its author's type and id. |
 | The opener | A person with write access is `human`; a configured Lens's App, by account id and type, is that Lens. Anyone else, the machine user among them, gives no line (design 3.3, 8.7). |
 | The login | The login only asks the permission read. It is never returned and never compared (decision 0005). |
-| Settled | A deleted author; a type other than User or Bot; a first comment that replies, its first deleted; a null opening commit, whose commit is none; a null opening line. |
+| Settled | A deleted author; a type other than User or Bot; a first comment that replies, its first deleted, so no opener and no commit; a null opening commit, whose commit is none; a null opening line. |
 | Transient | A field left out or malformed, a reply's among them; a login the permission read answers with another id; a commit that is no full sha; any permission read that fails, a 404 among them. |
 
-`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines is read as before, with no location. The combined query was never run as one; a first live read answering errors for it would change this record. Write access is read when the job runs, not when the thread was opened. A permission 404 that never clears, untrialled, skips that date at every run. An App acting with a person's token reads as that person.
+`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines is read as before, with no location. The combined query was never run as one; a first live read answering errors for it would change this record. Write access is read when the job runs, not when the thread was opened. A permission 404 that never clears, untrialled, skips that date always. An App acting with a person's token reads as that person.
 
 ## Why
 

@@ -88,7 +88,7 @@ def _place(node, accounts) -> tuple:
         return None
     first = node.get("comments")
     first = first.get("nodes") if isinstance(first, dict) else None
-    first = first[0] if isinstance(first, list) and first else None
+    first = first[0] if isinstance(first, list) and len(first) == 1 else None
     if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
         return None
     reply = first["replyTo"]
@@ -100,7 +100,7 @@ def _place(node, accounts) -> tuple:
         return None
     return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"],
                    "original_line": node["originalLine"], "original_start": node["originalStartLine"],
-                   "opened_on": oid if commit is not None else None,
+                   "opened_on": oid if commit is not None and reply is None else None,
                    "opened_by": None if reply is not None else _opener(first["author"], accounts)}
 
 
