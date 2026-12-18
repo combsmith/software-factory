@@ -137,8 +137,8 @@ def as_read(facts: dict, runs: list, config: dict) -> dict:
     once its Lens has a review that succeeded and started after the Run that opened it, on any content. `kernel/gate.py`
     reads the marks: such a thread gates at any severity, since it may have been a security Finding, and the queue App's
     resolution closes it once it is superseded, with no ruling, since its Finding is gone (decision 0075). Its category,
-    severity and ruling stay as the port gave them. A thread its Lens's later review said nothing of gets no mark:
-    that review's silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
+    severity and ruling stay as the port gave them. A later review's silence alone gives a thread no mark: that
+    silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
     this reading makes one. The facts given are never changed."""
     expired = expired_threads(facts, runs, config)
     marked = isinstance(facts.get("threads"), list) and any(isinstance(th, dict) and set(th) & MARKS for th in facts["threads"])

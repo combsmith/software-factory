@@ -1554,6 +1554,11 @@ class OnlyAPersonEnds(unittest.TestCase):
         self.assertEqual(go(dict(held, threads=[dict(silent, **by_queue)]), [old, fresh])["reason"], "findings_open")
         ruled = dict(silent, ruling="accepted", **by_queue)
         self.assertEqual(go(dict(held, threads=[ruled]), [old, fresh])["action"], "issue_approval")
+        # The word the port once wrote of that silence decides nothing, in any form (issue 1970).
+        for word in (True, False, "yes", None):
+            for th, reason in ((dict(silent, dropped=word), "findings_open"),
+                               (dict(silent, dropped=word, ruling="accepted"), "resolve_due")):
+                self.assertEqual(go(dict(held, threads=[th]), [old, fresh])["reason"], reason, th)
         # A mark the facts arrive with is no fact.
         marked = dict(silent, superseded=True)
         self.assertEqual(go(dict(held, threads=[marked]), [old, fresh])["reason"], "findings_open")

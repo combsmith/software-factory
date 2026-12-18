@@ -163,6 +163,17 @@ MUTANTS = [
      'before = [r for r in mine if r["started_at"]', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
     # Issue 420: an expired Run's open thread is marked expired, and superseded once its Lens reviews again. A mark the
     # facts arrive with is dropped. Issue 856: a thread its Lens's later review said nothing of gets no mark.
+    # Issue 1970: the Kernel reads no word of a later review's silence, not even its form.
+    ("a word of a later review's silence that is no yes or no is read", 'kernel/derive.py',
+     '    if not th["resolved"] and th.get("resolved_by") is not None:\n        return True\n',
+     '    if not th["resolved"] and th.get("resolved_by") is not None:\n        return True\n'
+     '    if "dropped" in th and type(th["dropped"]) is not bool:\n        return True\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
+    ("a thread that says dropped is the Kernel's to resolve", 'kernel/derive.py',
+     '    if not expired and not marked:\n        return facts\n',
+     '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
+     'dict(th, superseded=True) if isinstance(th, dict) and th.get("dropped") is True else th for th in facts["threads"]])\n',
+     ('tests.test_decide.OnlyAPersonEnds.test_a_later_reviews_silence_closes_no_thread',)),
     ("a thread its Lens's later review said nothing of is the Kernel's to resolve", 'kernel/derive.py',
      '    if not expired and not marked:\n        return facts\n',
      '    if not expired and not marked:\n        return facts if not isinstance(facts.get("threads"), list) else dict(facts, threads=['
