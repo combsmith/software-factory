@@ -20,6 +20,7 @@ CUT = ("tests.test_reach_run.Run.test_a_run_past_its_time_is_cut_and_its_session
 LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
+FOLDED = ("tests.test_reach_run.Select.test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 SHAS = ("tests.test_reach_run.Main.test_a_pull_request_s_commits_are_whole_ones_and_never_read_as_options",)
 FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_line",)
@@ -90,8 +91,24 @@ MUTANTS = [
      "    return first + then\n", "    return then + first\n", EDITED),
     ("a removal touches no line", "tools/reach_run.py",
      "if count else (start, start + 1))", "if count else ())", HUNKS),
-    ("a hunk that removes more lines than it adds touches only its own", "tools/reach_run.py",
-     "            after = start + count + (old > count)\n", "            after = start + count\n", HUNKS),
+    ("a hunk that removes a line touches only its own", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = 0\n", HUNKS + FOLDED),
+    # Issue 2108: a removal folded into an edit touches the line on each side of the hunk, not only after a net removal.
+    ("only a hunk that removes more lines than it adds touches its sides", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = 1 if old > count else 0\n", HUNKS + FOLDED),
+    ("only a hunk that removes at least as many lines as it adds touches its sides", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = 1 if old >= count else 0\n", HUNKS + FOLDED),
+    ("only a hunk with one line on a side touches its sides", "tools/reach_run.py",
+     "            sides = 1 if old else 0\n", "            sides = int(min(old, count) == 1)\n", HUNKS),
+    ("a hunk that removes a line touches no line before it", "tools/reach_run.py",
+     "range(start - sides, start + count + sides)", "range(start, start + count + sides)", HUNKS + FOLDED),
+    ("a hunk at a file's first line touches no line before it", "tools/reach_run.py",
+     "range(start - sides, start + count + sides)", "range(max(1, start - sides), start + count + sides)", HUNKS),
+    ("a hunk that adds more lines than it removes touches no line before it", "tools/reach_run.py",
+     "range(start - sides, start + count + sides)", "range(start - (sides if old >= count else 0), start + count + sides)",
+     HUNKS),
+    ("a hunk that removes a line touches no line after it", "tools/reach_run.py",
+     "range(start - sides, start + count + sides)", "range(start - sides, start + count)", HUNKS + FOLDED),
     ("a removed file is read as touched", "tools/reach_run.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",

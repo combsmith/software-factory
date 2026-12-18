@@ -219,7 +219,8 @@ def _cases(parsed: dict) -> tuple:
 
 
 def touched(diff: str) -> dict:
-    """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds or stands after} for each file in it."""
+    """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds, and those on each side of one that removes a
+    line} for each file in it."""
     found, rel, header = {}, None, False
     for line in diff.split("\n"):     # a diff's lines end at a newline alone, never at a form feed in one
         if line.startswith("diff --git "):      # a file's header begins; no line of a hunk begins so
@@ -231,9 +232,10 @@ def touched(diff: str) -> dict:
         head = HUNK.match(line)
         if head and rel is not None:
             old, start, count = (int(n) if n is not None else 1 for n in head.groups())
-            # A hunk that removes more lines than it adds touches the line after it too, as a pure removal does.
-            after = start + count + (old > count)
-            found.setdefault(rel, set()).update(range(start, after) if count else (start, start + 1))
+            # A hunk that removes a line touches the line on each side of it too, as a pure removal does, whose start
+            # is the line before it (issue 2108).
+            sides = 1 if old else 0
+            found.setdefault(rel, set()).update(range(start - sides, start + count + sides) if count else (start, start + 1))
     return found
 
 
