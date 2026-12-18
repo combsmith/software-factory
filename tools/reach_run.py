@@ -230,6 +230,13 @@ def _cases(parsed: dict) -> tuple:
     return {key for key in classes if all(known[key])}, found
 
 
+def _top(text: str) -> bool:
+    """Whether the line `text` holds code at column 0: a form feed in its indent, and only there, sets the column
+    back to 0."""
+    code = text.lstrip(" \t\f")
+    return code[:1] not in ("", "#") and not text[:len(text) - len(code)].rsplit("\f", 1)[-1]
+
+
 def touched(diff: str) -> dict:
     """{path: the head's lines each hunk of `diff`, a `-U0` diff, adds, and those on each side of one that removes a
     line, and 0 where one removes a top-level line} for each file in it."""
@@ -248,10 +255,9 @@ def touched(diff: str) -> dict:
             # is the line before it (issue 2108).
             sides = 1 if old else 0
             found.setdefault(rel, set()).update(range(start - sides, start + count + sides) if count else (start, start + 1))
-        elif rel in found and line[:1] == "-" and any(part.rsplit("\f", 1)[-1][:1] not in ("", " ", "\t", "#")
-                                                      for part in line[1:].split("\r")):
+        elif rel in found and line[:1] == "-" and any(_top(part) for part in line[1:].split("\r")):
             # It may bind a name a class reads: line 0, outside every class (issue 2166). Python ends a line at a
-            # lone CR too, and a form feed sets its column back to 0.
+            # lone CR too.
             found[rel].add(0)
     return found
 
