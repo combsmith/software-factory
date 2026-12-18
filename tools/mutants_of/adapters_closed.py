@@ -617,7 +617,7 @@ MUTANTS = [
     ("a diff at odds with its counts once is settled", 'adapters/closed.py',
      '        again = pull.diff(transport, shaped, base, strict=True)\n', '        again = read\n', ENDED_ONCE),
     ("a compare gone skips the date", 'adapters/closed.py',
-     '        return None\n    if read.get("uncut")', '        raise Unanswered("x")\n    if read.get("uncut")', ENDED_GONE),
+     '        return None\n    # Its counts first:', '        raise Unanswered("x")\n    # Its counts first:', ENDED_GONE),
     ("a diff's 404 alone is a compare gone", 'adapters/closed.py',
      'if gone["status"] != 404:', 'if False:', ENDED_FOUND),
     ("a compare's files not read leave a binary file's id as sent", 'adapters/closed.py',
