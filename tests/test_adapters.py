@@ -12920,6 +12920,16 @@ class ClosedItem(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.item([found[0], found[-1]])     # the count past the floor not answered
 
+    def test_an_item_whose_runs_list_one_under_its_workflows_name_skips_the_date(self):
+        # Listed under its workflow's name in both reads, a Run of this item may be left out (trial P-17).
+        found = self.exchanges()
+        rows = found[0]["response"]["body"]["workflow_runs"]
+        unnamed = nth_run(6, status="completed", conclusion="success", name="p17-p22-run-records")
+        listed = slice_of(rows[:1] + [unnamed] + rows[1:], len(rows) + 1) + found[1:2]
+        self.assertEqual(self.item(found)["runs"][0]["run"], self.RUN)
+        with self.assertRaises(github.Unanswered):
+            self.item(listed + copy.deepcopy(listed) + found[2:])
+
     def test_an_item_whose_runs_cannot_be_floored_or_given_heads_skips_the_date(self):
         for created, now in (("2026-12-01", self.NOW), (None, self.NOW), (self.CREATED, "2026-12-08")):
             with self.assertRaises(github.Unanswered, msg=(created, now)):

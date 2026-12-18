@@ -725,4 +725,8 @@ MUTANTS = [
      '... on CheckRun { id checkSuite', '... on CheckRun { checkSuite', POSTED_ON),
     ("an item's Runs are given no heads", 'adapters/closed.py',
      'later(transport, repo, runs, read, posted_on(transport, read))', 'later(transport, repo, runs, read, {})', UNFLOORED),
+    # Issue 2092: a Run listed under its workflow's name skips the item's date.
+    ("an item's Run listed under its workflow's name is left out", 'adapters/closed.py',
+     '    if runs.get("unidentified") != []:', '    if False:',
+     ("tests.test_adapters.ClosedItem.test_an_item_whose_runs_list_one_under_its_workflows_name_skips_the_date",)),
 ]

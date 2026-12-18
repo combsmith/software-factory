@@ -564,6 +564,8 @@ def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     runs = records.runs(transport, repo, branch, workflows, dispatcher, sleep=sleep, floor=floor, outcomes=False)
     if runs.get("complete") is not True:     # a Run listed short may yet be read: no settled none is written of it
         raise Unanswered("the item's Runs were not listed whole")
+    if runs.get("unidentified") != []:     # one listed under its workflow's name may be this item's, as in `applied`
+        raise Unanswered("a Run of the item's list is not yet named")
     read = recorded(transport, repo, runs, number, lenses)
     return {"runs": read, "rulings": rulings(read, owner),
             "later": later(transport, repo, runs, read, posted_on(transport, read)),
