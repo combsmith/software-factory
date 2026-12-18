@@ -461,11 +461,11 @@ class Reader(unittest.TestCase):
             {"id": "finding:" + fid("PRRT_kw7"), "by": LENS, "body": "What it said on PRRT_kw7."},
             {"id": "finding:" + fid("PRRT_kw14"), "by": LENS, "body": "What it said on PRRT_kw14."}, ISSUE_TEXT])
         # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact.
-        dropped = support.thread("PRRT_kw15", resolved=True, ruling=None, at="2026-10-11T11:00:00Z")
+        silent = support.thread("PRRT_kw15", resolved=True, ruling=None, at="2026-10-11T11:00:00Z")
         later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
         later["item"] = dict(later["item"], number=42)
         all_three = [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]
-        for last, runs in ((dropped, [later]), (dropped, []), (dict(dropped, superseded=True), [later])):
+        for last, runs in ((silent, [later]), (silent, []), (dict(silent, superseded=True), [later])):
             code, printed, files, kept, calls = self.go(threads=threads + [last], runs=runs)
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
             self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
@@ -474,14 +474,14 @@ class Reader(unittest.TestCase):
         # written as they came, and a thread the Kernel cannot read still shows none.
         other = support.thread("PRRT_kw16", resolved=True, ruling=None, at="2026-10-11T11:30:00Z")
         for mark in ({}, {"superseded": True}):
-            given = threads + [dict(dropped, **mark), dict(other, **mark)]
+            given = threads + [dict(silent, **mark), dict(other, **mark)]
             arrived = copy.deepcopy(given)
             with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
                 code, printed, files, kept, calls = self.go(threads=given, runs=[later])
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three + [fid("PRRT_kw16")]), printed)
             self.assertEqual(json.loads(kept["facts.json"])["threads"], arrived)
         with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
-            code, printed, files, kept, calls = self.go(threads=[None, dict(dropped, superseded=True)], runs=[later])
+            code, printed, files, kept, calls = self.go(threads=[None, dict(silent, superseded=True)], runs=[later])
         self.assertEqual((code, json.loads(kept["findings.json"])), (0, []), printed)
         # With none to show, nothing is asked of the texts port for it.
         self.assertNotIn("findings", self.go(threads=threads[1:3])[4])
