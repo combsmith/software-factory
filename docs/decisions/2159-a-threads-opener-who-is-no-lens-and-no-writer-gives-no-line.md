@@ -1,4 +1,4 @@
-# 0000. A thread's opener who is no Lens and no writer gives no line
+# 2159. A thread's opener who is no Lens and no writer gives no line
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 2062. Extends decision 1994, which stands as it is.
 

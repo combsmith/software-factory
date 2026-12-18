@@ -77,7 +77,7 @@ NO_CHECK_RUN = ("tests.test_adapters.PushedLines.test_a_run_that_landed_no_check
 CHECK_RUN_SKIPS = ("tests.test_adapters.PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date",)
 ANNOTATED = ("tests.test_adapters.PushedLines.test_an_annotated_runs_head_settled_as_none_skips_the_date",)
 LATER_NONE = ("tests.test_adapters.PushedLines.test_a_later_run_that_posted_no_check_run_maps_nothing",)
-# Issue 2062: where and on which commit a thread was opened, and who opened it (decision 0000).
+# Issue 2062: where and on which commit a thread was opened, and who opened it (decision 2159).
 OPENED_TRIAL = ("tests.test_adapters.Closed.test_a_thread_as_the_trial_recorded_reads_the_lines_and_commit_it_was_opened_on",)
 OPENED_HUMAN = ("tests.test_adapters.Closed.test_a_person_with_write_access_opens_as_human_and_one_without_as_none",)
 OPENED_LENS = ("tests.test_adapters.Closed.test_a_configured_lens_opens_as_its_name_by_id_and_type_alone",)
