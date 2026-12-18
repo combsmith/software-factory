@@ -4,7 +4,8 @@ A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `w
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds `workflows` or `security_events` (NEVER), but the release App holds `workflows` (EXCEPT).
-No App holds `administration` at write (READ_ONLY). A write serves a read too: GitHub's write includes read.
+No App holds `administration` or `actions_variables` at write (READ_ONLY).
+A write serves a read too: GitHub's write includes read.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is
@@ -12,7 +13,7 @@ org's installations as GitHub listed them, and the repos each installation reach
 The repos an installation reaches are read no earlier than it last changed, by the date GitHub's answer carries and
 the installations' read records. For each App, its registration and its installation are of its `app_id` and its
 name, with exactly the permissions and levels here and no events; the installation is on `selected` repos; and it
-reaches exactly `installed_on`. Anything short of that is a fail, and no key is stored. Each App's key is kept in
+reaches exactly `installed_on`. Anything short of that fails; no key is stored. Each App's key is kept in
 the environment of the one job that holds it (design §4.9): the Controller's in the poller's, the reader's in
 `run`'s, the queue App's in the queue step's (issue 381), the release App's in the release job's (ruling 4′ of issue
 197), and each Role's in `apply`'s. A job that names an
@@ -41,8 +42,11 @@ NEVER = ("workflows", "security_events")
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
 # (decision 0114).
 EXCEPT = {"workflows": "release"}
-# Held at read at most: at write, `administration` changes the repo's settings and rulesets (issue 1955).
-READ_ONLY = ("administration",)
+# Held at read at most; each says what it does at write (issue 2074).
+READ_ONLY = {
+    "administration": "changes the repo's settings and rulesets",
+    "actions_variables": "sets or clears the Pause and the release switch",
+}
 REPO = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$")
 # What trial P-39 recorded: in trials/P-39.json or a fixture of it, as P-39.grants.json and P-39.reach.json. Each read
 # is found by its call: the org's installations, an App's registration, and the repos an installation reaches.
@@ -414,8 +418,8 @@ def run(root: pathlib.Path = ROOT) -> list:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
             if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
-                problems.append("%s: holds %s at write, which changes the repo's settings and rulesets; no Factory "
-                                "App may, so make it read" % (app, name))
+                problems.append("%s: holds %s at write, which %s; no Factory App may, so make it read"
+                                % (app, name, READ_ONLY[name]))
             problems += _grant(app, name, grant, needs)
             for need in grant.get("needs", []) if isinstance(grant, dict) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
