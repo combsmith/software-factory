@@ -1,4 +1,4 @@
-# 0000. The outcome job skips a date at its first fault and tells one code
+# 2171. The outcome job skips a date at its first fault and tells one code
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2004. Extends decisions 1994 and 2033, which stand as they are.
 

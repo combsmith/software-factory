@@ -1,4 +1,4 @@
-"""What the outcome job reads of each due date for `controller/publish.py` (decision 0000): each item's `close` line,
+"""What the outcome job reads of each due date for `controller/publish.py` (decision 2171): each item's `close` line,
 and a code for each date skipped. Its caller holds the token, the clock and the sleep."""
 from __future__ import annotations
 
