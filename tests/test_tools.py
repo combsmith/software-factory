@@ -13249,6 +13249,7 @@ esac
         mint = [c["argv"] for c in map(json.loads, (bin_ / "curl-calls").read_text().splitlines())
                 if c["argv"][-1].endswith("/access_tokens")]
         self.assertEqual(len(mint), 1, why)
+        self.assertEqual(mint[0].count("--data-binary"), 1, why)
         self.assertEqual(json.loads(mint[0][mint[0].index("--data-binary") + 1]), self.ASKED, why)
         self.assertEqual(mint[0][mint[0].index("--data-binary") - 2:mint[0].index("--data-binary")],
                          ["-H", "Content-Type: application/json"], why)
@@ -13295,6 +13296,7 @@ esac
             bin_, ran = self.run_threads(STANDIN_GRANTED=json.dumps(granted))
             self.assertEqual(ran.returncode, 1, (name, ran.stderr))
             self.assertIn("the token minted is not for the canary alone with the grant asked", ran.stderr, name)
+            self.assertNotIn(self.TOKEN, ran.stdout + ran.stderr, name)
             self.assertFalse((bin_ / "calls").exists(), name)
             self.assert_minted_as_asked(bin_, name)
             curl_calls = [json.loads(line) for line in (bin_ / "curl-calls").read_text().splitlines()]
@@ -13338,7 +13340,8 @@ esac
                               # A member named twice, at the top or within, says two things (issue 2098).
                               (head + '{"token": "%s", "a": 1, "a": 2}' % token, token),
                               (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "write"}}' % token, token),
-                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "read"}}' % token, token)):
+                              (head + '{"token": "%s", "permissions": {"metadata": "read", "metadata": "read"}}' % token, token),
+                              (head + '{"token": "%s", "repositories": [{"full_name": "a/b", "full_name": "c/d"}]}' % token, token)):
             kept = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "02.raw"
             ran = subprocess.run([sys.executable, "-I", "-S", "-c", parse, str(kept)], capture_output=True, text=True, timeout=60,
                                  input=answer)
