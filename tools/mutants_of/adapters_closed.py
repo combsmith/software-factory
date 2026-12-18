@@ -340,6 +340,9 @@ MUTANTS = [
     # Issue 2155: a pass's run id is held to one or more.
     ("a pass of run id 0 is read whole", 'adapters/closed.py',
      'isinstance(r, dict) and passes._id(r.get("id"))', 'isinstance(r, dict) and type(r.get("id")) is int', PASS_SKIPS),
+    ("a pass of a negative run id is read whole", 'adapters/closed.py',
+     'isinstance(r, dict) and passes._id(r.get("id"))',
+     'isinstance(r, dict) and type(r.get("id")) is int and r.get("id") != 0', PASS_SKIPS),
     ("a window of more passes than one page lists skips the date", 'adapters/closed.py',
      'total > passes.PAGE == len(listed):', 'False:', CROWDED),
     ("a pass that read in the merge's second is read as after it", 'adapters/closed.py',
