@@ -236,6 +236,14 @@ class Select(unittest.TestCase):
             files = {"tests/test_low.py": low, "tests/test_sub.py": sub, package + "/other.py": "class Low:\n    pass\n"}
             with self.subTest(package=package), tree(files) as at:
                 self.assertEqual(reach_run.select(pathlib.Path(at), ("config/sub.json",), {}), ["tests.test_sub.Sub"])
+        # A module bound alone to a base's name in another scope is no class: abc.ABC stays the base of a mixin.
+        for module in ("abc", "unittest"):
+            mixin = ("import unittest\nfrom abc import ABC\n\n\ndef helper():\n    import %s as ABC\n    return ABC\n\n\n"
+                     "class Mixin(ABC):\n    def test_it(self):\n        pass\n\n\nclass Concrete(Mixin, unittest.TestCase):\n"
+                     "    pass\n" % module)
+            with self.subTest(module=module):
+                self.assertEqual(reach_run._cases({"tests/test_mixin.py": ast.parse(mixin)})[0],
+                                 {("tests/test_mixin.py", "Concrete")})
 
     def test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files(self):  # issue 2107
         # A's base is test_b's TestCase or, through a function never called, test_c's Base, which derives from A.
@@ -290,11 +298,13 @@ class Select(unittest.TestCase):
                     [("tests/test_low.py", "A%d" % n) for n in sorted(range(kept), key=str)] if kept == reach_run.BINDINGS
                     else [reach_run.ANY]))
         # Whose tests and any change a subclass still takes, a dotted base too, as it would from any of them.
-        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    PATH = 'config/sub.json'\n\n    def test_low(self):\n        pass\n"
+        control = "import unittest\n\n\nclass Control(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue('config/other.json')\n"
         with tree({"tests/test_low.py": low, "tests/test_sub.py": text + "class Sub(Low):\n    pass\n\n\n"
-                   "class Dotted(Low.Inner):\n    pass\n"}) as at:
-            selected = reach_run.select(pathlib.Path(at), ("config/other.json",), {})
-            self.assertEqual([test for test in selected if "test_sub" in test], ["tests.test_sub.Sub", "tests.test_sub.Dotted"])
+                   "class Dotted(Low.Inner):\n    pass\n", "tests/test_control.py": control}) as at:
+            for changed, control in (("config/other.json", ["tests.test_control.Control"]), ("config/none.json", [])):
+                with self.subTest(changed=changed):
+                    self.assertEqual(reach_run.select(pathlib.Path(at), (changed,), {}),
+                                     control + ["tests.test_sub.Sub", "tests.test_sub.Dotted"])
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"

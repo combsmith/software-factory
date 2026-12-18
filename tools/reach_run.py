@@ -203,9 +203,9 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append(ANY)
                     continue
                 module, _, name = (named + ("." + rest if rest else "")).rpartition(".")
-                if module.split(".")[0] == "unittest":
+                if named.split(".")[0] == "unittest":    # a module bound alone too, as `import abc as ABC`
                     found[key].append("unittest" if name.endswith("TestCase") else "")
-                elif module.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
+                elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
                 else:
                     found[key].append((paths.get(module), name))
