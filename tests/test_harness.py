@@ -213,6 +213,10 @@ class Task(unittest.TestCase):
                              ({"intent": "open-pull-request"}, ["open_pull_request"]),
                              ({"intent": "implement", "branch_head": "a" * 40}, intent["permitted_effects"])):
             self.assertEqual(task.permitted(admit, intent), kinds, admit)
+        # The push is taken out by its kind, wherever it stands, and nothing is added.
+        at = {"intent": "open-pull-request", "branch_head": "a" * 40}
+        for kinds, left in ((["open_pull_request", "push_commits"], ["open_pull_request"]), (["push_commits"], [])):
+            self.assertEqual(task.permitted(at, {"permitted_effects": kinds}), left, kinds)
         self.assertEqual(intent["permitted_effects"], ["push_commits", "open_pull_request"])
         # The Task a pass record's Decision admits is held to it as `apply` is.
         r = copy.deepcopy(RECORD)
