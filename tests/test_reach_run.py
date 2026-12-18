@@ -241,10 +241,16 @@ class Select(unittest.TestCase):
                                "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-        pass\rSHARED = 1\r# note\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-    \f    \fclass Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
-                              # A form feed past the indent sets no column back.
+                              ("@@ -7 +7 @@\n-        pass\r        pass\rSHARED = 1\rclass Mid(unittest.TestCase):\n+        pass\n",
+                               "tests.test_swallow"),
+                              # A form feed past the indent sets no column back, nor one before an indent, a comment
+                              # or nothing.
                               ("@@ -7 +7 @@\n-SHARED = 1  # \f note\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-SHARED = 1\f\n+        pass\n", "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-        return  # \fnote\n+        pass\n", "tests.test_swallow.First"),
+                              ("@@ -7 +7 @@\n-    \f        return\n+        pass\n", "tests.test_swallow.First"),
+                              ("@@ -7 +7 @@\n-\f\n+        pass\n", "tests.test_swallow.First"),
+                              ("@@ -7 +7 @@\n- \f# note\n+        pass\n", "tests.test_swallow.First"),
                               # A CRLF line's CR ends nothing: an indented line removed with it leaves First alone.
                               ("@@ -7 +7 @@\n-        return\r\n+        pass\r\n", "tests.test_swallow.First"),
                               # A line removed inside First, or a comment, leaves First alone to run.
