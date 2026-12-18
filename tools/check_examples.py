@@ -9,7 +9,7 @@ from kernel import decide, derive, issue
 from kernel import terms
 from kernel.coverage import covered
 from tools import walk
-from tools.jsonschema_lite import ANNOTATIONS, FILE, SchemaError, _resolve, validate
+from tools.jsonschema_lite import ANNOTATIONS, FILE, KEYWORDS, SchemaError, _resolve, validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Data files that are the real thing, not illustrations, and their schema.
@@ -105,17 +105,35 @@ def _load(path: pathlib.Path):
     return json.loads(path.read_text(), object_pairs_hook=_once)
 
 
-def _open(schema, path: str = "$") -> list:
-    """Where an object schema leaves unknown fields unchecked."""
+def _open(schema, path: str = "$", names: bool = False) -> list:
+    """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map, no schema itself.
+    An `if` is a condition, not a shape; annotations alone close nothing (issue 2168)."""
     out = []
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
         kinds = schema.get("type")
-        if ("object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties" in schema) and \
-                not (extra is False or (isinstance(extra, dict) and extra)):
+        if not names and ("object" in (kinds if isinstance(kinds, list) else [kinds]) or "properties" in schema) and \
+                not (extra is False or (isinstance(extra, dict) and set(extra) - ANNOTATIONS)):
             out.append(path)
         for key, value in schema.items():
-            out += _open(value, "%s.%s" % (path, key))
+            if key == "if" and not names:
+                continue
+            out += _open(value, "%s.%s" % (path, key), not names and key in ("properties", "$defs"))
+    return out
+
+
+def _unread(schema, path: str = "$", active: tuple = ()) -> list:
+    """Each subschema, by path, naming a keyword validate() does not read: it refuses one only where a value goes (L-29)."""
+    if not isinstance(schema, dict) or id(schema) in active:
+        return []
+    active += (id(schema),)
+    out = ["%s: %s" % (path, sorted(set(schema) - KEYWORDS - ANNOTATIONS))] if set(schema) - KEYWORDS - ANNOTATIONS else []
+    for key in ("properties", "$defs"):
+        if isinstance(schema.get(key), dict):
+            for name, sub in schema[key].items():
+                out += _unread(sub, "%s.%s.%s" % (path, key, name), active)
+    for key in ("items", "additionalProperties", "if", "then"):
+        out += _unread(schema.get(key), "%s.%s" % (path, key), active)
     return out
 
 
@@ -243,7 +261,8 @@ def _sentence_shaped(node) -> bool:
         and type(value.get("maxLength")) is int and 0 < value["maxLength"] <= SENTENCE_MOST
 
 
-def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: tuple = (), owner: str = None) -> list:
+def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: tuple = (), owner: str = None,
+          condition: bool = False) -> list:
     """What is wrong with `schema`, of the kind named, as the schema of what one Run carries: where it admits a string
     that no enum, const or anchored pattern holds, and a reference it makes that cannot be followed, has a keyword
     beside it, or comes round to itself. validate() reads a reference only where a value reaches it, so a branch no
@@ -280,7 +299,8 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
     out = []
     kinds = schema.get("type")
     kinds = kinds if isinstance(kinds, list) else [kinds]
-    strings = "string" in kinds or (kinds == [None] and not ("enum" in schema or "const" in schema))
+    # A condition narrows the object it stands in: with no type it admits no text of its own.
+    strings = "string" in kinds or (kinds == [None] and not condition and not ("enum" in schema or "const" in schema))
     if strings and not ("enum" in schema or "const" in schema or _coded(schema.get("pattern"))):
         out.append("schema %s admits text at %s; a string a Run carries is a code, unless it is named %s"
                    % (kind, path, TEXT_FIELD))
@@ -300,6 +320,9 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
         out += _free(schema["items"], schemas, root, kind, path + "[]", seen, owner=owner)
     if isinstance(schema.get("additionalProperties"), dict):
         out += _free(schema["additionalProperties"], schemas, root, kind, path + ".*", seen, owner=owner)
+    for key in ("if", "then"):      # read with the chain that reached them
+        if isinstance(schema.get(key), dict):
+            out += _free(schema[key], schemas, root, kind, "%s.%s" % (path, key), seen, active, owner, True)
     return out
 
 
@@ -492,6 +515,8 @@ def run(root: pathlib.Path = ROOT) -> list:
     for kind, schema in sorted(schemas.items()):
         for where in _open(schema):
             problems.append("schema %s accepts unknown fields at %s" % (kind, where))
+        for where in _unread(schema):
+            problems.append("schema %s names a keyword the validator does not read at %s" % (kind, where))
     for kind, schema in sorted(schemas.items()):
         problems += _envelope(kind, schema)
     for kind in sorted(set(ENVELOPE) - set(schemas)):

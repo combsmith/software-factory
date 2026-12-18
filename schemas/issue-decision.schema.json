@@ -95,9 +95,6 @@
           "intent": {
             "const": "open-pull-request"
           }
-        },
-        "additionalProperties": {
-          "$comment": "Any other field of the admit, read by the admit's own properties"
         }
       },
       "then": {

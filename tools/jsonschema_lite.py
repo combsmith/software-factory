@@ -106,8 +106,8 @@ def validate(value, schema: dict, root: dict = None, path: str = "$", schemas: d
             raise SchemaError("an if and its then stand together, each a schema, and at %s they do not" % path)
         # Both are read whatever the value, so a keyword this file does not implement is refused in either (L-29). The
         # if's own errors say only whether its then applies; they are never reported (issue 2168).
-        said = validate(value, schema["if"], root, path, schemas)
-        then = validate(value, schema["then"], root, path, schemas)
+        said = validate(value, schema["if"], root, path, schemas, chain)
+        then = validate(value, schema["then"], root, path, schemas, chain)
         errors += then if not said else []
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
