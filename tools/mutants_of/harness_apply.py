@@ -687,4 +687,17 @@ MUTANTS = [
     ("a recovery's reason that is no string is matched as a code", 'harness/apply.py',
      'why = why if isinstance(why, str) and CODE.fullmatch(why) else NOT_READ_BACK',
      'why = why if CODE.fullmatch(why) else NOT_READ_BACK', ('tests.test_apply.Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out',)),
+    # Issue 2064: the commit apply read is kept only where its read found the content admitted, and as a whole commit.
+    ('a record keeps the head read on content that moved', 'harness/apply.py',
+     'if seen[0].get("content_id") == admit["content_id"] and type(seen[1])', 'if type(seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps the head read where the diff read other bytes', 'harness/apply.py',
+     ' \\\n            and ended.get("reason") != "content_moved":', ':', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps no head read', 'harness/apply.py',
+     'record = dict(record, head=seen[1])', 'record = dict(record)', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps a head with a character past a commit', 'harness/apply.py',
+     'HEAD.fullmatch(seen[1])', 'HEAD.match(seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps a head of capitals', 'harness/apply.py',
+     'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-fA-F]{40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps a head one character short', 'harness/apply.py',
+     'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-f]{39,40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
 ]

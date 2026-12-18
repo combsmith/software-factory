@@ -87,6 +87,7 @@ STANDS = "finding_stands"       # why a review sets a criterion aside whose only
 WORK_BRANCH = re.compile(t.WORK_BRANCH)
 # A reason as applied/1 holds one: a code, never a sentence.
 CODE = re.compile(r"[a-z_]+")
+HEAD = re.compile(r"[0-9a-f]{40}")   # a commit's whole sha, as `applied/1`'s `head` keeps one (issue 2064)
 # The longest path a posted Finding may name (decision 0145).
 PATH_LONGEST = 4096
 # `job`'s `work`, what a push and an opening are given (issue 838), and `fetch`, if given; with none, either is
@@ -704,7 +705,19 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
         record = {"schema": "applied/1", "run": admit["run"], "release": admit["release"], "effects": [],
                   "findings": [], "rulings": []}
         return record, _ended(admit, ("environment", "result_unreadable"))
-    facts, head, runs, context, diff = read()
+    seen = read()
+    record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)
+    # The commit apply read is kept only where its read found the content the Run was admitted on (issue 2064): the
+    # record's word, not checked. A diff read as other bytes moved that content, and keeps none.
+    if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str and HEAD.fullmatch(seen[1]) \
+            and ended.get("reason") != "content_moved":
+        record = dict(record, head=seen[1])
+    return record, ended
+
+
+def _job(admit: dict, result: dict, seen: tuple, write, mint, role: dict, config: dict, now: str, held, work) -> tuple:
+    """`job`'s `(applied/1, outcome/1)` for a Result read, from the item as `read()` gave it again, `seen`."""
+    facts, head, runs, context, diff = seen
     # Every check that needs no diff is made first, a change under the Run among them, by the facts and the Result alone:
     # the diff is read again only for a Result they all let through, so no read of it can hide a change under the Run or
     # turn the Result's own refusal into the environment's (decisions 0146 and 0148).
