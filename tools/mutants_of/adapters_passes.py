@@ -181,6 +181,10 @@ MUTANTS = [
     ('a run on any event is a pass', 'adapters/passes.py',
      ' and row.get("event") in EVENTS',
      '', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
+    # Issue 2156: an event that is no text is no event that starts a pass, and stops no read.
+    ('an event that is no text is looked for among those that start a pass', 'adapters/passes.py',
+     'and isinstance(row.get("event"), str) and row', 'and row',
+     ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),
     ("a fork's run is a pass", 'adapters/passes.py',
      ' and _repo(row.get("head_repository")) == repo)',
      ')', ('tests.test_adapters.PassRecords.test_the_last_two_pass_records_are_read',)),

@@ -67,7 +67,7 @@ def _is_run_of(row, repo: str, branch: str, poller: str) -> bool:
     """Whether a listed run is one of this repo's poller from its default branch, by an event that starts a pass."""
     path, _, ref = str(row.get("path", "")).partition("@")
     return (path == ".github/workflows/%s" % poller and ref in ("", "refs/heads/" + branch)
-            and row.get("event") in EVENTS and row.get("head_branch") == branch
+            and isinstance(row.get("event"), str) and row.get("event") in EVENTS and row.get("head_branch") == branch
             and _repo(row.get("repository")) == repo and _repo(row.get("head_repository")) == repo)
 
 
