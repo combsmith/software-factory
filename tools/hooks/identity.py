@@ -236,10 +236,12 @@ API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input",
               "--method", "--cache", "-p", "--preview"} | GH_VALUED
 DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
 DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
-# A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read is read
-# loosely: as a dispatch where it names a workflow, or no segment at all ($E).
+# A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read passes
+# only if what precedes its first unread mark settles it: a repository and its section.
 DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
-LOOSELY = re.compile(r"(?i)workflow|dispatches/*$|[$`{}*?\[\\%#:][^/]*/*$")
+UNREAD = re.compile(r"[$`{}*?\[\\%#:~]")
+SETTLED = re.compile(r"/?repos/([^/]+/[^/]+)/([^/]+)/")
+URL = re.compile(r"(?i)^https?://[^/]*")
 PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
@@ -624,6 +626,7 @@ def _release_dispatch(words: list, env: dict) -> list:
     read (below)."""
     # A re-run is left to release.yml's run_attempt gate (decision 2113): which workflow a run is, only the network
     # says, and the hook reads none (decision 0024).
+    home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
     said, repo = _gh_words(words, API_VALUED if _positional(words)[:1] == ["api"] else WORKFLOW_RUN_VALUED)
     if said[:2] == ["workflow", "run"]:
         workflow = said[2] if said[2:] else None
@@ -631,15 +634,16 @@ def _release_dispatch(words: list, env: dict) -> list:
     elif said[:1] == ["api"] and said[1:]:
         path, plain = said[1], not DOTTED.search(said[1])     # a dotted path's workflow and repository are unread
         found = DISPATCHES.search(path)
-        unread = PLACEHOLDER.sub("x", path)     # gh fills {owner}, {repo} and {branch}; a variable may hold a slash
-        if not found and (_plainly(unread) and plain or not LOOSELY.search(unread)):
-            return []
+        unread = PLACEHOLDER.sub("\0", URL.sub("", path))     # gh fills {owner}, {repo}, {branch}; $R may hold a /
+        settled = SETTLED.match(UNREAD.split(unread, 1)[0])
+        if not found and plain and (_plainly(unread, ":~") or settled and (settled.group(2).lower() != "actions" or (
+                "\0" not in settled.group(1) and settled.group(1).lower() != home.lower()))):
+            return []     # read, or settled: a section not actions, or a repository not home
         workflow = found.group(1) if found else None
         found = DISPATCH_REPO.search(path)
         repo, marks = (found.group(1) if found and plain else ""), ":"     # gh api fills :owner and :repo
     else:
         return []
-    home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
     named = (workflow or "").lower()
     if _plainly(workflow) and named != RELEASE_NAME and os.path.basename(named) != RELEASE_FILE and not named.isdigit():
         return []

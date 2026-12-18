@@ -2308,6 +2308,11 @@ class Identity(unittest.TestCase):
                         # A variable may hold a slash, so one before /dispatches, or ending the endpoint, is unread.
                         "gh api -X POST $E/dispatches -f ref=main", "gh api -X POST repos/$R/dispatches",
                         "gh api -X POST repos/%s/$P" % home, "gh api -X POST repos/%s/actions/workflows/$W/x" % home,
+                        "gh api -X POST ~", "OLDPWD=x; gh api -X POST ~-", "gh api -X POST $E/dispatches/.",
+                        "gh api -X POST $E/dispatches/x/..", "gh api -X POST repos/{owner}/{repo}/actions/$P",
+                        "gh api -X POST repos/%s/Actions/$P" % home, "gh api -X POST repos/o/r/issues/$N/../../../%s/"
+                        "actions/workflows/$W" % home, "gh api -X POST https://api.github.com/repos/%s/actions/$P" % home,
+                        "gh api -X POST repos/%s/$S/x" % home, "gh api -X POST repositories/7/repos/o/r/issues/$P",
                         "gh api -XPOST repos/%s/actions/workflows/release.yml/dispatches" % home,
                         "gh api -iHX:y repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
                         "gh workflow run -R=%s release.yml" % home,
@@ -2333,7 +2338,11 @@ class Identity(unittest.TestCase):
                         "gh api -X POST repos/o/r/issues/5/comments -f body=actions/workflows/release.yml/dispatches",
                         "gh api repos/o/r/issues/5/comments -fbody=actions/workflows/release.yml/dispatches",
                         "gh api -iX POST repos/o/r/actions/workflows/release.yml/dispatches", "gh workflow run -R=o/r release.yml",
-                        "gh workflow run -iR o/r release.yml"):
+                        "gh workflow run -iR o/r release.yml", "gh api -X PATCH repos/o/r/issues/$N -f state=closed",
+                        "gh api -X DELETE repos/%s/git/refs/heads/$B" % home,
+                        "gh api -X POST repos/{owner}/{repo}/statuses/$SHA -f state=success",
+                        "gh api -X POST repos/o/r/actions/runs/$R/cancel",
+                        "gh api -X PATCH https://api.github.com/repos/o/r/issues/$N -f state=closed"):
             self.assertEqual(self.codes(command), "", command)
         self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
         # The names the hook reads are the live workflow's file and name.
