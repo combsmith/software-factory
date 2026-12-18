@@ -239,7 +239,8 @@ DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflow
 # A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read is read
 # loosely: as a dispatch where it names a workflow, or no segment at all ($E).
 DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
-LOOSELY = re.compile(r"(?i)workflow|^[^/]*$")
+LOOSELY = re.compile(r"(?i)workflow|dispatches/*$|[$`{}*?\[\\%#:][^/]*/*$")
+PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -610,6 +611,8 @@ def _gh_kind(words: list) -> str:
             method = value.upper()
         elif option in ("-f", "-F", "--field", "--raw-field", "--input"):     # -fbody=x is read as a group
             fields = True
+        if option in API_VALUED and not given and option not in ("-X", "--method"):
+            i += 1     # the word it takes is its value, never an option: -t -XGET
         i += 1
     method = method or ("POST" if fields else "GET")
     return "" if method in ("GET", "HEAD") else "account"     # a method the hook cannot read, -X $M, writes
@@ -628,7 +631,8 @@ def _release_dispatch(words: list, env: dict) -> list:
     elif said[:1] == ["api"] and said[1:]:
         path, plain = said[1], not DOTTED.search(said[1])     # a dotted path's workflow and repository are unread
         found = DISPATCHES.search(path)
-        if not found and (_plainly(path) and plain or not LOOSELY.search(path)):
+        unread = PLACEHOLDER.sub("x", path)     # gh fills {owner}, {repo} and {branch}; a variable may hold a slash
+        if not found and (_plainly(unread) and plain or not LOOSELY.search(unread)):
             return []
         workflow = found.group(1) if found else None
         found = DISPATCH_REPO.search(path)
