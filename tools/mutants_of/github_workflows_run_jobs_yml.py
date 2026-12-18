@@ -128,4 +128,10 @@ MUTANTS = [
     ("the outcome step is handed nothing of the advice's download", '.github/workflows/run-jobs.yml',
      '          ADVICE_DOWNLOAD: ${{ steps.advice.outcome }}\n', '',
      ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    ("the outcome step is handed nothing of the Result's download", '.github/workflows/run-jobs.yml',
+     '          RESULT_DOWNLOAD: ${{ steps.result.outcome }}\n', '',
+     ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    ("the outcome step is handed nothing of the reader's download", '.github/workflows/run-jobs.yml',
+     '          READER_DOWNLOAD: ${{ steps.reader.outcome }}\n', '',
+     ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
 ]

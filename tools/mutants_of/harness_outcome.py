@@ -37,7 +37,7 @@ MUTANTS = [
     ('a failed download overrides the fault apply named', 'harness/outcome.py',
      '    if kept["outcome"] is None and any(', '    if any(', DOWNLOAD),
     ('a download skipped or cancelled is read as failed', 'harness/outcome.py',
-     'environ.get(word) == "failure"', 'environ.get(word) not in ("success", "")', DOWNLOAD),
+     'environ.get(word) == "failure"', 'environ.get(word, "") not in ("success", "")', DOWNLOAD),
     ('a failed download drops whether the Engine started', 'harness/outcome.py',
      'kept = dict(kept, outcome="environment", reason="download_failed")',
      'kept = {"schema": "outcome/1", "run": kept["run"], "release": kept["release"], "outcome": "environment", '
