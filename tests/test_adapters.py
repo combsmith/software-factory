@@ -12484,6 +12484,8 @@ class Closed(unittest.TestCase):
             fork = dict(a_pass(25, created_at="2026-10-11T12:49:00Z", status="in_progress", conclusion=None,
                                run_attempt=attempt), head_repository={"full_name": "fork/software-factory"})
             self.unknown(rows + [fork], *either, msg=attempt)     # held before a run is told this repo's or not
+        for ident in (0, -1, True):     # an id GitHub never gives is no run read whole
+            self.unknown([dict(rows[0], id=ident)] + rows[1:], *either, msg=ident)
         # More rows than a page holds, of another branch, so none is read: the listing alone decides.
         self.unknown([a_pass(100 + at, created_at="2026-10-11T12:%02d:00Z" % (59 - at // 2), head_branch="trial")
                       for at in range(passes.PAGE + 1)])
