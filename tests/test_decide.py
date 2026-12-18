@@ -1289,6 +1289,27 @@ class OnlyAPersonEnds(unittest.TestCase):
                 self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), th)
         self.assertEqual(go(facts(threads=[dict(resolved, ruling=None)]), REVIEWED)["reason"], "findings_open")
 
+    def test_two_threads_with_one_id_defer_as_unreadable(self):  # issue 2150
+        # A gate is matched to its thread by id, so a second thread of that id could hide it: neither is read.
+        stuck = thread(tid="T3", category="security", resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+        for threads in ([stuck, thread(tid="T3")], [thread(tid="T3"), thread(tid="T3", severity="minor")],
+                        [thread(tid="T3"), thread(tid="T2"), thread(tid="T3", resolved=True)]):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=threads), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d.get("action")),
+                                 (None, "thread_unreadable", ["T3"], "dequeue" if queue else None), threads)
+        # Each id is named once, in the order its first thread comes.
+        unread = dict(thread(tid="T1"), ruling="approved")
+        d = go(facts(threads=[thread(tid="T3"), unread, thread(tid="T3"), dict(unread)]), REVIEWED)
+        self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", ["T3", "T1"]))
+        # An id that is no string is unreadable too, alone or shared, and never fails the count.
+        for ids, unread in (([7], [7]), ([{"a": 1}, {"a": 1}], [{"a": 1}]), ([["T3"], "T3"], [["T3"]])):
+            self.assertEqual(derive.unreadable_threads(facts(threads=[dict(thread(), id=i) for i in ids]), CONFIG),
+                             unread, ids)
+        # The other side: threads of different ids are read, each its own gate.
+        d = go(facts(reviews=APPROVED, threads=[thread(tid="T3"), thread(tid="T2")]), REVIEWED)
+        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T3", "T2"]))
+
     def test_a_thread_its_lens_accepted_is_resolved_by_the_kernels_act(self):  # issue 389
         # The Lens judges; the Kernel resolves, as an act the queue App carries out, every Lens thread whose Lens accepted
         # it that GitHub shows open, before the author is sent back. The act names the threads.
@@ -1513,11 +1534,11 @@ class OnlyAPersonEnds(unittest.TestCase):
             self.assertEqual(d["reason"], "findings_open", marks)
             d = go(facts(threads=[dict(gone, **marks)]), [old, fresh])
             self.assertEqual(d["reason"], "thread_unreadable", marks)
-        d = go(dict(expired, threads=[gone, dict(rejected, id="T7")]), [old, fresh])
-        self.assertEqual(d["reason"], "resolve_due")
-        d = go(dict(expired, threads=[dict(gone, resolved=True, resolved_by=dict(QUEUE_APP)), dict(rejected, id="T7")]),
-               [old, fresh])
-        self.assertEqual(d["reason"], "findings_open")
+        # A thread that shares an expired one's id is no longer read beside it at all: the id is read as unreadable
+        # (issue 2150).
+        for first in (gone, dict(gone, resolved=True, resolved_by=dict(QUEUE_APP))):
+            d = go(dict(expired, threads=[first, dict(rejected, id="T7")]), [old, fresh])
+            self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", ["T7"]), first)
         # What the Kernel was given is not changed by its reading.
         before = repr(expired)
         go(expired, [old, fresh])

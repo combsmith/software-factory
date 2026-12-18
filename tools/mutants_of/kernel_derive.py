@@ -10,6 +10,7 @@ LEFT_ALONE = '    if d["state"] in t.ADMITS_NOTHING or not facts["queue"] or han
 # Issue 218: the guard on a count of active Runs.
 COUNT_GUARD = "    if type(active) is not int or active < 0:\n"
 TARGETS = ('kernel/derive.py',)
+TESTS_2150 = ('tests.test_decide.OnlyAPersonEnds.test_two_threads_with_one_id_defer_as_unreadable',)
 MUTANTS = [
     # A list of facts is whole only if its flag is exactly true; one read short is never trusted.
     ("a list of Runs read short is trusted", "kernel/derive.py",
@@ -192,9 +193,6 @@ MUTANTS = [
     ('facts with marks and no expired thread are read as given', 'kernel/derive.py',
      '    if not expired and not marked:\n        return facts\n',
      '    if not expired:\n        return facts\n', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
-    ("an expired thread's marks go by its id", 'kernel/derive.py',
-     '    threads = [dict(th, expired=True, superseded=superseded(expired[place])) if place in expired else th\n               for place, th in enumerate(plain)]',
-     '    ids = {plain[p].get("id"): p for p in expired}\n    threads = [dict(th, expired=True, superseded=superseded(expired[ids[th.get("id")]])) if isinstance(th, dict) and th.get("id") in ids else th\n               for place, th in enumerate(plain)]', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
     ('an expired thread is never superseded', 'kernel/derive.py',
      'dict(th, expired=True, superseded=superseded(expired[place]))',
      'dict(th, expired=True, superseded=False)', ('tests.test_decide.OnlyAPersonEnds.test_an_expired_runs_open_thread_asks_its_review_and_is_resolved_after_it',)),
@@ -1825,4 +1823,11 @@ MUTANTS = [
     ("a security thread the queue App resolved names only one other wait", "kernel/derive.py",
      '"evidence": sorted(stuck) + sorted(turns)}', '"evidence": sorted(stuck) + sorted(turns)[:1]}',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
+    # Issue 2150: two threads with one id, or a thread whose id is no string, defer as unreadable, each id named once.
+    ("two threads that share an id are read", "kernel/derive.py",
+     'if type(th["id"]) is not str or ids.count(th["id"]) > 1 or unreadable_thread(', 'if type(th["id"]) is not str or unreadable_thread(', TESTS_2150),
+    ("a thread whose id is no string is read", "kernel/derive.py",
+     'if type(th["id"]) is not str or ids.count(th["id"]) > 1 or unreadable_thread(', 'if ids.count(th["id"]) > 1 or unreadable_thread(', TESTS_2150),
+    ("an id two threads share is named twice", "kernel/derive.py",
+     '    return [gid for place, gid in enumerate(found) if gid not in found[:place]]\n', '    return found\n', TESTS_2150),
 ]

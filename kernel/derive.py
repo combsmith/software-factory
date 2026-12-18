@@ -529,7 +529,11 @@ def unreadable_threads(facts: dict, config: dict) -> list:
     whatever it says. A model Lens's thread is read whatever the class, as it gates whatever the class (gating_threads).
     """
     lenses = config["required_lenses"]["model"]
-    return [th["id"] for th in facts["threads"] if unreadable_thread(th, lenses, facts, config)]
+    # A gate finds its thread by id, so a shared id, or one no string, could hide a gate (issue 2150). Each is named once.
+    ids = [th["id"] for th in facts["threads"]]
+    found = [th["id"] for th in facts["threads"]
+             if type(th["id"]) is not str or ids.count(th["id"]) > 1 or unreadable_thread(th, lenses, facts, config)]
+    return [gid for place, gid in enumerate(found) if gid not in found[:place]]
 
 
 def is_leap(year: int) -> bool:
