@@ -146,6 +146,8 @@ MUTANTS = [
      '"\\f" in text[:len(text) - len(code)] or not text[:len(text) - len(code)]', SWALLOWED),
     ("a form feed is code in a removed line", "tools/reach_run.py",
      'return code[:1] not in ("", "#")', 'return text.lstrip(" \\t")[:1] not in ("", "#")', SWALLOWED),
+    ("a removed CRLF line is not read", "tools/reach_run.py",
+     'line[:1] == "-" and', 'line[:1] == "-" and not line.endswith("\\r") and', SWALLOWED),
     ("an added line at the top level touches line 0", "tools/reach_run.py",
      'line[:1] == "-" and', 'line[:1] in "-+" and', HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",

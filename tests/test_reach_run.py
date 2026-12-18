@@ -235,6 +235,9 @@ class Select(unittest.TestCase):
                               ("@@ -7 +7 @@\n-class Mid(unittest.TestCase):\n+        pass\n", "tests.test_swallow"),
                               # A pure removal, one behind a form feed, or one a lone CR ends inside another line.
                               ("@@ -8,2 +7,0 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n", "tests.test_swallow"),
+                              ("@@ -7,3 +7 @@\n-        return\n-SHARED = 1\n-class Mid(unittest.TestCase):\n+        pass\n",
+                               "tests.test_swallow"),
+                              ("@@ -7 +7 @@\n-class Mid(unittest.TestCase):\r\n+        pass\r\n", "tests.test_swallow"),
                               ("@@ -7,2 +7 @@\n- \fSHARED = 1\n-    \fclass Mid(unittest.TestCase):\n+        pass\n",
                                "tests.test_swallow"),
                               ("@@ -7 +7 @@\n-        pass\rSHARED = 1\rclass Mid(unittest.TestCase):\n+        pass\n",
