@@ -25,7 +25,7 @@ def code(fault: Unanswered) -> str:
 
 
 def read(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, owner: str, lenses,
-         now: str, first: str, last: str, sleep) -> tuple:
+         accounts, now: str, first: str, last: str, sleep) -> tuple:
     """`(read, codes)`: `{date: (lines, whole)}` of each date `days.due` names, `([], False)` where skipped, as `publish`
     takes it; and `{date: code}` of each date skipped or past the horizon."""
     codes = dict.fromkeys(days.past(STAGE, now, first, last), days.PAST_RETENTION)
@@ -48,8 +48,8 @@ def read(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
             codes[date] = PAST_BOUND
         else:
             try:
-                found[date] = ([_line(transport, repo, branch, workflows, dispatcher, poller, owner, lenses, now, date,
-                                      item, sleep) for item in items], True)
+                found[date] = ([_line(transport, repo, branch, workflows, dispatcher, poller, owner, lenses, accounts,
+                                      now, date, item, sleep) for item in items], True)
                 continue
             except Unanswered as fault:
                 codes[date] = code(fault)
@@ -58,10 +58,11 @@ def read(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     return found, codes
 
 
-def _line(transport, repo, branch, workflows, dispatcher, poller, owner, lenses, now, date, item, sleep) -> dict:
+def _line(transport, repo, branch, workflows, dispatcher, poller, owner, lenses, accounts, now, date, item,
+          sleep) -> dict:
     # The same Lenses are read and kept (issue 1676).
     read = closed.item(transport, repo, branch, workflows, dispatcher, poller, item["number"], item["created"],
-                       item["merged_at"], now, lenses, owner, sleep=sleep)
+                       item["merged_at"], now, lenses, owner, accounts, sleep=sleep)
     got = outcomes.found(read)
     if got is None:
         raise Unanswered("the item's Runs were not read whole")

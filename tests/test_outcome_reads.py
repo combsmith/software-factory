@@ -13,7 +13,7 @@ NOW, REPO, BRANCH = "2026-12-06T09:00:00Z", "combsmith/software-factory", "main"
 CONTROL_ROOM, HISTORY = "combsmith/software-factory-control-room", "history"
 WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES = ["pr-review.yml"], ("Bot", 1), "poller.yml", "pr-review", ["pr-review", "security"]
 FIRST, SECOND, THIRD, FOURTH = "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"
-TRANSPORT, SLEEP = object(), object()
+TRANSPORT, SLEEP, ACCOUNTS = object(), object(), object()
 SECRET = "a token's text"     # a fault's text, which no code or file may hold
 
 
@@ -37,8 +37,8 @@ class Reads:
         return {date: got for date, got in self.dates.items() if date in dates}
 
     def item(self, transport, repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses,
-             owner, sleep):
-        assert (transport, sleep) == (TRANSPORT, SLEEP)
+             owner, accounts, sleep):
+        assert (transport, accounts, sleep) == (TRANSPORT, ACCOUNTS, SLEEP)
         self.asked.append((repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses, owner))
         if number in self.faults:
             raise self.faults[number]
@@ -49,8 +49,8 @@ class Reads:
         # Patched to the real signatures, so that a call the adapter would refuse fails here too.
         with unittest.mock.patch.object(closed, "ended", autospec=True, side_effect=self.ended), \
                 unittest.mock.patch.object(closed, "item", autospec=True, side_effect=self.item):
-            return outcome_reads.read(TRANSPORT, REPO, BRANCH, WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES, now,
-                                      first, last, sleep=SLEEP)
+            return outcome_reads.read(TRANSPORT, REPO, BRANCH, WORKFLOWS, DISPATCHER, POLLER, OWNER, LENSES, ACCOUNTS,
+                                      now, first, last, sleep=SLEEP)
 
 
 def numbers(read: dict) -> dict:
