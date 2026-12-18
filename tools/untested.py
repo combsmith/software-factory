@@ -38,7 +38,7 @@ import tempfile
 import time
 
 from tools import mutants, walk
-from tools.reach_run import _cases
+from tools.reach_run import ANY, _cases
 from tools.verify import SLOW
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -435,7 +435,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
         known[name] = names | helpers
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
                      and _reaches(node, known[name], modules)}
-    subclasses, todo = {}, list(reaching)    # a base that reaches the module carries it to its subclasses
+    subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches the module carries it to its subclasses
     for key, found in bases.items():
         for base in found:
             subclasses.setdefault(base, []).append(key)

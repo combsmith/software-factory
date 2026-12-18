@@ -7,6 +7,7 @@ DEEP_FILE = ("tests.test_untested.FirstTests.test_a_file_too_deep_for_ast_parse_
 PAST_TOP = ("tests.test_untested.FirstTests.test_a_relative_import_past_the_top_package_binds_nothing",)
 INHERITED = ("tests.test_untested.FirstTests.test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not",)
 SLOW_HELD = ("tests.test_untested.FirstTests.test_a_slow_class_that_reaches_only_through_a_base_is_named_whole",)
+PAST_READ = ("tests.test_untested.FirstTests.test_a_class_whose_base_is_named_past_the_modules_read_is_named",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
@@ -351,6 +352,10 @@ MUTANTS = [
     ("the tests to run first stop reading a file at an import past the top package", "tools/untested.py",
      "                if node.level > len(parts):\n                    continue\n",
      "                if node.level > len(parts):\n                    break\n", PAST_TOP),
+    ("a base past the modules read does not carry a change to its subclasses", "tools/untested.py",
+     "list(reaching) + [ANY]", "list(reaching)", PAST_READ),
+    ("a base past the modules read carries a change only where another class reaches it", "tools/untested.py",
+     "list(reaching) + [ANY]", "list(reaching) + ([ANY] if reaching else [])", PAST_READ),
     ("a base that reaches a change does not carry it to its subclasses", "tools/untested.py",
      "            subclasses.setdefault(base, []).append(key)\n", "            pass\n", INHERITED),
     ("a test module that reaches a change only through a base is skipped", "tools/untested.py",
