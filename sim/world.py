@@ -257,8 +257,8 @@ class World:
         self.author = self.last_pusher = AUTHOR if self.cls == "agent" else MAINTAINER["name"]
         # The paths the pull request changes, and who has touched one on the list (ON_THE_LIST), from its own generator.
         self.paths = random.Random("paths %d" % seed)
-        # Whether a person's push leaves the diff as it was, and whether a Lens's later review drops a thread, from a
-        # generator of their own, so that the other draws stay as they were (issue 855).
+        # Whether a person's push leaves the diff as it was, from a generator of its own, so that the other draws stay
+        # as they were (issue 855).
         self.keeps = random.Random("keeps %d" % seed)
         self.listed_by = set()
         if seed % 10 == DEPENDENCY_SEED:
@@ -1225,19 +1225,6 @@ class World:
             return
         run["conclusion"] = "success"
         if run["intent"] == "review-change":
-            # The port says a Lens's thread dropped where this later review of its Lens, which succeeded on the current
-            # content, records nothing on its Finding: now and then, of an open thread opened before it began. The
-            # Kernel reads nothing from the word (issue 856). A resolved one is in the read too, and nothing records it,
-            # so the port says it of each, as the Lenses' records port does.
-            for th in self.threads:
-                if th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] and th["resolved"] \
-                        and th["opened_at"] < run["started_at"]:
-                    th["dropped"] = True
-                elif th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] and not th["resolved"] \
-                        and not th.get("dropped") and run["content_id"] == self.cid() \
-                        and th["opened_at"] < run["started_at"] and self.keeps.random() < 0.5:
-                    th["dropped"] = True
-                    self.note("run %s: its review dropped thread %s" % (run["run"], th["id"]))
             if self.rng.random() < 0.5:
                 # GitHub: a_lens_review_opens_a_thread
                 category, severity = self.pick(["functional", "security", "architecture"]), \
@@ -1272,9 +1259,6 @@ class World:
             # GitHub: a_push_is_new_content
             self.content += 1
             self.changed.add(self.touched_by("role" if who == AUTHOR else "maintainer"))
-            # The port's word that a review dropped a thread is of a review on the content it replaced: none says it now.
-            for th in self.threads:
-                th.pop("dropped", None)
         # GitHub: the_pusher_is_the_last_pusher
         self.last_pusher, self.last_push = who, self.now()
         self.moves()

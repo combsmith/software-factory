@@ -435,6 +435,12 @@ class Examples(unittest.TestCase):
     def test_the_facts_hold_no_score(self):  # issue 1674
         self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.carries-a-score")], [])
 
+    def test_a_thread_says_nothing_of_a_later_reviews_silence(self):  # issue 1970
+        self.assertEqual([p for p in check_examples.run() if p.startswith("invalid/facts.a-thread-says-dropped")], [])
+        # Nor in any form: a thread has no field for it, false included.
+        thread = json.loads((ROOT / "schemas" / "facts.schema.json").read_text())["properties"]["threads"]["items"]
+        self.assertEqual((thread["additionalProperties"], "dropped" in thread["properties"]), (False, False))
+
     def test_the_fields_the_org_reads_of_a_result_stand_as_published(self):  # issue 1707
         # The org's pipeline reads these under the const; a change to one is result/2, so edit this pin only with that.
         text, null, num = ("string", False), ("string", True), ("integer", True)
