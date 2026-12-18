@@ -81,6 +81,16 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/show.py",), {}),
                              ["tests.test_chain.C", "tests.test_helper.H", "tests.test_show.Shown"])
 
+    def test_a_class_read_as_a_case_carries_a_change_to_the_classes_that_call_it(self):
+        # A function binds Parent to a TestCase, so Helper may be a case; it may be a helper only, and Real calls it.
+        helped = ("import unittest\n\nfrom pkg import calc\nfrom pkg.parent import Parent\n\n\ndef loaded():\n"
+                  "    from unittest import TestCase as Parent\n    return Parent\n\n\nclass Helper(Parent):\n"
+                  "    def test_value(self):\n        return calc.doubled(1)\n\n\nclass Real(unittest.TestCase):\n"
+                  "    def test_real(self):\n        self.assertEqual(Helper().test_value(), 2)\n")
+        with tree({"pkg/parent.py": "class Parent:\n    pass\n", "tests/test_helped.py": helped}) as at:
+            self.assertEqual(reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}),
+                             ["tests.test_helped.Helper", "tests.test_helped.Real", "tests.test_show.Shown"])
+
     def test_a_class_reached_through_a_name_assigned_at_the_top_or_a_dotted_import_is_run(self):
         case = "\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
         with tree({"tests/test_bound.py": "import unittest\n\nfrom pkg import calc\n\nD = calc.doubled\n"
