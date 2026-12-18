@@ -96,7 +96,7 @@ MESSAGE = "%s: the work of run %s for issue #%d"
 NOT_GIVEN = "work_not_given"     # a push or an opening with no work given
 NOT_APPLIED = "push_not_applied"    # an opening after a push that did not land
 UNOWNED = "refusal_unowned"    # refused on a code `WHOSE` does not name
-NOT_READ_BACK = "not_read_back"    # a refusal whose reason is not a code
+NOT_READ_BACK = "not_read_back"    # what a recovery refused on a reason that is not a code records
 # The fault of a push's code, as `adapters/push.py`'s `WHOSE` names whose it is (decisions 1222, 1224, 1269).
 FAULT = {sending.ROLE: "item", sending.PERSON: "person", sending.PORT: "environment", sending.SUPERSEDED: "superseded",
          sending.GITHUB: "github_capacity"}

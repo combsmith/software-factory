@@ -2627,8 +2627,9 @@ class Job(unittest.TestCase):
         for why in ("", "Not a code", "opening not pushed", 1, ("opening_not_pushed",)):
             with Dispatch(recovers=why) as sent:
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
-            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order, record["effects"][0]["reason"]),
-                             (("environment", "refusal_unowned"), [], [], "not_read_back"), why)
+            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order,
+                              (record["effects"][0]["state"], record["effects"][0]["reason"])),
+                             (("environment", "refusal_unowned"), [], [], ("refused", "not_read_back")), why)
         # With no work branch, nothing was pushed: the Role's attempt, and no recovery is asked (decision 2079).
         with Dispatch() as sent:
             record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]),
