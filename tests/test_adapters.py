@@ -8829,23 +8829,37 @@ class Issues(unittest.TestCase):
         self.assertFalse([p for p in asked if p.endswith("page=11")])
         self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
         self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
-        # A state GitHub does not give is refused, and not read again (record 2197).
+        # A state GitHub does not give is refused, at either read of the issue, and not read again (record 2197).
+        left = []
+
         def reads(*answers, before=()):
             exchanges = list(before) + [e for first, last in answers
                                         for e in issue_read(**first)[:2] + [issue_read(**last)[-1]]]
-            router = Router(github.Replay(exchanges), {"don-petry": "admin"})
+            replay = github.Replay(exchanges)
+            left[:] = [replay]
+            router = Router(replay, {"don-petry": "admin"})
             return issues.stood(router, "o/r", 41, timeline.Accounts(router, "o/r", MACHINE, {}))
         with self.assertRaises(github.Unanswered):
             stood(state="Closed")
         self.assertEqual(reads(({}, {}))["state"], "open")
+        for before, answers in ((issue_read(state="Closed")[:1], [({}, {})]), ((), [({}, {"state": "Closed"}), ({}, {})]),
+                                ((), [({}, {"updated_at": None}), ({}, {})])):
+            with self.assertRaises(github.Unanswered, msg=answers):
+                reads(*answers, before=before)
+            self.assertEqual(len(left[0]._left), 3, answers)
         with self.assertRaises(github.Unanswered):
-            reads(({}, {}), before=issue_read(state="Closed")[:1])
-        # Moved: its time, or in the same second its state or its labels (Astra). One that moved is read once more;
-        # one that moved twice in a row is refused, never read a third time (record 2197).
-        for change in ({"updated_at": "2026-10-11T12:59:00Z"}, {"state": "closed"}, {"labels": [{"name": "factory:hold"}]}):
-            self.assertEqual(reads(({}, change), ({}, {}))["complete"], {"timeline": True}, change)
+            reads(({"state": "Closed"}, {}), ({}, {}))
+        # Moved: its time, or in the same second its state or its labels (Astra). One that moved is read once more and
+        # told; one that moved twice is refused, never read a third time (record 2197).
+        later, latest = {"updated_at": "2026-10-11T12:59:00Z"}, {"updated_at": "2026-10-11T13:00:00Z"}
+        for change in (later, {"state": "closed"}, {"labels": [{"name": "factory:hold"}]}):
+            self.assertEqual(reads(({}, change), (change, change))["state"], change.get("state", "open"), change)
             with self.assertRaises(facts.Moved, msg=change):
-                reads(({}, change), ({}, change), ({}, {}))
+                reads(({}, change), (later, latest), ({}, {}))
+            self.assertEqual(len(left[0]._left), 3, change)
+        # A read again older than the issue was seen is refused, never told as it stood before (Astra).
+        with self.assertRaises(github.Unanswered):
+            reads(({}, later), ({}, {}))
 
     def test_an_issues_timeline_is_whole_only_when_its_last_page_names_no_next(self):  # P-33, decision 0218
         said = issue_event("commented", 0)

@@ -316,27 +316,34 @@ def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dic
     """What `kernel/issue.py`'s `stands` reads of issue `number`, for the pull request the Factory opened for it
     (decision 0232): its state, its own label events, told by account as `read` tells them, and whether its timeline was
     read whole. Its linked pull requests, its edits and its content are not read. An issue that moved while read is
-    read once more, whole; one that moved again is refused, and the pull request defers (record 2197)."""
+    read once more, whole, and no older than it was seen; one that moved again is refused, and the pull request defers
+    (record 2197)."""
     try:
         return _stood(transport, repo, number, accounts)
-    except facts.Moved:
-        return _stood(transport, repo, number, accounts)
+    except facts.Moved as moved:
+        return _stood(transport, repo, number, accounts, moved.seen)
 
 
-def _stood(transport, repo, number, accounts) -> dict:
+def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, since=None) -> dict:
     """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
     one is read once more after its timeline, and `Moved` if its time, state or labels moved: a time is to the second.
     Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
     issue = own(transport, repo, number)
-    state = _field(issue, "state")
+    state, at = _field(issue, "state"), _field(issue, "updated_at")
     if state not in STATES:
         raise Unanswered("the issue's state cannot be read")
+    if since is not None and not (type(at) is str and at >= since):
+        raise Unanswered("the issue read again is older than it was seen")
     if state == "closed":
         return {"state": state, "label_events": [], "complete": {"timeline": False}}
     events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})
     labels = timeline.label_events(events, accounts)
     again = own(transport, repo, number)
+    if _field(again, "state") not in STATES or type(_field(again, "updated_at")) is not str:
+        raise Unanswered("the issue's state cannot be read")
     if [_field(again, k) for k in ("updated_at", "state")] != [_field(issue, k) for k in ("updated_at", "state")] \
             or _names(_field(again, "labels"), "name") != _names(_field(issue, "labels"), "name"):
-        raise facts.Moved("the issue changed while it was read; it is read again at the next pass")
+        moved = facts.Moved("the issue changed while it was read")
+        moved.seen = _field(again, "updated_at")
+        raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}
