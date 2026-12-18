@@ -295,9 +295,8 @@ def opened(transport, repo: str, runs, role) -> dict:
     names the pull request it opened in a landed `open_pull_request` Effect, keyed by its number. An issue whose
     opening Run cannot be read, is named by more than one GitHub run, or names more than one pull request, or a number
     that is none, is unreadable; the list is whole only when the run list was read whole and lists no Run before its
-    name (decision 0036). A Run that did not succeed and uploaded no record names none, as a Lens's does; the writer's
-    rule, once it lands, leaves a pull request no Run names not whole (decision 0097). With no Role named, nothing
-    is read: no Role opens one in slice 1, and the writer, `apply`'s open Effect, lands in slice 2 with push."""
+    name (decision 0036). A Run that did not succeed and uploaded no record names none, as a Lens's does; a pull
+    request no Run names is not whole (decision 0097). With no Role named, nothing is read: no Role opens one yet."""
     listed_whole = isinstance(runs, dict) and runs.get("complete") is True
     github_ids = runs.get("github_ids") if listed_whole else None
     out = {"named": {}, "unreadable": set(), "whole": listed_whole and isinstance(github_ids, dict)}
