@@ -986,11 +986,11 @@ automatic pause and the Run ceiling bound it, or the bound apart where its Engin
 `engine_timeout`, reads `environment` too
 (`tests/test_apply.py::test_a_result_not_the_runs_or_not_completed_writes_nothing`): a timeout cannot
 tell a slow provider from a slow item, and reading `item` would count an outage as an attempt on
-every item. So does a Run whose download in `apply` failed where `apply` named no fault, `download_failed`
-(decision 2213). The cost is accepted (issue 433): a Task the model cannot finish in time has up to
+every item. The cost of a timeout is accepted (issue 433): a Task the model cannot finish in time has up to
 `max_runs_per_item` Runs and not `max_attempts`, its spend unrecorded; such a Run reached its Engine step, so it is
 never counted apart with the Runs that spent no model (decision 0202), and two such items in the
-window can raise the automatic pause, which stops no act. No Run has a tool that runs; the review reads
+window can raise the automatic pause, which stops no act. A Run whose download in `apply` failed where `apply` named no
+fault reads `environment` too, `download_failed`, at the same cost (decision 2213). No Run has a tool that runs; the review reads
 its head with Read, Grep and Glob alone, confined to it by `--restricted` and kept from the head's own settings
 by `--setting-sources ""` (decision 0138, P-59), each read a turn of the tier's, so an item can slow its Run
 only by what the model reads, within the tier's turns and its cost ceiling. One the CLI ends because the model could not finish,
