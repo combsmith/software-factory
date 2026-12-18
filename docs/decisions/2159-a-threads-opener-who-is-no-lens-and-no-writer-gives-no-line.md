@@ -12,11 +12,11 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2062. Extends decisi
 | Settled | A deleted author; a type other than User or Bot; a first comment that replies, its first deleted, so no opener and no commit; a null opening commit, whose commit is none; a null opening line. |
 | Transient | A field left out or malformed, a reply's among them; a login the permission read answers with another id; a commit that is no full sha; any permission read that fails, a 404 among them. |
 
-`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines is read as before, with no location. The combined query was never run as one; a first live read answering errors for it would change this record. Write access is read when the job runs, not when the thread was opened. A permission 404 that never clears, untrialled, skips that date always. An App acting with a person's token reads as that person.
+`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines is read as before, with no location. The combined query was never run as one. Write access is read when the job runs. A permission 404 that never clears, untrialled, skips that date always. An App acting with a person's token reads as that person. A reply whose parent comment was deleted may read `replyTo` null, its author then read as the opener; untrialled.
 
 ## Why
 
-A third party's or a person's Finding is a thread no Lens opened, and its outcome needs where and by whom it was opened. Who opened it decides whose it is, so only accounts the configuration names, or people who can write, are kept. Trials P-88 and P-88.existing ground the opening lines and commit across pushes. P-49 grounds the author's type and id, and P-53 the permission read.
+A third party's or a person's Finding is a thread no Lens opened; its outcome needs where and by whom. Who opened it decides whose it is, so only accounts the configuration names, or people who can write, are kept. Trials P-88 and P-88.existing ground the opening lines and commit across pushes. P-49 grounds the author's type and id, and P-53 the permission read.
 
 ## Boundaries
 
