@@ -53,11 +53,11 @@ class Loader(unittest.TestLoader):
         except TypeError:
             parts = name.split(".")
             found = next((end for end in range(len(parts), 0, -1) if ".".join(parts[:end]) in sys.modules), 0)
-            held = sys.modules.get(".".join(parts[:found]))
+            held, parent = sys.modules.get(".".join(parts[:found])), None
             for part in parts[found:]:
-                held = getattr(held, part, None)
-                if isinstance(held, type):
-                    break
+                held, parent = getattr(held, part, None), held
+            if not isinstance(held, type):
+                held = parent
             if not isinstance(held, type) or issubclass(held, unittest.TestCase):
                 raise
 

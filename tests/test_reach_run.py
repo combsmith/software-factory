@@ -429,13 +429,17 @@ class Run(unittest.TestCase):
 
     def test_a_class_that_is_no_testcase_is_skipped_and_a_type_error_of_an_import_stays_red(self):  # issue 2136
         mixin = "class Mixin:\n    def test_it(self):\n        pass\n"
-        with tree({"tests/test_mix.py": mixin, "tests/test_bad.py": "len(1)\n"}) as at:
+        held = ("import unittest\n\n\nclass Holder:\n    class Case(unittest.TestCase):\n        def __init__(self, *args):\n"
+                "            raise TypeError(args)\n\n        def test_it(self):\n            pass\n")
+        with tree({"tests/test_mix.py": mixin, "tests/test_bad.py": "len(1)\n", "tests/test_held.py": held}) as at:
             for test in ("tests.test_mix.Mixin", "tests.test_mix.Mixin.test_it"):
                 status, output = reach_run.run_one(pathlib.Path(at), test, 60)
                 self.assertEqual(status, 0, output)
                 self.assertIn("OK (skipped=1)", output)
-            status, output = reach_run.run_one(pathlib.Path(at), "tests.test_bad", 60)
-        self.assertNotEqual(status, 0, output)
+            for test in ("tests.test_bad", "tests.test_held.Holder.Case", "tests.test_held.Holder.Case.test_it"):
+                with self.subTest(test=test):
+                    status, output = reach_run.run_one(pathlib.Path(at), test, 60)
+                    self.assertNotEqual(status, 0, output)
 
     def test_a_session_already_gone_still_gives_the_runs_status(self):
         with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):
