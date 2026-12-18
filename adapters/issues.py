@@ -95,7 +95,7 @@ def _snapshot(issue) -> tuple:
     state = _field(issue, "state")
     if state not in STATES:
         raise Unanswered("the issue's state cannot be read")
-    at = _field(issue, "updated_at")
+    at = timeline._time(_field(issue, "updated_at"))
     if type(at) is not str or not TIME.fullmatch(at):
         raise Unanswered("the issue's time cannot be read")
     return at, state, _names(_field(issue, "labels"), "name") if state == "open" else ()
@@ -340,7 +340,7 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
     """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
     one is read once more after its timeline, and `Moved` if its time, state or labels moved, carrying the newer read,
     or its second alone where both share it, and its label events. A read after `seen` is newer, or the same, and tells
-    each of `told`.
+    `told` first.
     Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
     issue = own(transport, repo, number)
     if seen is None and _field(issue, "state") == "closed":
@@ -353,7 +353,7 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
         return {"state": state, "label_events": [], "complete": {"timeline": False}}
     events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})
     labels = timeline.label_events(events, accounts)
-    if any(event not in labels for event in told):
+    if labels[:len(told)] != list(told):
         raise Unanswered("the issue's timeline read again is older than it was seen")
     again = _snapshot(own(transport, repo, number))
     if again != first:

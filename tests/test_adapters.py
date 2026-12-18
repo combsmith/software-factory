@@ -8856,6 +8856,7 @@ class Issues(unittest.TestCase):
                                 ((), [({}, {"updated_at": "2026-10-11 12:59:00Z"}), ({}, {})]),
                                 ((), [({}, {"updated_at": "2026-10-11T1:00:00Z"}), ({}, {})]),
                                 ((), [({}, {"updated_at": "2026-10- 1T13:00:00Z"}), ({}, {})]),
+                                ((), [({}, {"updated_at": "2026-02-30T12:00:00Z"}), ({}, {})]),
                                 (issue_read(labels=None)[:1], [({}, {})]), ((), [({}, {"labels": [{}]}), ({}, {})])):
             with self.assertRaises(github.Unanswered, msg=answers):
                 reads(*answers, before=before)
@@ -8878,9 +8879,12 @@ class Issues(unittest.TestCase):
         told = reads(({}, later), (dict(later, events=held), later))
         self.assertEqual(([e["at"] for e in told["label_events"]], told["complete"]["timeline"]), ([minute(1)], True))
         self.assertFalse(reads(({}, later), (dict(later, more=True), later))["complete"]["timeline"])
-        with self.assertRaises(github.Unanswered) as refused:
-            reads(({"events": held}, later), (later, later))
-        self.assertNotIsInstance(refused.exception, facts.Moved)
+        unheld = [issue_event("unlabeled", 2, label={"name": "factory:hold"})]
+        for was, now in ((held, ()), (held + unheld, held), (held + unheld, unheld + held)):
+            with self.assertRaises(github.Unanswered) as refused:
+                reads(({"events": was}, later), (dict(later, events=now), later))
+            self.assertNotIsInstance(refused.exception, facts.Moved)
+        self.assertEqual(len(reads(({"events": held}, later), (dict(later, events=held + unheld), later))["label_events"]), 2)
         with self.assertRaises(facts.Moved):
             reads(({}, later), (later, latest))
         # A read again older than the newer read seen, or of a second the issue read two ways in, is refused: a close
