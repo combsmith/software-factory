@@ -1,0 +1,605 @@
+{
+  "schema": "trial/1",
+  "trial": "P-108",
+  "question": "In the canary, when a review thread's first comment, the Maintainer's on one commit, is deleted after another account, `github-actions[bot]` by its workflow's token, replied to it in the thread on a later push: what do `replyTo`, `author` and `originalCommit` of the thread's `comments(first: 1)` read, by the outcome job's threads query of decision 2159, before the deletion and after it? (issue 2161)",
+  "pass": "Stated before the run, from issue 2161, part of #2062. P-49 already showed, on 2026-10-23, that a thread whose first comment was deleted keeps its reply, which then reads as its first comment with `replyTo` null; there the trial-author App wrote both comments, on one commit, and P-49's own query read them. P-108 adds another account for the reply, a later push between the two, and the query `QUERY` of `adapters/closed.py` verbatim at pull request 2159's head 2756e29c39093623fc8e1dd5b8bccf04128ff566, with `originalCommit` and the author's type and id. Pass if, after the deletion, the thread is still listed and its `comments(first: 1)` gives the reply with a `replyTo` that names an id, so the reader of decision 2159 still tells a reply from an opener, and that limit comes out of the record. Fail if the reply's `replyTo` then reads null, so the reader takes its author for the thread's opener and its `originalCommit` for the opening commit, and record 2159 changes; or if the thread or its reply is gone. Recorded, deciding nothing: the read before the deletion, which must give the Maintainer's comment with `replyTo` null and the first commit; each comment of the thread by `comments(first: 10)`, with `replyTo`, `author`, `commit` and `originalCommit`; the REST list of the pull request's review comments with `in_reply_to_id`, before and after. Not asked: a reply by an App or a person other than the Maintainer; a thread outdated by the later push; a deleted reply rather than a deleted opener; a review submitted with its comment rather than a single comment. Every read and the deletion are through the Maintainer's login in the canary alone; the reply is posted by a workflow on the branch `trial/p-108` with `pull-requests: write` alone, no action and no secret. The branch, the pull request's runs and the workflow's runs are deleted after the capture, and the pull request closed.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-18T07:58:30Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push origin HEAD:refs/heads/trial/p-108, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: the first head: p108/thread.md, five lines",
+        "headers": {},
+        "body": {
+          "commit": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+          "parent": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+          "force": false,
+          "tree": "5e485be81f642408894268c0937fb7024a1ab8af",
+          "files": [
+            {
+              "path": "p108/thread.md",
+              "status": "added",
+              "lines": 5
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/pulls (of the answer, its number, node id, state, head, base and author are kept)",
+        "headers": {},
+        "body": {
+          "title": "P-108: replyTo after the replied-to review comment is deleted (trial)",
+          "head": "trial/p-108",
+          "base": "main",
+          "body": "A platform trial of combsmith/software-factory (issue 2161): a review thread opened here, replied to by a workflow on a later push, and its first comment deleted. Never merged; closed after the capture."
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 07:58:52 GMT",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/pulls/156",
+          "x-github-request-id": "E293:32214A:37DEEB:432DFD:6B24E7BB"
+        },
+        "body": {
+          "number": 156,
+          "node_id": "PR_kwDOVFD6788AAAABX9r-OA",
+          "state": "open",
+          "head": {
+            "ref": "trial/p-108",
+            "sha": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+          },
+          "base": {
+            "ref": "main",
+            "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+          },
+          "user": {
+            "login": "don-petry",
+            "id": 36422719,
+            "type": "User"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/pulls/156/comments (the thread's opener, on the first commit; of the answer, the comment's ids, place, commits, body, time and author are kept)",
+        "headers": {},
+        "body": {
+          "body": "P-108: the thread's opener, the Maintainer's, on the first commit. It is deleted after the reply.",
+          "commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+          "path": "p108/thread.md",
+          "line": 3,
+          "side": "RIGHT"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 07:58:59 GMT",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/pulls/comments/4974534887",
+          "x-github-request-id": "E2A3:278ADB:35A4CE:4107D0:6B24E7C2"
+        },
+        "body": {
+          "id": 4974534887,
+          "node_id": "PRRC_kwDOVFD6788AAAABKIFg5w",
+          "pull_request_review_id": 6406759547,
+          "path": "p108/thread.md",
+          "commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+          "original_commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+          "line": 3,
+          "original_line": 3,
+          "side": "RIGHT",
+          "body": "P-108: the thread's opener, the Maintainer's, on the first commit. It is deleted after the reply.",
+          "created_at": "2026-12-18T07:58:59Z",
+          "user": {
+            "login": "don-petry",
+            "id": 36422719,
+            "type": "User"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git push origin HEAD:refs/heads/trial/p-108, to combsmith/software-factory-canary, from a clone in a scratch directory, by the Maintainer's own gh login: the second head: .github/workflows/p108-reply.yml, which runs on this push alone, with pull-requests write alone, and replies in the opener's thread by the review-comment replies endpoint",
+        "headers": {},
+        "body": {
+          "commit": "351544a151d60ce19c8eeb66870455cbaaf5d698",
+          "parent": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+          "force": false,
+          "tree": "829bf36b8bee0c92c915fecc0daf41f2e3e1ae36",
+          "files": [
+            {
+              "path": ".github/workflows/p108-reply.yml",
+              "status": "added",
+              "lines": 22
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "workflow",
+          "name": "p108-reply, on the second push, with the run's GITHUB_TOKEN"
+        },
+        "via": "workflow",
+        "call": "POST /repos/combsmith/software-factory-canary/pulls/156/comments/4974534887/replies",
+        "headers": {},
+        "body": {
+          "body": "P-108: a reply by github-actions[bot], on the later push. It should stay."
+        }
+      },
+      "response": {
+        "status": "success",
+        "headers": {},
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): read A, before the deletion: decision 2159's threads query, verbatim at 2756e29c, its PAGE 100",
+        "headers": {},
+        "body": {
+          "query": "query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {\n  repository(owner: $owner, name: $name) {\n    pullRequest(number: $number) {\n      reviewThreads(first: 100, after: $after) {\n        totalCount\n        pageInfo { hasNextPage endCursor }\n        nodes {\n          id isOutdated path line startLine diffSide originalLine originalStartLine\n          comments(first: 1) {\n            nodes {\n              replyTo { id }\n              author { __typename login ... on User { databaseId } ... on Bot { databaseId } }\n              originalCommit { oid }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+          "variables": {
+            "owner": "combsmith",
+            "name": "software-factory-canary",
+            "number": 156,
+            "after": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 07:59:53 GMT",
+          "x-github-request-id": "E2E4:29A2DA:39E5A3:4543AF:6B24E7F9"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "reviewThreads": {
+                  "totalCount": 1,
+                  "pageInfo": {
+                    "hasNextPage": false,
+                    "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xOFQwNzo1ODo1OVrOxgFAKQ=="
+                  },
+                  "nodes": [
+                    {
+                      "id": "PRRT_kwDOVFD6787GAUAp",
+                      "isOutdated": false,
+                      "path": "p108/thread.md",
+                      "line": 3,
+                      "startLine": 3,
+                      "diffSide": "RIGHT",
+                      "originalLine": 3,
+                      "originalStartLine": null,
+                      "comments": {
+                        "nodes": [
+                          {
+                            "replyTo": null,
+                            "author": {
+                              "__typename": "User",
+                              "login": "don-petry",
+                              "databaseId": 36422719
+                            },
+                            "originalCommit": {
+                              "oid": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): read A, before the deletion: every comment of each thread",
+        "headers": {},
+        "body": {
+          "query": "query P108Comments($owner: String!, $name: String!, $number: Int!) {\n  repository(owner: $owner, name: $name) {\n    pullRequest(number: $number) {\n      reviewThreads(first: 10) {\n        totalCount\n        nodes {\n          id isOutdated path line\n          comments(first: 10) {\n            totalCount\n            nodes {\n              id databaseId body createdAt\n              replyTo { id databaseId }\n              author { __typename login ... on User { databaseId } ... on Bot { databaseId } }\n              commit { oid }\n              originalCommit { oid }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+          "variables": {
+            "owner": "combsmith",
+            "name": "software-factory-canary",
+            "number": 156
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 07:59:54 GMT",
+          "x-github-request-id": "E2E5:4D08E:31F2C4:3D3177:6B24E7FA"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "reviewThreads": {
+                  "totalCount": 1,
+                  "nodes": [
+                    {
+                      "id": "PRRT_kwDOVFD6787GAUAp",
+                      "isOutdated": false,
+                      "path": "p108/thread.md",
+                      "line": 3,
+                      "comments": {
+                        "totalCount": 2,
+                        "nodes": [
+                          {
+                            "id": "PRRC_kwDOVFD6788AAAABKIFg5w",
+                            "databaseId": 4974534887,
+                            "body": "P-108: the thread's opener, the Maintainer's, on the first commit. It is deleted after the reply.",
+                            "createdAt": "2026-12-18T07:58:59Z",
+                            "replyTo": null,
+                            "author": {
+                              "__typename": "User",
+                              "login": "don-petry",
+                              "databaseId": 36422719
+                            },
+                            "commit": {
+                              "oid": "351544a151d60ce19c8eeb66870455cbaaf5d698"
+                            },
+                            "originalCommit": {
+                              "oid": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+                            }
+                          },
+                          {
+                            "id": "PRRC_kwDOVFD6788AAAABKIF16w",
+                            "databaseId": 4974540267,
+                            "body": "P-108: a reply by github-actions[bot], on the later push. It should stay.",
+                            "createdAt": "2026-12-18T07:59:27Z",
+                            "replyTo": {
+                              "id": "PRRC_kwDOVFD6788AAAABKIFg5w",
+                              "databaseId": 4974534887
+                            },
+                            "author": {
+                              "__typename": "Bot",
+                              "login": "github-actions",
+                              "databaseId": 41898282
+                            },
+                            "commit": {
+                              "oid": "351544a151d60ce19c8eeb66870455cbaaf5d698"
+                            },
+                            "originalCommit": {
+                              "oid": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/pulls/156/comments (read A; of each comment, its ids, the id it replies to, place, commits, body, time and author are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 07:59:54 GMT",
+          "x-github-request-id": "E2E8:27EC97:33C58C:3F2120:6B24E7FA"
+        },
+        "body": [
+          {
+            "id": 4974534887,
+            "node_id": "PRRC_kwDOVFD6788AAAABKIFg5w",
+            "pull_request_review_id": 6406759547,
+            "path": "p108/thread.md",
+            "commit_id": "351544a151d60ce19c8eeb66870455cbaaf5d698",
+            "original_commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+            "line": 3,
+            "original_line": 3,
+            "side": "RIGHT",
+            "body": "P-108: the thread's opener, the Maintainer's, on the first commit. It is deleted after the reply.",
+            "created_at": "2026-12-18T07:58:59Z",
+            "user": {
+              "login": "don-petry",
+              "id": 36422719,
+              "type": "User"
+            }
+          },
+          {
+            "id": 4974540267,
+            "node_id": "PRRC_kwDOVFD6788AAAABKIF16w",
+            "pull_request_review_id": 6406765920,
+            "in_reply_to_id": 4974534887,
+            "path": "p108/thread.md",
+            "commit_id": "351544a151d60ce19c8eeb66870455cbaaf5d698",
+            "original_commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+            "line": 3,
+            "original_line": 3,
+            "side": "RIGHT",
+            "body": "P-108: a reply by github-actions[bot], on the later push. It should stay.",
+            "created_at": "2026-12-18T07:59:27Z",
+            "user": {
+              "login": "github-actions[bot]",
+              "id": 41898282,
+              "type": "Bot"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "DELETE /repos/combsmith/software-factory-canary/pulls/comments/4974534887 (the thread's opener)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 08:00:03 GMT",
+          "x-github-request-id": "E2F2:12EAC1:5A83AC:105F221:6B24E801"
+        },
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): read B, after the deletion: decision 2159's threads query, verbatim at 2756e29c, its PAGE 100",
+        "headers": {},
+        "body": {
+          "query": "query OutcomeThreads($owner: String!, $name: String!, $number: Int!, $after: String) {\n  repository(owner: $owner, name: $name) {\n    pullRequest(number: $number) {\n      reviewThreads(first: 100, after: $after) {\n        totalCount\n        pageInfo { hasNextPage endCursor }\n        nodes {\n          id isOutdated path line startLine diffSide originalLine originalStartLine\n          comments(first: 1) {\n            nodes {\n              replyTo { id }\n              author { __typename login ... on User { databaseId } ... on Bot { databaseId } }\n              originalCommit { oid }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+          "variables": {
+            "owner": "combsmith",
+            "name": "software-factory-canary",
+            "number": 156,
+            "after": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 08:00:08 GMT",
+          "x-github-request-id": "E2F7:158905:54A1CA:F446F2:6B24E808"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "reviewThreads": {
+                  "totalCount": 1,
+                  "pageInfo": {
+                    "hasNextPage": false,
+                    "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xOFQwNzo1ODo1OVrOxgFAKQ=="
+                  },
+                  "nodes": [
+                    {
+                      "id": "PRRT_kwDOVFD6787GAUAp",
+                      "isOutdated": false,
+                      "path": "p108/thread.md",
+                      "line": 3,
+                      "startLine": 3,
+                      "diffSide": "RIGHT",
+                      "originalLine": 3,
+                      "originalStartLine": null,
+                      "comments": {
+                        "nodes": [
+                          {
+                            "replyTo": null,
+                            "author": {
+                              "__typename": "Bot",
+                              "login": "github-actions",
+                              "databaseId": 41898282
+                            },
+                            "originalCommit": {
+                              "oid": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "graphql",
+        "call": "POST /graphql (gh api graphql): read B, after the deletion: every comment of each thread",
+        "headers": {},
+        "body": {
+          "query": "query P108Comments($owner: String!, $name: String!, $number: Int!) {\n  repository(owner: $owner, name: $name) {\n    pullRequest(number: $number) {\n      reviewThreads(first: 10) {\n        totalCount\n        nodes {\n          id isOutdated path line\n          comments(first: 10) {\n            totalCount\n            nodes {\n              id databaseId body createdAt\n              replyTo { id databaseId }\n              author { __typename login ... on User { databaseId } ... on Bot { databaseId } }\n              commit { oid }\n              originalCommit { oid }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+          "variables": {
+            "owner": "combsmith",
+            "name": "software-factory-canary",
+            "number": 156
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 08:00:09 GMT",
+          "x-github-request-id": "E2F8:2B561E:578463:FCCDB9:6B24E809"
+        },
+        "body": {
+          "data": {
+            "repository": {
+              "pullRequest": {
+                "reviewThreads": {
+                  "totalCount": 1,
+                  "nodes": [
+                    {
+                      "id": "PRRT_kwDOVFD6787GAUAp",
+                      "isOutdated": false,
+                      "path": "p108/thread.md",
+                      "line": 3,
+                      "comments": {
+                        "totalCount": 1,
+                        "nodes": [
+                          {
+                            "id": "PRRC_kwDOVFD6788AAAABKIF16w",
+                            "databaseId": 4974540267,
+                            "body": "P-108: a reply by github-actions[bot], on the later push. It should stay.",
+                            "createdAt": "2026-12-18T07:59:27Z",
+                            "replyTo": null,
+                            "author": {
+                              "__typename": "Bot",
+                              "login": "github-actions",
+                              "databaseId": 41898282
+                            },
+                            "commit": {
+                              "oid": "351544a151d60ce19c8eeb66870455cbaaf5d698"
+                            },
+                            "originalCommit": {
+                              "oid": "d53d4863238692f7bd7cd063315aec9f5f2260af"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/pulls/156/comments (read B; of each comment, its ids, the id it replies to, place, commits, body, time and author are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Fri, 18 Dec 2026 08:00:10 GMT",
+          "x-github-request-id": "E2F9:272AA9:592F1A:100F717:6B24E809"
+        },
+        "body": [
+          {
+            "id": 4974540267,
+            "node_id": "PRRC_kwDOVFD6788AAAABKIF16w",
+            "pull_request_review_id": 6406765920,
+            "path": "p108/thread.md",
+            "commit_id": "351544a151d60ce19c8eeb66870455cbaaf5d698",
+            "original_commit_id": "d53d4863238692f7bd7cd063315aec9f5f2260af",
+            "line": 3,
+            "original_line": 3,
+            "side": "RIGHT",
+            "body": "P-108: a reply by github-actions[bot], on the later push. It should stay.",
+            "created_at": "2026-12-18T07:59:27Z",
+            "user": {
+              "login": "github-actions[bot]",
+              "id": 41898282,
+              "type": "Bot"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[10].request.headers.authorization",
+    "exchanges[11].request.headers.authorization",
+    "exchanges[*].request.headers, gh's own, not kept, but its credential, removed as listed",
+    "exchanges[*].response.headers, all but date, location, x-accepted-github-permissions and x-github-request-id",
+    "exchanges[1].response.body, all but its number, node id, state, head, base and user",
+    "exchanges[2].response.body and each comment of exchanges[7].response.body and exchanges[11].response.body, all but the fields their calls list",
+    "exchanges[0].response.body and exchanges[3].response.body, git's own output, not kept: each push exited 0, and the next read names its commit",
+    "exchanges[*].response.body.user, all but login, id and type",
+    "exchanges[4].request.headers.authorization, the run's GITHUB_TOKEN, never captured; the run's own answer was not kept, and its reply is read in exchanges[6] and exchanges[7]"
+  ],
+  "verdict": "fail"
+}
