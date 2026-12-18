@@ -1,4 +1,4 @@
-# 0000. A thread's opener is its first comment still held
+# 2208. A thread's opener is its first comment still held
 
 Status: accepted. Replaces `docs/decisions/2159-a-threads-opener-who-is-no-lens-and-no-writer-gives-no-line.md`, after trial P-108. 2026-12-18, the Solution Architect; issue 2062. Extends decision 1994, which stands as it is.
 
