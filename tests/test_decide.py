@@ -1254,8 +1254,8 @@ class OnlyAPersonEnds(unittest.TestCase):
             d = go(facts(**OURS, threads=stuck + [lens]), runs)
             self.assertEqual((d["reason"], d["evidence"]), (reason, ["T1"]))
         person = thread(tid="T1", kind="human", name="don-petry", severity=None)
-        d = go(facts(**OURS, threads=stuck + [person]), fixed)
-        self.assertEqual((d["reason"], d["evidence"]), ("security_thread_needs_person", ["T2", "T3", "T1"]))
+        d = go(facts(**OURS, threads=stuck + [dict(person, id="T4"), person]), fixed)
+        self.assertEqual((d["reason"], d["evidence"]), ("security_thread_needs_person", ["T2", "T3", "T1", "T4"]))
         # A person's request for changes is that person's own, even under a login that is a stuck thread's id.
         asked = [review("changes_requested", kind="human", name="T3")]
         d = go(facts(**OURS, reviews=asked, threads=stuck[:1]), REVIEWED)

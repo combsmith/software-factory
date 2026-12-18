@@ -1474,8 +1474,8 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if open_gates:
         # A Lens's security thread the queue App resolved is no Role's to close: once no gate is a Role's turn, a person
         # is told, with every other wait on a person (decisions 1954, 0207).
-        lens = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
-        stuck = {th["id"] for th in facts["threads"] if th["id"] in lens and th["resolved"]
+        lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
+        stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
                  and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
         turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates
                  if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}
