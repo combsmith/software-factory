@@ -13070,14 +13070,14 @@ class ClosedItem(unittest.TestCase):
                   check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", later))]
         return found + [exchanges("P-89")[4], exchanges("P-89")[5], threads]
 
-    END = {"number": 36, "head": HEAD, "final": None, "against": None}     # nothing to read an opening commit against
+    END = {"number": 36, "head": HEAD, "final": None, "against": None}
 
     def item(self, found, merged=None, created=CREATED, lenses=("pr-review",), end=END):
         return closed.item(github.Replay(found), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, merged,
                            self.NOW, lenses, "pr-review", openers(Silent(self)), end, sleep=lambda s: None)
 
     def test_an_items_runs_are_listed_to_the_floor_whole_in_the_same_call_as_its_reads(self):
-        opened = "4e79181bcb648e5989121f49d8f3f98411968118"     # the trial's threads' commit, here the item's head
+        opened = "4e79181bcb648e5989121f49d8f3f98411968118"
         got = self.item(self.exchanges(), end={"number": 36, "head": opened, "final": Contents.FINAL,
                                                      "against": Contents.AGAINST})
         self.assertEqual(got["opened"], {opened: Contents.FINAL})
@@ -13161,7 +13161,7 @@ class ClosedItem(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=(created, now)):
                 closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, created, None,
                             now, ("pr-review",), "pr-review", openers(Silent(self)), self.END)
-        for end in (dict(self.END, number=37), dict(self.END, number=36.0), None):     # another's, none, or no int
+        for end in (dict(self.END, number=37), dict(self.END, number=36.0), None):
             with self.assertRaises(github.Unanswered, msg=end):
                 closed.item(Silent(self), canary(), "main", [WORKFLOW], DISPATCHER, POLLER, 36, self.CREATED, None,
                             self.NOW, ("pr-review",), "pr-review", openers(Silent(self)), end)
@@ -13209,11 +13209,11 @@ class Contents(unittest.TestCase):
         wholes = {}
         for commit, at, counts in ((self.COMMIT, 5, (2, 3, 2)), ("c5327dc3ce904444ed06c396f648f58722440b5a", 9, (2, 4, 3))):
             shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": canary()}}, "changed_files": counts[0],
-                      "additions": counts[1], "deletions": counts[2]}     # as the compare's files count them
+                      "additions": counts[1], "deletions": counts[2]}
             wholes[commit] = pull.diff(github.Replay([exchanges("P-89")[at]]), shaped, self.AGAINST, strict=True)
         self.assertEqual(self.contents(self.reads(), {"t": self.place()}), {self.COMMIT: wholes[self.COMMIT]["content_id"]})
         self.assertEqual([w["complete"] for w in wholes.values()], [True, True])
-        found = self.reads() + [copy.deepcopy(exchanges("P-89")[n]) for n in (8, 9)]     # each commit by its own compare
+        found = self.reads() + [copy.deepcopy(exchanges("P-89")[n]) for n in (8, 9)]
         self.assertEqual(self.contents(found, {"t": self.place(), "u": self.place(list(wholes)[1])}),
                          {c: w["content_id"] for c, w in wholes.items()})
 
@@ -13230,7 +13230,7 @@ class Contents(unittest.TestCase):
             {"source": {"kind": "human", "lens": None}, "surface": {"type": "thread", "key": "person's"}}]}}]
         self.assertEqual(self.contents([], {"none": self.place(by=None), "nowhere": self.place(None),
                                             "mine": self.place(), "noted": self.place(self.HEAD)}, read=own),
-                         {self.HEAD: self.FINAL})     # a key of another surface is no thread of the Run's
+                         {self.HEAD: self.FINAL})
         others = {"mine": self.place(), "theirs": self.place("%040x" % 1), "person's": self.place("%040x" % 2)}
         self.assertEqual(self.contents([], others, read=own, against=None, final=None),
                          {"%040x" % 1: None, "%040x" % 2: None})
@@ -13271,7 +13271,7 @@ class Contents(unittest.TestCase):
         self.assertIs(type(raised.exception), github.Unanswered)
         with self.assertRaises(github.Unanswered) as raised:
             self.contents(self.reads(self.COMMIT, None, {"status": 404, "body": None}), {"t": self.place()})
-        self.assertIs(type(raised.exception), github.Unanswered)     # not GitHub's lasting answer: its compare was read
+        self.assertIs(type(raised.exception), github.Unanswered)
 
     def test_a_diff_at_odds_with_its_compare_twice_alike_or_of_a_binary_file_unnamed_has_no_content(self):
         rows = copy.deepcopy(exchanges("P-89")[4]["response"]["body"]["files"])
@@ -13287,7 +13287,7 @@ class Contents(unittest.TestCase):
         blobbed = [dict(row, sha="%040x" % n) for n, row in enumerate(exchanges("P-89")[4]["response"]["body"]["files"], 1)]
         for files, settled in ((blobbed, True), (None, False)):
             found = self.reads(self.COMMIT, files, binary, binary)
-            found = found[:2] + found[:1] + found[2:] + found[:1] + found[:1]     # decision 2147
+            found = found[:2] + found[:1] + found[2:] + found[:1] + found[:1]
             if settled:
                 self.assertEqual(self.contents(found, {"t": self.place()}), {self.COMMIT: None})
             else:
@@ -13309,7 +13309,7 @@ class Contents(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=files):
                 closed.contents(asked, canary(), self.WHOLE, {"head": self.HEAD, "final": self.FINAL,
                                                               "against": self.AGAINST}, {"t": self.place()}, [])
-            self.assertEqual(len(asked._left), 1, files)     # refused by its rows, the diff never asked
+            self.assertEqual(len(asked._left), 1, files)
         found = self.reads()[:1]
         found[0]["response"].update(status=502, body=None)
         with self.assertRaises(github.Answered):
@@ -13321,7 +13321,7 @@ class Contents(unittest.TestCase):
                 self.contents([], {}, **end)
             with self.assertRaises(github.Unanswered, msg=end):
                 self.contents([], None, **end)
-        for left in ("head", "final", "against"):     # a field left out is not one read as none
+        for left in ("head", "final", "against"):
             with self.assertRaises(github.Unanswered, msg=left):
                 closed.contents(Silent(self), canary(), self.WHOLE, {k: v for k, v in (
                     ("head", self.HEAD), ("final", None), ("against", None)) if k != left}, {}, [])
@@ -13759,7 +13759,7 @@ class EndedOn(unittest.TestCase):
         for second in ({}, longer[1], {"status": 502, "body": None}, github.Unanswered("not answered")):
             with self.assertRaises(github.Unanswered, msg=second):
                 self.final(longer[0], second)
-        gone = {"status": 404, "body": None}     # served a moment before, so not gone: its compare is not asked
+        gone = {"status": 404, "body": None}
         with self.assertRaises(github.Unanswered):
             self.final(longer[0], gone, gone)
 
