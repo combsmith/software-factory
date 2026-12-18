@@ -1,12 +1,12 @@
-"""A repo's settings and a commit's reports that decision 0239's grant of `push_commits` rests on, read with its
-caller's token (issue 1901). A guard judges them.
+"""A repo's settings and a commit's reports that decision 0239's push grant rests on, read with its caller's
+token (issue 1901). A guard judges them.
 
 - `token_default(transport, repo)`: `actions/permissions/workflow`, `read` or `write`.
 - `scan_setup(transport, repo)`: `code-scanning/default-setup` as P-36 recorded it, `configured` or `not-configured`.
 - `branch_rules(transport, repo, branch)`: `rules/branches/{branch}`, each active rule in order as `(type, checks,
   keys, tools)`: checks as `(context, integration_id or None)`, its parameters' names, a scanning rule's tools.
-- `check_suites`, `status_count`, `deployers(transport, repo, sha)`: a commit's suites as `(app_id, runs)`, its count
-  of status contexts, and for each deployment the App a person's token acted through, or None.
+- `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
+  `(app_id, runs)`, its status count, each deployment's App a person's token used, or None, and its runs as `(event, path)`.
 
 Each gives `(fact, None)`, else `(None, code)`, never a guess. Limits: shapes are GitHub's documented ones where no
 trial recorded them; a page that holds 100 or names a next is unreadable; rulesets' rules, classic protection and
@@ -25,6 +25,7 @@ RULESETS_UNREADABLE = "rulesets_unreadable"
 SUITES_UNREADABLE = "check_suites_unreadable"
 STATUSES_UNREADABLE = "commit_statuses_unreadable"
 DEPLOYMENTS_UNREADABLE = "deployments_unreadable"
+RUNS_UNREADABLE = "workflow_runs_unreadable"
 TOKEN_DEFAULTS = ("read", "write")
 SCAN_STATES = ("configured", "not-configured")
 REQUIRED = "required_status_checks"
@@ -245,3 +246,23 @@ def deployers(transport, repo, sha) -> tuple:
             return None, DEPLOYMENTS_UNREADABLE
         apps.append(None if via is None else via["id"])
     return tuple(apps), None
+
+
+def workflow_runs(transport, repo, sha) -> tuple:
+    """`(runs, None)`, each Actions run on commit `sha` as `(event, path)`; or `(None, code)`."""
+    if not _commit(repo, sha):
+        return None, RUNS_UNREADABLE
+    try:
+        got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))
+    except Unanswered:
+        return None, RUNS_UNREADABLE
+    listed = _listed(got["body"], "workflow_runs") if got["status"] == 200 and not _more(got) else None
+    if listed is None:
+        return None, RUNS_UNREADABLE
+    runs = []
+    for run in listed:
+        pair = (run.get("event"), run.get("path")) if type(run) is dict else ()
+        if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)):
+            return None, RUNS_UNREADABLE
+        runs.append(pair)
+    return tuple(runs), None

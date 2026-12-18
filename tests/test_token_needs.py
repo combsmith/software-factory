@@ -99,6 +99,7 @@ RAW = {
     # Decision 0239's grant, by GitHub's "Permissions required for GitHub Apps": both settings under Administration alone.
     "adapters.settings._field": {"administration": R}, "adapters.settings.branch_rules": {"metadata": R},
     "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
+    "adapters.settings.workflow_runs": {"actions": R},               # a commit's Actions runs (issue 1930)
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -177,6 +178,7 @@ SITES = {
     "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
     "adapters.view.create": 1,
     "adapters.settings._field": 1, "adapters.settings.branch_rules": 1, "adapters.settings._body": 1,
+    "adapters.settings.workflow_runs": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [

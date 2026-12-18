@@ -14,6 +14,9 @@ COMMIT = ('tests.test_settings.CommitReports.test_a_repo_or_commit_that_names_no
 LISTED = ('tests.test_settings.Rulesets.test_a_repos_rulesets_are_read_with_each_target_and_enforcement',)
 LISTED_READ = ('tests.test_settings.Rulesets.test_rulesets_not_read_whole_are_unreadable',)
 LISTED_ASKED = ('tests.test_settings.Rulesets.test_a_repo_that_names_no_repo_is_never_asked_for_its_rulesets',)
+RUNS = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_with_each_event_and_path',)
+RUNS_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_are_unreadable',)
+RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_next_page_are_unreadable',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -222,4 +225,45 @@ MUTANTS = [
      'all(type(name) is str and name for name in names)', 'all(type(name) is str and name for name in names[:1])', READ),
     ("a scanning rule's tools are read sorted", 'adapters/settings.py',
      'rules.append((kind, checks, keys, tools))', 'rules.append((kind, checks, keys, tuple(sorted(tools))))', RULES),
+    # Issue 1930: a commit's Actions runs, each with its event and path, a fact or a code.
+    ("a run of another commit is read", 'adapters/settings.py',
+     ' for word in pair) and _same(run.get("head_sha"), sha)):', ' for word in pair)):', RUNS_READ),
+    ("runs GitHub refused are read", 'adapters/settings.py',
+     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
+     '"workflow_runs") if not _more(got) else None', RUNS_READ),
+    ("runs any success answered are read", 'adapters/settings.py',
+     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
+     '"workflow_runs") if got["status"] // 100 == 2 and not _more(got) else None', RUNS_READ),
+    ("a run that is a kind of object is read", 'adapters/settings.py',
+     '        pair = (run.get("event"), run.get("path")) if type(run) is dict else ()\n',
+     '        pair = (run.get("event"), run.get("path")) if isinstance(run, dict) else ()\n', RUNS_READ),
+    ("only the first run's commit is judged", 'adapters/settings.py',
+     ' for word in pair) and _same(run.get("head_sha"), sha)):',
+     ' for word in pair) and (runs or _same(run.get("head_sha"), sha))):', RUNS_READ),
+    ("runs that name a next page are read", 'adapters/settings.py',
+     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
+     '"workflow_runs") if got["status"] == 200 else None', RUNS_NEXT),
+    ("a run's event and path are read the other way round", 'adapters/settings.py',
+     '        runs.append(pair)\n', '        runs.append(pair[::-1])\n', RUNS),
+    ("a run's event or path of another type is read", 'adapters/settings.py',
+     'all(type(word) is str and word for word in pair) and _same(', 'all(word for word in pair) and _same(', RUNS_READ),
+    ("a run's event or path that is empty is read", 'adapters/settings.py',
+     'all(type(word) is str and word for word in pair) and _same(', 'all(type(word) is str for word in pair) and _same(',
+     RUNS_READ),
+    ("only a run's event is judged", 'adapters/settings.py',
+     'all(type(word) is str and word for word in pair) and _same(',
+     'all(type(word) is str and word for word in pair[:1]) and _same(', RUNS_READ),
+    ("a run that is no object is read as none", 'adapters/settings.py',
+     '        pair = (run.get("event"), run.get("path")) if type(run) is dict else ()\n',
+     '        if type(run) is not dict:\n            continue\n        pair = (run.get("event"), run.get("path"))\n', RUNS_READ),
+    ("the runs are asked at GitHub's default page", 'adapters/settings.py',
+     '"/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)', '"/repos/%s/actions/runs?head_sha=%s" % (repo, sha)',
+     RUNS),
+    ("the runs are asked of what names no commit", 'adapters/settings.py',
+     '    if not _commit(repo, sha):\n        return None, RUNS_UNREADABLE\n', '', COMMIT),
+    ("runs never answered raise", 'adapters/settings.py',
+     '    try:\n        got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))\n'
+     '    except Unanswered:\n        return None, RUNS_UNREADABLE\n',
+     '    got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))\n',
+     UNANSWERED),
 ]

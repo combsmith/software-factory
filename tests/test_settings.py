@@ -32,10 +32,15 @@ OTHER_SHA = "b" * 40
 SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
 STATUSES = "/repos/%s/commits/%s/status?per_page=100" % (REPO, SHA)
 DEPLOYMENTS = "/repos/%s/deployments?sha=%s&per_page=100" % (REPO, SHA)
+RUNS = "/repos/%s/actions/runs?head_sha=%s&per_page=100" % (REPO, SHA)
 
 
 class Word(str):
     """A word that is a `str` but not exactly one."""
+
+
+class Row(dict):
+    """An object that is a `dict` but not exactly one."""
 
 
 class Equal:
@@ -111,6 +116,21 @@ def deployment(app=None, sha=SHA) -> dict:
     """A deployment as GitHub documents one, made through App `app`, or through none."""
     return {"id": 9, "sha": sha, "ref": "main", "environment": "production",
             "performed_via_github_app": None if app is None else {"id": app, "slug": "an-app"}}
+
+
+def run(event="push", path=".github/workflows/ci.yml", sha=SHA) -> dict:
+    """An Actions run as GitHub lists one, with the fields P-35 kept."""
+    return {"id": 9, "name": "ci", "path": path, "event": event, "head_sha": sha, "status": "completed",
+            "conclusion": "success", "check_suite_id": 8}
+
+
+def runs(*listed) -> dict:
+    return {"total_count": len(listed), "workflow_runs": list(listed)}
+
+
+def recorded_runs() -> dict:
+    """P-35's first read of a commit's runs, a dynamic run of code scanning's among them."""
+    return recorded("P-35", "/actions/runs?head_sha=")
 
 
 def recorded_scan_setup() -> dict:
@@ -408,10 +428,54 @@ class Deployers(unittest.TestCase):
         self.assertEqual(settings.deployers(asked, repo, sha), ((None,), None))
 
 
+class WorkflowRuns(unittest.TestCase):
+    def test_a_commits_actions_runs_are_read_with_each_event_and_path(self):
+        dynamic = run("dynamic", "dynamic/github-code-scanning/codeql")
+        asked = Answers(body=runs(run(), dynamic, run("pull_request", ".github/workflows/ci.yml@main")), path=RUNS)
+        self.assertEqual(settings.workflow_runs(asked, REPO, SHA), (
+            (("push", ".github/workflows/ci.yml"), ("dynamic", "dynamic/github-code-scanning/codeql"),
+             ("pull_request", ".github/workflows/ci.yml@main")), None))
+        self.assertEqual(asked.asked, [("GET", RUNS)])
+        self.assertEqual(settings.workflow_runs(Answers(body=runs(), path=RUNS), REPO, SHA), ((), None))
+        listed = [run() for _ in range(99)]
+        self.assertEqual(len(settings.workflow_runs(Answers(body=runs(*listed), path=RUNS), REPO, SHA)[0]), 99)
+
+    def test_actions_runs_not_read_whole_are_unreadable(self):
+        for status, body in ((403, runs()), (404, {"message": "Not Found"}), (206, runs(run())), (200, []), (200, None),
+                             (200, {"workflow_runs": []}), (200, {"total_count": 0}), (200, {"total_count": 1, "workflow_runs": []}),
+                             (200, {"total_count": 0, "workflow_runs": [run()]}), (200, {"total_count": True, "workflow_runs": [run()]}),
+                             (200, {"total_count": 0, "workflow_runs": {}}), (200, runs(*[run() for _ in range(100)])),
+                             (200, runs(*[run() for _ in range(101)])), (200, runs(None)), (200, runs("push")),
+                             (200, runs(run(event=None))), (200, runs(run(event=""))), (200, runs(run(event=1))),
+                             (200, runs(run(path=None))), (200, runs(run(path=""))), (200, runs(run(path=[".github"]))),
+                             (200, runs(run(), run(path=Word(".github/workflows/ci.yml")))),
+                             (200, runs(run(event=Equal()))), (200, runs(run(sha=OTHER_SHA))), (200, runs(run(sha=SHA.upper()))),
+                             (200, runs(run(sha=None))), (200, runs(run(sha=Word(SHA)))), (200, runs(run(sha=Equal()))),
+                             (200, runs(run(event=Word("push")))), (200, runs(Row(run()))),
+                             (200, runs(run(), dict(run(sha=OTHER_SHA), id=10)))):
+            got = settings.workflow_runs(Answers(status, body, RUNS), REPO, SHA)
+            self.assertEqual(got, (None, "workflow_runs_unreadable"), (status, body))
+        for removed in ("event", "path", "head_sha"):
+            listed = runs(run())
+            del listed["workflow_runs"][0][removed]
+            self.assertEqual(settings.workflow_runs(Answers(body=listed, path=RUNS), REPO, SHA),
+                             (None, "workflow_runs_unreadable"), removed)
+
+    def test_actions_runs_that_name_a_next_page_are_unreadable(self):
+        for link in NEXTS:
+            asked = Answers(body=runs(run()), path=RUNS)
+            asked.headers = {"link": link}
+            self.assertEqual(settings.workflow_runs(asked, REPO, SHA), (None, "workflow_runs_unreadable"), link)
+        # A link that names a branch `next` in its target alone names no next page.
+        asked = Answers(body=runs(run()), path=RUNS)
+        asked.headers = {"link": '<https://api.github.com/repos/owner/widgets/branches/next>; rel="last"'}
+        self.assertEqual(settings.workflow_runs(asked, REPO, SHA), ((("push", ".github/workflows/ci.yml"),), None))
+
+
 class CommitReports(unittest.TestCase):
     def test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports(self):
         reads = ((settings.check_suites, "check_suites_unreadable"), (settings.status_count, "commit_statuses_unreadable"),
-                 (settings.deployers, "deployments_unreadable"))
+                 (settings.deployers, "deployments_unreadable"), (settings.workflow_runs, "workflow_runs_unreadable"))
         for repo, sha in ((None, SHA), ("owner", SHA), ("owner/..", SHA), (REPO, None), (REPO, "a" * 7), (REPO, "a" * 41),
                           (REPO, SHA.upper()), (REPO, "g" * 40), (REPO, Word(SHA)), (REPO, SHA + "\n"), (REPO, "main")):
             for read, code in reads:
@@ -421,7 +485,8 @@ class CommitReports(unittest.TestCase):
 
     def test_a_report_never_answered_is_unreadable(self):
         for read, code in ((settings.check_suites, "check_suites_unreadable"),
-                           (settings.status_count, "commit_statuses_unreadable"), (settings.deployers, "deployments_unreadable")):
+                           (settings.status_count, "commit_statuses_unreadable"), (settings.deployers, "deployments_unreadable"),
+                           (settings.workflow_runs, "workflow_runs_unreadable")):
             asked = Answers(body=[], path=None)
             self.assertEqual(read(asked, REPO, SHA), (None, code), read)
             self.assertEqual(len(asked.asked), 1, read)
@@ -474,10 +539,23 @@ class Waiting(unittest.TestCase):
         # Decision 0239: an App installed on the repo that builds its branches, which needs a ruling of its own.
         self.assertTrue(hasattr(settings, "installed_apps"))
 
-    @pending
     def test_an_actions_run_no_seen_workflow_made_is_read_by_the_port(self):
-        # Decision 0239: an Actions run of no workflow the read saw, Pages' or Dependabot's say, refuses (issue 1930).
-        self.assertTrue(hasattr(settings, "workflow_runs"))
+        # Decision 0239: an Actions run of no workflow the read saw, code scanning's dynamic run as P-35 recorded it,
+        # is read with its event and path (issue 1930). Its refusal waits on the grant, the test below.
+        exchange = recorded_runs()
+        call = exchange["request"]["call"].split(" ")[1]
+        repo, sha = "/".join(call.split("/")[2:4]), call.split("head_sha=")[1][:40]
+        asked = Answers(body=exchange["response"]["body"],
+                        path="/repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, sha))
+        got, code = settings.workflow_runs(asked, repo, sha)
+        self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml")))
+        self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql"), got)
+
+    @pending
+    def test_the_push_grant_asks_the_actions_runs(self):
+        # Decision 0239: the grant refuses on a run of no workflow the read saw once the push loop asks (issue 1930).
+        from harness import push_loop as loop
+        self.assertIn("workflow_runs", loop.granted.__code__.co_names)
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):
