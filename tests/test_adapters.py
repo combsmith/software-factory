@@ -13350,6 +13350,19 @@ class EndedOn(unittest.TestCase):
         named = self.final({"body": self.BINARY}, {"body": {"files": [row]}}, change=binary)
         self.assertEqual(named, "sha256:" + hashlib.sha256(self.BINARY.replace("..7baa604", "..7baa604" + "1" * 33).encode()).hexdigest())
 
+    def test_a_binary_file_no_row_names_at_odds_with_its_counts_is_read_twice(self):
+        # One line added, as #150 counts, and a binary diff of none: twice alike it has no final, then whole it skips.
+        self.assertIsNone(self.final({"body": self.BINARY}, {"body": {"files": []}},
+                                     {"body": self.BINARY}, {"body": {"files": []}}))
+        with self.assertRaises(github.Unanswered):
+            self.final({"body": self.BINARY}, {"body": {"files": []}}, {})
+        with self.assertRaises(github.Unanswered):     # two binary diffs of none, but not alike
+            self.final({"body": self.BINARY}, {"body": {"files": []}},
+                       {"body": self.BINARY.replace("p102/b.png", "p102/c.png")}, {"body": {"files": []}})
+        for files in ({"status": 502, "body": None}, {"body": {"files": "none"}}):     # its second files read not whole
+            with self.assertRaises(github.Unanswered, msg=files):
+                self.final({"body": self.BINARY}, {"body": {"files": []}}, {"body": self.BINARY}, files)
+
     def test_a_binary_files_blob_that_may_yet_be_read_skips_the_date(self):
         binary = lambda node: node.update(additions=0)
         for files in ({"status": 502, "body": None}, github.Unanswered("not answered"), {"body": {"files": "none"}},
