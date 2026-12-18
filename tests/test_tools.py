@@ -2501,6 +2501,33 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 said = "controller: holds %s; no Factory App %smay" % (name, "but the release App " * (name == "workflows"))
                 self.assertTrue(caught(self.check(), said), (name, level))
 
+    def _refused_at_any_level(self, name, refused=True):
+        # What the schema allows does not matter: the check refuses each of these by name (issue 2073).
+        for app in sorted(self.apps):
+            for level in ("read", "write"):
+                with self.subTest(name=name, app=app, level=level):
+                    self.setUp()
+                    self.apps[app]["permissions"][name] = {"level": level, "needs": ["read:facts.checks"]}
+                    said = "%s: holds %s; no Factory App may, at any level" % (app, name)
+                    self.assertEqual(caught(self.check(), said), refused)
+
+    def test_no_app_may_hold_environments(self):
+        self._refused_at_any_level("environments")
+
+    def test_no_app_may_hold_secrets(self):
+        self._refused_at_any_level("secrets")
+
+    def test_no_app_may_hold_repository_hooks(self):
+        self._refused_at_any_level("repository_hooks")
+
+    def test_no_app_may_hold_members(self):
+        # Team membership makes a code owner (decision 0108).
+        self._refused_at_any_level("members")
+
+    def test_no_app_may_hold_an_organization_permission(self):
+        self._refused_at_any_level("organization_administration")
+        self._refused_at_any_level("organizationadministration", refused=False)
+
     def test_no_app_may_hold_administration_at_write_and_any_may_at_read(self):
         for app in sorted(self.apps):
             for level in ("read", "write"):

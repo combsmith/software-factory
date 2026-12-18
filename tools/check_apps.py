@@ -3,7 +3,7 @@
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
-No App holds `workflows` or `security_events` (NEVER), but the release App holds `workflows` (EXCEPT).
+No App holds NEVER's permissions or ORG's, but the release App holds `workflows` (EXCEPT).
 No App holds `administration` or `actions_variables` at write (READ_ONLY).
 A write serves a read too: GitHub's write includes read.
 
@@ -36,7 +36,12 @@ FACT = "read:facts."
 # Permissions no Factory App holds, at any level. Without `workflows` GitHub refuses an App's push under
 # .github/workflows/, so a Role cannot change what a required Lens runs; with `security_events` an App could upload to
 # code scanning under CodeQL's tool and category, and might stand for CodeQL's verdict (design, trial P-36).
-NEVER = ("workflows", "security_events")
+NEVER = ("workflows", "security_events",  # and, whatever the schema allows (issue 2073):
+         "environments",        # where the Apps' keys are kept
+         "secrets",             # the Apps' keys among them
+         "repository_hooks",    # sends events anywhere
+         "members")             # team membership makes a code owner (decision 0108)
+ORG = "organization_"                    # reaches past the repos an App is installed on
 # The one App that holds one of them. A tag on a commit that touches .github/workflows/ needs `workflows` (ruling 4′ of
 # issue 197), and every Release is such a commit in time. Only release.yml names its key, whose every line
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
@@ -414,7 +419,7 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems.append("%s: no permissions can be read; give the App an object of permissions" % app)
             continue
         for name, grant in sorted(permissions.items()):
-            if name in NEVER and EXCEPT.get(name) != app:
+            if (name in NEVER or name.startswith(ORG)) and EXCEPT.get(name) != app:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
             if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
