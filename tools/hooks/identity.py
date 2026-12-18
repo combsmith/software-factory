@@ -240,9 +240,9 @@ DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflow
 # only if what precedes its first unread mark settles it: a repository and its section.
 DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
 UNREAD = re.compile(r"[$`{}*?\[\\%#:~]")
-SETTLED = re.compile(r"/?repos/([^/]+/[^/]+)/([^/]+)/")
+SETTLED = re.compile(r"/?repos/([^/]+/[^/]+)/([^/]+)/(?:([^/]+)/)?")
 URL = re.compile(r"(?i)^https?://[^/]*")
-PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}")
+PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}|(?<=/):(?:owner|repo)(?=/|$)")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -636,9 +636,10 @@ def _release_dispatch(words: list, env: dict) -> list:
         found = DISPATCHES.search(path)
         unread = PLACEHOLDER.sub("\0", URL.sub("", path))     # gh fills {owner}, {repo}, {branch}; $R may hold a /
         settled = SETTLED.match(UNREAD.split(unread, 1)[0])
-        if not found and plain and (_plainly(unread, ":~") or settled and (settled.group(2).lower() != "actions" or (
+        if not found and plain and (_plainly(unread, ":~") or settled and (
+                settled.group(2).lower() != "actions" or (settled.group(3) or "workflows").lower() != "workflows" or (
                 "\0" not in settled.group(1) and settled.group(1).lower() != home.lower()))):
-            return []     # read, or settled: a section not actions, or a repository not home
+            return []     # read, or settled: no workflow's, or a repository not home
         workflow = found.group(1) if found else None
         found = DISPATCH_REPO.search(path)
         repo, marks = (found.group(1) if found and plain else ""), ":"     # gh api fills :owner and :repo

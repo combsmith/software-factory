@@ -2305,7 +2305,8 @@ class Identity(unittest.TestCase):
                         "gh api -t -XGET repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
                         "gh api -p -XGET repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
                         "gh api -f -X=GET repos/%s/actions/workflows/release.yml/dispatches" % home,
-                        # A variable may hold a slash, so one before /dispatches, or ending the endpoint, is unread.
+                        # An endpoint the hook cannot read is refused unless what precedes its first unread mark
+                        # settles it: a repository and a section, not the home's workflows.
                         "gh api -X POST $E/dispatches -f ref=main", "gh api -X POST repos/$R/dispatches",
                         "gh api -X POST repos/%s/$P" % home, "gh api -X POST repos/%s/actions/workflows/$W/x" % home,
                         "gh api -X POST ~", "OLDPWD=x; gh api -X POST ~-", "gh api -X POST $E/dispatches/.",
@@ -2313,6 +2314,8 @@ class Identity(unittest.TestCase):
                         "gh api -X POST repos/%s/Actions/$P" % home, "gh api -X POST repos/o/r/issues/$N/../../../%s/"
                         "actions/workflows/$W" % home, "gh api -X POST https://api.github.com/repos/%s/actions/$P" % home,
                         "gh api -X POST repos/%s/$S/x" % home, "gh api -X POST repositories/7/repos/o/r/issues/$P",
+                        "gh api -X POST repos/:owner/:repo/actions/$P", "gh api -X POST repos/%s/actions/Workflows/$W" % home,
+                        "gh api -X POST repos/%s/actions/$P/x" % home,
                         "gh api -XPOST repos/%s/actions/workflows/release.yml/dispatches" % home,
                         "gh api -iHX:y repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
                         "gh workflow run -R=%s release.yml" % home,
@@ -2342,7 +2345,10 @@ class Identity(unittest.TestCase):
                         "gh api -X DELETE repos/%s/git/refs/heads/$B" % home,
                         "gh api -X POST repos/{owner}/{repo}/statuses/$SHA -f state=success",
                         "gh api -X POST repos/o/r/actions/runs/$R/cancel",
-                        "gh api -X PATCH https://api.github.com/repos/o/r/issues/$N -f state=closed"):
+                        "gh api -X PATCH https://api.github.com/repos/o/r/issues/$N -f state=closed",
+                        "gh api -X POST repos/%s/actions/runs/$R/cancel" % home,
+                        "gh api -X POST repos/{owner}/{repo}/actions/runs/$R/cancel",
+                        "gh api -X POST repos/:owner/:repo/issues/5/comments -f body=hi"):
             self.assertEqual(self.codes(command), "", command)
         self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
         # The names the hook reads are the live workflow's file and name.
