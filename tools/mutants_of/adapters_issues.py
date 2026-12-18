@@ -67,6 +67,14 @@ MUTANTS = [
      '    if type(at) is not str or not TIME.fullmatch(at):\n', '    if False:\n', STOOD_PORT),
     ('labels GitHub does not give are read for how an issue stands', 'adapters/issues.py',
      ', state, _names(_field(issue, "labels"), "name") if', ', state, _field(issue, "labels") if', STOOD_PORT),
+    # Record 0000: a Hold or hands-off on the issue agrees with its timeline's last event for it, or the read defers.
+    ('a Hold on an issue its timeline never applied is told', 'adapters/issues.py',
+     '        if (name in names) != applied:\n', '        if applied and name not in names:\n', STOOD_PORT),
+    ('a Hold its timeline applied, off the issue, is told', 'adapters/issues.py',
+     '        if (name in names) != applied:\n', '        if name in names and not applied:\n', STOOD_PORT),
+    ("a label outside the Kernel's set defers", 'adapters/issues.py',
+     '    for name in (terms.LABEL_HOLD, terms.LABEL_HANDS_OFF):\n        applied',
+     '    for name in set(names) | {event["label"] for event in labels}:\n        applied', STOOD_PORT),
     # Decision 0232: a pull request the Factory opened stands with its issue, held while a person holds or has closed it.
     ('an issue that moved while read for how it stands is read', 'adapters/issues.py',
      '    if again != first:\n        moved = facts.Moved(', '    if False:\n        moved = facts.Moved(', STOOD_PORT),

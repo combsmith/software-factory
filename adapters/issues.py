@@ -34,7 +34,7 @@ import urllib.parse
 
 from adapters import applied, branches, effects, facts, linked, timeline
 from adapters.github import Unanswered, raw, request
-from kernel import gate
+from kernel import gate, terms
 from tools.jsonschema_lite import validate
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -361,4 +361,18 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
         moved.seen = first if first[0] > again[0] else again if again[0] > first[0] else (again[0],)
         moved.told = labels
         raise moved
+    if whole and not _agree(first[2], labels):
+        moved = facts.Moved("the issue's labels and its timeline disagree")
+        moved.seen, moved.told = first, labels
+        raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}
+
+
+def _agree(names, labels: list) -> bool:
+    """Whether each label `stands` reads is on the issue just where its timeline's last event for it applied it
+    (record 0000). Other labels are not asked: a rename or a delete leaves no event."""
+    for name in (terms.LABEL_HOLD, terms.LABEL_HANDS_OFF):
+        applied = [event["action"] == "labeled" for event in labels if event["label"] == name][-1:] == [True]
+        if (name in names) != applied:
+            return False
+    return True

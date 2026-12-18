@@ -8803,8 +8803,12 @@ class Issues(unittest.TestCase):
 
     def test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone(self):  # decision 0232
         # The issue, its timeline, and the issue once more: no edit, no content and no linked pull request is asked.
+        def standing(events):
+            last = {e["label"]["name"]: e["event"] for e in events if e["event"] in ("labeled", "unlabeled")}
+            return [{"name": "kernel"}] + [{"name": n} for n, done in last.items() if done == "labeled"]
+
         def stood(events=(), more=False, again=None, **change):
-            read = issue_read(list(events), more=more, **change)
+            read = issue_read(list(events), more=more, **dict({"labels": standing(events)}, **change))
             later = [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=2", {})] if more else []
             exchanges = read[:2] + later + [again or read[-1]]
             router = Router(github.Replay(exchanges), {"don-petry": "admin", "sf-machine": "write"})
@@ -8836,7 +8840,7 @@ class Issues(unittest.TestCase):
                 return super().send(req)
 
         def paged(last_more):
-            read = issue_read([issue_event("commented", 1)], more=True)
+            read = issue_read([issue_event("commented", 1)], more=True, labels=[{"name": "factory:hold"}])
             later = [rest_answer("/repos/o/r/issues/41/timeline?per_page=100&page=%d" % n,
                                  [issue_event("labeled", n, label={"name": "factory:hold"})] if n == 10 else [],
                                  '<https://x>; rel="next"' if n < 10 or last_more else "") for n in range(2, 11)]
@@ -8859,6 +8863,8 @@ class Issues(unittest.TestCase):
                 return super().send(req)
 
         def reads(*answers, before=()):
+            answers = [(dict({"labels": standing(first.get("events", ()))}, **first),
+                        dict({"labels": standing(first.get("events", ()))}, **last)) for first, last in answers]
             exchanges = list(before) + [e for first, last in answers for e in issue_read(**first)[:2]
                                         + short * first.get("more", False) + [issue_read(**last)[-1]]]
             replay = Asked(exchanges)
@@ -8884,7 +8890,8 @@ class Issues(unittest.TestCase):
         # Moved: its time, or in one second its state or labels (Astra). One that moved is read once more, newer, and
         # told; one that moved twice is refused, never read a third time.
         later, latest = {"updated_at": "2026-10-11T12:59:00Z"}, {"updated_at": "2026-10-11T13:00:00Z"}
-        for change in (later, {"state": "closed", "labels": None}, {"labels": [{"name": "factory:hold"}]}):
+        held = [issue_event("labeled", 1, label={"name": "factory:hold"})]
+        for change in (later, {"state": "closed", "labels": None}, {"labels": [{"name": "factory:hold"}], "events": held}):
             newer = dict(change, **latest)
             self.assertEqual(reads(({}, change), (newer, newer))["state"], change.get("state", "open"), change)
             self.assertEqual(len(left[0]._left), 2 * ("state" in change), change)
@@ -8893,21 +8900,29 @@ class Issues(unittest.TestCase):
             self.assertEqual(len(left[0]._left), 3, change)
         # The second read is read whole: its own label events told, a timeline read short not whole, and one that has
         # lost a label event the first read told refused.
-        held = [issue_event("labeled", 1, label={"name": "factory:hold"})]
-        told = reads(({}, later), (dict(later, events=held), later))
+        told = reads(({}, later), (dict(latest, events=held), latest))
         self.assertEqual(([e["at"] for e in told["label_events"]], told["complete"]["timeline"]), ([minute(1)], True))
         self.assertFalse(reads(({}, later), (dict(later, more=True), later))["complete"]["timeline"])
         unheld = [issue_event("unlabeled", 2, label={"name": "factory:hold"})]
         for was, now in ((held, ()), (held + unheld, held), (held + unheld, unheld + held)):
             with self.assertRaises(github.Unanswered) as refused:
-                reads(({"events": was}, later), (dict(later, events=now), later))
+                reads(({"events": was}, later), (dict(latest, events=now), latest))
             self.assertNotIsInstance(refused.exception, facts.Moved)
-        self.assertEqual(len(reads(({"events": held}, later), (dict(later, events=held + unheld), later))["label_events"]), 2)
+        self.assertEqual(len(reads(({"events": held}, later), (dict(latest, events=held + unheld), latest))["label_events"]), 2)
         with self.assertRaises(facts.Moved):
             reads(({}, later), (later, latest))
+        # A Hold or hands-off on the issue unlike its last event is read again, and refused if it stands (record 0000).
+        off, hold = [issue_event("labeled", 1, label={"name": "factory:hands-off"})], {"labels": [{"name": "factory:hold"}]}
+        for odd in (hold, {"labels": [{"name": "factory:hands-off"}]}, {"events": held, "labels": []},
+                    {"events": off, "labels": []}, {"events": held + unheld, "labels": hold["labels"]}):
+            with self.assertRaises(facts.Moved, msg=odd):
+                reads((odd, odd), (odd, odd))
+            self.assertEqual(len(left[0]._left), 0, odd)
+        told = reads((hold, hold), (dict(hold, events=held), hold))
+        self.assertEqual([e["label"] for e in told["label_events"]], ["factory:hold"])
+        self.assertEqual(reads(({"labels": [{"name": "factory:admit"}]}, {"labels": [{"name": "factory:admit"}]}))["state"], "open")
         # A read again older than the newer read seen, or of a second the issue read two ways in, is refused: a close
         # or a Hold seen is never lost (Astra).
-        hold = {"labels": [{"name": "factory:hold"}]}
         for first, retry in ((dict(later, **hold), ({}, {})), (dict(later, **hold), ({"state": "closed"}, {})),
                              (dict(later, **hold), (later, later)), (dict(later, **hold), (dict(later, labels=[]), later)),
                              ({"state": "closed"}, ({}, {})), (hold, ({}, {})), (hold, (hold, hold))):
