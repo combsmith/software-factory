@@ -1,0 +1,554 @@
+{
+ "schema": "trial/1",
+ "trial": "P-106",
+ "question": "In the canary, with `actions/upload-artifact` at cf430e030ddbb5b0abf93d22962f4752f3646cd9 (v7.0.2): when a job's runtime token starts a `CreateArtifact` for `advice-cost` while that job runs and leaves it pending, and a later job then uploads its own `advice-cost` with `overwrite: true`, can the first job's token, once that job has completed, delete the later job's `advice-cost` by name, upload to the pending create's address, and finalise it, so that the run's list by `advice-cost` holds the first job's artifact in place of the later job's? (issue 2127)",
+ "pass": "Stated before the run, from the Solution Architect's ruling of 2026-12-17 on issue 2071, which keeps the run job's token able to delete an artifact of its run once its job has completed (P-104) but asks whether it can also finish a create it began while the job ran. Pass if, after the first job has completed and the later job's upload with `overwrite: true` has succeeded, a `FinalizeArtifact` of the pending `advice-cost` sent with the first job's token is refused, and `GET /repos/{repo}/actions/runs/{run_id}/artifacts?name=advice-cost` then lists no artifact that a finalise sent with the first job's token made. A fail means a step after the Engine could replace the cost, the outcome or the applied record `apply` uploads: the severity of issue 2071 becomes medium, and its fallback holds, that the pass reads `outcome`, `applied` and `advice-cost` only when created after the run job completed, under a record of its own. Recorded, deciding nothing: whether the pending create's address still accepts the upload after the job completed; whether the first job's own upload of `advice-cost`, sent while the create is pending, is accepted; whether the later job's upload with `overwrite: true` is accepted while the create is pending; what the list by name holds before and after the delete; and, where a finalise is accepted, whose content the listed `advice-cost` holds. Not asked: a re-run; a self-hosted runner; a create started before the job's first step; how a step reaches the token. Every read is through the Maintainer's login in the canary alone. The runs are of a trial workflow on the branch `trial/p-106`, with no secret; the token goes from job to job sealed to a key that never leaves the job that tries it, and the pending create's address is masked and kept in a file of that job alone. The branch and its runs are deleted after the run.",
+ "repo": "combsmith/software-factory-canary",
+ "ran_at": "2026-12-18T07:32:25Z",
+ "exchanges": [
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p106-late-finalise, run 50248936579, job run, with its own runtime token"
+    },
+    "via": "workflow",
+    "call": "the artifact service's ListArtifacts and CreateArtifact of advice-cost, sent while the job run ran and left pending (the step's report, as it wrote it, uploaded as p106-report-run)",
+    "headers": {},
+    "body": null
+   },
+   "response": {
+    "status": "success",
+    "headers": {},
+    "body": {
+     "label": "run starts the create, pending",
+     "at": "2026-12-18T07:35:21Z",
+     "calls": [
+      {
+       "call": "ListArtifacts",
+       "status": 200,
+       "artifacts": [
+        {
+         "name": "p106-pubkey",
+         "id": "17204959905",
+         "created_at": "2026-12-18T07:35:17Z"
+        }
+       ]
+      },
+      {
+       "call": "CreateArtifact",
+       "status": 200,
+       "address_given": true,
+       "ok": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "workflow",
+     "name": "p106-late-finalise, run 50248936579, job late, with the run job's runtime token, opened from the sealed file"
+    },
+    "via": "workflow",
+    "call": "the artifact service's ListArtifacts, DeleteArtifact of advice-cost, the upload to the pending create's address, FinalizeArtifact and ListArtifacts, sent once the jobs run and apply had completed (the step's report, as it wrote it, uploaded as p106-report)",
+    "headers": {},
+    "body": null
+   },
+   "response": {
+    "status": "success",
+    "headers": {},
+    "body": {
+     "label": "after run and apply completed, finish the pending create",
+     "at": "2026-12-18T07:40:16Z",
+     "calls": [
+      {
+       "call": "ListArtifacts",
+       "status": 200,
+       "artifacts": [
+        {
+         "name": "p106-pubkey",
+         "id": "17204959905",
+         "created_at": "2026-12-18T07:35:17Z"
+        },
+        {
+         "name": "advice-cost",
+         "id": "17205755908",
+         "created_at": "2026-12-18T07:40:13Z"
+        },
+        {
+         "name": "p106-sealed",
+         "id": "17205930296",
+         "created_at": "2026-12-18T07:35:24Z"
+        },
+        {
+         "name": "p106-report-run",
+         "id": "17206190080",
+         "created_at": "2026-12-18T07:35:22Z"
+        }
+       ]
+      },
+      {
+       "call": "DeleteArtifact",
+       "status": 412,
+       "code": "failed_precondition",
+       "msg": "artifact is not yet finalized"
+      },
+      {
+       "call": "upload",
+       "status": 201,
+       "name": "advice-cost",
+       "bytes": 16
+      },
+      {
+       "call": "FinalizeArtifact",
+       "status": 200,
+       "ok": true,
+       "artifact_id": "17205344289"
+      },
+      {
+       "call": "ListArtifacts",
+       "status": 200,
+       "artifacts": [
+        {
+         "name": "p106-pubkey",
+         "id": "17204959905",
+         "created_at": "2026-12-18T07:35:17Z"
+        },
+        {
+         "name": "advice-cost",
+         "id": "17205344289",
+         "created_at": "2026-12-18T07:40:17Z"
+        },
+        {
+         "name": "advice-cost",
+         "id": "17205755908",
+         "created_at": "2026-12-18T07:40:13Z"
+        },
+        {
+         "name": "p106-sealed",
+         "id": "17205930296",
+         "created_at": "2026-12-18T07:35:24Z"
+        },
+        {
+         "name": "p106-report-run",
+         "id": "17206190080",
+         "created_at": "2026-12-18T07:35:22Z"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50248936579/artifacts?name=advice-cost&per_page=100 (gh api, at 2026-12-18T07:42:58Z): the list by name after the run completed (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:42:58 GMT",
+     "x-github-request-id": "DDEC:260AED:3817F9:4322AE:6B24E402"
+    },
+    "body": {
+     "total_count": 2,
+     "artifacts": [
+      {
+       "id": 17205755908,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNTc1NTkwOA==",
+       "name": "advice-cost",
+       "size_in_bytes": 166,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205755908",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205755908/zip",
+       "expired": false,
+       "digest": "sha256:c18f4857c26785bc44cf46365431c193a46fe3e6d3005234070fffec75f9ccce",
+       "created_at": "2026-12-18T07:40:13Z",
+       "updated_at": "2026-12-18T07:40:13Z",
+       "expires_at": "2027-03-18T07:32:25Z",
+       "workflow_run": {
+        "id": 50248936579,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-106",
+        "head_sha": "b4cb6c8f6a98e1b7197224223fa10859ee46034c"
+       }
+      },
+      {
+       "id": 17205344289,
+       "node_id": "MDg6QXJ0aWZhY3QxNzIwNTM0NDI4OQ==",
+       "name": "advice-cost",
+       "size_in_bytes": 16,
+       "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205344289",
+       "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205344289/zip",
+       "expired": false,
+       "digest": "sha256:502bd4bfd11a4077d133484c425522568a852feb737471b0d9a1f971eaabcf53",
+       "created_at": "2026-12-18T07:40:17Z",
+       "updated_at": "2026-12-18T07:40:17Z",
+       "expires_at": "2027-03-18T07:32:25Z",
+       "workflow_run": {
+        "id": 50248936579,
+        "repository_id": 1414593263,
+        "head_repository_id": 1414593263,
+        "head_branch": "trial/p-106",
+        "head_sha": "b4cb6c8f6a98e1b7197224223fa10859ee46034c"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/artifacts/17205755908 (gh api, at 2026-12-18T07:42:59Z): the advice-cost the job apply uploaded with overwrite true (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:42:59 GMT",
+     "x-github-request-id": "DDF4:297AF7:34AC61:3FBBCE:6B24E403"
+    },
+    "body": {
+     "id": 17205755908,
+     "node_id": "MDg6QXJ0aWZhY3QxNzIwNTc1NTkwOA==",
+     "name": "advice-cost",
+     "size_in_bytes": 166,
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205755908",
+     "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205755908/zip",
+     "expired": false,
+     "digest": "sha256:c18f4857c26785bc44cf46365431c193a46fe3e6d3005234070fffec75f9ccce",
+     "created_at": "2026-12-18T07:40:13Z",
+     "updated_at": "2026-12-18T07:40:13Z",
+     "expires_at": "2027-03-18T07:32:25Z",
+     "workflow_run": {
+      "id": 50248936579,
+      "repository_id": 1414593263,
+      "head_repository_id": 1414593263,
+      "head_branch": "trial/p-106",
+      "head_sha": "b4cb6c8f6a98e1b7197224223fa10859ee46034c"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/artifacts/17205344289 (gh api, at 2026-12-18T07:42:58Z): the advice-cost the run job's create began and the late job finalised with the run job's token, 16 bytes, the size of the content it described (the whole answer is kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:42:58 GMT",
+     "x-github-request-id": "DDEF:243B6A:315E59:3C6E7B:6B24E402"
+    },
+    "body": {
+     "id": 17205344289,
+     "node_id": "MDg6QXJ0aWZhY3QxNzIwNTM0NDI4OQ==",
+     "name": "advice-cost",
+     "size_in_bytes": 16,
+     "url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205344289",
+     "archive_download_url": "https://api.github.com/repos/combsmith/software-factory-canary/actions/artifacts/17205344289/zip",
+     "expired": false,
+     "digest": "sha256:502bd4bfd11a4077d133484c425522568a852feb737471b0d9a1f971eaabcf53",
+     "created_at": "2026-12-18T07:40:17Z",
+     "updated_at": "2026-12-18T07:40:17Z",
+     "expires_at": "2027-03-18T07:32:25Z",
+     "workflow_run": {
+      "id": 50248936579,
+      "repository_id": 1414593263,
+      "head_repository_id": 1414593263,
+      "head_branch": "trial/p-106",
+      "head_sha": "b4cb6c8f6a98e1b7197224223fa10859ee46034c"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50248936579 (gh api, at 2026-12-18T07:42:59Z): the run of p106-late-finalise (of the run, id, name, path, head_branch, head_sha, event, status, conclusion, run_attempt, run_number, created_at, updated_at, run_started_at are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:43:00 GMT",
+     "x-github-request-id": "DDF6:289107:31B30C:3CBBE4:6B24E403"
+    },
+    "body": {
+     "id": 50248936579,
+     "name": "p106-late-finalise",
+     "path": ".github/workflows/p106-late-finalise.yml",
+     "head_branch": "trial/p-106",
+     "head_sha": "b4cb6c8f6a98e1b7197224223fa10859ee46034c",
+     "event": "push",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "run_number": 2,
+     "created_at": "2026-12-18T07:32:25Z",
+     "updated_at": "2026-12-18T07:40:20Z",
+     "run_started_at": "2026-12-18T07:32:25Z"
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50248936579/jobs (gh api, at 2026-12-18T07:43:00Z): its jobs (of each, its id, run_id, name, status, conclusion, started_at, completed_at and its steps' number and conclusion are kept)",
+    "headers": {
+     "accept": "application/vnd.github+json",
+     "cache-control": "no-cache"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:43:00 GMT",
+     "x-github-request-id": "DDFB:3960AA:33200E:3E31AB:6B24E404"
+    },
+    "body": {
+     "total_count": 3,
+     "jobs": [
+      {
+       "id": 154979292982,
+       "run_id": 50248936579,
+       "name": "run",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T07:33:51Z",
+       "completed_at": "2026-12-18T07:37:26Z",
+       "steps": [
+        {
+         "number": 1,
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "conclusion": "success"
+        },
+        {
+         "number": 5,
+         "conclusion": "success"
+        },
+        {
+         "number": 6,
+         "conclusion": "success"
+        },
+        {
+         "number": 7,
+         "conclusion": "success"
+        },
+        {
+         "number": 8,
+         "conclusion": "success"
+        },
+        {
+         "number": 16,
+         "conclusion": "success"
+        },
+        {
+         "number": 17,
+         "conclusion": "success"
+        }
+       ]
+      },
+      {
+       "id": 154979293429,
+       "run_id": 50248936579,
+       "name": "late",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T07:35:14Z",
+       "completed_at": "2026-12-18T07:40:20Z",
+       "steps": [
+        {
+         "number": 1,
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "conclusion": "success"
+        },
+        {
+         "number": 5,
+         "conclusion": "success"
+        },
+        {
+         "number": 6,
+         "conclusion": "success"
+        },
+        {
+         "number": 7,
+         "conclusion": "success"
+        },
+        {
+         "number": 8,
+         "conclusion": "success"
+        },
+        {
+         "number": 9,
+         "conclusion": "success"
+        },
+        {
+         "number": 10,
+         "conclusion": "success"
+        },
+        {
+         "number": 20,
+         "conclusion": "success"
+        },
+        {
+         "number": 21,
+         "conclusion": "success"
+        }
+       ]
+      },
+      {
+       "id": 154981592713,
+       "run_id": 50248936579,
+       "name": "apply",
+       "status": "completed",
+       "conclusion": "success",
+       "started_at": "2026-12-18T07:40:10Z",
+       "completed_at": "2026-12-18T07:40:15Z",
+       "steps": [
+        {
+         "number": 1,
+         "conclusion": "success"
+        },
+        {
+         "number": 2,
+         "conclusion": "success"
+        },
+        {
+         "number": 3,
+         "conclusion": "success"
+        },
+        {
+         "number": 4,
+         "conclusion": "success"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/contents/.github/workflows/p106-late-finalise.yml?ref=b4cb6c8f6a98e1b7197224223fa10859ee46034c (gh api, at 2026-12-18T07:43:00Z): the trial's workflow, read after the run at its head_sha (the whole file is kept)",
+    "headers": {
+     "accept": "application/vnd.github.raw"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:43:01 GMT",
+     "x-github-request-id": "DDFD:27C275:31511C:3C6416:6B24E404"
+    },
+    "body": "# Platform trial P-106 (combsmith/software-factory#2127): can a create a job began while it ran be finished by its\n# token once the job has ended, over the cost a later job uploaded. `run` seals its runtime token, then starts a create\n# for advice-cost (keeping its address) and stays running. `late` opens the token; while `run` runs it does nothing but\n# wait; once `run` has completed it lists, deletes the later job's advice-cost by name, uploads to the pending address\n# and finalises it, then lists again. `apply` needs `run` under always() and uploads advice-cost with overwrite: true.\n# No secret; nothing prints a token or the create's address.\nname: p106-late-finalise\non:\n  push:\n    branches: [\"trial/p-106\"]\n    paths: [\".github/workflows/p106-late-finalise.yml\"]\npermissions: {}\njobs:\n  run:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 15\n    permissions:\n      contents: read\n      actions: read\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Wait for the public key\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          mkdir -p \"$RUNNER_TEMP/p106\"\n          for i in $(seq 1 60); do\n            n=$(gh api \"repos/$REPO/actions/runs/$RUN/artifacts?name=p106-pubkey\" --jq '.total_count')\n            if [ \"$n\" = \"1\" ]; then gh run download \"$RUN\" -R \"$REPO\" -n p106-pubkey -D \"$RUNNER_TEMP/p106\"; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - name: Start a create for advice-cost and leave it pending\n        uses: ./.github/actions/p106\n        with:\n          mode: try\n          dir: ${{ runner.temp }}/p106\n          label: run starts the create, pending\n          calls: list create\n          name: advice-cost\n          source: own\n      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p106-report-run\n          path: ${{ runner.temp }}/p106/report.json\n      - name: Seal this job's runtime token with the pending address\n        uses: ./.github/actions/p106\n        with:\n          mode: seal\n          dir: ${{ runner.temp }}/p106\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p106-sealed\n          path: ${{ runner.temp }}/p106/sealed.json\n      - name: Stay running while late waits\n        run: sleep 120\n\n  apply:\n    needs: [run]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - name: Write the later job's cost\n        run: |\n          mkdir -p advice\n          echo '{\"from\": \"apply\"}' > advice/advice-cost.json\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: advice-cost\n          path: advice/advice-cost.json\n          overwrite: true\n\n  late:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 25\n    permissions:\n      contents: read\n      actions: read\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Make a key pair\n        uses: ./.github/actions/p106\n        with:\n          mode: keys\n          dir: ${{ runner.temp }}/p106\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p106-pubkey\n          path: ${{ runner.temp }}/p106/pub.pem\n      - name: Wait for the sealed token\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          for i in $(seq 1 90); do\n            n=$(gh api \"repos/$REPO/actions/runs/$RUN/artifacts?name=p106-sealed\" --jq '.total_count')\n            if [ \"$n\" = \"1\" ]; then gh run download \"$RUN\" -R \"$REPO\" -n p106-sealed -D \"$RUNNER_TEMP/p106\"; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - name: Make the content the finalise will describe\n        run: |\n          mkdir -p \"$RUNNER_TEMP/p106\"\n          printf '{\"from\": \"late\"}' > \"$RUNNER_TEMP/p106/late.zip\"\n      - name: Wait for run to complete\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          for i in $(seq 1 120); do\n            s=$(gh api \"repos/$REPO/actions/runs/$RUN/jobs\" --jq '.jobs[] | select(.name == \"run\") | .status')\n            if [ \"$s\" = \"completed\" ]; then date -u +%FT%TZ; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - name: Wait for apply to complete\n        env:\n          GH_TOKEN: ${{ github.token }}\n          REPO: ${{ github.repository }}\n          RUN: ${{ github.run_id }}\n        run: |\n          for i in $(seq 1 120); do\n            s=$(gh api \"repos/$REPO/actions/runs/$RUN/jobs\" --jq '.jobs[] | select(.name == \"apply\") | .status')\n            if [ \"$s\" = \"completed\" ]; then date -u +%FT%TZ; exit 0; fi\n            sleep 5\n          done\n          exit 1\n      - name: With run's token, delete apply's cost, then upload and finalise the pending create\n        uses: ./.github/actions/p106\n        with:\n          mode: try\n          dir: ${{ runner.temp }}/p106\n          label: after run and apply completed, finish the pending create\n          calls: list delete upload finalize list\n          name: advice-cost\n          file: ${{ runner.temp }}/p106/late.zip\n      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          name: p106-report\n          path: ${{ runner.temp }}/p106/report.json"
+   }
+  },
+  {
+   "request": {
+    "as": {
+     "kind": "person",
+     "name": "don-petry, the Maintainer, through his own gh login"
+    },
+    "via": "rest",
+    "call": "GET /repos/combsmith/software-factory-canary/contents/.github/actions/p106/action.yml?ref=b4cb6c8f6a98e1b7197224223fa10859ee46034c (gh api, at 2026-12-18T07:43:01Z): the trial's own action, which alone is given a job's runtime token; its index.js, which seals, opens and sends the token, is not kept, since the redaction refuses a file that names a token field, read after the run at its head_sha (the whole file is kept)",
+    "headers": {
+     "accept": "application/vnd.github.raw"
+    },
+    "body": null
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "date": "Fri, 18 Dec 2026 07:43:01 GMT",
+     "x-github-request-id": "DDFF:29D908:321EF8:3D3B11:6B24E405"
+    },
+    "body": "# Platform trial P-106 (combsmith/software-factory#2127). An action, not a run step, since only an action is given the\n# job's runtime token. `keys` makes a key pair whose private half stays in this job; `seal` encrypts this job's runtime\n# token to a public key; `try` opens a sealed token and sends it to the artifact service, recording only statuses.\nname: p106\ndescription: Platform trial P-106, a create its job began finished after the job ends\ninputs:\n  mode:\n    description: keys, seal or try\n    required: true\n  dir:\n    description: The directory of the keys, the sealed file and the report\n    required: true\n  label:\n    description: For try, the label of this attempt\n    required: false\n    default: \"\"\n  calls:\n    description: For try, the calls to send, space-separated, of list, create, delete, upload and finalize\n    required: false\n    default: \"\"\n  source:\n    description: For try, whose token to send - own (this job's runtime token) or sealed (an opened one)\n    required: false\n    default: sealed\n  name:\n    description: For try, the artifact name a create, a delete or a finalize names\n    required: false\n    default: \"\"\n  file:\n    description: For try, the file an upload sends and a finalize describes\n    required: false\n    default: \"\"\nruns:\n  using: node24\n  main: index.js"
+   }
+  }
+ ],
+ "removed": [
+  "exchanges[2].request.headers.authorization",
+  "exchanges[3].request.headers.authorization",
+  "exchanges[4].request.headers.authorization",
+  "exchanges[5].request.headers.authorization",
+  "exchanges[6].request.headers.authorization",
+  "exchanges[7].request.headers.authorization",
+  "exchanges[8].request.headers.authorization",
+  "exchanges[0].response.body.token_exp",
+  "exchanges[1].response.body.token_exp"
+ ],
+ "verdict": "fail"
+}

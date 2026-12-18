@@ -3043,6 +3043,28 @@ class Artifacts(unittest.TestCase):
             with self.assertRaises(github.Unanswered, msg=at):
                 artifacts.outcome(github.Replay(found), "o/r", 7, self.RUN)
 
+    def test_trial_p106s_two_artifacts_of_one_name_are_not_whole(self):  # issue 2071, decision 2135
+        listing_ = [e for e in exchanges("P-106") if "/artifacts?name=advice-cost&" in e["request"]["call"]]
+        self.assertEqual(len(listing_), 1)
+        held = copy.deepcopy(listing_[0]["response"]["body"])
+        self.assertEqual((held["total_count"], len({a["id"] for a in held["artifacts"]})), (2, 2))
+        repo, github_id = listing_[0]["request"]["call"].split()[1].split("/repos/")[1].split("/actions/runs/")
+        github_id = int(github_id.split("/")[0])
+
+        def listed(name):
+            body = copy.deepcopy(held)
+            for artifact in body["artifacts"]:
+                artifact["name"] = name
+            return github.Replay([{"request": {"via": "rest", "headers": {},
+                                               "call": "GET /repos/%s/actions/runs/%d/artifacts?name=%s&per_page=100"
+                                                       % (repo, github_id, name)},
+                                   "response": {"status": 200, "headers": {}, "body": body}}])
+        self.assertEqual(artifacts.advice_cost(listed(artifacts.ADVICE_COST), repo, github_id, self.RUN, 1), (None, False))
+        self.assertEqual(artifacts.outcome(listed(artifacts.NAME), repo, github_id, self.RUN), (None, False))
+        for required in (False, True):
+            self.assertEqual(artifacts.applied(listed(artifacts.APPLIED), repo, github_id, self.RUN, required=required),
+                             (None, False), required)
+
     def test_an_outcome_is_held_in_the_bounds_before_it_is_read_out(self):
         # A file the zip says is over the bound is never read.
         wide = io.BytesIO()
