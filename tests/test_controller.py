@@ -2451,7 +2451,7 @@ class Entry(unittest.TestCase):
                 raise entry.facts_.Moved("moved")
             return copy.deepcopy(stood[number])
 
-        def passed(refused=False, whole=True):
+        def passed(refused=False, whole=True, at="stood", given=read):
             asked.clear()
             plain = entry.reader
 
@@ -2460,7 +2460,7 @@ class Entry(unittest.TestCase):
                 readers.append(who)
                 return identities, who, refused
             with unittest.mock.patch.object(entry.facts_, "snapshot", snapshot), \
-                    unittest.mock.patch.object(entry.issues_, "stood", read), \
+                    unittest.mock.patch.object(entry.issues_, at, given), \
                     unittest.mock.patch.object(entry, "reader", told), \
                     unittest.mock.patch.object(entry.seen_, "read", lambda *a: ([], [], True)), \
                     unittest.mock.patch.object(entry.seen_, "pushes", lambda *a, **k: ([], True)), \
@@ -2483,6 +2483,14 @@ class Entry(unittest.TestCase):
             self.assertEqual(got[n][1], "issue_stands_unreadable", n)
         for n in (10, 13):
             self.assertNotIn(got[n][1], ("issue_stopped", "issue_stands_unreadable"), n)
+        # An issue that moved once while read is read once more, and its read fills the fact (record 0000).
+        def once(transport, repo, number, accounts):
+            if number == 45 and (self.HOME, 45, True) not in asked:
+                asked.append((repo, number, accounts is readers[-1]))
+                raise entry.facts_.Moved("moved")
+            return read(transport, repo, number, accounts)
+        got = passed(at="_stood", given=once)
+        self.assertEqual((asked[-2:], got[13][0]), ([(self.HOME, 45, True)] * 2, "open"))
         # While the issues' Apps cannot be told (issue_apps_unreadable), or the tracking issue's number was not read, no
         # issue is read, and each pull request opened for one defers as unread, as the issues do (issue 901).
         for unread in ({"refused": True}, {"whole": False}):

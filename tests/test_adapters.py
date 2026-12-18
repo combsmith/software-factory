@@ -8829,15 +8829,23 @@ class Issues(unittest.TestCase):
         self.assertFalse([p for p in asked if p.endswith("page=11")])
         self.assertEqual((whole["complete"]["timeline"], [e["at"] for e in whole["label_events"]]), (True, [minute(10)]))
         self.assertEqual((cut["complete"]["timeline"], [e["at"] for e in cut["label_events"]]), (False, [minute(10)]))
-        # A state GitHub does not give is refused; so is an issue that moved while it was read.
+        # A state GitHub does not give is refused, and not read again (record 0000).
+        def reads(*answers, before=()):
+            exchanges = list(before) + [e for first, last in answers
+                                        for e in issue_read(**first)[:2] + [issue_read(**last)[-1]]]
+            router = Router(github.Replay(exchanges), {"don-petry": "admin"})
+            return issues.stood(router, "o/r", 41, timeline.Accounts(router, "o/r", MACHINE, {}))
         with self.assertRaises(github.Unanswered):
             stood(state="Closed")
-        last = issue_read()[-1]
-        # Moved: its time, or in the same second its state or its labels, since a time is to the second (Astra).
+        self.assertEqual(reads(({}, {}))["state"], "open")
+        with self.assertRaises(github.Unanswered):
+            reads(({}, {}), before=issue_read(state="Closed")[:1])
+        # Moved: its time, or in the same second its state or its labels (Astra). One that moved is read once more;
+        # one that moved twice in a row is refused, never read a third time (record 0000).
         for change in ({"updated_at": "2026-10-11T12:59:00Z"}, {"state": "closed"}, {"labels": [{"name": "factory:hold"}]}):
-            moved = dict(last, response=dict(last["response"], body=dict(last["response"]["body"], **change)))
+            self.assertEqual(reads(({}, change), ({}, {}))["complete"], {"timeline": True}, change)
             with self.assertRaises(facts.Moved, msg=change):
-                stood(again=moved)
+                reads(({}, change), ({}, change), ({}, {}))
 
     def test_an_issues_timeline_is_whole_only_when_its_last_page_names_no_next(self):  # P-33, decision 0218
         said = issue_event("commented", 0)

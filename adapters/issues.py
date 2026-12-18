@@ -315,11 +315,18 @@ def read(transport, repo: str, number: int, accounts: timeline.Accounts, clock=f
 def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dict:
     """What `kernel/issue.py`'s `stands` reads of issue `number`, for the pull request the Factory opened for it
     (decision 0232): its state, its own label events, told by account as `read` tells them, and whether its timeline was
-    read whole. Its linked pull requests, its edits and its content are not read. A closed issue is closed from its state
-    alone, and its timeline is not read. An open one is read once more after its timeline, and refused if it moved: its
-    time, its state or its labels, since a time is to the second and a close in that second keeps it. Anyone can comment
-    on an issue, so its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole, and
-    the pull request defers (issue 1132)."""
+    read whole. Its linked pull requests, its edits and its content are not read. An issue that moved while read is
+    read once more, whole; one that moved again is refused, and the pull request defers (record 0000)."""
+    try:
+        return _stood(transport, repo, number, accounts)
+    except facts.Moved:
+        return _stood(transport, repo, number, accounts)
+
+
+def _stood(transport, repo, number, accounts) -> dict:
+    """One read of how the issue stands. A closed issue is closed from its state alone, its timeline unread. An open
+    one is read once more after its timeline, and `Moved` if its time, state or labels moved: a time is to the second.
+    Its timeline is read to `timeline.BOUND` pages, as `read` reads it; one cut there is not whole (issue 1132)."""
     issue = own(transport, repo, number)
     state = _field(issue, "state")
     if state not in STATES:

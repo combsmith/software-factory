@@ -1709,25 +1709,31 @@ class Reread(unittest.TestCase):
         asked, readers = [], []
         transport = object()
 
-        def again(stood, facts=ours):
+        def again(stood, facts=ours, at="stood"):
             def snapshot(transport, repo, number, identities, who, *a, **k):
                 readers.append(who)
                 return copy.deepcopy(facts), "t", HEAD
 
             def read(through, repo, number, accounts):
                 asked.append((through is transport, repo, number, accounts is readers[-1]))
-                if isinstance(stood, Exception):
-                    raise stood
-                return copy.deepcopy(stood)
+                given = stood.pop(0) if type(stood) is list else stood
+                if isinstance(given, Exception):
+                    raise given
+                return copy.deepcopy(given)
             with unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: copy.deepcopy(tc.listed([]))), \
                     unittest.mock.patch.object(reread.facts_, "snapshot", snapshot), \
                     unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}), \
-                    unittest.mock.patch.object(reread.issues_, "stood", read):
+                    unittest.mock.patch.object(reread.issues_, at, read):
                 return reread.item(transport, config, 42, support.NOW, lambda: support.NOW)[0]
         decided = td.go(dict(ours, issue_stands="open"), td.REVIEWED)
         self.assertEqual((decided["outcome"], decided["action"]), ("act", "issue_approval"))
         got = again(open_)
         self.assertEqual((got["issue_stands"], asked), ("open", [(True, HOME, 41, True)]))
+        self.assertTrue(still_wanted(decided, td.go(got, td.REVIEWED)))
+        # An issue that moved once while read is read once more, as the pass reads it, and the act stands (record 0000).
+        del asked[:]
+        got = again([reread.facts_.Moved("moved"), open_], at="_stood")
+        self.assertEqual((got["issue_stands"], asked), ("open", [(True, HOME, 41, True)] * 2))
         self.assertTrue(still_wanted(decided, td.go(got, td.REVIEWED)))
         # A person's Hold on the issue, or its close, stops the act; so does an issue GitHub did not answer for, or one
         # that moved while it was read, each null.
