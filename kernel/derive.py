@@ -137,8 +137,8 @@ def as_read(facts: dict, runs: list, config: dict) -> dict:
     once its Lens has a review that succeeded and started after the Run that opened it, on any content. `kernel/gate.py`
     reads the marks: such a thread gates at any severity, since it may have been a security Finding, and the queue App's
     resolution closes it once it is superseded, with no ruling, since its Finding is gone (decision 0075). Its category,
-    severity and ruling stay as the port gave them. A thread the port says its Lens's later review `dropped` gets no
-    mark: that review's silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
+    severity and ruling stay as the port gave them. A thread its Lens's later review said nothing of gets no mark:
+    that review's silence is no ruling (issue 856). A mark the facts arrive with is no fact, and is dropped: only
     this reading makes one. The facts given are never changed."""
     expired = expired_threads(facts, runs, config)
     marked = isinstance(facts.get("threads"), list) and any(isinstance(th, dict) and set(th) & MARKS for th in facts["threads"])
@@ -510,9 +510,6 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
     if th["resolved"] and not readable_actor(th.get("resolved_by"), facts, config):
         return True
     if not th["resolved"] and th.get("resolved_by") is not None:
-        return True
-    # What the port says of a later review is a yes or a no, while `facts/1` carries the word.
-    if "dropped" in th and type(th["dropped"]) is not bool:
         return True
     # The queue App closes by category, so it is read (issue 1972). An expired Run's thread has none and gates as a
     # security Finding (as_read), open or resolved by the queue App; by another who may not close it, it
