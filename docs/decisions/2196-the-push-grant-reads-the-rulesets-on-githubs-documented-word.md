@@ -1,4 +1,4 @@
-# 9999. The push grant reads the rulesets on GitHub's documented word
+# 2196. The push grant reads the rulesets on GitHub's documented word
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 1967. Amends decision 0239's Boundary rows on the grant's reads and on rulesets: the push loop reads the rulesets before a trial records the list.
 

@@ -207,7 +207,7 @@ MUTANTS = [
     ("a commit's statuses are judged as none", LOOP_PY,
      'grant.reported(suites, statuses, deployers, apps)',
      'grant.reported(suites, 0, deployers, apps)', GRANT),
-    # The rulesets, read after default setup and before a branch's rules (decision 9999; issue 1967).
+    # The rulesets, read after default setup and before a branch's rules (decision 2196; issue 1967).
     ("the rulesets are not read", LOOP_PY,
      '    listed, why = settings.rulesets(reader, repo)\n',
      '    listed, why = (), None\n', RULESETS),

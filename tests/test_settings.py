@@ -519,7 +519,7 @@ class CommitReports(unittest.TestCase):
 
 class Grant(unittest.TestCase):
     def test_the_push_grant_asks_the_rulesets_after_default_setup_and_before_a_branchs_rules(self):
-        # Decision 0239's ruleset row, as decision 9999 amends it (issue 1967): the grant reads them and refuses first.
+        # Decision 0239's ruleset row, as decision 2196 amends it (issue 1967): the grant reads them and refuses first.
         from guards import grant
         from harness import push_loop
         work = RULES.replace("/main?", "/work?")
@@ -563,7 +563,7 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 9999: that the list names a ruleset in evaluate mode to a token holding only the grant's need for it
+        # Decision 2196: that the list names a ruleset in evaluate mode to a token holding only the grant's need for it
         # is GitHub's documented word until trial P-110 records it, read with such a token.
         need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
         found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
