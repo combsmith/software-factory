@@ -40,7 +40,34 @@ SECONDS = 300           # for the export
 BINDINGS = 8            # the modules a base's name is read through
 ANY = (None, None)      # a base past the modules of the tree read: any test, any change
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
-UNITTEST = "import os, sys\nsys.path.append(os.getcwd())\nimport unittest\nunittest.main(module=None)\n"
+# A selected class that is no TestCase is skipped, not red (issue 2136).
+UNITTEST = """import os, sys
+sys.path.append(os.getcwd())
+import unittest
+
+
+class Loader(unittest.TestLoader):
+    def loadTestsFromName(self, name, module=None):
+        try:
+            return super().loadTestsFromName(name, module)
+        except TypeError:
+            parts = name.split(".")
+            found = next((end for end in range(len(parts), 0, -1) if ".".join(parts[:end]) in sys.modules), 0)
+            held = sys.modules.get(".".join(parts[:found]))
+            for part in parts[found:]:
+                held = getattr(held, part, None)
+                if isinstance(held, type):
+                    break
+            if not isinstance(held, type) or issubclass(held, unittest.TestCase):
+                raise
+
+            def skipped():
+                raise unittest.SkipTest("not a TestCase")
+            return self.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
+
+
+unittest.main(module=None, testLoader=Loader())
+"""
 # The only names of the environment the head's tests are given, beside AS_THE_SHARDS and a TMPDIR of their own.
 PASSED = ("PATH", "HOME", "LANG", "LC_ALL")
 OUTPUT_BYTES = 1 << 20  # what is read of a run's output

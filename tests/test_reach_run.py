@@ -427,6 +427,16 @@ class Run(unittest.TestCase):
             self.assertEqual(reach_run.run_one(pathlib.Path(at), "tests.test_slow", 2), (None, ""))
             self.assertFalse(alive(int((pathlib.Path(at) / "slow").read_text())))
 
+    def test_a_class_that_is_no_testcase_is_skipped_and_a_type_error_of_an_import_stays_red(self):  # issue 2136
+        mixin = "class Mixin:\n    def test_it(self):\n        pass\n"
+        with tree({"tests/test_mix.py": mixin, "tests/test_bad.py": "len(1)\n"}) as at:
+            for test in ("tests.test_mix.Mixin", "tests.test_mix.Mixin.test_it"):
+                status, output = reach_run.run_one(pathlib.Path(at), test, 60)
+                self.assertEqual(status, 0, output)
+                self.assertIn("OK (skipped=1)", output)
+            status, output = reach_run.run_one(pathlib.Path(at), "tests.test_bad", 60)
+        self.assertNotEqual(status, 0, output)
+
     def test_a_session_already_gone_still_gives_the_runs_status(self):
         with tree({}) as at, mock.patch.object(reach_run.os, "killpg", side_effect=ProcessLookupError):
             status, output = reach_run.run_one(pathlib.Path(at), "tests.test_show.Within", 60)

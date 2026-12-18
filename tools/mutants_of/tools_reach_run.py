@@ -30,10 +30,19 @@ FAILED = ("tests.test_reach_run.Main.test_a_run_that_fails_is_said_on_the_last_l
 MAIN = ("tests.test_reach_run.Main.test_a_change_s_red_test_is_named_and_the_job_stays_green",)
 UNSELECTED = ("tests.test_reach_run.Main.test_a_selection_that_fails_says_not_selected_and_runs_nothing",)
 EVENT = ("tests.test_reach_run.Main.test_any_event_but_a_pull_request_runs_nothing",)
+NOT_A_CASE = ("tests.test_reach_run.Run.test_a_class_that_is_no_testcase_is_skipped_and_a_type_error_of_an_import_stays_red",)
 JOB = ("tests.test_reach_run.Job.test_each_job_runs_the_bases_tool_last_with_no_secret_and_no_job_needs_it",)
 
 TARGETS = (".github/workflows/reach.yml", "tools/reach_run.py",)
 MUTANTS = [
+    ("a selected class that is no TestCase is red", "tools/reach_run.py",
+     "        except TypeError:\n            parts", "        except NameError:\n            parts", NOT_A_CASE),
+    ("a TypeError of a module's import is skipped as no TestCase", "tools/reach_run.py",
+     "            if not isinstance(held, type) or issubclass(held, unittest.TestCase):\n                raise\n",
+     "            if False:\n                raise\n", NOT_A_CASE),
+    ("a method of a class that is no TestCase is red", "tools/reach_run.py",
+     "                if isinstance(held, type):\n                    break\n",
+     "                if isinstance(held, type):\n                    pass\n", NOT_A_CASE),
     ("a module reached at a second remove is not", "tools/reach_run.py",
      "            todo.extend(importers.get(name, ()))\n", "            pass\n", REACHED),
     ("the modules of SLOW are run", "tools/reach_run.py",
