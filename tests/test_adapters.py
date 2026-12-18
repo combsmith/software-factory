@@ -12117,8 +12117,8 @@ class Closed(unittest.TestCase):
         self.assertEqual(self.places(places_answer([several]))[self.B]["original_start"], 6)
 
     def test_a_person_with_write_access_opens_as_human_and_one_without_as_none(self):
-        self.assertEqual(self.opened(self.PERSON, self.permission("admin"))["opened_by"], {"kind": "human"})
-        self.assertEqual(self.opened(self.PERSON, self.permission("write"))["opened_by"], {"kind": "human"})
+        for level in ("admin", "maintain", "write"):
+            self.assertEqual(self.opened(self.PERSON, self.permission(level))["opened_by"], {"kind": "human"}, level)
         for level in ("read", "triage", "none"):
             self.assertIsNone(self.opened(self.PERSON, self.permission(level))["opened_by"], level)
 
@@ -12180,7 +12180,7 @@ class Closed(unittest.TestCase):
             bare = copy.deepcopy(node)
             del bare["comments"]["nodes"][0][field]
             self.skips(places_answer([bare]), msg=field)
-        for author in ({}, dict(LENS_BOT, __typename=None), dict(LENS_BOT, __typename=""), dict(LENS_BOT, login=None),
+        for author in ({}, dict(LENS_BOT, __typename=None), dict(LENS_BOT, __typename=""), dict(LENS_BOT, __typename=7), dict(LENS_BOT, login=None),
                        dict(LENS_BOT, login=""), dict(LENS_BOT, login=7), dict(LENS_BOT, databaseId=0), dict(LENS_BOT, databaseId=True),
                        {k: v for k, v in LENS_BOT.items() if k != "databaseId"}, "combsmith-sf-trial-author"):
             with self.assertRaises(github.Unanswered, msg=author):
