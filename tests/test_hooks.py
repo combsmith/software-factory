@@ -2269,6 +2269,33 @@ class Identity(unittest.TestCase):
                         "gh api repos/o/r/issues -X $M", "gh api repos/o/r/issues --method=$(printf POST)"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
 
+    def test_a_session_never_dispatches_the_release_workflow_whoever_it_is(self):
+        # Issue 2114: the Maintainer's own account passes the release's gate, so the hook refuses the dispatch itself.
+        home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
+        for command in ("gh workflow run release.yml -f command=cut", "gh workflow run sf-release", "gh workflow run SF-Release",
+                        "gh workflow run .github/workflows/release.yml", "gh workflow run -f command=cut release.yml",
+                        "gh workflow run --ref main release.yml", "gh workflow run 123", "gh workflow run", "gh workflow run $W",
+                        "gh -R %s workflow run release.yml" % home, "gh workflow run release.yml --repo=%s" % home.upper(),
+                        "gh workflow run release.yml -R https://github.com/%s.git" % home,
+                        "gh workflow run release.yml -R {owner}/{repo}", "gh workflow run release.yml -R $R",
+                        "gh api -X POST repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api repos/{owner}/{repo}/actions/workflows/sf-release/dispatches -f ref=main",
+                        "gh api -X POST /repos/%s/actions/workflows/42/dispatches" % home,
+                        "gh api -X POST repositories/7/actions/workflows/release.yml/dispatches"):
+            self.assertIn("release_dispatch", self.refused(command), command)
+        self.assertIn("release_dispatch", self.refused("gh workflow run release.yml", GH_REPO=home))
+        # Another workflow, or another repository plainly named, passes; so do a read and a re-run, which the gate holds.
+        for command in ("gh workflow run ci.yml", "gh workflow run release.yml -R o/r", "gh workflow run release.yml -Ro/r",
+                        "gh workflow view release.yml", "gh run rerun 1", "gh run list -w release.yml",
+                        "gh api -X POST repos/o/r/actions/workflows/release.yml/dispatches",
+                        "gh api -X POST repos/%s/actions/workflows/ci.yml/dispatches" % home,
+                        "gh api repos/%s/actions/workflows/release.yml/dispatches" % home):
+            self.assertEqual(self.codes(command), "", command)
+        self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
+        # The names the hook reads are the live workflow's file and name.
+        live = ROOT / ".github" / "workflows" / identity.RELEASE_FILE
+        self.assertIn("name: %s\n" % identity.RELEASE_NAME, live.read_text().splitlines(keepends=True)[0])
+
     def test_a_gh_command_that_writes_nothing_to_github_passes_as_the_machine_user(self):
         for command in ("gh pr view 7", "gh pr list", "gh pr checks 7", "gh pr diff 7", "gh pr status",
                         "gh issue view 7", "gh issue list", "gh issue status", "gh run view 1", "gh run list",

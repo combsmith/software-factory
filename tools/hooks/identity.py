@@ -227,6 +227,12 @@ LOADER_VARIABLES = {"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LI
                     "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH"}
 # gh's commands that write, as WRITE_TEXT names them, given to a program the hook cannot read.
 GH_WRITES = {"pr", "release", "api"}
+# The release workflow's file and its name (decision 2113): a session never dispatches it (release_dispatch).
+RELEASE_FILE, RELEASE_NAME = "release.yml", "sf-release"
+# gh workflow run's options that take the next word: what follows is a field or a ref, never the workflow.
+WORKFLOW_RUN_VALUED = {"-f", "-F", "--field", "--raw-field", "-r", "--ref"} | GH_VALUED
+DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
+DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -602,6 +608,60 @@ def _gh_kind(words: list) -> str:
     return "" if method in ("GET", "HEAD") else "account"     # a method the hook cannot read, -X $M, writes
 
 
+def _release_dispatch(words: list, env: dict) -> list:
+    """release_dispatch, whoever the account, when gh workflow run or a gh api POST dispatches the release workflow in
+    the Factory's home. A workflow or repository unread (an id, a variable, none) is the release's. Re-runs are not
+    read (below)."""
+    # A re-run is left to release.yml's run_attempt gate (decision 2113): which workflow a run is, only the network
+    # says, and the hook reads none (decision 0024).
+    said = _positional(words)[:2]
+    if said == ["workflow", "run"]:
+        workflow, i = None, words.index("run", words.index("workflow")) + 1
+        while i < len(words) and workflow is None:
+            if words[i] in WORKFLOW_RUN_VALUED:
+                i += 1
+            elif not words[i].startswith("-"):
+                workflow = words[i]
+            i += 1
+        repo = _named_repo(words, env)
+    elif said[:1] == ["api"] and any(DISPATCHES.search(word) for word in words):
+        path = next(word for word in words if DISPATCHES.search(word))
+        workflow = DISPATCHES.search(path).group(1)
+        found = DISPATCH_REPO.search(path)
+        repo = found.group(1) if found else ""
+    else:
+        return []
+    home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
+    named = os.path.basename(workflow or "").lower()
+    if _plainly(workflow) and named not in (RELEASE_FILE, RELEASE_NAME) and not named.isdigit():
+        return []
+    if _plainly(repo) and repo.lower().removesuffix(".git") != home.lower():
+        return []
+    return [("release_dispatch", "the command may dispatch the release workflow, %s, in %s; a session never "
+                                 "dispatches it, the Maintainer does (decision 2113)" % (RELEASE_FILE, home))]
+
+
+def _plainly(word) -> bool:
+    """Whether `word` is named, and plain: no placeholder, variable, substitution or wildcard the hook cannot read."""
+    return bool(word) and not any(mark in word for mark in "$`{}*?[\\")
+
+
+def _named_repo(words: list, env: dict) -> str:
+    """OWNER/REPO, as a gh command's -R names it, else GH_REPO; "" when neither does, and gh reads it from git."""
+    named, i = env.get("GH_REPO") or "", 0
+    while i < len(words):
+        option, given, value = words[i].partition("=")
+        if option in ("-R", "--repo"):
+            if not given:
+                i += 1
+                value = words[i] if i < len(words) else ""
+            named = value
+        elif option.startswith("-R") and not option.startswith("--"):
+            named = words[i][2:]
+        i += 1
+    return "/".join(re.split(r"[/:]", named.rstrip("/"))[-2:]) if named.count("/") or ":" in named else named
+
+
 def _approval(words: list):
     """The owner/repo whose pull request a `gh api` approves by hand, else None. One spelling is read: POST, the
     reviews path, and by -f or --raw-field, once each, event, commit_id and a body opening with APPROVAL_OPENS."""
@@ -904,6 +964,8 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
                 always.append(("command_unreadable", "git %s runs a command the hook cannot read" % sub))
         else:
             kind = _gh_kind(words if _known_before(rest, 1) else rest)     # an unknown option before the verb may hide it
+            if kind:
+                always += _release_dispatch(rest, env or {})
             if kind and _hosts(rest, env or {}) - {"github.com"}:
                 inline.append(("account_unreadable", "gh writes to a host other than github.com, as an account the "
                                                      "hook does not read"))

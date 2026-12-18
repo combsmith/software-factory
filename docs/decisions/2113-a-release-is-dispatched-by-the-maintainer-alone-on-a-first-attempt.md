@@ -22,6 +22,7 @@ Limits: `github.actor_id` names the account, not the credential acting for it. A
 | Boundary | Check |
 |---|---|
 | A dispatch by any account, or by the workflow's own token, is refused | `tools/check_workflows.py`, `tests/test_release_workflow.py::test_each_counter_example_is_refused_for_its_one_fault`; mutant: "a dispatch by any account passes" |
+| A session's dispatch, by gh workflow run or a gh api POST, is refused by the identity hook, whoever the account (issue 2114) | `tools/hooks/identity.py`, `tests/test_hooks.py::test_a_session_never_dispatches_the_release_workflow_whoever_it_is`; mutant: "a session's dispatch of the release passes" |
 | A re-run is refused | `tools/check_workflows.py`, `tests/test_release_workflow.py::test_each_counter_example_is_refused_for_its_one_fault`; mutant: "a re-run of a release passes" |
 | A refused dispatch reaches no schedule | `tools/check_workflows.py`, `tests/test_release_workflow.py::test_each_counter_example_is_refused_for_its_one_fault`; mutant: "a refused dispatch reaches the schedule's branch" |
 | The id is the configured Maintainer's | `tools/check_workflows.py`, `tests/test_release_workflow.py::test_the_live_file_is_the_shape_and_keeps_every_other_rule`, `tests/test_release_workflow.py::test_the_dispatcher_is_the_maintainer_the_configuration_names`; mutant: "the release's dispatcher is the workflow's own token" |

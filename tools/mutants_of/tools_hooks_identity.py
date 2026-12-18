@@ -20,6 +20,8 @@ ALIAS_TEXT_TESTS = ("tests.test_hooks.Identity.test_an_alias_is_read_as_its_text
 WHOLE_TESTS = ("tests.test_hooks.Identity.test_a_listed_writer_is_read_whole",)
 LATER_TESTS = ("tests.test_hooks.Identity.test_a_substitution_a_quote_holds_is_read_where_a_program_may_run_it_later",)
 
+RELEASE_TESTS = ("tests.test_hooks.Identity.test_a_session_never_dispatches_the_release_workflow_whoever_it_is",)
+
 TARGETS = ("tools/hooks/identity.py",)
 MUTANTS = [
     # Decision 0248: every reason is in one of two sets, a pull request's and an issue's own.
@@ -647,4 +649,15 @@ MUTANTS = [
      '                skip = "=" not in word\n', '                skip = False\n', ("tests.test_hooks.Identity.test_every_gh_command_but_a_known_read_is_a_write_made_as_the_maintainer",)),
     ('an option given its value with = takes the next word too', 'tools/hooks/identity.py',
      ' and "=" not in w and w not in GH_BOOLEAN', ' and w not in GH_BOOLEAN', ("tests.test_hooks.Identity.test_a_gh_write_to_another_host_is_refused_whoever_writes",)),
+    # Issue 2114: a session's dispatch of the release workflow is refused, whoever the account is.
+    ("a session's dispatch of the release passes", 'tools/hooks/identity.py',
+     '                always += _release_dispatch(rest, env or {})\n', '                pass\n', RELEASE_TESTS),
+    ('a workflow id is read as another workflow', 'tools/hooks/identity.py',
+     ' and not named.isdigit()', '', RELEASE_TESTS),
+    ('a repository gh reads from git is read as another', 'tools/hooks/identity.py',
+     '    return bool(word) and not any(', '    return not any(', RELEASE_TESTS),
+    ('a dispatch through gh api is not read', 'tools/hooks/identity.py',
+     '    elif said[:1] == ["api"] and any(', '    elif False and any(', RELEASE_TESTS),
+    ('the workflow word is read past a field', 'tools/hooks/identity.py',
+     '            if words[i] in WORKFLOW_RUN_VALUED:\n                i += 1\n', '            if False:\n                i += 1\n', RELEASE_TESTS),
 ]
