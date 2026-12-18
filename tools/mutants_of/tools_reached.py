@@ -127,7 +127,9 @@ MUTANTS = [
     ("the edges BY_NAME names are not in the graph", "tools/reached.py",
      "            found[rel] |= {other for other in files if other.startswith(folders)}\n", "            pass\n", BY_NAME),
     ("tools/untested.py is not named as loading by name", "tools/reached.py",
-     ', "tools/untested.py": ("",)}', "}", BY_NAME),
+     ', "tools/untested.py": ("",),', ",", BY_NAME),
+    ("tools/reach_run.py is not named as loading by name", "tools/reached.py",
+     ',\n           "tools/reach_run.py": ("tests/",)}', "}", BY_NAME),
     # Issue 1619: the code a child Python runs after "-c" is read, and a load by name unless written out here.
     ("a command list that runs no Python is read for its code", "tools/reached.py",
      '    if not any("executable" in (getattr(item, "attr", None), getattr(item, "id", None)) for item in items):\n',
