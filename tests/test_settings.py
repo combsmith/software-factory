@@ -34,8 +34,8 @@ SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
 STATUSES = "/repos/%s/commits/%s/status?per_page=100" % (REPO, SHA)
 DEPLOYMENTS = "/repos/%s/deployments?sha=%s&per_page=100" % (REPO, SHA)
 RUNS = "/repos/%s/actions/runs?head_sha=%s&per_page=100" % (REPO, SHA)
-# A permission and its level as a trial's `as` names them: `metadata: read`, say.
-PERMISSION = re.compile(r"\b([a-z_]+): (read|write)\b")
+# A permission and its level as a trial's `as` names them, after its last word `permissions`: `metadata: read`, say.
+PERMISSION = re.compile(r"([a-z_]+): (read|write)")
 
 
 class Word(str):
@@ -84,10 +84,13 @@ class Paths:
 
 
 def holds_only(who, minted: set) -> bool:
-    """Whether a trial's `as` is an App's or a workflow's token whose name states exactly the permissions `minted`,
-    `(permission, level)` pairs, and no other."""
+    """Whether a trial's `as` is an App's or a workflow's token whose name ends `permissions ` and then exactly the
+    permissions `minted`, `(permission, level)` pairs joined by `, `; a name not parsed whole is no such token."""
     name = who.get("name") if type(who) is dict and who.get("kind") in ("app", "workflow") else None
-    return type(name) is str and set(PERMISSION.findall(name)) == minted
+    if type(name) is not str or "permissions " not in name:
+        return False
+    named = [PERMISSION.fullmatch(part) for part in name.rsplit("permissions ", 1)[1].split(", ")]
+    return all(named) and len(named) == len(minted) and {m.groups() for m in named} == minted
 
 
 def recorded_ruleset() -> dict:
@@ -525,6 +528,9 @@ class Grant(unittest.TestCase):
         work = RULES.replace("/main?", "/work?")
         for listed, code, asked in (
                 ((200, [ruleset(enforcement="evaluate", source="Organization")]), grant.EVALUATED, [SCAN, LISTED]),
+                # Every ruleset is judged, not the first alone.
+                ((200, [ruleset(), ruleset(enforcement="evaluate", source="Organization")]), grant.EVALUATED,
+                 [SCAN, LISTED]),
                 ((200, [ruleset()] * 100), "rulesets_unreadable", [SCAN, LISTED]),
                 ((403, []), "rulesets_unreadable", [SCAN, LISTED]),
                 # Rulesets that pass: the branches' rules come next, the default branch's and then the work branch's.
@@ -563,11 +569,11 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 2196: that the list names a ruleset in evaluate mode to a token holding only the grant's need for it
-        # is GitHub's documented word until trial P-110 records it, read with such a token.
+        # Decision 2196: whether the list names a ruleset in evaluate mode to a token holding only the grant's need for
+        # it is untested until trial P-110 records it, read with such a token; no other trial's list is taken.
         need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
-        found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
-                 for e in json.loads(path.read_text()).get("exchanges", [])
+        trial = ROOT / "trials" / "P-110.json"
+        found = [e for e in (json.loads(trial.read_text()).get("exchanges", []) if trial.exists() else [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())
                  and holds_only((e.get("request") or {}).get("as"), {(need["permission"], need["level"])})]
         self.assertIn(("branch", "evaluate"), [pair for e in found[:1]
