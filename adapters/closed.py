@@ -276,7 +276,7 @@ def override(transport, repo: str, branch: str, poller: str, number: int, merged
     if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):
         return None     # more passes than one page lists
     if not isinstance(listed, list) or type(total) is not int or total != len(listed) or len(listed) > passes.PAGE \
-            or not all(isinstance(r, dict) and type(r.get("id")) is int and type(r.get("run_attempt")) is int
+            or not all(isinstance(r, dict) and type(r.get("id")) is int and passes._id(r.get("run_attempt"))
                        and _moment(r.get("created_at"))
                        for r in listed) \
             or len({r["id"] for r in listed}) != len(listed):
