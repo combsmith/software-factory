@@ -352,6 +352,12 @@ MUTANTS = [
      '    listed, total = body.get("workflow_runs"), body.get("total_count")\n'
      '    if isinstance(listed, list) and type(total) is int and total > passes.PAGE == len(listed):\n        return None\n',
      CROWDED),
+    ("a pass still going on a full page skips the date", 'adapters/closed.py',
+     '    if total > passes.PAGE == len(listed):\n',
+     '    if any(r.get("status") != "completed" for r in listed):\n        raise Unanswered("")\n'
+     '    if total > passes.PAGE == len(listed):\n', CROWDED),
+    ("a list longer than its count is read", 'adapters/closed.py', '    if total != len(listed):', '    if total > len(listed):',
+     PASS_SKIPS),
     ("a pass that read in the merge's second is read as after it", 'adapters/closed.py',
      '        if record["now"] < row["created_at"] or record["now"] == merged_at:', '        if record["now"] < row["created_at"]:', SIDES),
     ("a pass read before it was made is read", 'adapters/closed.py',
