@@ -2402,6 +2402,29 @@ class Job(unittest.TestCase):
             self.assertEqual((ended["reason"] == "effect_not_permitted", calls["mint"] == [], sent.order),
                              (not order, not order, order), example)
 
+    def test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint(self):  # issue 2169
+        record = json.loads((ROOT / "examples" / "pass.json").read_text())
+        role = dict(ROLE, name="dev-lead", intents=[dict(ROLE["intents"][0], name="open-pull-request",
+                                                          permitted_effects=["push_commits", "open_pull_request"])])
+        record["issues"][0].update(run="r_01JA7W", decision=json.loads(
+            (ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text()))
+        self.assertIsNone(apply.admitted(record, "r_01JA7W", role, [])["branch_head"])
+        data = a_bundle(changed("docs/a.md"))
+        # The admitted head and the work's: None where the branch did not exist yet, else a commit's whole name.
+        for admitted_at, read_at, order in ((None, None, ["push", "open"]), (None, "d" * 40, []),
+                                            ("d" * 40, None, []), ("d" * 40, "e" * 40, [])):
+            task = dict(the_task(item=Opening.ISSUE, permitted_effects=[
+                "push_commits", "open_pull_request", "submit_review", "create_check_run"]), branch_head=admitted_at)
+            with Dispatch() as sent:
+                _, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)],
+                                                              open_pull_request=[Opening().opening()])),
+                                          task=task, config=self.granting(), held=lambda effects: None,
+                                          work=dict(a_work(data), branch_head=read_at))
+            self.assertEqual(sent.order, order, (admitted_at, read_at))
+            if not order:
+                self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
+                                 ("superseded", "opening_branch_elsewhere", []), (admitted_at, read_at))
+
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
         app = copy.deepcopy(APPS["apps"]["pr-review"])

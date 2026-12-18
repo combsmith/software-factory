@@ -36,6 +36,7 @@ import re
 from adapters import github, identity
 from adapters import push as sending
 from adapters.applied import LANDED, OPENED, PUSHED
+from adapters.base import ELSEWHERE
 from adapters.effects import TOKEN_REFUSED
 from adapters.rules import PROTECTED
 from adapters.rules import UNREADABLE as LIST_UNREADABLE
@@ -277,6 +278,9 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
     item = admit["item"]
     if not _given(work, item):
         return None, ("environment", NOT_GIVEN)
+    # Work read at another head than the one the Run was admitted at is superseded, before any mint (issue 2169).
+    if "branch_head" in admit and work["branch_head"] != admit["branch_head"]:
+        return None, _owned(ELSEWHERE)
     told, branch, paths = {}, work["branch"], None
     for push in pushes:
         data, why = _fetched(push["bundle"], work.get("fetch", bundle.fetch_bundle))
@@ -678,7 +682,8 @@ def admitted(record: dict, run: str, role: dict, findings: list) -> dict:
         raise task_.Refused("the manifest is not the admitted Role's, or does not declare its Intent")
     return {"run": run, "release": record["release"], "role": admit["role"], "intent": admit["intent"],
             "content_id": admit["content_id"], "item": dict(entry["decision"]["item"]),
-            "permitted_effects": task_.permitted(admit, intents[0]), "findings": list(findings)}
+            "permitted_effects": task_.permitted(admit, intents[0]), "findings": list(findings),
+            **({"branch_head": admit["branch_head"]} if "branch_head" in admit else {})}
 
 
 def taken(data: bytes, digest: str):
