@@ -428,24 +428,37 @@ class Run(unittest.TestCase):
             self.assertFalse(alive(int((pathlib.Path(at) / "slow").read_text())))
 
     def test_a_class_that_is_no_testcase_is_skipped_and_a_type_error_of_an_import_stays_red(self):  # issue 2136
-        mixin = "class Mixin:\n    def __init__(self):\n        raise ValueError('not alone')\n\n    def test_it(self):\n        pass\n"
+        mixin = ("class Mixin:\n    def __init__(self):\n        open('called', 'w').close()\n        raise ValueError('not alone')\n\n"
+                 "    def test_it(self):\n        pass\n")
         broken = "    def __init__(self, *args):\n        raise TypeError(args)\n\n    def test_it(self):\n        pass\n"
-        case = "import unittest\n\n\nclass Case(unittest.TestCase):\n" + broken
+        case = ("import unittest\n\n\nclass Case(unittest.TestCase):\n" + broken + "\n\nclass Suite(unittest.TestSuite):\n"
+                "    def __init__(self):\n        super().__init__([Case('test_it')])\n\n\nclass Plain:\n    @staticmethod\n"
+                "    def suite():\n        return Suite()\n")
         inner = "".join("    " + line if line else line for line in broken.splitlines(True))
         held = "import unittest\n\n\nclass Holder:\n    import tests.test_case as group\n\n    class Case(unittest.TestCase):\n" + inner
         # A load_tests hook's name is read in its module, where os is the module's own holder, not the library's.
         rel = ("import sys\nimport unittest\n\n\nclass os:\n    class PathLike(unittest.TestCase):\n" + inner +
                "\n\ndef load_tests(loader, tests, pattern):\n    return loader.loadTestsFromName('os.PathLike', sys.modules[__name__])\n")
-        files = {"tests/__init__.py": "class test_gone:\n    pass\n", "tests/test_gone.py": "len(1)\n",
+        # A module whose first import fails is red, though a second import would pass.
+        flaky = ("import os\nimport unittest\n\nif not os.path.exists('flaked'):\n    open('flaked', 'w').close()\n"
+                 "    import no_such_dependency_xyz\n\n\nclass Case(unittest.TestCase):\n    def test_it(self):\n        pass\n")
+        files = {"tests/__init__.py": "class test_gone:\n    pass\n\n\nclass test_lost:\n    pass\n",
+                 "tests/test_gone.py": "len(1)\n", "tests/test_lost.py": "import no_such_dependency_xyz\n",
                  "tests/test_mix.py": mixin, "tests/test_case.py": case, "tests/test_held.py": held, "tests/test_rel.py": rel,
-                 "tests/test_pkg/__init__.py": "from . import test_mix\nlen(1)\n", "tests/test_pkg/test_mix.py": mixin}
+                 "tests/test_flaky.py": flaky, "tests/test_pkg/__init__.py": "from . import test_mix\nlen(1)\n",
+                 "tests/test_pkg/test_mix.py": mixin, "tests/test_dep/__init__.py": "from . import test_mix\nimport no_such_dependency_xyz\n",
+                 "tests/test_dep/test_mix.py": mixin,
+                 "tests/test_group.py": "def load_tests(loader, tests, pattern):\n    return loader.loadTestsFromName('tests.test_mix.Mixin')\n"}
         with tree(files) as at:
             for test in ("tests.test_mix.Mixin", "tests.test_mix.Mixin.test_it"):
                 status, output = reach_run.run_one(pathlib.Path(at), test, 60)
                 self.assertEqual(status, 0, output)
                 self.assertIn("OK (skipped=1)", output)
-            for test in ("tests.test_gone", "tests.test_pkg.test_mix.Mixin", "tests.test_held.Holder.Case",
-                         "tests.test_held.Holder.Case.test_it", "tests.test_held.Holder.group", "tests.test_rel"):
+                self.assertFalse((pathlib.Path(at) / "called").exists())
+            for test in ("tests.test_gone", "tests.test_lost", "tests.test_flaky", "tests.test_pkg.test_mix.Mixin",
+                         "tests.test_dep.test_mix.Mixin", "tests.test_held.Holder.Case", "tests.test_held.Holder.Case.test_it",
+                         "tests.test_held.Holder.group", "tests.test_rel", "tests.test_case.Suite", "tests.test_case.Plain.suite",
+                         "tests.test_group"):
                 with self.subTest(test=test):
                     status, output = reach_run.run_one(pathlib.Path(at), test, 60)
                     self.assertNotIn(status, (0, None), output)  # red, not cut

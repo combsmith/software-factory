@@ -41,34 +41,35 @@ BINDINGS = 8            # the modules a base's name is read through
 ANY = (None, None)      # a base past the modules of the tree read: any test, any change
 # A child Python runs unittest isolated, the export after the standard library on its path, as tools/mutants.py does.
 # A selected class that is no TestCase is skipped, not red (issue 2136).
-UNITTEST = """import importlib, inspect, os, sys
+UNITTEST = """import inspect, os, sys, types
 sys.path.append(os.getcwd())
 import unittest
 
 
 def no_case(name):
-    # Judged before unittest loads, so nothing named is called; a name it cannot read is unittest's to load.
+    # Read as unittest reads it, before it loads, so nothing named is called and no failed import is made twice.
+    parts = name.split(".")
+    for end in range(len(parts), 0, -1):
+        try:
+            held = __import__(".".join(parts[:end]))
+            break
+        except ModuleNotFoundError as missing:
+            if not (".".join(parts[:end]) + ".").startswith(str(missing.name) + ".") or end == 1:
+                raise  # a module the name holds failed, not the name itself
+    parent = None
     try:
-        parts = name.split(".")
-        for end in range(len(parts), 0, -1):
-            try:
-                held = importlib.import_module(".".join(parts[:end]))
-                break
-            except ImportError:
-                if end == 1:
-                    return False
-        parent = None
-        for part in parts[end:]:
+        for part in parts[1:]:
             held, parent = getattr(held, part), held
     except Exception:
         return False
-    judged = held if isinstance(held, type) else parent if inspect.isroutine(held) else None
-    return isinstance(judged, type) and not issubclass(judged, unittest.TestCase)
+    method = isinstance(parent, type) and isinstance(inspect.getattr_static(parent, parts[-1], None), types.FunctionType)
+    judged = held if isinstance(held, type) else parent if method else None
+    return judged is not None and not issubclass(judged, (unittest.TestCase, unittest.TestSuite))
 
 
 class Loader(unittest.TestLoader):
     def loadTestsFromName(self, name, module=None):
-        if module is None and no_case(name):
+        if name == sys.argv[-1] and no_case(name):  # the name reach gave, not one a hook asks, in its module or not
             def skipped():
                 raise unittest.SkipTest("not a TestCase")
             return self.suiteClass([unittest.FunctionTestCase(skipped, description=name)])
