@@ -12026,9 +12026,10 @@ def trial_threads(name: str, at: int, author=LENS_BOT) -> list:
     return nodes
 
 
-def openers(transport) -> "timeline.Accounts":
-    """Who may open a thread: the trial's Lens App, as `astra`, and the machine user; a person by `transport`'s read."""
-    return timeline.Accounts(transport, canary(), MACHINE, {(LENS_BOT["databaseId"], "Bot"): "astra"})
+def openers(transport, repo=None) -> "timeline.Accounts":
+    """Who may open a thread on `repo`: the trial's Lens App, as `astra`, and the machine user; a person by `transport`'s
+    read."""
+    return timeline.Accounts(transport, repo or canary(), MACHINE, {(LENS_BOT["databaseId"], "Bot"): "astra"})
 
 
 class Closed(unittest.TestCase):
@@ -12040,7 +12041,7 @@ class Closed(unittest.TestCase):
     PAGE = "https://github.com/%s/pull/42" % HOME
 
     def places(self, *pages, accounts=None):
-        return closed.places(github.Replay(list(pages)), "o/r", 26, accounts or openers(Silent(self)))
+        return closed.places(github.Replay(list(pages)), "o/r", 26, accounts or openers(Silent(self), "o/r"))
 
     def test_a_threads_line_changed_by_a_later_push_reads_outdated_as_the_trial_recorded(self):
         # trials/P-88.json: A's line changed by the first push, B's moved down by the third, a force push last.
@@ -12091,7 +12092,8 @@ class Closed(unittest.TestCase):
         found = copy.deepcopy(exchanges("P-53")[3])
         found["response"].update(status=status)
         found["response"]["body"]["permission"] = level
-        return openers(github.Replay([found]))
+        found["request"]["call"] = found["request"]["call"].replace(canary(), "o/r", 1)
+        return openers(github.Replay([found]), "o/r")
 
     def test_a_thread_as_the_trial_recorded_reads_the_lines_and_commit_it_was_opened_on(self):
         # trials/P-88.json: A opened on line 3, B on line 8, both on the first head, and so read after every push.
@@ -12138,6 +12140,13 @@ class Closed(unittest.TestCase):
                 self.opened(self.PERSON, self.permission(status=status))
         with self.assertRaises(github.Unanswered):
             self.opened(self.PERSON, self.permission("maintainer-ish"))
+        # A login the read answers as another account, one renamed since, say, is no writer's.
+        with self.assertRaises(github.Unanswered):
+            self.opened(dict(self.PERSON, databaseId=MAINTAINER + 1), self.permission())
+
+    def test_an_opener_is_read_on_the_pull_requests_own_repo(self):
+        with self.assertRaises(ValueError):
+            closed.places(Silent(self), "o/r", 26, openers(Silent(self)))
 
     def test_a_commit_not_known_reads_none_and_one_malformed_skips_the_date(self):
         self.assertIsNone(self.opened(originalCommit=None)["opened_on"])
@@ -12154,6 +12163,9 @@ class Closed(unittest.TestCase):
                        {"comments": {"nodes": []}}, {"comments": {}}, {"comments": {"nodes": None}},
                        {"comments": None}, {"comments": {"nodes": ["x"]}}):
             self.skips(places_answer([dict(node, **change)]), msg=change)
+        for reply in ("PRRC_kwDOVFD6786", {}, {"id": ""}, {"id": 7}):
+            with self.assertRaises(github.Unanswered, msg=reply):
+                self.opened(self.PERSON, replyTo=reply)
         for field in ("replyTo", "author", "originalCommit"):
             bare = copy.deepcopy(node)
             del bare["comments"]["nodes"][0][field]

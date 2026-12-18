@@ -87,6 +87,7 @@ OPENED_ASKED = ("tests.test_adapters.Closed.test_a_permission_read_that_fails_sk
 OPENED_COMMIT = ("tests.test_adapters.Closed.test_a_commit_not_known_reads_none_and_one_malformed_skips_the_date",)
 OPENED_WHOLE = ("tests.test_adapters.Closed.test_a_new_field_left_out_or_malformed_skips_the_date",)
 OPENED_NO_LOGIN = ("tests.test_adapters.Closed.test_no_place_holds_an_openers_login",)
+OPENED_REPO = ("tests.test_adapters.Closed.test_an_opener_is_read_on_the_pull_requests_own_repo",)
 MUTANTS = [
     ("a thread's opening commit is not read", 'adapters/closed.py',
      '"opened_on": oid if commit is not None else None,', '"opened_on": None,', OPENED_TRIAL),
@@ -95,7 +96,7 @@ MUTANTS = [
     ('a person with no write access opens as human', 'adapters/closed.py',
      '["can_write"] else None', '["kind"] else None', OPENED_HUMAN),
     ("a Lens's App is matched by any id", 'adapters/closed.py',
-     'if (ident, kind) in accounts.lenses else None', 'if accounts.lenses else None', OPENED_LENS),
+     'accounts.lenses[(ident, kind)]} if (ident, kind) in accounts.lenses else None', 'next(iter(accounts.lenses.values()))} if accounts.lenses else None', OPENED_LENS),
     ('an unconfigured App opens as an App', 'adapters/closed.py',
      'if (ident, kind) in accounts.lenses else None', 'if (ident, kind) in accounts.lenses else {"kind": "app"}', OPENED_OTHER),
     ('the machine user opens as a person', 'adapters/closed.py',
@@ -105,9 +106,15 @@ MUTANTS = [
     ('a deleted opener skips the date', 'adapters/closed.py',
      '    if author is None:\n        return None\n', '    if author is None:\n        raise Unanswered("x")\n', OPENED_GONE),
     ('a reply first is read as the opener', 'adapters/closed.py',
-     '"opened_by": None if first["replyTo"] is not None else _opener(', '"opened_by": _opener(', OPENED_GONE),
+     '"opened_by": None if reply is not None else _opener(', '"opened_by": _opener(', OPENED_GONE),
+    ('a malformed reply is read as a reply', 'adapters/closed.py',
+     'if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):', 'if False:', OPENED_WHOLE),
+    ("an opener's login is not held to its id", 'adapters/closed.py',
+     '    if accounts.typed(login, ident) != "User":\n        raise Unanswered(', '    if False:\n        raise Unanswered(', OPENED_ASKED),
+    ("an opener's write access is read on any repo", 'adapters/closed.py',
+     '    if accounts.repo != repo:\n        raise ValueError(', '    if False:\n        raise ValueError(', OPENED_REPO),
     ('a failed permission read is settled as none', 'adapters/closed.py',
-     '    return {"kind": "human"} if accounts.actor({"login": login, "id": ident, "type": kind})["can_write"] else None\n', '    try:\n        return {"kind": "human"} if accounts.actor({"login": login, "id": ident, "type": kind})["can_write"] else None\n    except Unanswered:\n        return None\n', OPENED_ASKED),
+     '    seen = accounts.actor({"login": login, "id": ident, "type": kind})\n', '    try:\n        seen = accounts.actor({"login": login, "id": ident, "type": kind})\n    except Unanswered:\n        return None\n', OPENED_ASKED),
     ('a commit not known skips the date', 'adapters/closed.py',
      'if commit is not None and not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):', 'if not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):', OPENED_COMMIT),
     ('a commit that is no sha is read', 'adapters/closed.py',

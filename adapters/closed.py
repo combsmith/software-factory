@@ -91,6 +91,9 @@ def _place(node, accounts) -> tuple:
     first = first[0] if isinstance(first, list) and first else None
     if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
         return None
+    reply = first["replyTo"]
+    if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):
+        return None
     commit = first["originalCommit"]
     oid = commit.get("oid") if isinstance(commit, dict) else None
     if commit is not None and not (isinstance(oid, str) and pull.SHA.fullmatch(oid)):
@@ -98,7 +101,7 @@ def _place(node, accounts) -> tuple:
     return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"],
                    "original_line": node["originalLine"], "original_start": node["originalStartLine"],
                    "opened_on": oid if commit is not None else None,
-                   "opened_by": None if first["replyTo"] is not None else _opener(first["author"], accounts)}
+                   "opened_by": None if reply is not None else _opener(first["author"], accounts)}
 
 
 def _opener(author, accounts):
@@ -117,12 +120,19 @@ def _opener(author, accounts):
         return {"kind": "lens", "name": accounts.lenses[(ident, kind)]} if (ident, kind) in accounts.lenses else None
     if (ident, kind) == accounts.approver:     # the machine user is no person
         return None
-    return {"kind": "human"} if accounts.actor({"login": login, "id": ident, "type": kind})["can_write"] else None
+    seen = accounts.actor({"login": login, "id": ident, "type": kind})
+    # The permission read answers an account by the login asked; held to the thread's id, a login another account took
+    # since is no writer's.
+    if accounts.typed(login, ident) != "User":
+        raise Unanswered("a thread's opener answers as another account")
+    return {"kind": "human"} if seen["can_write"] else None
 
 
 def places(transport, repo: str, number: int, accounts):
     """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 0000), the
     opener read by `accounts`; None for more than are read."""
+    if accounts.repo != repo:
+        raise ValueError("an opener's write access is read on another repo")
     owner, _, name = repo.partition("/")
     found, after, total, cursors = {}, None, None, set()
     for _ in range(PAGES):
