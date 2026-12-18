@@ -1,4 +1,4 @@
-# 0000. A binary diff at odds with its counts is read twice before it settles
+# 2147. A binary diff at odds with its counts is read twice before it settles
 
 Status: accepted. 2026-12-17, the Solution Architect; issue 2097. Extends decision 2013, which stands as it is.
 

@@ -773,7 +773,7 @@ def _final(transport, repo: str, node: dict, merged: bool):
         if gone["status"] != 404:
             raise Unanswered("a diff not found whose compare answers %d" % gone["status"]) from None
         return None
-    # Its counts first: a diff at odds is read twice before either rule settles it (decision 0000).
+    # Its counts first: a diff at odds is read twice before either rule settles it (decision 2147).
     if read["complete"] is not True:
         again = pull.diff(transport, shaped, base, strict=True)
         if again["content_id"] != read["content_id"]:
