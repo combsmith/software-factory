@@ -1,4 +1,4 @@
-# 0000. Apply keeps the head it read only on the content admitted
+# 2201. Apply keeps the head it read only on the content admitted
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 2064. Writes the field decision 2153 reads.
 

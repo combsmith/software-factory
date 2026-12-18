@@ -2220,7 +2220,7 @@ class Job(unittest.TestCase):
         self.assertEqual(shared.errors(ended, "outcome"), [])
         return record, ended, calls
 
-    def test_a_record_keeps_the_head_read_only_on_the_content_admitted(self):  # issue 2064, decision 0000
+    def test_a_record_keeps_the_head_read_only_on_the_content_admitted(self):  # issue 2064, decision 2201
         # The commit apply read is kept where its read found the content admitted, written or refused.
         for over in ({}, {"refusing": True}, {"mint_refuses": "token_refused"}):
             record, ended, calls = self.go(result(), **over)
