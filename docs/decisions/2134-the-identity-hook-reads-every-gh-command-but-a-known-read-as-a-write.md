@@ -9,10 +9,12 @@ Status: accepted. 2026-12-17, the Solution Architect; issue 1949. Amends the Lim
 | What | Decided |
 |---|---|
 | An option before the verb | A command is a read only when every option before its verb is one of `GH_VALUED`. Another may take the next word, so `gh -X PUT api` is a write. |
-| Another host | A write that names a host other than github.com, by `--hostname`, `-R` (`HOST/OWNER/REPO`, a URL or `user@HOST:OWNER/REPO`), `GH_HOST`, `GH_REPO` a URL given as its argument (`gh pr comment URL`) or `gh repo`'s `HOST/OWNER/REPO` argument, refuses as `account_unreadable`. |
+| Another host | A write to a host other than github.com refuses as `account_unreadable`. The host is read from `--hostname`, `-R`, `GH_HOST`, `GH_REPO`, a URL argument, or `gh repo`'s `HOST/OWNER/REPO`. api.github.com and its kin are github.com. |
 | `gh auth` | Its status, switch, token and setup-git read, so the machine user can switch back; login, logout and refresh write. Beside a write it still refuses. |
 
-Limits: the hook is a helper (0041). A gh write given as text to a program it cannot read, such as xargs, still passes when its verb is not `pr`, `release` or `api`. A read not on the lists reads the account, and refuses as the machine user. Only a host the command or the environment names is read: not one taken from the checkout's git remote, nor one in a URL given after an option, which may be its value: `gh pr comment -b URL 7`. Another command's `HOST/OWNER/REPO` argument is not read, since it may be a branch: `gh pr comment a/b/c`. Nor is a host held in a variable the command does not set.
+It also closes a gap already on main: `gh api -fbody=x`, a field given its value attached, is a write.
+
+Limits: the hook is a helper (0041). A gh write given as text to a program it cannot read, such as xargs, passes when its verb is not `pr`, `release` or `api`. An unlisted read refuses as the machine user. Unread: a host from the checkout's git remote, from a variable the command does not set, or from a URL after an option (`gh pr comment -b URL 7`); another command's `HOST/OWNER/REPO` argument, which may be a branch.
 
 ## Why
 

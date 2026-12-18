@@ -2251,6 +2251,8 @@ class Identity(unittest.TestCase):
                         "gh alias set x 'pr comment'", "gh extension install o/r", "gh verb-gh-adds-later x",
                         "gh -X PUT api repos/o/r/pulls/7/merge", "gh --method=PUT api repos/o/r/pulls/7/merge",
                         "gh -R o/r api -X POST repos/o/r/issues", "gh api repos/o/r/issues -f title=x",
+                        "gh api repos/o/r/issues/7/comments -fbody=x", "gh api repos/o/r/issues/7/comments -Fbody=x",
+                        "gh api repos/o/r/issues/7/comments --raw-field=body=x",
                         # An option the hook does not know may take the next word: the verb after it is a write.
                         "gh --body status pr comment 7", "gh pr --body view comment 7", "gh -X GET api repos/o/r"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
@@ -2287,6 +2289,9 @@ class Identity(unittest.TestCase):
                                ("gh pr comment -R ghe.example:o/r 7 -b x", {}),
                                ("gh issue close https://ghe.example/o/r/issues/7", {}),
                                ("gh repo edit ghe.example/o/r --description x", {}),
+                               ("gh repo delete git@ghe.example:o/r --yes", {}),
+                               ("gh api -X POST https://evilgithub.com/repos/o/r/issues -f title=x", {}),
+                               ("gh pr comment -R github.com.evil/o/r 7 -b x", {}),
                                ("gh api -X POST https://ghe.example/api/v3/repos/o/r/issues -f title=x", {}),
                                ("gh pr create -R ghe.example/o/r --title t --body b --head topic", {}),
                                ("gh pr comment 7 -b x", {"GH_HOST": "ghe.example"}),
@@ -2299,6 +2304,9 @@ class Identity(unittest.TestCase):
                                ("gh pr comment https://github.com/o/r/pull/7 -b x", {}),
                                ("gh pr comment -b https://ghe.example/x 7", {}),
                                ("gh repo edit o/r --description x", {}), ("gh pr comment ghe.example/a/b -b x", {}),
+                               ("gh api -X POST https://api.github.com/repos/o/r/issues -f title=x", {}),
+                               ("gh pr comment -R https://www.github.com/o/r 7 -b x", {}),
+                               ("gh gist delete https://gist.github.com/u/abc", {}),
                                ("gh pr comment 7 -b x", {"GH_HOST": "github.com", "GH_REPO": "o/r"}),
                                ("gh pr view -R ghe.example/o/r 7", {}), ("gh pr view 7", {"GH_HOST": "ghe.example"})):
             self.assertEqual(self.codes(command, **extra), "", command)

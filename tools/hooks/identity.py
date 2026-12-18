@@ -588,7 +588,7 @@ def _gh_kind(words: list) -> str:
                 i += 1
                 value = words[i] if i < len(words) else ""
             method = value.upper()
-        elif option in ("-f", "-F", "--field", "--raw-field", "--input"):
+        elif option in ("-f", "-F", "--field", "--raw-field", "--input") or option[:2] in ("-f", "-F"):     # -fbody=x
             fields = True
         i += 1
     method = method or ("POST" if fields else "GET")
@@ -686,8 +686,9 @@ def _hosts(words: list, env: dict) -> set:
     given = [w for k, w in enumerate(words) if k and not w.startswith("-") and not (
         words[k - 1].startswith("-") and "=" not in words[k - 1])]
     found = GH_REPO_HOST.match(" ".join(given[1 if given[:1] == ["api"] else 2:][:1]))
-    hosts.append(found and (found.group(1) or given[:1] == ["repo"] and found.group(3)) or "")
-    return {host.lower() for host in hosts if host}
+    hosts.append(found and (found.group(1) or given[:1] == ["repo"] and (found.group(2) or found.group(3))) or "")
+    # gh reads a host of github.com's own, api.github.com or gist.github.com, as github.com.
+    return {"github.com" if host.lower().endswith(".github.com") else host.lower() for host in hosts if host}
 
 
 def _positional(words: list) -> list:
