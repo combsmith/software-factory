@@ -91,7 +91,7 @@ def _place(node, accounts) -> tuple:
     first = first[0] if isinstance(first, list) and len(first) == 1 else None
     if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
         return None
-    if first["replyTo"] is not None:     # a first comment replies to none GitHub still holds (P-108): not read whole
+    if first["replyTo"] is not None:     # never trialled: P-108 read null once the parent was deleted
         return None
     commit = first["originalCommit"]
     oid = commit.get("oid") if isinstance(commit, dict) else None

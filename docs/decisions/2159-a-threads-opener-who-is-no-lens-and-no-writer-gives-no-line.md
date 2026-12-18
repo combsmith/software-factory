@@ -7,16 +7,16 @@ Status: accepted. 2026-12-18, the Solution Architect; issue 2062. Extends decisi
 | What | Decided |
 |---|---|
 | The read | The threads query also reads each thread's opening lines and, from the first comment still held, its commit, whether it replies, and its author's type and id. |
-| The opener | A person with write access is `human`; a configured Lens's App, by id and type, is that Lens. Anyone else, the machine user among them, gives no line (design 3.3, 8.7). |
-| The login | The login only asks the permission read. It is never returned and never compared (decision 0005). |
-| Settled | A deleted author; a type other than User or Bot; a null opening commit, whose commit is none, or line; a deleted opening comment, which no read shows: the reply left first reads as the opener (P-108). |
-| Transient | A first comment that replies, untrialled; a field left out or malformed; a commit that is no full sha; a permission read that answers another id or type, or fails, a 404 among them. |
+| The opener | A person with write access is `human`; a configured Lens's App, by id and type, is that Lens. Anyone else, the machine user too, gives no line (design 3.3, 8.7). |
+| The login | The login only asks the permission read; it is never returned or compared (decision 0005). |
+| Settled | A deleted author; a type other than User or Bot; a null opening commit, whose commit is none, or line; a deleted opening comment: the reply left first is the opener (P-108). |
+| Transient | A first comment that replies; a field left out or malformed; a commit that is no full sha; a permission read that answers another id or type, or fails, a 404 among them. |
 
-`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines is read as before, with no location. Write access is read at the run. A permission 404 that never clears skips that date always. An App with a person's token reads as them. A thread whose opening comment was deleted is its first remaining reply's author's, since GitHub keeps no link (P-108; decisions 0067, 0069). A thread a read Run recorded is that Run's, whatever its place says. P-108 read no outdated thread or deleted reply.
+`adapters/closed.py` `places` holds the exact form. Limits: a thread of several lines has no location. Write access is read at the run. A permission 404 that never clears, or a first comment that replies, both untrialled, skip that date always. An App with a person's token reads as them. The opener holds only while the opening comment stands: whoever opened a thread can give it to the first account that replied (P-108; decisions 0067, 0069). A thread a read Run recorded is that Run's, whatever its place says (waiting on issue 2062). P-108 read no outdated thread or deleted reply, nor a reply by a person or an App.
 
 ## Why
 
-A Finding no Lens opened needs where and by whom. Its opener decides whose it is: only configured accounts, or people who can write, are kept. P-88 and P-88.existing ground the lines and commit across pushes; P-49 the author's type and id; P-53 the permission read; P-108 the query as one and the reply read as opener.
+A Finding no Lens opened needs where and by whom; its opener decides whose it is. P-88 and P-88.existing ground the lines and commit across pushes; P-49 the author's type and id; P-53 the permission read; P-108 the query and the reply as opener.
 
 ## Boundaries
 
@@ -28,7 +28,7 @@ A Finding no Lens opened needs where and by whom. Its opener decides whose it is
 | An unconfigured App and the machine user are none | `tests/test_adapters.py::Closed.test_an_unconfigured_app_and_the_machine_user_open_as_none`, `adapters/closed.py`; mutant: "the machine user opens as a person" |
 | A deleted author is none and writes the date | `tests/test_adapters.py::Closed.test_a_deleted_author_opens_as_none_and_the_date_is_written`, `adapters/closed.py`; mutant: "a deleted opener skips the date" |
 | A first comment that replies skips the date | `tests/test_adapters.py::Closed.test_a_first_comment_that_replies_skips_the_date`, `adapters/closed.py`; mutant: "a first comment that replies is read" |
-| A reply left first by a deleted comment reads as the opener, on the thread's commit | `tests/test_adapters.py::Closed.test_a_reply_left_first_by_a_deleted_comment_reads_as_the_opener_as_the_trial_recorded`, `adapters/closed.py`; mutant: "a Bot's reply left first is read as no opener" |
+| A reply left first by a deleted comment reads as the opener, on the thread's commit | `tests/test_adapters.py::Closed.test_a_reply_left_first_by_a_deleted_comment_reads_as_the_opener_as_the_trial_recorded`, `adapters/closed.py`; mutant: "a first comment that replies to none is read as no opener" |
 | A failed permission read skips the date | `tests/test_adapters.py::Closed.test_a_permission_read_that_fails_skips_the_date`, `adapters/closed.py`; mutant: "a failed permission read is settled as none" |
 | A login answering another id or type skips the date | `tests/test_adapters.py::Closed.test_a_permission_read_that_fails_skips_the_date`, `adapters/closed.py`; mutant: "an opener's login answering as another type is read" |
 | Write access is read on the pull request's own repo alone | `tests/test_adapters.py::Closed.test_an_opener_is_read_on_the_pull_requests_own_repo`, `adapters/closed.py`; mutant: "an opener's write access is read on any repo" |

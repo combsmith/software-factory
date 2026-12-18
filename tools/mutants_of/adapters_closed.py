@@ -96,9 +96,8 @@ KEPT = ("tests.test_adapters.PushedLines.test_a_head_the_record_keeps_is_the_run
 MUTANTS = [
     ("a thread's opening commit is not read", 'adapters/closed.py',
      '"opened_on": oid,', '"opened_on": None,', OPENED_TRIAL),
-    ("a Bot's reply left first is read as no opener", 'adapters/closed.py',
-     '"opened_by": _opener(first["author"], accounts)}',
-     '"opened_by": None if first["author"]["__typename"] == "Bot" else _opener(first["author"], accounts)}', OPENED_LEFT),
+    ("a first comment that replies to none is read as no opener", 'adapters/closed.py',
+     '"opened_by": _opener(first["author"], accounts)}', '"opened_by": None}', OPENED_LEFT),
     ("a thread's opening line is read as its line on the head", 'adapters/closed.py',
      '"original_line": node["originalLine"],', '"original_line": line,', OPENED_TRIAL),
     ('a person with no write access opens as human', 'adapters/closed.py',
