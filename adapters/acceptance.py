@@ -33,9 +33,8 @@ so none is bound yet.
 It is bound by the Run that opened it as well (issue 342): the opening Run's own `applied/1` names the pull request in
 its `open_pull_request` Effect (`adapters/applied.opened`). Where a Run names it, the Run's issue and the branch's must
 agree; two Runs that name it, a Run of another issue that names it, or any opening Run that cannot be read or has not
-finished, of whatever issue, leave it not read whole. Where none names it, the branch alone binds it: the writer,
-`apply`'s open Effect, lands in slice 2 with push, and once it does a pull request no Run names is not whole
-(decision 0097).
+finished, of whatever issue, leave it not read whole. Where none names it, it is not read whole either: `apply`'s
+open Effect records every opening (decision 0097).
 """
 from __future__ import annotations
 
@@ -178,7 +177,7 @@ def bound(pull: dict, opener, opened=None):
     the App that opens the Factory's pull requests, authored it; None where another account did, or no Role opens one;
     False where it cannot be read whole: the opener's on a branch of another shape or another repo, or, with the opener
     untold, any pull request on a branch of the Factory's shape, or where `opened`, what the opening Runs recorded, is
-    not whole for it or names it for another issue, or twice."""
+    not whole for it, or names it for another issue, twice, or not at all."""
     if opener is None:
         return None
     head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
@@ -198,7 +197,7 @@ def bound(pull: dict, opener, opened=None):
     if not isinstance(opened, dict) or opened.get("whole") is not True or opened.get("unreadable"):
         return False
     named = opened.get("named", {}).get(pull.get("number"), [])
-    if len(named) > 1 or any(served != issue for _, served in named):
+    if len(named) != 1 or any(served != issue for _, served in named):
         return False
     return issue
 
