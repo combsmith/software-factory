@@ -117,7 +117,7 @@ MUTANTS = [
      '        if False:\n            problems.append("%s maps to a permission and no App holds it;', ('tests.test_tools.Apps.test_a_write_need_no_app_holds_is_caught',)),
     # Issue 1955: administration at write could change the repo's settings and rulesets.
     ("an App may hold administration at write", "tools/check_apps.py",
-     'READ_ONLY = ("administration",)', "READ_ONLY = ()", ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
+     '    "administration": "changes the repo\'s settings and rulesets",\n', "", ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
     ("administration at read is refused and at write passes", "tools/check_apps.py",
      'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":',
      'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "read":', ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
@@ -127,4 +127,10 @@ MUTANTS = [
     ("a grant of administration that is not an object raises", "tools/check_apps.py",
      'if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":',
      'if name in READ_ONLY and grant.get("level") == "write":', ("tests.test_tools.Apps.test_no_app_may_hold_administration_at_write_and_any_may_at_read",)),
+    # Issue 2074: actions_variables at write sets or clears the Pause and the release switch.
+    ("an App may hold actions_variables at write", "tools/check_apps.py",
+     '    "actions_variables": "sets or clears the Pause and the release switch",\n', "", ("tests.test_tools.Apps.test_no_app_may_hold_actions_variables_at_write_and_any_may_at_read",)),
+    ("actions_variables is refused at read as at write", "tools/check_apps.py",
+     'NEVER = ("workflows", "security_events")', 'NEVER = ("workflows", "security_events", "actions_variables")',
+     ("tests.test_tools.Apps.test_no_app_may_hold_actions_variables_at_write_and_any_may_at_read",)),
 ]

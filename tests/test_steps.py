@@ -460,28 +460,30 @@ class Reader(unittest.TestCase):
         self.assertEqual(json.loads(kept["texts.json"]), [
             {"id": "finding:" + fid("PRRT_kw7"), "by": LENS, "body": "What it said on PRRT_kw7."},
             {"id": "finding:" + fid("PRRT_kw14"), "by": LENS, "body": "What it said on PRRT_kw14."}, ISSUE_TEXT])
-        # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact.
-        dropped = support.thread("PRRT_kw15", resolved=True, ruling=None, dropped=True, at="2026-10-11T11:00:00Z")
+        # A thread its Lens's later review said nothing of is open, and shown (issue 856); an arriving mark is no fact,
+        # nor the word dropped (issue 1970).
+        silent = support.thread("PRRT_kw15", resolved=True, ruling=None, at="2026-10-11T11:00:00Z")
         later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
         later["item"] = dict(later["item"], number=42)
         all_three = [fid("PRRT_kw7"), fid("PRRT_kw14"), fid("PRRT_kw15")]
-        for last, runs in ((dropped, [later]), (dropped, []), (dict(dropped, superseded=True), [later])):
+        for last, runs in ((silent, [later]), (silent, []), (dict(silent, superseded=True), [later]),
+                           (dict(silent, dropped=True), [later])):
             code, printed, files, kept, calls = self.go(threads=threads + [last], runs=runs)
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three), printed)
             self.assertIn({"id": "finding:" + all_three[2], "by": LENS, "body": "What it said on PRRT_kw15."},
                           json.loads(kept["texts.json"]))
         # Marks that cannot be made are none, and each arriving mark is dropped all the same (issue 1971); the facts are
         # written as they came, and a thread the Kernel cannot read still shows none.
-        other = support.thread("PRRT_kw16", resolved=True, ruling=None, dropped=True, at="2026-10-11T11:30:00Z")
+        other = support.thread("PRRT_kw16", resolved=True, ruling=None, at="2026-10-11T11:30:00Z")
         for mark in ({}, {"superseded": True}):
-            given = threads + [dict(dropped, **mark), dict(other, **mark)]
+            given = threads + [dict(silent, **mark), dict(other, **mark)]
             arrived = copy.deepcopy(given)
             with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
                 code, printed, files, kept, calls = self.go(threads=given, runs=[later])
             self.assertEqual((code, json.loads(kept["findings.json"])), (0, all_three + [fid("PRRT_kw16")]), printed)
             self.assertEqual(json.loads(kept["facts.json"])["threads"], arrived)
         with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
-            code, printed, files, kept, calls = self.go(threads=[None, dict(dropped, superseded=True)], runs=[later])
+            code, printed, files, kept, calls = self.go(threads=[None, dict(silent, superseded=True)], runs=[later])
         self.assertEqual((code, json.loads(kept["findings.json"])), (0, []), printed)
         # With none to show, nothing is asked of the texts port for it.
         self.assertNotIn("findings", self.go(threads=threads[1:3])[4])
@@ -823,7 +825,7 @@ def files(lens, data, digest=None) -> dict:
 
 class Apply(unittest.TestCase):
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
-           advice=None, linked=False):
+           advice=None, linked=False, linked_folder=False):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": []}
 
         def from_key(app, repo, wanted, key, now, connect):
@@ -862,10 +864,13 @@ class Apply(unittest.TestCase):
                 unittest.mock.patch.object(passes, "find", find), \
                 unittest.mock.patch.object(apply_step.apply, "job", recorded):
             if result is not None:
-                os.mkdir(os.path.join(d, "result"))
-                pathlib.Path(d, "elsewhere.json" if linked else "result/result.json").write_bytes(result)
+                folder = "real" if linked_folder else "result"
+                os.mkdir(os.path.join(d, folder))
+                pathlib.Path(d, "elsewhere.json" if linked else folder + "/result.json").write_bytes(result)
                 if linked:
                     os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "result", "result.json"))
+                if linked_folder:
+                    os.symlink(os.path.join(d, "real"), os.path.join(d, "result"))
             if isinstance(advice, dict):
                 os.mkdir(os.path.join(d, "advice"))
                 for name, data in advice.items():
@@ -1241,6 +1246,9 @@ class Apply(unittest.TestCase):
             self.assertIsNone(calls["job"][0][1], len(said))
         # Nor is a link at the Result's name followed.
         _, _, _, calls = self.go({"RUN_DIGEST": digest}, result=data, linked=True)
+        self.assertIsNone(calls["job"][0][1])
+        # Nor is the Result read from a folder that is a link, as `verify` reads none.
+        _, _, _, calls = self.go({"RUN_DIGEST": digest}, result=data, linked_folder=True)
         self.assertIsNone(calls["job"][0][1])
         # A pull request that changed while it was read again is a change under the Run; one that cannot be read, not.
         staged = github.Unanswered("no answer")

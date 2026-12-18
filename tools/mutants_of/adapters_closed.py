@@ -71,6 +71,12 @@ WALK_BOUND = ("tests.test_adapters.ClosedWalk.test_the_fiftieth_page_is_read_and
 WALK_ONCE = ("tests.test_adapters.ClosedWalk.test_each_date_of_a_run_is_taken_from_one_walk_back_to_the_oldest",)
 WALK_PAST = ("tests.test_adapters.ClosedWalk.test_past_its_bound_the_dates_the_walk_read_past_are_whole_and_the_rest_past_bound",)
 WALK_ITEM = ("tests.test_adapters.ClosedWalk.test_an_item_that_may_yet_be_read_skips_its_own_date_alone",)
+# Issue 2002: each Run's head, its landed check run's commit (P-90); settled None where it landed none (decision 2068).
+POSTED_ON = ("tests.test_adapters.PushedLines.test_a_runs_head_is_its_landed_check_runs_commit_as_the_trial_read_it",)
+NO_CHECK_RUN = ("tests.test_adapters.PushedLines.test_a_run_that_landed_no_check_run_has_its_head_settled_as_none",)
+CHECK_RUN_SKIPS = ("tests.test_adapters.PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date",)
+ANNOTATED = ("tests.test_adapters.PushedLines.test_an_annotated_runs_head_settled_as_none_skips_the_date",)
+LATER_NONE = ("tests.test_adapters.PushedLines.test_a_later_run_that_posted_no_check_run_maps_nothing",)
 MUTANTS = [
     ("a thread's outdated mark is read as never set", 'adapters/closed.py',
      'return ident, {"outdated": outdated,', 'return ident, {"outdated": False,', TRIAL),
@@ -293,9 +299,9 @@ MUTANTS = [
     ("a removed line is read as unchanged", 'adapters/closed.py',
      'changed, o = changed or start <= o <= end, o + 1', 'o = o + 1', HUNKS),
     ("the next Run of another Lens is read as the annotation's", 'adapters/closed.py',
-     'if r["lens"] == run["lens"]\n                      and r["content_id"]', 'if r["content_id"]', NEXT),
+     'if r["lens"] == run["lens"]\n                  and r["content_id"]', 'if r["content_id"]', NEXT),
     ("a re-run on the same content is read as the next content", 'adapters/closed.py',
-     '\n                      and r["content_id"] != run["content_id"]), None)', '), None)', CONTENT),
+     '\n                  and r["content_id"] != run["content_id"]), None)', '), None)', CONTENT),
     ("a later Run of unread content is answered against", 'adapters/closed.py',
      ' or after["content_id"] is None or run', ' or run', CONTENT),
     ("an annotation of unread content is answered", 'adapters/closed.py',
@@ -682,4 +688,41 @@ MUTANTS = [
      '        shown = shown and {"findings": _owned(shown)}\n', '', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
     ("a Finding not the Run's is given answers", 'adapters/closed.py',
      'notes = [f for f in _owned(run["applied"]) if', 'notes = [f for f in (run["applied"] or {}).get("findings", ()) if', ("tests.test_adapters.PushedLines.test_an_annotation_not_its_runs_own_is_left_out_and_overwrites_nothing",)),
+    ("a check run named twice by one Run is read twice", 'adapters/closed.py',
+     'keys = dict.fromkeys(e["key"]', 'keys = list(e["key"]', POSTED_ON),
+    ("a check run that failed or was refused is read as landed", 'adapters/closed.py',
+     'LANDED = ("applied", "already_applied")', 'LANDED = ("applied", "already_applied", "failed", "refused")',
+     NO_CHECK_RUN),
+    ("a check run not read whole is settled as no head", 'adapters/closed.py',
+     '        raise Unanswered("the check run %s was not read whole" % key)', '        return None', CHECK_RUN_SKIPS),
+    ("an annotated Run's head settled as none maps nothing", 'adapters/closed.py',
+     '        if heads.get(run["run"]) is None:', '        if False:', ANNOTATED),
+    ("a later Run that posted no check run skips the date", 'adapters/closed.py',
+     'found = None if heads.get(after["run"]) is None else pushed(', 'found = pushed(', LATER_NONE),
+    ("a later Run's head absent is read as settled", 'adapters/closed.py',
+     'if run["run"] not in heads or after["run"] not in heads:', 'if run["run"] not in heads:', NO_HEAD),
+    ("every Run's head is read, compared or not", 'adapters/closed.py',
+     'for run in (read[at], after) if after is not None else ():', 'for run in (read[at], after) if after else read[at:at + 1]:',
+     POSTED_ON),
+    ("a Run compared twice has its head read twice", 'adapters/closed.py',
+     '            if run["run"] in out:\n                continue\n', '', POSTED_ON),
+    ("a check run already applied is read as not landed", 'adapters/closed.py',
+     'LANDED = ("applied", "already_applied")', 'LANDED = ("applied",)', POSTED_ON),
+    ("two check runs of one Run on one head skip the date", 'adapters/closed.py',
+     '            if len(found) > 1:', '            if len(keys) > 1:', POSTED_ON),
+    ("a check run's commit is not asked for", 'adapters/closed.py',
+     '... on CheckRun { id checkSuite { commit { oid } } }', '... on CheckRun { id }', POSTED_ON),
+    ("an annotation on a check run that did not land is the Run's own", 'adapters/closed.py',
+     '              if e["type"] == "create_check_run" and e["state"] in LANDED}', '              if e["type"] == "create_check_run"}',
+     NO_CHECK_RUN),
+    ("a Run's check runs on three heads give one", 'adapters/closed.py',
+     '            if len(found) > 1:', '            if len(found) == 2:', CHECK_RUN_SKIPS),
+    ("a check run's answer with no id is read as its own", 'adapters/closed.py',
+     'or node.get("id") != key', 'or node.get("id", key) != key', CHECK_RUN_SKIPS),
+    ("a check run's commit of 40 characters not hex is read", 'adapters/closed.py',
+     'not pull.SHA.fullmatch(oid)', 'len(oid) != 40', CHECK_RUN_SKIPS),
+    ("the read asks for no id", 'adapters/closed.py',
+     '... on CheckRun { id checkSuite', '... on CheckRun { checkSuite', POSTED_ON),
+    ("an item's Runs are given no heads", 'adapters/closed.py',
+     'later(transport, repo, runs, read, posted_on(transport, read))', 'later(transport, repo, runs, read, {})', UNFLOORED),
 ]

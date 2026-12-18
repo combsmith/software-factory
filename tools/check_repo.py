@@ -213,7 +213,7 @@ PIN = "config/harness.json"
 # `readers.<lens>.deployment`.
 READERS, READER_PINS = "readers", ("model", "deployment")
 # A pin is a full id, as `schemas/harness.schema.json` holds it; any other string pins nothing.
-PIN_FORM = re.compile(r"claude-[a-z]+(-[0-9]+)+")
+PIN_FORM = re.compile(r"(?=.{1,128}$)claude-[a-z]+(-[0-9]+)+")
 PIN_COPIES = re.compile(r"\A(config/harness|examples/invalid/harness\.[a-z0-9-]+)\.json\Z")
 TEXT = {".py", ".json", ".md", ".yml", ".yaml", ".txt", ".toml", ".cfg", ""}
 # The shape of a credential. A secret is referred to by its name, never by its value. This is a

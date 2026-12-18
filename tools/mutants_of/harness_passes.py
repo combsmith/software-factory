@@ -95,4 +95,17 @@ MUTANTS = [
      '"read_head": False, "structure": False}', '"read_head": False, "structure": True}', ('tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was',)),
     ("a structure switch harness/1 refuses is read", 'harness/passes.py',
      '           "structure": lambda v: v is True or v is False}', '           "structure": lambda v: True}', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+    # Issue 2087: a sum past result/1's most is unknown.
+    ("a joined review counts a sum past its most", 'harness/passes.py',
+     '        usage[name] = None if usage[name] is None or usage[name] > MOST[name] else usage[name]\n', '',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
+    ("a joined review counts a sum one past its most", 'harness/passes.py',
+     'dict.fromkeys(SUMMED[:5], 10 ** 9),', 'dict.fromkeys(SUMMED[:5], 10 ** 9 + 1),',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
+    ("a joined review counts a cost one past its most", 'harness/passes.py',
+     '"cost_usd": 100000, "seconds"', '"cost_usd": 100001, "seconds"',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
+    ("a joined review's cost is summed unrounded", 'harness/passes.py',
+     '        usage[name] = round(usage[name], 6) if name == "cost_usd" and usage[name] is not None else usage[name]\n', '',
+     ('tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule',)),
 ]

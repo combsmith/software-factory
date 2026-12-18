@@ -48,6 +48,8 @@ SCHEMAS = {p.name[: -len(".schema.json")]: json.loads(p.read_text())
            for p in sorted((ROOT / "schemas").glob("*.schema.json"))}
 DISPATCHES = {"dispatch_run": "run", "dispatch_approval": "approval", "dispatch_queue": "queue", "dispatch_successor": "poller"}
 REFUSED = {401, 403}
+# The code of a write the credential was refused for: every later write on it is refused the same.
+TOKEN_REFUSED = "token_refused"
 TITLE = "Factory alerts"
 FIRST_LINE = "The Factory's alerts, as a pass of its own found them: codes alone, and nothing from outside the Factory."
 CAUSE = re.compile(r"- `([a-z_]{1,60})`")

@@ -262,4 +262,9 @@ MUTANTS = [
     ("an annotation adoption is taken from a Result not held", 'harness/apply_step.py',
      '        if taken is not None and kept is not None:\n            kept[lens] = taken\n',
      '        if kept is not None and data is not None:\n            kept[lens] = taken or json.loads(data)\n', ('tests.test_steps.Apply.test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held',)),
+    # Issue 2089: only the linked-folder case of the test kills it, as for `verify` (issue 2042).
+    ('apply reads the Result through a linked folder', 'harness/apply_step.py',
+     '    data = steps.bounded(base, found, "result.json"',
+     '    data = steps.bounded(base, os.path.relpath(steps.inside(base, found), os.path.realpath(str(base))), "result.json"',
+     ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
 ]

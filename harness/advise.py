@@ -279,7 +279,9 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
         body = answer.get("body")
-        if isinstance(body, dict) and body.get("model", told["model"]) != told["model"]:
+        # An ended answer that names no model is not shown to be the pinned one's, whatever its reason (issue 2083).
+        named = None if advice.has_ended(told, answer) else told["model"]
+        if isinstance(body, dict) and body.get("model", named) != told["model"]:
             sent.append(ANOTHER)    # any answer, ended or not: no prices for it
         return answer
 
@@ -454,6 +456,10 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     # Once the step has closed, under `gate`, no Result is written and no request begun: what it handed on is all.
     gate, closed = threading.Lock(), threading.Event()
 
+    def said(cost: dict) -> None:     # the output first: a step stopped between hands apply the later cost
+        hand_cost(env, cost)
+        replace(made, unasked.COST, cost)
+
     def reached(host, secret, seconds):
         if closed.is_set():
             raise OSError("the step has closed")
@@ -503,7 +509,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         if asking:
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             reserved[0] = 2 * len(asking)
-            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
+            said(dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
         def lane(members: list) -> None:
             running.append(members)
             try:
@@ -532,8 +538,6 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
-            if result["reason"] == "not_the_model":
-                spent[2] = None     # another model's prices: no bound
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             with gate:
@@ -586,17 +590,29 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             counted(sent, usage, reader, bool(finished)) for sent, usage, reader in list(ledger)])
         if running and reserved[0]:
             cost = dict(cost_of(run, attempt, release, []), asks=reserved[0], cost_usd=None)
-        replace(made, unasked.COST, cost)
+        said(cost)
     return written
+
+
+def hand_cost(env: dict, cost: dict) -> None:
+    """The cost as the step's output `cost`, before each write of the file; `apply` uploads the last over the job's
+    `advice-cost` (issue 1846). One not written, or none in a workflow, raises: no reader is asked."""
+    if env.get("GITHUB_ACTIONS") == "true" and not env.get("GITHUB_OUTPUT"):
+        raise OSError("no output to hand the cost on")
+    output_of(env, "cost", cost)
+
+
+def output_of(env: dict, name: str, value) -> None:
+    output = env.get("GITHUB_OUTPUT")
+    if isinstance(output, str) and output:
+        with open(output, "a", encoding="utf-8") as f:
+            f.write("%s=%s\n" % (name, json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)))
 
 
 def hand_on(env: dict, written: list) -> None:
     """Each Result's digest by its Lens as the step's output `digests`, one line of JSON, where the step has outputs:
     a Result is then held to a digest that left the job by its outputs, not by the folder (issue 934)."""
-    output = env.get("GITHUB_OUTPUT")
-    if isinstance(output, str) and output:
-        with open(output, "a", encoding="utf-8") as f:
-            f.write("digests=%s\n" % json.dumps(dict(written), separators=(",", ":"), sort_keys=True))
+    output_of(env, "digests", dict(written))
 
 
 def main(argv: list, env: dict) -> int:

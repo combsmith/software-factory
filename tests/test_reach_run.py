@@ -208,6 +208,22 @@ class Select(unittest.TestCase):
             self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_lasts.py",), {"tests/test_lasts.py": {11}}),
                              ["tests.test_lasts.Last"])
 
+    def test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole(self):  # issue 2108
+        # `SHARED = 1` at line 7, between First and Mid, is removed with Mid's header changed, or lines added to First.
+        base = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
+                "class Mid(unittest.TestCase):\n    def test_m(self):\n        pass\n\n\n"
+                "class Uses(unittest.TestCase):\n    def test_u(self):\n        self.assertEqual(SHARED, 1)\n")
+        header = "diff --git a/tests/test_folded.py b/tests/test_folded.py\n--- a/tests/test_folded.py\n+++ b/tests/test_folded.py\n"
+        for hunk, head in (("@@ -7,2 +7 @@\n-SHARED = 1\n-class Mid(unittest.TestCase):\n+class Mid(unittest.TestCase):  # m\n",
+                            base.replace("class Mid(unittest.TestCase):", "class Mid(unittest.TestCase):  # m")),
+                           ("@@ -7 +7 @@\n-SHARED = 1\n+        pass\n", base.replace("class Mid", "        pass\nclass Mid")),
+                           # A removal replaced by more lines than it removed touches its sides too.
+                           ("@@ -7 +7,2 @@\n-SHARED = 1\n+        pass\n+        pass\n",
+                            base.replace("class Mid", "        pass\n        pass\nclass Mid"))):
+            with self.subTest(hunk=hunk[:13]), tree({"tests/test_folded.py": head}) as at:
+                lines = reach_run.touched(header + hunk)
+                self.assertEqual(reach_run.select(pathlib.Path(at), ("tests/test_folded.py",), lines), ["tests.test_folded"])
+
     def test_a_removal_between_two_adjacent_classes_runs_the_module_whole(self):
         # A removed `SHARED = 1` stood between First and Mid; Uses reads it. The diff touches lines 6 and 7.
         adjacent = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_f(self):\n        pass\n"
@@ -225,6 +241,86 @@ class Select(unittest.TestCase):
         with tree({"tests/test_adjacent.py": adjacent.replace("class First", "class Mid")}) as at:
             self.assertEqual(reach_run.select(pathlib.Path(at), changed, {"tests/test_adjacent.py": {6, 7}}),
                              ["tests.test_adjacent"])
+
+    def test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one(self):  # issue 2107
+        low = "import unittest\n\n\nclass Low(unittest.TestCase):\n    def test_low(self):\n        self.assertTrue(self.PATH)\n"
+        # The later binding of `Low`, in a function, is a class that is no TestCase, in a module named before the
+        # TestCase's or after it.
+        for package in ("pkg", "zpkg"):
+            sub = ("from tests.test_low import Low\n\n\nclass Sub(Low):\n    PATH = 'config/sub.json'\n\n\n"
+                   "def later():\n    from %s.other import Low\n    return Low\n" % package)
+            files = {"tests/test_low.py": low, "tests/test_sub.py": sub, package + "/other.py": "class Low:\n    pass\n"}
+            with self.subTest(package=package), tree(files) as at:
+                self.assertEqual(reach_run.select(pathlib.Path(at), ("config/sub.json",), {}), ["tests.test_sub.Sub"])
+        # A module bound alone to a base's name in another scope is no class: abc.ABC stays the base of a mixin.
+        for module in ("abc", "unittest"):
+            mixin = ("import unittest\nfrom abc import ABC\n\n\ndef helper():\n    import %s as ABC\n    return ABC\n\n\n"
+                     "class Mixin(ABC):\n    def test_it(self):\n        pass\n\n\nclass Concrete(Mixin, unittest.TestCase):\n"
+                     "    pass\n" % module)
+            with self.subTest(module=module):
+                self.assertEqual(reach_run._cases({"tests/test_mixin.py": ast.parse(mixin)})[0],
+                                 {("tests/test_mixin.py", "Concrete")})
+
+    def test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files(self):  # issue 2107
+        # A's base is test_b's TestCase or, through a function never called, test_c's Base, which derives from A.
+        a = ("def later():\n    from tests.test_c import Base\n    return Base\n\n\n"
+             "if True:\n    from tests.test_b import Base\n\n\nclass A(Base):\n    def test_a(self):\n        pass\n")
+        b = "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n"
+        c = "from tests.test_a import A\n\n\nclass Base(A):\n    def test_c(self):\n        pass\n"
+        # Or the TestCase is A's other base, and test_b's Base a mixin that brings A its test later.
+        mixed = (a.replace("class A(Base):\n    def test_a(self):\n        pass\n", "class A(Base, unittest.TestCase):\n"
+                           "    pass\n").replace("if True:", "import unittest\n\n\nif True:"),
+                 "class Base:\n    def test_b(self):\n        pass\n", c.replace("def test_c", "def helper"))
+        for a, b, c in ((a, b, c), mixed):
+            files = {"tests/test_a.py": a, "tests/test_b.py": b, "tests/test_c.py": c}
+            rels = list(files)
+            for order in [rels[n:] + rels[:n] for n in range(3)] + [(rels[n:] + rels[:n])[::-1] for n in range(3)]:
+                with self.subTest(a=a, order=order):
+                    cases, _ = reach_run._cases({rel: ast.parse(files[rel]) for rel in order})
+                    self.assertEqual(cases, {("tests/test_a.py", "A"), ("tests/test_c.py", "Base")})
+
+    def test_a_base_named_in_more_scopes_than_are_read_may_be_a_case(self):  # issue 2107
+        for scopes, case in ((reach_run.BINDINGS, False), (reach_run.BINDINGS + 1, True)):
+            text = "".join("def f%d():\n    from unittest.m%d import Mixin\n\n\n" % (n, n) for n in range(scopes))
+            with self.subTest(scopes=scopes):
+                cases, bases = reach_run._cases({"tests/test_many.py": ast.parse(
+                    text + "class Many(Mixin):\n    def test_it(self):\n        pass\n")})
+                self.assertEqual(cases, {("tests/test_many.py", "Many")} if case else set())
+                self.assertEqual(len(bases[("tests/test_many.py", "Many")]), 1 if case else scopes)
+        # Past them, a module of the tree named still carries its tests to a class that has none of its own, and the
+        # name, still unknown, may be its TestCase.
+        low = "class Low:\n    def test_low(self):\n        pass\n"
+        # Each name is read alone, its other modules here named before the tree's, and a dotted base through its module.
+        text = "".join("def f%d():\n    from aaa.m%d import Low\n    from aaa.k%d import mod\n    from aaa.h%d import Mixin\n"
+                       "    from aaa.p%d import pkg\n\n\n" % (n, n, n, n, n) for n in range(reach_run.BINDINGS - 1))
+        text += ("def g():\n    from tests.test_aaa import Low\n    from aaa.k import mod\n    from aaa.h import Mixin\n"
+                 "    from aaa.p import pkg\n\n\ndef h():\n    from aaa.i import Mixin\n\n\nfrom tests.test_low import Low\n"
+                 "from tests import test_low as mod\nimport tests as pkg\n\n\nclass First(Mixin):\n    pass\n\n\n"
+                 "class Many(Low):\n    pass\n\n\nclass Dotted(mod.Low):\n    pass\n\n\nclass Deep(pkg.test_low.Low):\n    pass\n")
+        # A module read first, the same name past BINDINGS in it naming no module of the tree, keeps nothing from here.
+        other = "".join("def f%d():\n    from aaa.m%d import Low\n\n\n" % (n, n) for n in range(reach_run.BINDINGS + 1))
+        cases, _ = reach_run._cases({"tests/test_a.py": ast.parse(other + "class Other(Low):\n    pass\n"),
+                                     "tests/test_low.py": ast.parse(low), "tests/test_aaa.py": ast.parse(
+            "class Low:\n    pass\n"), "tests/test_many.py": ast.parse(text)})
+        self.assertEqual(cases, {("tests/test_many.py", name) for name in ("Many", "Dotted", "Deep")})
+        # And past them in the tree too, it is unknown and may carry any test, so a crafted module costs no square of its
+        # classes.
+        for kept in (reach_run.BINDINGS, reach_run.BINDINGS + 1):
+            text = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n) for n in range(kept))
+            with self.subTest(kept=kept):
+                _, bases = reach_run._cases({"tests/test_low.py": ast.parse(low), "tests/test_many.py": ast.parse(
+                    text + "def g():\n    from aaa import Low\n\n\nclass Many(Low):\n    def test_it(self):\n        pass\n")})
+                self.assertEqual(bases[("tests/test_many.py", "Many")], [(None, "Low")] + (
+                    [("tests/test_low.py", "A%d" % n) for n in sorted(range(kept), key=str)] if kept == reach_run.BINDINGS
+                    else [reach_run.ANY]))
+        # Whose tests and any change a subclass still takes, a dotted base too, as it would from any of them.
+        control = "import unittest\n\n\nclass Control(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue('config/other.json')\n"
+        with tree({"tests/test_low.py": low, "tests/test_sub.py": text + "class Sub(Low):\n    pass\n\n\n"
+                   "class Dotted(Low.Inner):\n    pass\n", "tests/test_control.py": control}) as at:
+            for changed, control in (("config/other.json", ["tests.test_control.Control"]), ("config/none.json", [])):
+                with self.subTest(changed=changed):
+                    self.assertEqual(reach_run.select(pathlib.Path(at), (changed,), {}),
+                                     control + ["tests.test_sub.Sub", "tests.test_sub.Dotted"])
 
     def test_a_name_imported_in_two_scopes_reaches_both_modules(self):
         twice = ("import unittest\n\nfrom pkg.calc import doubled\n\n\nclass Top(unittest.TestCase):\n    def test_top(self):\n"
@@ -253,10 +349,14 @@ class Select(unittest.TestCase):
         diff = ("diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -3,0 +4,2 @@\n+a\n+++ b\n@@ -9 +11,0 @@\n-c\n@@ -15 +20 @@\n-e\n+f\n"
                 # A line "-- c" replaced by "++ d" reads as "--- c" then "+++ d": a hunk's, not a header.
                 "@@ -30 +40 @@\n--- c\n+++ d\n@@ -50 +60 @@\n-g\n+h\x0cdiff --git a/y.py b/y.py\n@@ -70 +80 @@\n-i\n+j\n"
-                # Two lines replaced by one touch the line after them too, as a removal does.
-                "@@ -90,2 +100 @@\n-k\n-l\n+m\n"
+                # A hunk that removes a line touches the line on each side of it too, as a removal does.
+                "@@ -90,2 +100 @@\n-k\n-l\n+m\n@@ -110 +120,2 @@\n-n\n+o\n+p\n@@ -130,2 +140,2 @@\n-t\n-u\n+v\n+w\n"
+                # At a file's first line, the line before it is 0, as a removal's there is.
+                "diff --git a/w.py b/w.py\n--- a/w.py\n+++ b/w.py\n@@ -1,2 +1 @@\n-q\n-r\n+s\n"
                 "diff --git a/gone.py b/gone.py\ndeleted file mode 100644\n--- a/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-d\n")
-        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 20, 40, 60, 80, 100, 101}})
+        self.assertEqual(reach_run.touched(diff), {"x.py": {4, 5, 11, 12, 19, 20, 21, 39, 40, 41, 59, 60, 61,
+                                                                79, 80, 81, 99, 100, 101, 119, 120, 121, 122, 139, 140, 141, 142},
+                                                       "w.py": {0, 1, 2}})
 
 
 class Run(unittest.TestCase):

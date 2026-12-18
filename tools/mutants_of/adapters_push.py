@@ -17,6 +17,9 @@ PUSH_403 = ('tests.test_adapters.Push.test_a_rate_limits_403_is_no_answer_and_a_
 PUSH_LIMIT = PUSH_BOUND + PUSH_403
 PUSH_NAMED = ('tests.test_adapters.Push.test_a_trees_name_is_the_one_git_gives_it',)
 PUSH_WHOSE = ('tests.test_adapters.Push.test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is',)
+APPLY_PUSHED = ('tests.test_apply.Job.test_a_push_not_applied_leaves_the_opening_refused_and_never_sent',)
+APPLY_OPENED = ('tests.test_apply.Job.test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed',)
+APPLY_RECOVERED = ('tests.test_apply.Job.test_an_opening_that_pushes_nothing_is_recovered_before_any_mint_with_this_run_left_out',)
 
 TARGETS = ("adapters/push.py",)
 MUTANTS = [
@@ -302,4 +305,21 @@ MUTANTS = [
      'guard.NOT_PERMITTED: PERSON,', 'guard.NOT_PERMITTED: ROLE,', PUSH_WHOSE),
     ("a branch someone else moved is the Role's attempt", PUSH_PY,
      'guard.BRANCH_MOVED: SUPERSEDED,', 'guard.BRANCH_MOVED: ROLE,', PUSH_WHOSE),
+    # Issue 2056: every code a push or an opening is refused on has its owner.
+    ("a status the repo reports is the environment's", PUSH_PY,
+     'grant.STATUS: PERSON,', 'grant.STATUS: PORT,', PUSH_WHOSE + APPLY_PUSHED),
+    ("a workflow a branch may start is the Role's attempt", PUSH_PY,
+     'workflows.STARTED: PERSON,', 'workflows.STARTED: ROLE,', PUSH_WHOSE),
+    ("a default head moved under the checks is the environment's", PUSH_PY,
+     'base.PUSH_BASE_MOVED: SUPERSEDED,', 'base.PUSH_BASE_MOVED: PORT,', PUSH_WHOSE + APPLY_PUSHED),
+    ("a settings read with no answer is a person's", PUSH_PY,
+     'settings.SUITES_UNREADABLE: PORT,', 'settings.SUITES_UNREADABLE: PERSON,', PUSH_WHOSE),
+    ("a push to a path on the list is a person's", PUSH_PY,
+     'rules.PROTECTED: ROLE,', 'rules.PROTECTED: PERSON,', PUSH_WHOSE + APPLY_PUSHED),
+    ("a work branch at another commit is a person's", PUSH_PY,
+     'base.ELSEWHERE: SUPERSEDED,', 'base.ELSEWHERE: PERSON,', PUSH_WHOSE + APPLY_RECOVERED),
+    ("a contract of no shape is the Role's attempt", PUSH_PY,
+     'judged.UNREADABLE: PERSON,', 'judged.UNREADABLE: ROLE,', PUSH_WHOSE),
+    ("a refused credential is a person's", PUSH_PY,
+     'TOKEN_REFUSED: PORT,', 'TOKEN_REFUSED: PERSON,', PUSH_WHOSE + APPLY_OPENED),
 ]

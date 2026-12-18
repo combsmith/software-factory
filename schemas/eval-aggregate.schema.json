@@ -447,7 +447,7 @@
             "string",
             "null"
           ],
-          "pattern": "^[a-z0-9.-]+$"
+          "pattern": "^[a-z0-9.-]{1,128}$"
         },
         "prompt_sha256": {
           "type": [

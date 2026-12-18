@@ -1,6 +1,7 @@
 """The mutants of `harness/advise.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/advise.py",)
+ADVISE_HANDED = ('tests.test_advise.Advise.test_the_step_hands_on_the_runs_cost_before_its_first_ask_and_again_as_it_ends',)
 ADVISE_EACH = ("tests.test_advise.Advise.test_each_reader_configured_is_asked_once_with_no_tool_and_its_result_written",)
 ADVISE_PROMPT = ("tests.test_advise.Advise.test_the_rules_and_the_diff_follow_the_instruction_as_data",)
 ADVISE_NOTASKED = ("tests.test_advise.Advise.test_a_reader_is_not_asked_without_the_days_yes_a_key_or_a_prompt_that_fits",)
@@ -153,7 +154,7 @@ MUTANTS = [
      '"background": True, "store": True',
      '"background": False, "store": False', ADVISE_EACH),
     ('a Run that asks still says that no reader was asked', 'harness/advise.py',
-     '            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))\n',
+     '            said(dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))\n',
      '            pass\n', ADVISE_UNSAID),
     ('a Run that asks one reader of two still says none was asked', 'harness/advise.py',
      'asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]',
@@ -355,7 +356,7 @@ MUTANTS = [
     ("an answer cut short that names a model no Result holds counts the pinned reader's worst case", 'harness/advise.py',
      '    if ANOTHER in sent:\n        return {"asks"', '    if False:\n        return {"asks"', ADVISE_WORST),
     ("an answer that names no model counts the pinned reader's worst case", 'harness/advise.py',
-     'if result["reason"] == "not_the_model":', 'if False:', ADVISE_WORST),
+     'named = None if advice.has_ended(told, answer) else told["model"]', 'named = told["model"]', ADVISE_WORST),
     ("a billed cost after another model was shown is counted", 'harness/advise.py',
      'return {"asks": usage["asks"] if usage else asks_of(sent), "cost_usd": None}, None',
      'return usage or {"asks": asks_of(sent), "cost_usd": None}, None', ADVISE_WORST),
@@ -364,11 +365,11 @@ MUTANTS = [
     ("a reader shown another model counts its asks as none", 'harness/advise.py',
      '{"asks": usage["asks"] if usage else asks_of(sent),', '{"asks": 0,', ADVISE_WORST),
     ("an answer the step stopped reading after another model was named counts the pinned reader's worst case",
-     'harness/advise.py', 'if isinstance(body, dict) and body.get("model", told["model"]) != told["model"]:',
-     'if isinstance(body, dict) and request["act"] != "create" and body.get("model", told["model"]) != told["model"]:',
+     'harness/advise.py', 'if isinstance(body, dict) and body.get("model", named) != told["model"]:',
+     'if isinstance(body, dict) and request["act"] != "create" and body.get("model", named) != told["model"]:',
      ADVISE_WORST),
     ("a rate limit that names no model is counted as another model's", 'harness/advise.py',
-     'body.get("model", told["model"]) != told["model"]:', 'body.get("model") != told["model"]:', ADVISE_WORST),
+     'named = None if advice.has_ended(told, answer) else told["model"]', 'named = None', ADVISE_WORST),
     ("a Run's cost is rounded down to the nearest millionth", 'harness/advise.py',
      'whole = None if cost is None else -(-cost[0] // cost[1])', 'whole = None if cost is None else cost[0] // cost[1]', ADVISE_WORST),
     ("each worst case is counted up before the sum is", 'harness/advise.py',
@@ -545,9 +546,9 @@ MUTANTS = [
     ("the delete waits past the step's limit", 'harness/advise.py', 'DELETE_WAIT = 10 ', 'DELETE_WAIT = 300 ', ADVISE_STEP_LIMIT),
     # Issue 934: the step hands on each Result's digest by its Lens as its output, for apply to hold the Result to.
     ("the step's output names no Result", 'harness/advise.py',
-     'json.dumps(dict(written), separators', 'json.dumps({}, separators', ADVISE_OUTPUT),
+     'output_of(env, "digests", dict(written))', 'output_of(env, "digests", {})', ADVISE_OUTPUT),
     ("the step's output is under another name", 'harness/advise.py',
-     'f.write("digests=%s\\n" %', 'f.write("digest=%s\\n" %', ADVISE_OUTPUT),
+     'output_of(env, "digests",', 'output_of(env, "digest",', ADVISE_OUTPUT),
     ("the step's output is not written", 'harness/advise.py',
      '        hand_on(env, written)\n', '', ADVISE_OUTPUT),
     ("the step's output waits on its log", 'harness/advise.py',
@@ -642,4 +643,16 @@ MUTANTS = [
      'if len(data) <= advice.LARGEST:', 'if len(data) < advice.LARGEST:', ADVISE_LARGEST),
     ("the cost is written twice as the step ends", 'harness/advise.py',
      '        cost = cost_of(run, attempt, release, [\n', '        cost = replace(made, unasked.COST, cost_of(run, attempt, release, []))\n        cost = cost_of(run, attempt, release, [\n', ADVISE_LANES),
+    # Issue 1846: the cost goes out as the step's output, which apply uploads over the run job's, before the file.
+    ("the step asks with no output to hand the cost on", 'harness/advise.py',
+     '    if env.get("GITHUB_ACTIONS") == "true" and not env.get("GITHUB_OUTPUT"):\n        raise OSError("no output to hand the cost on")\n', '', ADVISE_HANDED),
+    ("the step hands on no cost before its first ask", 'harness/advise.py',
+     '            said(dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))\n',
+     '            replace(made, unasked.COST, dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))\n',
+     ADVISE_HANDED),
+    ("the step hands on no cost as it ends", 'harness/advise.py', '        said(cost)\n',
+     '        replace(made, unasked.COST, cost)\n', ADVISE_HANDED),
+    ("the step writes the cost file before it hands the cost on", 'harness/advise.py',
+     '        hand_cost(env, cost)\n        replace(made, unasked.COST, cost)\n',
+     '        replace(made, unasked.COST, cost)\n        hand_cost(env, cost)\n', ADVISE_HANDED),
 ]

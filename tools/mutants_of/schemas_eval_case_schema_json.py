@@ -76,6 +76,13 @@ MUTANTS = [
     ("a case's tree pin may be in upper case", 'schemas/eval-case.schema.json',
      '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
      '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-fA-F]{64}$"', PINS),
+    # Issue 2106: a pin is the bare hex heads_into_home prints, never one behind a prefix.
+    ("a case's head pin may carry the sha256 prefix", 'schemas/eval-case.schema.json',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     'tarball, as written.",\n          "type": "string",\n          "pattern": "^(sha256:)?[0-9a-f]{64}$"', PINS),
+    ("a case's tree pin may carry the sha256 prefix", 'schemas/eval-case.schema.json',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^[0-9a-f]{64}$"',
+     '0142, as written.",\n          "type": "string",\n          "pattern": "^(sha256:)?[0-9a-f]{64}$"', PINS),
     ("a case's pins may hold any other field", 'schemas/eval-case.schema.json',
      '      "type": "object",\n      "additionalProperties": false,\n      "required": [\n        "head_sha256",',
      '      "type": "object",\n      "required": [\n        "head_sha256",', PINS),

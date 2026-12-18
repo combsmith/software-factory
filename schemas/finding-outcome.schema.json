@@ -175,7 +175,7 @@
           ]
         },
         "raised_elsewhere": {
-          "description": "Whether another Lens raised the same Finding: same item, content and path, overlapping lines, a person not counted; null for a Finding with no lines, or where an owner's Run was not read",
+          "description": "Whether another Lens raised the same Finding: same item, content and path, overlapping lines, a person not counted; null for a Finding with no lines, or where any Lens Run of the item was not read (decision 2111)",
           "type": [
             "boolean",
             "null"

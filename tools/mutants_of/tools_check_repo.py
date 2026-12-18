@@ -47,7 +47,7 @@ MUTANTS = [
      '    return model if isinstance(model, str) and PIN_FORM.fullmatch(model) else None\n',
      '    return model if isinstance(model, str) else None\n', ("tests.test_tools.Repo.test_a_model_is_named_by_the_engines_pin_and_its_counter_examples_alone",)),
     ('a pin of another form than the schema holds is the pin', "tools/check_repo.py",
-     'PIN_FORM = re.compile(r"claude-[a-z]+(-[0-9]+)+")\n', 'PIN_FORM = re.compile(r"claude-[a-z0-9.-]+")\n',
+     'PIN_FORM = re.compile(r"(?=.{1,128}$)claude-[a-z]+(-[0-9]+)+")\n', 'PIN_FORM = re.compile(r"claude-[a-z0-9.-]+")\n',
      ("tests.test_tools.Repo.test_a_model_is_named_by_the_engines_pin_and_its_counter_examples_alone",)),
     ('a model with a prefix joined to it is the pin', 'tools/check_repo.py',
      '            named.add(m.group(0) + (suffix.group(0) if suffix else opened))\n',

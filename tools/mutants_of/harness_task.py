@@ -265,4 +265,11 @@ MUTANTS = [
     # Issue 1923: a dependency's change is handed no read, as no reader is asked of one (decision 0224).
     ("a dependency's change is handed the advisory reads", 'harness/task.py',
      ' \\\n        and facts.get("class") != "dependency"', '', ('tests.test_harness.Handed.test_nothing_is_handed_unless_the_switch_is_on_and_the_run_is_a_review',)),
+    # Issue 2081: a replay's refusal of a recording reaches the Task as its own code.
+    ("a replay's read of another content is told as missing", 'harness/task.py',
+     '"status": "unread", "reason": OTHER_CONTENT}',
+     '"status": "unread", "reason": "advice_missing"}', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    ("a replay's refused read is told by the string it was handed", 'harness/task.py',
+     '"status": "unread", "reason": OTHER_CONTENT}',
+     '"status": "unread", "reason": advised[lens]}', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
 ]

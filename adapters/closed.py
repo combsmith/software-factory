@@ -5,6 +5,7 @@ section 8.7, issue 1676). None of it is in `facts/1`, so none reaches the Kernel
   head's, null once outdated (trials/P-88.json, P-88.existing.json). `startLine` reads as `line` on one line (P-88);
   a thread whose `startLine` differs has no location, since P-88 read no thread of several lines.
 - `recorded`: each Lens Run's `applied/1`, by its start; None where it will never be read, as past retention.
+- `posted_on`: each Run's check run's commit.
 - `override`: the first pass after the merge reconciles it against the last before (`controller/reconcile.py`) and
   names an Override `merged_by_override`. Not an Override needs both records read, that last pass to have read the
   item, and the first's reconciliation whole.
@@ -45,6 +46,10 @@ QUERY = """query OutcomeThreads($owner: String!, $name: String!, $number: Int!, 
     }
   }
 }""" % PAGE
+CHECK_RUN = """query RunHead($id: ID!) {
+  node(id: $id) { __typename ... on CheckRun { id checkSuite { commit { oid } } } }
+}"""
+LANDED = ("applied", "already_applied")     # an Effect's states once it landed
 LISTED, LISTED_PAGES = 100, 50     # closed pull requests on one page of `listed`, and its pages read at most (issue 2025)
 LISTED_TRIES, LISTED_WAIT = 3, 5     # walks of the closed list at most, and the seconds waited before each again
 CLOSED = ("query ClosedPullRequests($owner: String!, $name: String!, $first: Int!, $after: String) {\n"
@@ -171,6 +176,43 @@ def recorded(transport, repo: str, runs, number: int, lenses) -> list:
         out.append({"lens": record["role"], "run": record["run"], "content_id": record.get("content_id"),
                     "applied": done})
     return out
+
+
+def posted_on(transport, read) -> dict:
+    """`{run: head}` of each Run `later` compares, its landed check run's commit; None, settled, for one with no
+    `applied/1` or no check run landed (decision 2068). `Unanswered` where a check run is not read whole."""
+    out = {}
+    for at in range(len(read or ())):
+        after = _compared(read, at)[1]
+        for run in (read[at], after) if after is not None else ():     # a Run no compare reads needs no head
+            if run["run"] in out:
+                continue
+            keys = dict.fromkeys(e["key"] for e in (run["applied"] or {}).get("effects", ())
+                                 if e["type"] == "create_check_run" and e["state"] in LANDED)
+            found = {_commit(transport, key) for key in keys}
+            if len(found) > 1:
+                raise Unanswered("the check runs of run %s are on two heads" % run["run"])
+            out[run["run"]] = found.pop() if found else None
+    return out
+
+
+def _commit(transport, key) -> str:
+    """The commit of the check run whose node id is `key` (P-90); `Unanswered` where not read whole."""
+    if not isinstance(key, str) or not key:
+        raise Unanswered("a landed check run names no node id")
+    answer = transport.send(request("POST", "/graphql", body={"query": CHECK_RUN, "variables": {"id": key}}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the check run %s" % key)
+    node = answer["body"]
+    for field in ("data", "node"):
+        node = node.get(field) if isinstance(node, dict) else None
+    oid = node
+    for field in ("checkSuite", "commit", "oid"):
+        oid = oid.get(field) if isinstance(oid, dict) else None
+    if not isinstance(node, dict) or node.get("__typename") != "CheckRun" or answer["body"].get("errors") \
+            or node.get("id") != key or not isinstance(oid, str) or not pull.SHA.fullmatch(oid):
+        raise Unanswered("the check run %s was not read whole" % key)
+    return oid
 
 
 def rulings(read: list, owner: str) -> list:
@@ -433,22 +475,25 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
     """`{finding id: {reported_later, lines_changed}}` of each owned annotation in `recorded`'s list, against its Lens's next
     Run's report over its mapped lines (decision 0185); None where settled, `Unanswered` where a read may yet be whole
     (decision 1994). `runs` is this job's."""
-    # `heads`: each Run's head, its check run's commit, which apply posts on; no record of the Factory keeps one.
+    # `heads`: `posted_on`'s. A Run absent is a head not known; one given None posted no check run, which is settled.
     if read is None:
         return None
     if not isinstance(heads, dict):     # a head not known may yet be read: no Run is settled without one (decision 1994)
         raise Unanswered("the Runs' heads are not known")
     out = {}
     for at, run in enumerate(read or ()):
-        notes = [f for f in _owned(run["applied"]) if f["surface"]["type"] == "annotation"]
-        # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
-        after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
-                      and r["content_id"] != run["content_id"]), None)
-        if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
+        notes, after = _compared(read, at)
+        if after is None:
             out.update({f["id"]: NONE for f in notes})
             continue
+        if run["run"] not in heads or after["run"] not in heads:
+            raise Unanswered("a compared Run's head is not known")
+        if heads.get(run["run"]) is None:     # its annotations are on its check run, so it has a head
+            raise Unanswered("run %s has annotations and no head" % run["run"])
         try:
-            found = pushed(transport, repo, heads.get(run["run"]), heads.get(after["run"]))
+            # A later Run that posted no check run has no head: nothing is mapped (decision 2068).
+            found = None if heads.get(after["run"]) is None else pushed(transport, repo, heads[run["run"]],
+                                                                         heads[after["run"]])
         except Answered as answered:
             if answered.status != 404 or runs.get("complete") is not True:
                 raise
@@ -463,6 +508,18 @@ def later(transport, repo: str, runs: dict, read: list, heads: dict) -> dict:
         for f in notes:
             out[f["id"]] = _answers(f.get("location") or {}, found, shown)
     return out
+
+
+def _compared(read: list, at: int):
+    """`read[at]`'s annotations, and the Run `later` compares them against; None where it compares them with none."""
+    run = read[at]
+    notes = [f for f in _owned(run["applied"]) if f["surface"]["type"] == "annotation"]
+    # The next content its Lens read: a re-run on the same content is passed over; an unread content tells nothing.
+    after = next((r for r in read[at + 1:] if r["lens"] == run["lens"]
+                  and r["content_id"] != run["content_id"]), None)
+    if not notes or after is None or after["content_id"] is None or run["content_id"] is None:
+        return notes, None
+    return notes, after
 
 
 def _answers(where, found, shown) -> dict:
@@ -480,8 +537,10 @@ def _answers(where, found, shown) -> dict:
 
 
 def _owned(applied) -> list:
-    """A Run's own Findings: each by its derived id, an annotation on a check run it posted (issue 2075)."""
-    posted = {e["key"] for e in (applied or {}).get("effects", ()) if e["type"] == "create_check_run"}
+    """A Run's own Findings: each by its derived id, an annotation on a check run it posted (issue 2075), one that
+    landed (decision 2068)."""
+    posted = {e["key"] for e in (applied or {}).get("effects", ())
+              if e["type"] == "create_check_run" and e["state"] in LANDED}
     return [f for f in (applied or {}).get("findings", ()) if f["id"] == finding_id(f["source"]["lens"], f["surface"])
             and (f["surface"]["type"] != "annotation" or f["surface"]["key"].rpartition(":")[0] in posted)]
 
@@ -494,9 +553,10 @@ def _span(where) -> tuple:
 
 
 def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
-         created: str, merged_at, now: str, lenses, owner: str, heads: dict, sleep=time.sleep) -> dict:
-    """`recorded`, the owner's `rulings`, `later`, `places` and `override` of one pull request, at the job's `now`;
-    `merged_at` None where it closed unmerged. `Unanswered` where a read may yet be whole (decision 1994)."""
+         created: str, merged_at, now: str, lenses, owner: str, sleep=time.sleep) -> dict:
+    """`recorded`, the owner's `rulings`, `later` on the heads `posted_on` reads, `places` and `override` of one pull
+    request, at the job's `now`; `merged_at` None where it closed unmerged. `Unanswered` where a read may yet be whole
+    (decision 1994)."""
     floor = records.floor([created], now)
     if floor is None:     # with no floor the list would be read past its slices, and never whole
         raise Unanswered("the item's creation or the job's time is not known")
@@ -505,7 +565,8 @@ def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     if runs.get("complete") is not True:     # a Run listed short may yet be read: no settled none is written of it
         raise Unanswered("the item's Runs were not listed whole")
     read = recorded(transport, repo, runs, number, lenses)
-    return {"runs": read, "rulings": rulings(read, owner), "later": later(transport, repo, runs, read, heads),
+    return {"runs": read, "rulings": rulings(read, owner),
+            "later": later(transport, repo, runs, read, posted_on(transport, read)),
             "places": places(transport, repo, number),
             "overridden": None if merged_at is None
             else override(transport, repo, branch, poller, number, merged_at, now)}

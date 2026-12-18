@@ -91,4 +91,8 @@ MUTANTS = [
      '"repository_selection": "all", "repositories": [sys.argv[3]]}', ASKED),
     ("a trial holds the answer against one repo it names itself", "tools/token_trial.sh", '"repositories": [sys.argv[3]]}',
      '"repositories": ["o/n"]}', ASKED),
+    # Issue 2098: the App's trial holds its mint to the same check.
+    ("a trial takes a mint answer naming no repos as the repo asked", "tools/token_trial.sh", 'answer.get("repositories")',
+     'answer.get("repositories", [{"full_name": sys.argv[3]}])',
+     ("tests.test_tools.AppThreads.test_a_token_for_more_than_was_asked_writes_nothing_and_is_revoked",)),
 ]

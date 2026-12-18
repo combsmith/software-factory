@@ -1557,8 +1557,7 @@ class OnlyAPersonEnds(unittest.TestCase):
                            (thread(resolved=True, resolved_by=dict(MAINTAINER), at=at(20)), "approval_due"),
                            (thread(kind="human", name="don-petry", severity=None, at=at(20)), "human_finding"),
                            (other_lens, "approval_due"),
-                           (thread(ruling="accepted", at=at(20)), "resolve_due"),
-                           (thread(ruling="accepted", at=at(20), dropped=True), "resolve_due")):
+                           (thread(ruling="accepted", at=at(20)), "resolve_due")):
             self.assertEqual(go(dict(held, threads=[th]), [first])["reason"], reason, th)
         # A push at no time that can be read asks nothing.
         for undated in ("yesterday", "2026-10-11T12:45:60Z"):
@@ -1575,46 +1574,50 @@ class OnlyAPersonEnds(unittest.TestCase):
         self.assertEqual(go(held, spent)["reason"], "run_ceiling")
 
     def test_a_later_reviews_silence_closes_no_thread(self):  # issue 856
-        # A Lens's thread the port says a later review of that Lens dropped (`dropped`) stays the author's to answer:
-        # a re-review is shown its Lens's open Findings and rules on each, so only its accepted ruling makes a thread
-        # the Kernel's to resolve (decision 0086). Silence is no ruling.
+        # A Lens's thread its Lens's later review said nothing of stays the author's to answer: a re-review is shown
+        # its Lens's open Findings and rules on each, so only its accepted ruling makes a thread the Kernel's to resolve
+        # (decision 0086). Silence is no ruling.
         old, fresh = run(at=at(10)), run(name="r2", at=at(30))
-        gone = thread(at=at(15), dropped=True)
-        held = facts(threads=[gone], last_push_at=at(25))
+        silent = thread(at=at(15))
+        held = facts(threads=[silent], last_push_at=at(25))
         d = go(held, [old, fresh])
         self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]))
-        # The other side: the ruling alone decides, with the word or without it.
-        plain = thread(at=at(15))
-        for th, reason in ((plain, "findings_open"), (dict(plain, ruling="rejected"), "findings_open"),
-                           (dict(plain, ruling="accepted"), "resolve_due"), (dict(gone, ruling="accepted"), "resolve_due"),
-                           (dict(gone, ruling="rejected"), "findings_open")):
+        # The other side: the ruling alone decides.
+        for th, reason in ((dict(silent, ruling="rejected"), "findings_open"),
+                           (dict(silent, ruling="accepted"), "resolve_due")):
             self.assertEqual(go(dict(held, threads=[th]), [old, fresh])["reason"], reason, th)
-        d = go(dict(held, threads=[dict(gone, ruling="accepted")]), [old, fresh])
+        d = go(dict(held, threads=[dict(silent, ruling="accepted")]), [old, fresh])
         self.assertEqual((d["state"], d["evidence"], d["action"]), ("adjudicating", ["T1"], "resolve_thread"))
-        # Resolved by the Lens's own App, the machine user, the author's App or another Lens's, either stays open: no
+        # Resolved by the Lens's own App, the machine user, the author's App or another Lens's, it stays open: no
         # Role closes a Finding by resolving it (L-17).
         another_lens = dict(REVIEWER_APP, name="security-review")
         for who in (REVIEWER_APP, MACHINE, AUTHOR_APP, another_lens, ADVISORY, STRANGER):
-            for th in (plain, gone):
-                d = go(dict(held, threads=[dict(th, resolved=True, resolved_by=dict(who))]), [old, fresh])
-                self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]),
-                                 (who, th))
-        # Resolved by a person with write access, either is closed; by the queue App, only one its Lens accepted.
-        for th in (plain, gone):
-            done = dict(th, resolved=True, resolved_by=dict(MAINTAINER))
-            self.assertEqual(go(dict(held, threads=[done]), [old, fresh])["action"], "issue_approval", th)
+            d = go(dict(held, threads=[dict(silent, resolved=True, resolved_by=dict(who))]), [old, fresh])
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]), who)
+        # Resolved by a person with write access, it is closed; by the queue App, only once its Lens accepted it.
+        done = dict(silent, resolved=True, resolved_by=dict(MAINTAINER))
+        self.assertEqual(go(dict(held, threads=[done]), [old, fresh])["action"], "issue_approval")
         by_queue = dict(resolved=True, resolved_by=dict(QUEUE_APP))
-        for th in (plain, gone):
-            self.assertEqual(go(dict(held, threads=[dict(th, **by_queue)]), [old, fresh])["reason"], "findings_open", th)
-            ruled = dict(th, ruling="accepted", **by_queue)
-            self.assertEqual(go(dict(held, threads=[ruled]), [old, fresh])["action"], "issue_approval", th)
+        self.assertEqual(go(dict(held, threads=[dict(silent, **by_queue)]), [old, fresh])["reason"], "findings_open")
+        ruled = dict(silent, ruling="accepted", **by_queue)
+        self.assertEqual(go(dict(held, threads=[ruled]), [old, fresh])["action"], "issue_approval")
+        # The word the port once wrote of that silence decides nothing, in any form, open or resolved by the queue App,
+        # ruled or not, beside a mark or an expired Run (issue 1970): each decision is the one without it.
+        queued = dict(resolved=True, resolved_by=dict(QUEUE_APP))
+        lost = thread(tid="T0", at=at(12), category=None, severity=None, ruling=None)
+        for th in (silent, dict(silent, ruling="accepted"), dict(silent, **queued),
+                   dict(silent, ruling="accepted", **queued), dict(silent, superseded=True)):
+            for before, expired in (([], []), ([lost], ["r1"])):
+                given = dict(held, threads=before + [th], expired_reviews=expired)
+                for word in (True, False, "yes", None):
+                    said = dict(given, threads=before + [dict(th, dropped=word)])
+                    self.assertEqual(go(said, [old, fresh]), go(given, [old, fresh]), (th, expired, word))
         # A mark the facts arrive with is no fact.
-        for th in (plain, gone):
-            marked = dict(th, superseded=True)
-            self.assertEqual(go(dict(held, threads=[marked]), [old, fresh])["reason"], "findings_open", th)
+        marked = dict(silent, superseded=True)
+        self.assertEqual(go(dict(held, threads=[marked]), [old, fresh])["reason"], "findings_open")
         # What the later review raised again gates beside it, on a thread of its own.
         again = thread(tid="T2", at=at(32))
-        d = go(dict(held, threads=[gone, again]), [old, fresh])
+        d = go(dict(held, threads=[silent, again]), [old, fresh])
         self.assertEqual((d["reason"], d["evidence"]), ("findings_open", ["T1", "T2"]))
         # A push past the Lens's last review still asks it again, and that review is shown the Finding (decision 0227).
         for pushed, runs, reason in ((at(5), [old, fresh], "findings_open"), (at(15), [old, fresh], "findings_open"),
@@ -1623,32 +1626,25 @@ class OnlyAPersonEnds(unittest.TestCase):
                                      (at(25), [old, dict(fresh, started_at="yesterday")], "awaiting_review"),
                                      (at(40), [old, fresh], "awaiting_review")):
             self.assertEqual(go(dict(held, last_push_at=pushed), runs)["reason"], reason, (pushed, runs))
-        # While `facts/1` carries the word it is a yes or a no; any other is a thread that cannot be read.
-        for odd in (None, "true", 1, 0, []):
-            d = go(dict(held, threads=[dict(plain, dropped=odd)]), [old, fresh])
-            self.assertEqual((d["state"], d["reason"]), (None, "thread_unreadable"), odd)
-        self.assertEqual(go(dict(held, threads=[dict(plain, dropped=False)]), [old, fresh])["reason"], "findings_open")
-        # Nor is a thread whose category cannot be read: it may be a security Finding's, and nothing closes it.
+        # A thread whose category cannot be read is unreadable: it may be a security Finding's, and nothing closes it.
         for category in (None, "bogus"):
-            unread = dict(gone, category=category, **by_queue)
+            unread = dict(silent, category=category, **by_queue)
             self.assertEqual(go(dict(held, threads=[unread]), [old, fresh])["reason"], "thread_unreadable", category)
-        # An expired Run's thread, were it said dropped, waits as any does for its Lens's next review (decision 0125).
-        past = dict(held, threads=[dict(gone, category=None, severity=None)], expired_reviews=["r1"])
+        # An expired Run's thread waits as any does for its Lens's next review (decision 0125).
+        past = dict(held, threads=[dict(silent, category=None, severity=None)], expired_reviews=["r1"])
         self.assertEqual([go(past, runs)["reason"] for runs in ([old], [old, fresh])], ["awaiting_review", "resolve_due"])
         # A security Finding's thread is never the Kernel's to resolve, whatever ruling the facts carry: the author's,
         # or a person's once the queue App resolved it (issue 2078).
-        secure = dict(gone, category="security", severity="minor")
+        secure = dict(silent, category="security", severity="minor")
         d = go(dict(held, threads=[secure]), [old, fresh])
         self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T1"]))
         self.assertEqual(go(dict(held, threads=[dict(secure, **by_queue)]), [old, fresh])["reason"],
                          "security_thread_needs_person")
-        accepted = dict(plain, category="security", ruling="accepted")
+        accepted = dict(silent, category="security", ruling="accepted")
         self.assertEqual(go(dict(held, threads=[accepted]), [old, fresh])["reason"], "findings_open")
-        # On a person's thread the word says nothing; and a queued item with the thread open leaves the queue.
-        person = thread(kind="human", name="don-petry", severity=None, at=at(15), dropped=True)
-        self.assertEqual(go(dict(held, threads=[person]), [old, fresh])["reason"], "human_finding")
+        # A person's thread gates first; and a queued item with the thread open leaves the queue.
         human = thread(tid="T9", kind="human", name="don-petry", severity=None, at=at(31))
-        ruled = dict(gone, ruling="accepted")
+        ruled = dict(silent, ruling="accepted")
         self.assertEqual(go(dict(held, threads=[ruled, human]), [old, fresh])["reason"], "human_finding")
         d = go(dict(held, queue=True, reviews=APPROVED), [old, fresh])
         self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T1"], "dequeue"))
@@ -1669,29 +1665,24 @@ class OnlyAPersonEnds(unittest.TestCase):
                    [old, dict(fresh, item=dict(fresh["item"], number=fresh["item"]["number"] + 1))])
 
         named = set()
-        for word in ("absent", True, False, "yes"):
-            for category, severity in (("functional", "major"), ("security", "minor"), ("functional", "minor"), (None, None)):
-                for ruling in (None, "accepted", "rejected"):
-                    for by in (None, dict(MAINTAINER), dict(QUEUE_APP)):
-                        th = thread(at=at(15), category=category, severity=severity, ruling=ruling,
-                                    resolved=by is not None, resolved_by=by)
-                        if word != "absent":
-                            th["dropped"] = word
-                        for runs in records:
-                            for others in ([], [thread(tid="T9", kind="human", name="don-petry", severity=None)]):
-                                for pushed in (at(5), at(20), at(40)):
-                                    for gone in ([], ["r1"]) if category is None else ([],):
-                                        d = go(facts(threads=[th] + others, last_push_at=pushed, expired_reviews=gone), runs)
-                                        case = (word, category, ruling, by, runs, pushed, gone)
-                                        if word == "yes":       # no yes or no: nothing is read from the thread
-                                            self.assertEqual(d["reason"], "thread_unreadable", case)
-                                        if d["reason"] != "resolve_due":
-                                            continue
-                                        self.assertEqual((d["evidence"], d["state"], others, by),
-                                                         (["T1"], "adjudicating", [], None), case)
-                                        self.assertNotEqual(category, "security", case)
-                                        self.assertTrue(ruling == "accepted" or (category is None and gone), case)
-                                        named.add("accepted" if ruling == "accepted" else "expired")
+        for category, severity in (("functional", "major"), ("security", "minor"), ("functional", "minor"), (None, None)):
+            for ruling in (None, "accepted", "rejected"):
+                for by in (None, dict(MAINTAINER), dict(QUEUE_APP)):
+                    th = thread(at=at(15), category=category, severity=severity, ruling=ruling,
+                                resolved=by is not None, resolved_by=by)
+                    for runs in records:
+                        for others in ([], [thread(tid="T9", kind="human", name="don-petry", severity=None)]):
+                            for pushed in (at(5), at(20), at(40)):
+                                for gone in ([], ["r1"]) if category is None else ([],):
+                                    d = go(facts(threads=[th] + others, last_push_at=pushed, expired_reviews=gone), runs)
+                                    case = (category, ruling, by, runs, pushed, gone)
+                                    if d["reason"] != "resolve_due":
+                                        continue
+                                    self.assertEqual((d["evidence"], d["state"], others, by),
+                                                     (["T1"], "adjudicating", [], None), case)
+                                    self.assertNotEqual(category, "security", case)
+                                    self.assertTrue(ruling == "accepted" or (category is None and gone), case)
+                                    named.add("accepted" if ruling == "accepted" else "expired")
         # The other side: the act is asked for, of each kind.
         self.assertEqual(named, {"accepted", "expired"})
 

@@ -77,7 +77,10 @@ REASONS = dict(MODEL_REASONS, failed=HARNESS_REASONS)
 FILLED = ("release", "usage", "shown")
 PUSH = "push_commits"       # the Effect whose bundle the Harness fills, and whose Task's Run reads the commit it writes on
 COUNTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
-MODEL_ID = re.compile(r"[a-z0-9.-]+")      # a model's id as result/1 holds it; any other the CLI names is none
+MODEL_ID = re.compile(r"[a-z0-9.-]{1,128}")      # a model's id as result/1 holds it; any other the CLI names is none
+# The most each count and the cost may be, `advice/1`'s figures, as result/1 holds them: one past it is not counted,
+# and a sum past it is unknown, so no usage puts a Result past the bound (issue 2087).
+MOST = {**dict.fromkeys(COUNTS + ("turns",), 10 ** 9), "cost_usd": 100000}
 # The most bytes one argument may hold on the Linux runners (MAX_ARG_STRLEN, 131072), less room to spare: a Task
 # longer than this is refused before the CLI is started, never failed by the system (the Claude review).
 LONGEST = 120000
@@ -292,13 +295,13 @@ def answering(said) -> str:
 def _usage(task: dict, config: dict, session: str, seconds: float, said=None) -> dict:
     usage = said.get("usage") if isinstance(said, dict) and isinstance(said.get("usage"), dict) else {}
 
-    def count(value):
-        return value if type(value) is int and value >= 0 else None
+    def count(value, name):
+        return value if type(value) is int and 0 <= value <= MOST[name] else None
     cost = said.get("total_cost_usd") if isinstance(said, dict) else None
-    cost = cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost < float("inf") else None
+    cost = cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost <= MOST["cost_usd"] else None
     turns = said.get("num_turns") if isinstance(said, dict) else None
     return {"engine": ENGINE, "engine_version": config["engine"]["version"], "model": config["engine"]["model"],
-            "answering_model": answering(said), "effort": task["limits"]["effort"], "session": session, **{k: count(usage.get(k)) for k in COUNTS}, "turns": count(turns),
+            "answering_model": answering(said), "effort": task["limits"]["effort"], "session": session, **{k: count(usage.get(k), k) for k in COUNTS}, "turns": count(turns, "turns"),
             "cost_usd": cost,
             "seconds": round(max(seconds, 0.0), 3)}
 
@@ -361,6 +364,7 @@ def _add_prior(usage: dict, prior: dict) -> dict:
         if prior[k] is not None:
             out[k] = prior[k] if out[k] is None else (
                 round(out[k] + prior[k], 6) if k == "cost_usd" else out[k] + prior[k])
+            out[k] = out[k] if out[k] <= MOST[k] else None
     return out
 
 

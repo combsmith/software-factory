@@ -3,6 +3,7 @@
 live file changed in one way, and the check names that way."""
 from __future__ import annotations
 
+import json
 import pathlib
 import tempfile
 import unittest
@@ -14,6 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIVE = (ROOT / ".github" / "workflows" / "release.yml").read_text()
 STEP_ENV = "          RELEASE_TOKEN: ${{ steps.mint.outputs.token }}\n"
 UPLOAD_STEP = "      - if: always()\n        uses: actions/upload-artifact@"
+ACCOUNTS = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]
+DISPATCHER = "github.actor_id == '%d'" % ACCOUNTS["maintainer"]["id"]
 
 
 def caught(problems: list, words: str) -> bool:
@@ -62,11 +65,20 @@ class Shape(unittest.TestCase):
             "a step more": (LIVE + "      - run: make verify\n", "its steps are mint, checkout, step"),
             "the step given more": (LIVE.replace(STEP_ENV, STEP_ENV + "          GH_TOKEN: ${{ steps.mint.outputs.token }}\n"),
                                     "its step step is given under env"),
-            "the schedule ungated": (LIVE.replace(" || (vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' "
-                                                  "|| vars.FACTORY_PAUSED == 'false'))", " || true"),
+            "the schedule ungated": (LIVE.replace(" && vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' "
+                                                  "|| vars.FACTORY_PAUSED == 'false')", ""),
                                      "only when FACTORY_RELEASE_AUTO is true"),
             "a cut under a Pause": (LIVE.replace(" && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
                                     "only when FACTORY_RELEASE_AUTO is true"),
+            # Record 2113: a dispatch is the Maintainer's account's alone, by its id, and the job runs on a first
+            # attempt alone, for a re-run keeps the dispatcher's id; a refused dispatch reaches no schedule.
+            "a dispatch by any account": (LIVE.replace(" && " + DISPATCHER, ""), "on the Maintainer's dispatch"),
+            "a dispatch by the workflow's own token": (LIVE.replace(DISPATCHER, "github.actor_id == '%d'"
+                                                                    % ACCOUNTS["workflow_token"]["id"]),
+                                                       "on the Maintainer's dispatch"),
+            "a re-run": (LIVE.replace("github.run_attempt == '1' && ", ""), "on a first attempt"),
+            "a refused dispatch on the schedule's branch": (LIVE.replace("(github.event_name == 'schedule' && ", "("),
+                                                            "on the Maintainer's dispatch"),
             "one cancelling another": (LIVE.replace("cancel-in-progress: false", "cancel-in-progress: true"),
                                        "never cancels one in progress"),
             "an input more": (LIVE.replace("      to:\n", "      force:\n        required: false\n        type: string\n"
@@ -140,6 +152,46 @@ class Shape(unittest.TestCase):
                 self.assertNotEqual(text, LIVE, why)
                 self.assertTrue(caught(check_workflows.release_problems(text), words),
                                 (why, check_workflows.release_problems(text)))
+
+    def test_the_dispatcher_is_the_maintainer_the_configuration_names(self):
+        # Record 2113: the id is read from config/controller.json. Another Maintainer there passes a file that names
+        # him and refuses the live file; an id that is none, no account's or another account's refuses any.
+        mine = ACCOUNTS["maintainer"]["id"]
+        cases = [(mine + 1, None, None), (mine + 1, LIVE, "on the Maintainer's dispatch"),
+                 (None, None, "names no Maintainer's account"), (0, None, "names no Maintainer's account"),
+                 (True, None, "names no Maintainer's account"),
+                 (ACCOUNTS["workflow_token"]["id"], None, "another account's id"),
+                 (ACCOUNTS["approver"]["id"], None, "another account's id"),
+                 (ACCOUNTS["lenses"][0]["id"], None, "another account's id"),
+                 ("role", None, "another account's id"), ("lens", None, "another account's id"),
+                 ("{", None, "names no Maintainer's account"), ("", None, "names no Maintainer's account")]
+        for maintainer, release, said in cases:
+            with self.subTest(maintainer=maintainer, said=said):
+                with tempfile.TemporaryDirectory() as d:
+                    root = pathlib.Path(d)
+                    (root / "config").mkdir()
+                    (root / ".github" / "workflows").mkdir(parents=True)
+                    named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % maintainer)
+                    (root / ".github" / "workflows" / "release.yml").write_text(LIVE if release else named)
+                    if maintainer == "{":
+                        (root / "config" / "controller.json").write_text("{")
+                    elif maintainer != "":       # "" leaves the file out
+                        held = json.loads((ROOT / "config" / "controller.json").read_text())
+                        if maintainer in ("role", "lens"):  # an id held alone in a dict, or a list, of accounts
+                            if maintainer == "role":
+                                held["accounts"]["roles"]["a-role"] = {"id": mine + 2}
+                            else:
+                                held["accounts"]["lenses"].append({"lens": "a-lens", "id": mine + 2})
+                            maintainer = mine + 2
+                            named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % maintainer)
+                            (root / ".github" / "workflows" / "release.yml").write_text(named)
+                        held["accounts"]["maintainer"]["id"] = maintainer
+                        (root / "config" / "controller.json").write_text(json.dumps(held))
+                    found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
+                    if said is None:
+                        self.assertEqual(found, [])
+                    else:
+                        self.assertTrue(caught(found, said), found)
 
     def test_only_release_yml_names_the_release_jobs_environment_key_token_or_step(self):
         with tempfile.TemporaryDirectory() as d:
