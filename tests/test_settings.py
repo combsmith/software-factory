@@ -39,6 +39,10 @@ class Word(str):
     """A word that is a `str` but not exactly one."""
 
 
+class Row(dict):
+    """An object that is a `dict` but not exactly one."""
+
+
 class Equal:
     """A value that says it equals anything."""
 
@@ -437,7 +441,7 @@ class WorkflowRuns(unittest.TestCase):
         self.assertEqual(len(settings.workflow_runs(Answers(body=runs(*listed), path=RUNS), REPO, SHA)[0]), 99)
 
     def test_actions_runs_not_read_whole_are_unreadable(self):
-        for status, body in ((403, runs()), (404, {"message": "Not Found"}), (200, []), (200, None),
+        for status, body in ((403, runs()), (404, {"message": "Not Found"}), (206, runs(run())), (200, []), (200, None),
                              (200, {"workflow_runs": []}), (200, {"total_count": 0}), (200, {"total_count": 1, "workflow_runs": []}),
                              (200, {"total_count": 0, "workflow_runs": [run()]}), (200, {"total_count": True, "workflow_runs": [run()]}),
                              (200, {"total_count": 0, "workflow_runs": {}}), (200, runs(*[run() for _ in range(100)])),
@@ -446,7 +450,9 @@ class WorkflowRuns(unittest.TestCase):
                              (200, runs(run(path=None))), (200, runs(run(path=""))), (200, runs(run(path=[".github"]))),
                              (200, runs(run(), run(path=Word(".github/workflows/ci.yml")))),
                              (200, runs(run(event=Equal()))), (200, runs(run(sha=OTHER_SHA))), (200, runs(run(sha=SHA.upper()))),
-                             (200, runs(run(sha=None))), (200, runs(run(sha=Word(SHA)))), (200, runs(run(sha=Equal())))):
+                             (200, runs(run(sha=None))), (200, runs(run(sha=Word(SHA)))), (200, runs(run(sha=Equal()))),
+                             (200, runs(run(event=Word("push")))), (200, runs(Row(run()))),
+                             (200, runs(run(), dict(run(sha=OTHER_SHA), id=10)))):
             got = settings.workflow_runs(Answers(status, body, RUNS), REPO, SHA)
             self.assertEqual(got, (None, "workflow_runs_unreadable"), (status, body))
         for removed in ("event", "path", "head_sha"):
