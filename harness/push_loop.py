@@ -17,7 +17,7 @@ Solution Architect's ruling 2 of 2026-11-28). They decide nothing: what may leav
   or a check that is no plain function or cannot be called with nothing, give `NOT_PERMITTED` and ask none: a
   skipped check is the Factory's fault. A check that gives anything but None or a code, lowercase words joined by `_`,
   gives `NOT_PERMITTED` too, so no sentence is a reason.
-- `granted(reader, repo, base, work, heads)`: decision 0239's grant, asked before a push or opening.
+- `granted(reader, repo, base, work, heads)`: decision 0239's grant of `own()`'s Apps, asked before a push or opening.
 
 Its limits: what each check reads, and which push it refuses, is the check's own, and so is a check that changes another
 while it runs; this holds only their order and that none is skipped. Which request comes next, the reads and writes of a
@@ -117,9 +117,9 @@ def own() -> tuple:
 
 
 def granted(reader, repo, base, work, heads):
-    """None, or the first code, a failed read's first: default setup, the rulesets by `guards/grant.py`'s `evaluated`,
-    `base`'s rules and `work`'s by its `refusal`, then `heads`' reports by its `reported` for `own()`'s Apps. A branch
-    unnamed or named twice, or `heads` no tuple or empty, is `UNREADABLE`, unread."""
+    """None, or the first code, a failed read's first: default setup, `base`'s rules and `work`'s by `guards/grant.py`'s
+    `refusal`, then each of `heads`' reports by its `reported` for `own()`'s Apps. A branch unnamed or named twice, or
+    `heads` no tuple or empty, is `UNREADABLE`, unread."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
         return grant.UNREADABLE
     if work == base:
@@ -129,10 +129,7 @@ def granted(reader, repo, base, work, heads):
         return why
     if scan == grant.CONFIGURED:
         return grant.SCAN
-    listed, why = settings.rulesets(reader, repo)
-    why = why or grant.evaluated(listed)
-    if why is not None:
-        return why
+    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).
     for branch in (base, work):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)

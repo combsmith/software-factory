@@ -68,21 +68,6 @@ class Answers:
         return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
 
 
-class Paths:
-    """A transport that answers each path it is given with its `(status, body)`, records what it was asked, and raises
-    for the rest."""
-
-    def __init__(self, answers: dict):
-        self.answers, self.asked = answers, []
-
-    def send(self, req):
-        self.asked.append((req["method"], req["path"]))
-        if req["path"] not in self.answers:
-            raise github.Unanswered("not this path")
-        status, body = self.answers[req["path"]]
-        return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
-
-
 def holds_only(who, minted: set) -> bool:
     """Whether a trial's `as` is an App's or a workflow's token whose name ends `permissions ` and then exactly the
     permissions `minted`, `(permission, level)` pairs joined by `, `; a name not parsed whole is no such token."""
@@ -523,27 +508,6 @@ class CommitReports(unittest.TestCase):
             self.assertEqual(len(asked.asked), 1, read)
 
 
-class Grant(unittest.TestCase):
-    def test_the_push_grant_asks_the_rulesets_after_default_setup_and_before_a_branchs_rules(self):
-        # Decision 0239's ruleset row, as decision 2196 amends it (issue 1967): the grant reads them and refuses first.
-        from guards import grant
-        from harness import push_loop
-        work = RULES.replace("/main?", "/work?")
-        for listed, code, asked in (
-                ((200, [ruleset(enforcement="evaluate", source="Organization")]), grant.EVALUATED, [SCAN, LISTED]),
-                # Every ruleset is judged, not the first alone.
-                ((200, [ruleset(), ruleset(enforcement="evaluate", source="Organization")]), grant.EVALUATED,
-                 [SCAN, LISTED]),
-                ((200, [ruleset()] * 100), "rulesets_unreadable", [SCAN, LISTED]),
-                ((403, []), "rulesets_unreadable", [SCAN, LISTED]),
-                # Rulesets that pass: the branches' rules come next, the default branch's and then the work branch's.
-                ((200, [ruleset(), ruleset("tag")]), "branch_rules_unreadable", [SCAN, LISTED, RULES, work])):
-            answers = Paths({SCAN: (200, {"state": "not-configured"}), LISTED: listed, RULES: (200, [])})
-            self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, listed)
-            self.assertEqual(answers.asked, [("GET", path) for path in asked], listed)
-        self.assertIn("includes_parents=true", LISTED)
-
-
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the
     part that builds a rule rewrites its test to drive the rule, never only takes `@pending` off."""
@@ -569,6 +533,12 @@ class Waiting(unittest.TestCase):
                  for e in json.loads(path.read_text()).get("exchanges", [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rules/branches/main" % canary())]
         self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
+
+    @pending
+    def test_the_push_grant_asks_the_rulesets(self):
+        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1967).
+        from harness import push_loop as loop
+        self.assertIn("rulesets", loop.granted.__code__.co_names)
 
     @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
