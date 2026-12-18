@@ -4539,6 +4539,15 @@ class Workflows(unittest.TestCase):
         # The verify job's 5 and 3 more fill its 10 with the margin.
         before, verify, after = GOOD.partition("  verify:\n")
         self.assertEqual(rules(before + verify + after.replace(checkout, checkout + "        timeout-minutes: 3\n", 1)), [])
+        # Every limited uses: step counts at its own minutes, not the first alone (issue 2109): 2 and 1 fill the 10,
+        # 2 and 2 or 3 and 1 break it.
+        download = "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n"
+        for first, second, broken in (("2", "1", False), ("2", "2", True), ("3", "1", True)):
+            text = before + verify + after.replace(checkout, checkout + "        timeout-minutes: %s\n" % first, 1).replace(
+                "      - run: python3 -m tools.needs_passed\n",
+                download + "        timeout-minutes: %s\n      - run: python3 -m tools.needs_passed\n" % second, 1)
+            with self.subTest(first=first, second=second):
+                self.assertEqual(rules(text), ["timeout"] if broken else [], text)
         # A job's own limit is held the same way.
         for job in ("0", "\u00b2"):
             self.assertIn(("timeout", "job checks has no timeout-minutes"),
