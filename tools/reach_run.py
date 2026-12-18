@@ -166,6 +166,16 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
+def _binds(tree, name: str) -> bool:
+    """Whether the module `tree` may bind `name`, in any scope: as a def, a class, an assignment or an import, or
+    through a star import or a module __getattr__."""
+    return tree is not None and any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in (name, "__getattr__")
+        or isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id == name
+        or isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+            (alias.asname or alias.name.split(".")[0]) in (name, "*") for alias in node.names) for node in ast.walk(tree))
+
+
 def _cases(parsed: dict) -> tuple:
     """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
     found}, ANY among them. A name defined twice is its last class. tools/untested.py shares it."""
@@ -207,7 +217,8 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append("unittest" if name.endswith("TestCase") else "")
                 elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
-                elif not rest and named in under and (paths.get(module), name) not in classes:
+                elif not rest and named in under and not _binds(parsed.get(paths.get(module)), name) and not _binds(
+                        parsed.get(paths.get(named)), "__mro_entries__"):
                     found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))

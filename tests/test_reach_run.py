@@ -260,12 +260,10 @@ class Select(unittest.TestCase):
             with self.subTest(module=module):
                 self.assertEqual(reach_run._cases({"tests/test_mixin.py": ast.parse(mixin)})[0],
                                  {("tests/test_mixin.py", "Concrete")})
-        # Nor is a module or a package of the tree (issue 2139), with or without its package's __init__.py; but a class
-        # its package defines under that name stays one.
+        # Nor is a module or a package of the tree (issue 2139), with or without its package's __init__.py.
         plain = {"tests/test_low.py": "class Base:\n    pass\n", "tests/helpers.py": "", "tests/pkg/Base.py": ""}
-        for module, init, case in (("tests.helpers", "", False), ("tests.helpers", None, False), ("tests", "", False),
-                                   ("tests", None, False), ("tests.pkg.Base", "", False),
-                                   ("tests.pkg.Base", "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n", True)):
+        for module, init in (("tests.helpers", ""), ("tests.helpers", None), ("tests", ""), ("tests", None),
+                             ("tests.pkg.Base", "")):
             mixin = ("import unittest\nfrom tests.test_low import Base\n\n\ndef helper():\n    import %s as Base\n"
                      "    return Base\n\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n\n\n"
                      "class Concrete(Mixin, unittest.TestCase):\n    pass\n" % module)
@@ -274,12 +272,32 @@ class Select(unittest.TestCase):
                 files.update({"tests/__init__.py": "", "tests/pkg/__init__.py": init})
             with self.subTest(module=module, init=init):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
-                                 {("tests/test_mixin.py", "Concrete")} | ({("tests/test_mixin.py", "Mixin")} if case else set()))
-        # A name the module binds, read through it, is not the module: it may be a TestCase.
-        files = dict(plain, **{"tests/helpers.py": "from unittest import TestCase as Case\n", "tests/test_mixin.py":
-                     "import tests.helpers as Base\n\n\nclass Mixin(Base.Case):\n    def test_it(self):\n        pass\n"})
+                                 {("tests/test_mixin.py", "Concrete")})
+        # But a name its package binds is read before its module: a TestCase there keeps the subclass a case.
+        case = "import unittest\n\n\nclass Base(unittest.TestCase):\n    pass\n"
+        for init, held in (("", False), ("class Base:\n    pass\n", False), (case, True),
+                           ("from unittest import TestCase as Base\n", True), ("import unittest\nBase = unittest.TestCase\n", True),
+                           ("def __getattr__(name):\n    import unittest\n    return unittest.TestCase\n", True),
+                           ("from tests.support import *\n", True)):
+            files = dict(plain, **{"tests/__init__.py": "", "tests/pkg/__init__.py": init, "tests/support.py": case,
+                                   "tests/test_mixin.py": "from tests.pkg import Base\n\n\nclass Mixin(Base):\n"
+                                                          "    def test_it(self):\n        pass\n"})
+            with self.subTest(init=init):
+                self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                                 {("tests/test_mixin.py", "Mixin")} if held else set())
+        # A module whose __mro_entries__ gives a TestCase in its place may be one.
+        files = dict(plain, **{"tests/helpers.py": "from unittest import TestCase\n\n\ndef __mro_entries__(bases):\n"
+                                                   "    return (TestCase,)\n", "tests/test_mixin.py":
+                               "import tests.helpers as Base\n\n\nclass Mixin(Base):\n    def test_it(self):\n        pass\n"})
         self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
                          {("tests/test_mixin.py", "Mixin")})
+        # A name read through the module is not the module: it may be a TestCase, bound in a way no tree shows.
+        for helpers in ("from unittest import TestCase as Case\n", "import unittest\nglobals()['Case'] = unittest.TestCase\n"):
+            files = dict(plain, **{"tests/helpers.py": helpers, "tests/test_mixin.py":
+                         "import tests.helpers as Base\n\n\nclass Mixin(Base.Case):\n    def test_it(self):\n        pass\n"})
+            with self.subTest(helpers=helpers):
+                self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                                 {("tests/test_mixin.py", "Mixin")})
 
     def test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files(self):  # issue 2107
         # A's base is test_b's TestCase or, through a function never called, test_c's Base, which derives from A.
