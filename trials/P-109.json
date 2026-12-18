@@ -316,7 +316,7 @@
      "name": "don-petry, the Maintainer, through his own gh login"
     },
     "via": "rest",
-    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/2/jobs (gh api, at 2026-12-18T08:11:45Z): attempt 2's jobs, read 3 seconds after its re-run of all the jobs was asked (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
+    "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50254493501/attempts/2/jobs (gh api, at 2026-12-18T08:11:45Z): attempt 2's jobs as first read, 4 seconds after the run_started_at of that attempt; the request for the re-run of all the jobs is not kept (of each job, its id, run_id, run_attempt, name, status, conclusion, started_at, completed_at and its steps' number, name, status and conclusion are kept)",
     "headers": {
      "accept": "application/vnd.github+json",
      "cache-control": "no-cache"
