@@ -13279,6 +13279,7 @@ class EndedOn(unittest.TestCase):
                        lambda node: node.update(createdAt="2026-12-15"),
                        lambda node: node.update(baseRefName=""),
                        lambda node: node.update(createdAt=node["createdAt"] + "\n"),
+                       lambda node: node.update(createdAt="2026-02-31T19:00:35Z"),     # a day the calendar has not got
                        lambda node: node.update(additions=2),
                        lambda node: node.update(changedFiles=2),
                        lambda node: node.update(deletions=1)):

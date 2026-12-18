@@ -734,7 +734,7 @@ def _by_date(transport, repo: str, dates: list, sleep) -> dict:
 
 def _item(transport, repo: str, node: dict, at: str, merged: bool) -> dict:
     created, base = node.get("createdAt"), node.get("baseRefName")
-    if not isinstance(created, str) or not TIME.fullmatch(created) or created > at \
+    if not _moment(created) or created > at \
             or not isinstance(base, str) or not BRANCH.fullmatch(base):
         raise Unanswered("a closed pull request's creation or base branch cannot be read")
     return {"number": node["number"], "created": created, "ended": "merged" if merged else "closed",

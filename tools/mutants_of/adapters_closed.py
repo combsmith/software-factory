@@ -48,8 +48,8 @@ LIST_PAGE = ("tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this
 LIST_ONCE = ("tests.test_adapters.ClosedList.test_a_closed_list_counted_apart_or_naming_one_twice_skips_the_date",)
 LIST_ORDER = ("tests.test_adapters.ClosedList.test_a_closed_list_out_of_order_or_updated_before_its_close_skips_the_date",)
 LIST_PAGES = ("tests.test_adapters.ClosedList.test_a_closed_list_past_its_pages_or_naming_no_next_page_skips_the_date",)
-# Issue 2011: a closed list that moved is walked again.
 LIST_COUNTED = ("tests.test_adapters.ClosedList.test_a_closed_list_of_a_count_no_integer_or_a_number_below_one_skips_the_date",)
+# Issue 2011: a closed list that moved is walked again.
 LIST_AGAIN = ("tests.test_adapters.ClosedList.test_a_closed_list_that_moved_is_walked_again_and_read_once_it_stays_put",)
 ENDED_AGAIN = ("tests.test_adapters.EndedOn.test_a_date_whose_list_moved_while_it_was_walked_is_walked_again",)
 ENDED_PAST = ("tests.test_adapters.EndedOn.test_a_date_past_the_lists_bound_is_told_so_and_not_walked_again",)
@@ -597,7 +597,7 @@ MUTANTS = [
     ("a final whose diff disagrees with its counts is whole", 'adapters/closed.py',
      'if read["complete"] is not True:', 'if False:', ENDED_SKIPS),
     ("a closed pull request's creation is not held to its form", 'adapters/closed.py',
-     'if not isinstance(created, str) or not TIME.fullmatch(created) or ', 'if ', ENDED_SKIPS),
+     'if not _moment(created) or ', 'if ', ENDED_SKIPS),
     ("a closed pull request's base branch is not read", 'adapters/closed.py',
      ' \\\n            or not isinstance(base, str) or not BRANCH.fullmatch(base):', ':', ENDED_SKIPS),
     ("a closed pull request's head is read to a line's end", 'adapters/closed.py',
@@ -612,8 +612,8 @@ MUTANTS = [
      '"changed_files": node.get("changedFiles")', '"changed_files": node.get("additions")', ENDED_SKIPS),
     ("a closed pull request's deleted lines are none", 'adapters/closed.py',
      '"deletions": node.get("deletions")}', '"deletions": 0}', ENDED_SKIPS),
-    ("a closed pull request's creation is read to a line's end", 'adapters/closed.py',
-     'TIME.fullmatch(created)', 'TIME.match(created)', ENDED_SKIPS),
+    ("a closed pull request's creation on a day the calendar has not got is read", 'adapters/closed.py',
+     'if not _moment(created) or ', 'if not (isinstance(created, str) and TIME.fullmatch(created)) or ', ENDED_SKIPS),
     ("a merge commit's id is read to a line's end", 'adapters/closed.py',
      'pull.SHA.fullmatch(commit["oid"])', 'pull.SHA.match(commit["oid"])', ENDED_SKIPS),
     ("a pull request created after it ended is read", 'adapters/closed.py',
