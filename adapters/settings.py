@@ -1,17 +1,17 @@
-"""A repo's settings and a commit's reports that decision 0239's push grant rests on, read with its caller's token
+"""A repo's settings and a commit's reports decision 0239's push grant rests on, read with its caller's token
 (issue 1901). A guard judges them.
 
 - `token_default(transport, repo)`: `read` or `write`.
 - `scan_setup(transport, repo)`: default setup as P-36 recorded it, `configured` or `not-configured`.
-- `branch_rules(transport, repo, branch)`: each active rule in order as `(type, checks, keys, tools)`.
+- `branch_rules(transport, repo, branch)`: its active rules in order, `(type, checks, keys, tools)`.
 - `protected_checks(transport, repo, branch)`: classic protection's required checks.
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
   `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
 A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
 no trial recorded are GitHub's documented ones; a full page, or one naming a next, is unreadable;
-rulesets' rules, an App that builds the branches and classic required deployments are not read; a plan lacking
-classic protection is unreadable; an unposted report is not seen."""
+rulesets' rules, an App that builds the branches and classic required deployments (issue 2233) are not read; a
+plan lacking classic protection is unreadable; an unposted report is not seen."""
 from __future__ import annotations
 
 import re
@@ -152,8 +152,8 @@ def branch_rules(transport, repo, branch) -> tuple:
 
 
 def _classic(required):
-    """Classic protection's required checks as `(context, app_id or None)` pairs, or None if malformed or if a context
-    is listed in no check."""
+    """Classic protection's required checks as `(context, app_id or None)` pairs, or None if either list is missing or
+    malformed, or if a context is listed in no check."""
     if required is None:
         return ()
     listed, contexts = (required.get("checks"), required.get("contexts")) if type(required) is dict else (0, 0)

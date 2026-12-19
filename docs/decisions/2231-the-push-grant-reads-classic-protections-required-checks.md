@@ -6,7 +6,7 @@ Status: accepted. 2026-12-18, the Solution Architect; 2026-12-19, the Factory Bu
 
 The push grant reads classic protection's required checks on the base and the work branch, after each branch's rules, and judges them as one more required checks rule. GitHub answers a missing branch with its own 404. A missing base refuses the grant as `branch_protection_unreadable`; a missing work branch reads no classic checks.
 
-`adapters/settings.py` `protected_checks` and `harness/push_loop.py` `granted` hold the exact form. Limits: a work branch not made yet does not yet read the classic rules whose pattern may match it (issue 2233); classic protection set between the grant and the push is not seen until the next grant; classic required deployments are not read; a private repo on a plan without classic protection answers 403, which refuses as unreadable.
+`adapters/settings.py` `protected_checks` and `harness/push_loop.py` `granted` hold the exact form. Limits: a work branch not made yet does not yet read the classic rules whose pattern may match it (issue 2233); classic protection set between the grant and the push is not seen until the next grant; classic required deployments are not read (issue 2233); a private repo on a plan without classic protection answers 403, which refuses as unreadable.
 
 ## Why
 
