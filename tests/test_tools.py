@@ -19811,6 +19811,7 @@ class MutantSelection(unittest.TestCase):
                           ("import unittest\nclass S(A):\n    @unittest.expectedFailure\n    def g(self):\n        pass\n",
                            "a bare decorator on a method"),
                           ("REG = []\nclass S(A):\n    REG += [1]\n", "an augmented store to a module's name"),
+                          ("class Meta(type):\n    pass\nclass S(A, metaclass=Meta):\n    pass\n", "a metaclass"),
                           ("def init():\n    global REG\n    REG = {}\nclass S(A):\n    REG.update(k=1)\n",
                            "a module's name bound by a global alone"),
                           ("class S(A):\n    def g(self):\n        B.x = 1\n", "a store to a class's attribute"),
@@ -19824,8 +19825,10 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.spares("class A:\n    def g(self, fake):\n        self.x = fake.y = 1\n\n\nclass B:\n    pass\n",
                                         "t.py", {2}), {"B"}, "a store to its own or a local name's attribute")
         # A call in a method or a lambda runs when a test does: one mutating a module's name is not read (the record's Limits).
+        # A metaclass the module does not bind reads nothing of it.
         for head in ("SHARED = []\nclass S(A):\n    def g(self):\n        SHARED.append(1)\n",
-                     "SHARED = []\nclass S(A):\n    f = lambda self: SHARED.append(1)\n"):
+                     "SHARED = []\nclass S(A):\n    f = lambda self: SHARED.append(1)\n",
+                     "class S(A, metaclass=type):\n    pass\n"):
             self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}), {"B"},
                              head)
         self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef setUpModule():\n    A()\n\n\nclass B:\n    pass\n", "t.py",

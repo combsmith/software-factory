@@ -312,6 +312,8 @@ MUTANTS = [
      '    return any(_root(getattr(dec, "func", dec)) in bound for dec in', '    return any(False for dec in', WHOLE),
     ("a bare decorator is not read to its name", "tools/reached.py",
      '_root(getattr(dec, "func", dec)) in bound', '_root(getattr(dec, "func", None)) in bound', WHOLE),
+    ("a class's keyword, its metaclass among them, is not read as run on import", "tools/reached.py",
+     '[word.value for word in getattr(node, "keywords", ())]', "[]", WHOLE),
     ("an augmented store to a module's name reaches only its class", "tools/reached.py",
      '        return getattr(node.target, "id", None) in bound\n', "        return False\n", WHOLE),
     ("a name a global binds alone is not read as the module's", "tools/reached.py",
