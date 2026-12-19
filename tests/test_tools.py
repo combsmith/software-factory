@@ -469,7 +469,8 @@ class Examples(unittest.TestCase):
                              ("an-implementing-run-with-no-pull-request", ["$.admit: missing pull_request"]),
                              ("an-implementing-run-at-no-branch-head", ["$.admit.branch_head: expected string"]),
                              ("a-first-opening-with-no-base-head", ["$.admit: missing base_head"]),
-                             ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"])):
+                             ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"]),
+                             ("an-opening-with-a-pull-request", ["$.admit.intent: must be 'implement'"])):
             wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
             self.assertEqual(validate(wrong, schema), errors, name)
         named = json.loads((ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text())
