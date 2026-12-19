@@ -22,6 +22,11 @@ RUNS = ("tests.test_tools.MutantSelection."
         "test_text_run_as_code_and_the_builtins_table_load_by_name",)
 CALLERS = ("tests.test_tools.MutantSelection."
            "test_the_mutants_of_the_gate_the_brakes_and_coverage_are_reached_by_what_their_tests_import",)
+NARROWED = ("tests.test_tools.MutantSelection."
+            "test_a_changed_test_module_reaches_the_mutants_naming_the_classes_its_lines_are_in_and_those_naming_them",)
+WHOLE = ("tests.test_tools.MutantSelection."
+         "test_a_test_module_is_reached_whole_where_a_line_is_outside_its_classes_or_a_class_holds_a_global",)
+LINES = ("tests.test_tools.MutantSelection.test_the_lines_are_read_from_the_merge_group_and_a_fault_runs_every_mutant",)
 
 TARGETS = ("tools/reached.py",)
 MUTANTS = [
@@ -216,5 +221,58 @@ MUTANTS = [
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape")',
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape").replace("\\r", "\\n")', GIT),
     ("a change the selection reads is not applied", "tools/reached.py",
-     "        return chosen(paths, groups, graph(root))\n", "        return None, why\n", READ),
+     "        tree = graph(root)\n", "        return None, why\n", READ),
+    # Issue 1583, part 4: a changed test module reaches the mutants naming the classes its lines are in, and those
+    # naming them; the module whole where a line is outside them; and every mutant where its lines cannot be read.
+    ("a change to the reader of a diff's lines reaches only the mutants it reaches", "tools/reached.py",
+     '"Makefile", "tools/hunks.py"))', '"Makefile"))', ALL),
+    ("a changed test module reaches no mutant naming a class it does not reach", "tools/reached.py",
+     "    return frozenset(node.name for node in classes) - names\n", "    return frozenset()\n", NARROWED + LINES),
+    ("a test module that reaches a mutant otherwise too is read by its classes alone", "tools/reached.py",
+     "    if not hit.issubset(spared) or mutant[1] in FOLLOWED", "    if not hit or mutant[1] in FOLLOWED", NARROWED),
+    ("a mutant of the gate, the brakes or coverage is reached by a test module's classes alone", "tools/reached.py",
+     " or mutant[1] in FOLLOWED or hit & reach(", " or hit & reach(", NARROWED),
+    ("a test module a target imports reaches its mutants by its classes alone", "tools/reached.py",
+     " or hit & reach(mutant[:4], owner, graph, memo):\n", ":\n", NARROWED),
+    ("a mutant naming a test module whole is reached by its classes alone", "tools/reached.py",
+     'if module in hit and ".".join(', 'if module in hit and parts[at:at + 1] and ".".join(', NARROWED),
+    ("only the first test a mutant names is read", "tools/reached.py",
+     '        parts = test.split(".")\n        at, module',
+     '        parts = test.split(".")\n        if test != mutant[4][0]:\n            break\n        at, module', NARROWED),
+    ("a class's decorator is outside it", "tools/reached.py",
+     "range(min([node.lineno] + [found.lineno for found in node.decorator_list]), node.end_lineno + 1)",
+     "range(node.lineno, node.end_lineno + 1)", NARROWED),
+    ("a run of lines from one class to the next reaches only those two", "tools/reached.py",
+     " or at + 1 in lines and owner.get(at + 1) is not owner[at] for at in lines)", " for at in lines)", WHOLE),
+    ("a line outside every class reaches no class", "tools/reached.py",
+     "    if not lines or any(at not in owner or at + 1 in lines and owner.get(at + 1) is not owner[at] for at in lines):\n"
+     "        return frozenset()\n    touched = {owner[at] for at in lines}\n",
+     "    if not lines or any(at in owner and at + 1 in lines and owner.get(at + 1) is not owner[at] for at in lines):\n"
+     "        return frozenset()\n    touched = {owner[at] for at in lines if at in owner}\n", WHOLE),
+    ("a test module with no line read reaches no class", "tools/reached.py",
+     "    if not lines or any(at not in owner", "    if any(at not in owner", WHOLE),
+    ("a global in a touched class reaches only its class", "tools/reached.py",
+     "(ast.Global, ast.Nonlocal)", "(ast.Nonlocal,)", WHOLE),
+    ("a nonlocal in a touched class reaches only its class", "tools/reached.py",
+     "(ast.Global, ast.Nonlocal)", "(ast.Global,)", WHOLE),
+    ("a class reached carries it one step only", "tools/reached.py",
+     "    while carried != names:\n        carried = set(names)\n", "    for carried in [set(names)]:\n", NARROWED),
+    ("a function naming a reached class carries it nowhere", "tools/reached.py",
+     'names |= {node.name} if hasattr(node, "name") else {', 'names |= {node.name} if isinstance(node, ast.ClassDef) else {',
+     NARROWED),
+    ("a name bound to a reached class carries it nowhere", "tools/reached.py",
+     "                    sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name) and not isinstance(sub.ctx, ast.Load)}",
+     "                    sub.id for sub in () if isinstance(sub, ast.Name) and not isinstance(sub.ctx, ast.Load)}", NARROWED),
+    ("a class named as an attribute is not reached", "tools/reached.py",
+     "if isinstance(sub, (ast.Name, ast.Attribute))}", "if isinstance(sub, ast.Name)}", NARROWED),
+    ("a test module that cannot be parsed is a fault of the tree", "tools/reached.py",
+     "    except (SyntaxError, ValueError, RecursionError):     # walk.TooDeep", "    except (ValueError, RecursionError):     #",
+     WHOLE),
+    ("the lines are read with three lines around each", "tools/reached.py", '"-U0", *shas)', "*shas)", LINES),
+    ("the lines git gives are not read", "tools/reached.py", "    return hunks.touched(said), \"read\"\n",
+     "    return {}, \"read\"\n", LINES),
+    ("a diff of lines git could not give is read as no line", "tools/reached.py",
+     '    if status:\n        return None, "hunks_unreadable"\n', '    if False:\n        return None, "hunks_unreadable"\n',
+     LINES),
+    ("a changed test module's lines are not read", "tools/reached.py", "edited.get(path, set())", "set()", LINES),
 ]
