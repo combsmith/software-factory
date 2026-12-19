@@ -225,9 +225,7 @@ def spares(source: str, path: str, lines: set) -> frozenset:
     reached = [node for node in tree.body if getattr(node, "name", None) in names]
     if any(_writes(sub, bound) for node in reached for sub in ast.walk(node)):
         return frozenset()
-    # A call on a module's name that runs on import, as a class body, a decorator, a base or a default does, changes
-    # what every class sees.
-    if any(isinstance(sub, ast.Call) and _root(sub.func) in bound for node in reached for sub in _eager(node)):
+    if any(_on_import(sub, bound) for node in reached for sub in _eager(node)):
         return frozenset()
     return frozenset(node.name for node in classes) - names
 
@@ -243,7 +241,18 @@ def _bound(tree) -> set:
                 bound.add(sub.id)
             elif isinstance(sub, ast.alias):
                 bound.add((sub.asname or sub.name).split(".")[0])
+    bound.update(name for sub in ast.walk(tree) if isinstance(sub, ast.Global) for name in sub.names)
     return bound
+
+
+def _on_import(node, bound: set) -> bool:
+    """Whether `node`, run on import, may change a name in `bound` and so what every class sees: a call or a decorator,
+    bare or called, rooted at one, or an augmented store to one."""
+    if isinstance(node, ast.Call):
+        return _root(node.func) in bound
+    if isinstance(node, ast.AugAssign):
+        return getattr(node.target, "id", None) in bound
+    return any(_root(getattr(dec, "func", dec)) in bound for dec in getattr(node, "decorator_list", ()))
 
 
 def _eager(node):

@@ -19652,7 +19652,7 @@ class MutantSelection(unittest.TestCase):
     # 23-25 through helper, Global 28-30, Left 31-32 and Right 33-34 with no line between, Dotted 37-38.
     CLASSES = ("import sys\nimport unittest\n\n"
                "class Base(unittest.TestCase):\n    def test_one(self):\n        pass\n\n\n"
-               "@unittest.expectedFailure\nclass Sub(Base):\n    pass\n\n\n"
+               "@(lambda cls: cls)\nclass Sub(Base):\n    pass\n\n\n"
                "def helper():\n    return Base\n\n\n"
                "class Apart(unittest.TestCase):\n    def test_two(self):\n        pass\n\n\n"
                "class Calls(unittest.TestCase):\n    def test_three(self):\n        helper()\n\n\n"
@@ -19726,6 +19726,14 @@ class MutantSelection(unittest.TestCase):
                           ("REG = []\nclass S(A):\n    def g(self) -> REG.append(1):\n        pass\n", "a call in an annotation"),
                           ("import unittest\nclass S(A):\n    @unittest.skipIf(False, 'x')\n    def g(self):\n        pass\n",
                            "a decorator's call"),
+                          ("def register(cls):\n    return cls\n@register\nclass S(A):\n    pass\n", "a bare decorator"),
+                          ("REG = []\nclass S(A):\n    def wrap(x):\n        return lambda f: f\n    @wrap(REG.append(1))\n"
+                           "    def g(self):\n        pass\n", "a call in a class's own decorator's argument"),
+                          ("import unittest\nclass S(A):\n    @unittest.expectedFailure\n    def g(self):\n        pass\n",
+                           "a bare decorator on a method"),
+                          ("REG = []\nclass S(A):\n    REG += [1]\n", "an augmented store to a module's name"),
+                          ("def init():\n    global REG\n    REG = {}\nclass S(A):\n    REG.update(k=1)\n",
+                           "a module's name bound by a global alone"),
                           ("class S(A):\n    def g(self):\n        B.x = 1\n", "a store to a class's attribute"),
                           ("class S(A):\n    def g(self):\n        del B.x\n", "a deletion of a class's attribute"),
                           ("import unittest\nclass S(A):\n    def g(self):\n        unittest.TestCase.x = 1\n",
