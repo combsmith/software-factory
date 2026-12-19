@@ -357,7 +357,7 @@ permissions: {}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 64
+    timeout-minutes: 65
     environment: factory-run
     permissions:
       contents: read
@@ -419,6 +419,7 @@ jobs:
       - name: Upload what the readers cost, which the Controller's pass reads
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: advice-cost
           path: advice/advice-cost.json
@@ -426,6 +427,7 @@ jobs:
       - name: Upload each reader's Result, before the Engine can rewrite it
         id: advice
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: advice
           path: advice/advice.*
@@ -441,6 +443,7 @@ jobs:
       - name: Upload the Result
         id: result
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: result
           path: result/
@@ -449,6 +452,7 @@ jobs:
         id: reader
         if: failure() && steps.read.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: reader-outcome
           path: task/outcome.json
@@ -476,6 +480,7 @@ jobs:
         timeout-minutes: 5
         run: python3 -m harness.verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: verdict
           path: verdict/
@@ -486,7 +491,7 @@ jobs:
       - verify
     if: always() && needs.run.outputs.commit != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 15
     environment: factory-apply
     permissions:
       contents: read
@@ -545,6 +550,7 @@ jobs:
         run: python3 -m harness.apply_step
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: applied
           path: applied/applied.json
@@ -557,6 +563,7 @@ jobs:
         run: python3 -m harness.outcome
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: outcome
           path: outcome/outcome.json
