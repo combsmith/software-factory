@@ -23,6 +23,13 @@ def caught(problems: list, words: str) -> bool:
     return len(problems) == 1 and words in problems[0]
 
 
+def hooks(maintainer) -> dict:
+    """The live config/hooks.json with the Maintainer's opener at id `maintainer`."""
+    held = json.loads((ROOT / "config" / "hooks.json").read_text())
+    return dict(held, openers=[dict(one, id=maintainer) if one["login"] == ACCOUNTS["maintainer"]["login"] else one
+                               for one in held["openers"]])
+
+
 
 def _compact(text: str) -> str:
     """release.yml with its steps written in YAML's compact form: each item at the indent of `steps:`."""
@@ -187,6 +194,37 @@ class Shape(unittest.TestCase):
                             (root / ".github" / "workflows" / "release.yml").write_text(named)
                         held["accounts"]["maintainer"]["id"] = maintainer
                         (root / "config" / "controller.json").write_text(json.dumps(held))
+                    (root / "config" / "hooks.json").write_text(json.dumps(hooks(maintainer)))     # the list moves too
+                    found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
+                    if said is None:
+                        self.assertEqual(found, [])
+                    else:
+                        self.assertTrue(caught(found, said), found)
+
+    def test_the_dispatchers_id_is_the_opener_the_hooks_list_names(self):  # issue 2174
+        # The id moved in config/controller.json and release.yml together is refused unless the hooks' list of openers
+        # names the Maintainer's login at that id too; an App the list adds beside him changes nothing (decision 0102).
+        mine = ACCOUNTS["maintainer"]["id"]
+        app = {"login": "an-app[bot]", "id": mine + 5, "is": "an App"}
+        his = [one for one in hooks(mine + 1)["openers"] if one["login"] == ACCOUNTS["maintainer"]["login"]]
+        login = dict(hooks(mine + 1), openers=[dict(one, login="another") if one in his else one
+                                               for one in hooks(mine + 1)["openers"]])
+        twice = dict(hooks(mine + 1), openers=hooks(mine + 1)["openers"] + his)
+        for listed, said in ((hooks(mine + 1), None), (dict(hooks(mine + 1), openers=hooks(mine + 1)["openers"] + [app]), None),
+                             (hooks(mine), "names no opener"), (login, "names no opener"), (twice, "names no opener"),
+                             ("{", "names no opener"), ({}, "names no opener"), (None, "names no opener")):
+            with self.subTest(listed=listed):
+                with tempfile.TemporaryDirectory() as d:
+                    root = pathlib.Path(d)
+                    (root / "config").mkdir()
+                    (root / ".github" / "workflows").mkdir(parents=True)
+                    named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % (mine + 1))
+                    (root / ".github" / "workflows" / "release.yml").write_text(named)
+                    held = json.loads((ROOT / "config" / "controller.json").read_text())
+                    held["accounts"]["maintainer"]["id"] = mine + 1
+                    (root / "config" / "controller.json").write_text(json.dumps(held))
+                    if listed is not None:          # None leaves the file out
+                        (root / "config" / "hooks.json").write_text(listed if isinstance(listed, str) else json.dumps(listed))
                     found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
                     if said is None:
                         self.assertEqual(found, [])

@@ -1702,6 +1702,15 @@ def release_problems(text: str, root: pathlib.Path = ROOT) -> list:
         return ["config/controller.json names no Maintainer's account, so no dispatcher of a release can be held"]
     if maintainer in others:
         return ["config/controller.json gives the Maintainer another account's id, so no dispatcher of a release can be held"]
+    # The id is the opener's the hooks name by his login, which GitHub proves on each pull request (issue 2174).
+    try:
+        login = accounts["maintainer"]["login"]
+        openers = [one.get("id") for one in json.loads((root / "config" / "hooks.json").read_text())["openers"]
+                   if one.get("login") == login]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        openers = None
+    if openers != [maintainer]:
+        return ["config/hooks.json names no opener by the Maintainer's login and id, so no dispatcher of a release can be held"]
     entries, bad = read(text)
     if bad:
         return ["line %d is not in the narrow form" % bad[0]]
