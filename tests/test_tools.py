@@ -5775,6 +5775,16 @@ class Workflows(unittest.TestCase):
         problems = check_workflows.run(tree(dict(base, **{".github/workflows/other.yml": named})))
         self.assertTrue(caught(problems, "other.yml: the job pass is reserved for poller.yml and pass.yml"), problems)
 
+    def test_the_hour_an_unlisted_yes_counts_is_no_shorter_than_the_pass_job(self):  # issue 2215, decision 0224
+        # The pass job dispatches a review's Run within its own limit; once GitHub lists the Run its record counts.
+        job = re.match(r"  pass:\n((?:    .*\n)*)", check_workflows.PASS_FILE.split("\njobs:\n", 1)[1])
+        self.assertIsNotNone(job)
+        self.assertNotRegex(job.group(1), r"(?m)^    needs:")
+        self.assertRegex(job.group(1), r"(?m)^        run: python3 -m adapters\.effects$")
+        limit = re.search(r"(?m)^    timeout-minutes: ([0-9]+)$", job.group(1))
+        self.assertIsNotNone(limit)
+        self.assertLessEqual(60 * int(limit.group(1)), pass_.UNLISTED_SECONDS)
+
     def test_a_runs_lane_is_its_item_on_the_job_and_cancels_nothing_running(self):
         # Issue 196's ruling 6 and decision 0003: the job that calls the Run's jobs holds one concurrency group for each
         # Work item, exactly ${{ inputs.item }}, on the job, and never cancels a Run in progress.
