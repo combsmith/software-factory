@@ -19520,7 +19520,8 @@ def merge_group(base: str = BASE_SHA, head: str = HEAD_SHA) -> str:
 
 
 def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0, diff_status: int = 0,
-             checkout: str = HEAD_SHA, calls: list = None, hunks: str = "", hunks_status: int = 0):
+             checkout: str = HEAD_SHA, calls: list = None, hunks: str = "", hunks_status: int = 0, base: str = "",
+             base_status: int = 0):
     """A stand-in for `reached.git`, answering each question the selection asks, and keeping each in `calls`."""
     def run(root, *args):
         (calls if calls is not None else []).append(args)
@@ -19528,6 +19529,8 @@ def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0
             return 0, checkout + "\n"
         if "-U0" in args:
             return hunks_status, hunks
+        if args[0] == "cat-file":
+            return base_status, base
         return {"rev-parse": (0, shallow), "merge-base": (ancestor, ""), "diff": (diff_status, diff)}[args[0]]
     return run
 
@@ -19872,8 +19875,8 @@ class MutantSelection(unittest.TestCase):
                                              ("base", "k/a.py", "x", "y", ("tests.test_m.Base.test_one",))])]
         good, calls = {"GITHUB_EVENT_PATH": merge_group()}, []
         hunk = "diff --git a/tests/test_m.py b/tests/test_m.py\n--- a/tests/test_m.py\n+++ b/tests/test_m.py\n@@ -19 +19 @@\n-    def test_two(self):\n+    def test_two(self, x=0):\n"
-        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=calls)),
-                         (groups[0][1][:1], "reached"))
+        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=calls,
+                                                                        base=self.CLASSES)), (groups[0][1][:1], "reached"))
         self.assertIn(("diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-U0",
                        "--no-textconv", "--end-of-options", BASE_SHA, HEAD_SHA), calls)
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0")), (groups[0][1], "reached"),
@@ -19881,6 +19884,46 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks_status=128)),
                          (None, "hunks_unreadable"))
         self.assertEqual(reached.lines({}, root, git_says()), (None, "payload_unreadable"))
+
+    def test_a_construct_removed_from_a_class_is_read_on_the_base_side(self):
+        header = "diff --git a/tests/test_m.py b/tests/test_m.py\n--- a/tests/test_m.py\n+++ b/tests/test_m.py\n"
+        self.assertEqual(reached.hunks.removed(header + "@@ -6 +6 @@\n-x\n+y\n@@ -30,2 +29,0 @@\n-a\n-b\n@@ -40,0 +41 @@\n+z\n"
+                                       "diff --git a/k.py b/k.py\n--- /dev/null\n+++ b/k.py\n@@ -0,0 +1 @@\n+x\n"
+                                       "diff --git a/g.py b/g.py\n--- a/g.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n"),
+                         {"tests/test_m.py": {6, 30, 31}, "k.py": set()})
+        # The head's A holds a second `pass` at line 6 where the base's held what each case gives.
+        head = ("import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n        pass\n\n\n"
+                "class B(unittest.TestCase):\n    def test_b(self):\n        pass\n")
+        root = tree({"tests/__init__.py": "", "tests/test_m.py": head, "k/__init__.py": "", "k/a.py": ""})
+        groups = [("tools/mutants_of/k.py", [("a", "k/a.py", "x", "y", ("tests.test_m.A.test_a",)),
+                                             ("b", "k/a.py", "x", "y", ("tests.test_m.B.test_b",))])]
+        good, calls = {"GITHUB_EVENT_PATH": merge_group()}, []
+        def select(line, **given):
+            hunk = header + "@@ -6 +6 @@\n-" + line + "\n+        pass\n"
+            return reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, **given))
+        for line in ("        global X", "        B.x = 1", "        setattr(B, 'x', 1)"):
+            self.assertEqual(select(line, base=head.replace("        pass\n", line + "\n", 1), calls=calls),
+                             (groups[0][1], "reached"), line)
+        self.assertIn(("cat-file", "blob", BASE_SHA + ":tests/test_m.py"), calls)
+        self.assertEqual(select("        x = 1", base=head.replace("        pass\n", "        x = 1\n", 1)),
+                         (groups[0][1][:1], "reached"), "a removed line that writes only its own scope")
+        self.assertEqual(select("        x = 1", base=head, base_status=128), (groups[0][1], "reached"), "a base git cannot give")
+        self.assertEqual(select("        x = 1", base=head + "# \udc80\n"), (groups[0][1], "reached"), "a base not UTF-8")
+        # Each failure reaches the module whole, with no read: a sha not git's, a path with a NUL, one the header quotes.
+        lines = (reached.hunks.touched(header + "@@ -6 +6 @@\n-        x = 1\n+        pass\n"), {"tests/test_m.py": {6}})
+        self.assertEqual(reached._spared(root, "tests/test_m.py", lines, BASE_SHA, git_says(base=head)), {"B"})
+        asked = []
+        for sha in ("HEAD", BASE_SHA[:39], BASE_SHA.upper(), "-" + BASE_SHA[1:]):
+            self.assertEqual(reached._spared(root, "tests/test_m.py", lines, sha, git_says(base=head, calls=asked)),
+                             frozenset(), sha)
+        self.assertEqual(reached._spared(root, "tests/test_m.py\0x", lines, BASE_SHA, git_says(base=head, calls=asked)),
+                         frozenset(), "a path with a NUL")
+        quoted = '+++ "b/tests/test_m.py"'
+        lines = (reached.hunks.touched(header.replace("+++ b/tests/test_m.py", quoted) + "@@ -6 +6 @@\n-x\n+        pass\n"),
+                 reached.hunks.removed(header.replace("+++ b/tests/test_m.py", quoted) + "@@ -6 +6 @@\n-x\n+        pass\n"))
+        self.assertEqual(reached._spared(root, "tests/test_m.py", lines, BASE_SHA, git_says(base=head, calls=asked)),
+                         frozenset(), "a path the header quotes")
+        self.assertEqual(asked, [])
 
 
 class ContextEval(unittest.TestCase):

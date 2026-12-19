@@ -3,6 +3,7 @@
 HUNKS = ("tests.test_reach_run.Select.test_the_lines_a_hunk_touches_are_the_heads",)
 FOLDED = ("tests.test_reach_run.Select.test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole",)
 SWALLOWED = ("tests.test_reach_run.Select.test_a_removed_class_header_or_top_level_line_runs_the_module_whole",)
+BASED = ("tests.test_tools.MutantSelection.test_a_construct_removed_from_a_class_is_read_on_the_base_side",)
 
 TARGETS = ("tools/hunks.py",)
 MUTANTS = [
@@ -69,6 +70,13 @@ MUTANTS = [
      'line[:1] == "-" and', 'line[:1] in "-+" and', HUNKS),
     ("a removed file is read as touched", "tools/hunks.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
+    # Issue 2246: the base's lines each hunk removes.
+    ("a hunk's removed lines start one line late", "tools/hunks.py",
+     "update(range(start, start + count))", "update(range(start + 1, start + count + 1))", BASED),
+    ("a hunk of one removed line removes none", "tools/hunks.py",
+     "int(old.group(2) or 1)", "int(old.group(2) or 0)", BASED),
+    ("a removed file's lines are read as removed at the head", "tools/hunks.py",
+     "        if old and rel is not None:\n", "        if old:\n", BASED),
     ("a form feed in an added line ends it", "tools/hunks.py",
      '    for line in diff.split("\\n"):', "    for line in diff.splitlines():", HUNKS),
 ]
