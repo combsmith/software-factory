@@ -17,6 +17,8 @@ ONE_PAST = "tests.test_adapters.Records.test_a_list_one_past_what_github_serves_
 WALKED = "tests.test_adapters.Records.test_a_list_is_walked_on_from_each_slices_own_oldest_newest_first_and_each_page_stamped"
 STILL = "tests.test_adapters.Records.test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole"
 SHORT_OF_FIRST = "tests.test_adapters.Records.test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole"
+ODD = ("tests.test_adapters.Records.test_only_a_dispatch_of_a_role_workflow_from_the_default_branch_in_this_repo_counts",)
+NO_OBJECT = ("tests.test_adapters.Records.test_a_row_of_a_full_slice_that_is_no_object_ends_the_read_not_whole",)
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
     # Issue 1737, the Solution Architect's ruling of 2026-12-08: past what GitHub serves, a list is read on in slices.
@@ -263,7 +265,7 @@ MUTANTS = [
      'row.get("head_branch") == branch',
      'True', ('tests.test_adapters',)),
     ("a fork's run counts", 'adapters/records.py',
-     '               and (row.get("head_repository") or {}).get("full_name") == repo\n',
+     '               and head.get("full_name") == repo\n',
      '', ('tests.test_adapters',)),
     ('a run not yet named is dropped', 'adapters/records.py',
      '        return (None, {"run": str(row["id"]), "created_at": created, "status": status})\n',
@@ -303,8 +305,30 @@ MUTANTS = [
      '    if status not in ("queued", "in_progress", "completed"):\n        return None\n',
      '    if False:\n        return None\n', ('tests.test_adapters',)),
     ('a conclusion GitHub would not give is read', 'adapters/records.py',
-     '        if conclusion not in CONCLUSIONS:\n            return None\n',
+     '        if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:\n            return None\n',
      '        if False:\n            return None\n', ('tests.test_adapters',)),
+    # Issue 2262: an actor, a repository or a head repository that is none counts no run, and any other that is no
+    # object, or a row of a full slice that is no object, leaves the read not whole; none stops the read.
+    ("a run's actor that is no object is read as none", 'adapters/records.py',
+     'if not (isinstance(actor, dict) and ', 'if not (', ODD),
+    ("a run's repository that is no object is read as none", 'adapters/records.py',
+     ' and isinstance(home, dict) and ', ' and ', ODD),
+    ("a run's head repository that is no object is read as none", 'adapters/records.py',
+     ' and isinstance(head, dict)):', '):', ODD),
+    ("a run whose actor or repository is none cannot be read", 'adapters/records.py',
+     '({} if row.get(key) is None else row.get(key) for key', '(row.get(key) for key', ODD),
+    ("a re-runner that is no object is read as one", 'adapters/records.py',
+     'again = row.get("triggering_actor") if isinstance(row.get("triggering_actor"), dict) else {}',
+     'again = row.get("triggering_actor") or {}', ("tests.test_adapters.Records.test_a_run_named_by_the_second_read_is_a_record",)),
+    ("a row of a full slice that is no object is asked when it was created", 'adapters/records.py',
+     'created = [row.get("created_at") if isinstance(row, dict) else None for row in got]',
+     'created = [row.get("created_at") for row in got]', NO_OBJECT),
+    # Issue 2262: a status or a conclusion that is no text makes the row unread, and stops no read.
+    ('a status that is no text is looked for among those not started', 'adapters/records.py',
+     'if isinstance(status, str) and status in NOT_STARTED', 'if status in NOT_STARTED', ('tests.test_adapters',)),
+    ('a conclusion that is no text is looked for among those read', 'adapters/records.py',
+     'if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS', 'if conclusion not in CONCLUSIONS',
+     ('tests.test_adapters',)),
     ('a conclusion before the end is read', 'adapters/records.py',
      '    elif conclusion is not None:\n        return None\n',
      '    elif False:\n        return None\n', ('tests.test_adapters',)),
@@ -327,7 +351,7 @@ MUTANTS = [
      'ref in ("", "refs/heads/" + branch) and ',
      '', ('tests.test_adapters',)),
     ('a run in another repo counts', 'adapters/records.py',
-     '               and (row.get("repository") or {}).get("full_name") == repo\n',
+     '               and home.get("full_name") == repo\n',
      '', ('tests.test_adapters',)),
     ("a failed Run's outcome is never read", 'adapters/records.py',
      '                    if record["status"] == "completed" and record["conclusion"] != "success":\n',
@@ -591,7 +615,7 @@ MUTANTS = [
      'if of is not None and record["item"]["repo"] not in [item["repo"] for item in of]:', BOUNDED),
     # Issue 270: an unidentified Run past max_unnamed_run_seconds defers nothing and is one alert, by its run id.
     ("an unnamed run not yet started is read as it is listed", "adapters/records.py",
-     '    status = "queued" if status in NOT_STARTED else status\n    if status not in ("queued", "in_progress", "completed"):\n        return None\n    parts = named(row.get("name"))\n',
+     '    status = "queued" if isinstance(status, str) and status in NOT_STARTED else status\n    if status not in ("queued", "in_progress", "completed"):\n        return None\n    parts = named(row.get("name"))\n',
      '    if status not in ("queued", "in_progress", "completed") and status not in NOT_STARTED:\n        return None\n    parts = named(row.get("name"))\n',
      ('tests.test_adapters',)),
     # Issue 757: the run record says whether a Run's Engine step started, from the outcome apply writes.

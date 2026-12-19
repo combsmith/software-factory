@@ -1559,6 +1559,7 @@ class Records(unittest.TestCase):
                              ({"run_attempt": 2, "triggering_actor": dict(row["actor"], type="Organization")},
                               {"rerun_by_dispatcher": None}),
                              ({"run_attempt": 2, "triggering_actor": None}, {"rerun_by_dispatcher": None}),
+                             ({"run_attempt": 2, "triggering_actor": "dispatcher"}, {"rerun_by_dispatcher": None}),
                              ({"run_attempt": 1, "triggering_actor": dict(row["actor"])}, {}),
                              ({"run_attempt": True}, {"rerun_by_dispatcher": None}),
                              ({"run_attempt": "2"}, {"rerun_by_dispatcher": None})):
@@ -1576,9 +1577,16 @@ class Records(unittest.TestCase):
         for change in ({"path": ".github/workflows/other.yml"}, {"event": "schedule"}, {"event": "pull_request"},
                        {"head_branch": "trial/x"}, {"path": ".github/workflows/%s@refs/tags/main" % WORKFLOW},
                        {"repository": {"full_name": "someone/fork"}}, {"head_repository": {"full_name": "someone/fork"}},
-                       {"actor": {"id": MAINTAINER, "type": "Bot"}}, {"actor": {"id": 1, "type": "User"}}, {"actor": None}):
+                       {"actor": {"id": MAINTAINER, "type": "Bot"}}, {"actor": {"id": 1, "type": "User"}}, {"actor": None},
+                       {"repository": None}, {"head_repository": None}):
             got, slept = self.read(listing("P-17", 3, rows=change))
-            self.assertEqual((got["runs"], got["unidentified"], slept), ([], [], []), change)
+            self.assertEqual((got["runs"], got["unidentified"], slept, got["complete"]), ([], [], [], True), change)
+        # An actor, a repository or a head repository that is no object cannot be read, and leaves the read not whole
+        # (issue 2262).
+        for change in ({"actor": "dispatcher"}, {"actor": []}, {"repository": ["a"]}, {"repository": "combsmith/software-factory"},
+                       {"repository": ""}, {"head_repository": ["a"]}, {"head_repository": 7}):
+            got, slept = self.read(listing("P-17", 3, rows=change))
+            self.assertEqual((got["runs"], got["unidentified"], slept, got["complete"]), ([], [], [], False), change)
         got, _ = self.read(listing("P-17", 3, rows={"name": NAME, "path": ".github/workflows/%s@refs/heads/main" % WORKFLOW}))
         self.assertEqual(len(got["runs"]), 1)
 
@@ -1650,6 +1658,12 @@ class Records(unittest.TestCase):
         rows = [nth_run(n) for n in range(records.SERVED)]
         got, _ = self.read(*slice_of(rows, 1500), *slice_of(rows, 1500, bound=rows[-1]["created_at"]), per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED, False))
+
+    def test_a_row_of_a_full_slice_that_is_no_object_ends_the_read_not_whole(self):
+        # Its creation cannot be read, so the slice cannot be walked on from it; nothing stops the read (issue 2262).
+        rows = [nth_run(n) for n in range(records.SERVED)]
+        got, _ = self.read(*slice_of(rows[:5] + ["x"] + rows[6:], 1500), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED - 1, False))
 
     def test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole(self):
         rows = [nth_run(n) for n in range(1002)]
@@ -2738,7 +2752,9 @@ class Records(unittest.TestCase):
         done = {"name": NAME, "status": "completed"}
         for change in (dict(done, conclusion="neutral"), dict(done, conclusion=None), {"name": NAME, "status": "odd"},
                        {"name": NAME, "conclusion": "success"}, {"name": NAME, "run_started_at": "soon",
-                                                                 "created_at": None}, {"id": True}):
+                                                                 "created_at": None}, {"id": True},
+                       {"name": NAME, "status": ["queued"]}, {"name": NAME, "status": {"queued": 1}},     # issue 2262
+                       dict(done, conclusion=["success"]), dict(done, conclusion={"success": 1})):
             got, _ = self.read(listing("P-17", 3, rows=change))
             self.assertEqual((got["runs"], got["complete"]), ([], False), change)
 

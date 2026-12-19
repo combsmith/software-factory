@@ -152,7 +152,7 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int, floor
         if count <= SERVED:
             return rows, reads, len(seen) == first
         # Inclusive, so a run of that second not yet served is read; a bound that is no time, or does not move, ends it.
-        created = [row.get("created_at") for row in got]
+        created = [row.get("created_at") if isinstance(row, dict) else None for row in got]
         if not all(_time(c) for c in created) or (bound is not None and not min(created) < bound):
             return rows, reads, False
         bound = min(created)
@@ -224,16 +224,19 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     if not isinstance(row, dict) or not isinstance(row.get("id"), int) or isinstance(row.get("id"), bool):
         return None
     path, _, ref = str(row.get("path", "")).partition("@")
-    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
+    # None is no one's and counts no run; any other value that is no object cannot be read (issue 2262).
+    actor, home, head = ({} if row.get(key) is None else row.get(key) for key in ("actor", "repository", "head_repository"))
+    if not (isinstance(actor, dict) and isinstance(home, dict) and isinstance(head, dict)):
+        return None
     counted = (path in roles and ref in ("", "refs/heads/" + branch) and row.get("event") == "workflow_dispatch"
                and row.get("head_branch") == branch
-               and (row.get("repository") or {}).get("full_name") == repo
-               and (row.get("head_repository") or {}).get("full_name") == repo
+               and home.get("full_name") == repo
+               and head.get("full_name") == repo
                and (actor.get("id"), actor.get("type")) == dispatcher)
     if not counted:
         return (None, None)
     status = row.get("status")
-    status = "queued" if status in NOT_STARTED else status
+    status = "queued" if isinstance(status, str) and status in NOT_STARTED else status
     if status not in ("queued", "in_progress", "completed"):
         return None
     parts = named(row.get("name"))
@@ -249,7 +252,7 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     conclusion = row.get("conclusion")
     attempt = row.get("run_attempt")
     if status == "completed":
-        if conclusion not in CONCLUSIONS:
+        if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
             return None
         # The shim's `if:` runs a first attempt alone, and the list shows only the latest attempt (P-27): a row `skipped`
         # on any other may be a Run that ran and died, so it is an attempt, its outcome read as any failed Run's. Read as
