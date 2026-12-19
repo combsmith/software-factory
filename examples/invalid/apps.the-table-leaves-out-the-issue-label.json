@@ -190,6 +190,10 @@
       "permission": "deployments",
       "level": "read"
     },
+    "read:grant.runs": {
+      "permission": "actions",
+      "level": "read"
+    },
     "write:workflow_commit_tag": {
       "permission": "workflows",
       "level": "write"

@@ -1,6 +1,7 @@
 """The settings port's reads of a repo's settings, decision 0239's grant of `push_commits` (issue 1901)."""
 from __future__ import annotations
 
+import base64
 import copy
 import json
 import pathlib
@@ -67,6 +68,21 @@ class Answers:
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
         return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
+
+
+class Paths:
+    """A transport that answers each path it is given with its `(status, body)`, records what it was asked, and raises
+    for the rest."""
+
+    def __init__(self, answers: dict):
+        self.answers, self.asked = answers, []
+
+    def send(self, req):
+        self.asked.append((req["method"], req["path"]))
+        if req["path"] not in self.answers:
+            raise github.Unanswered("not this path")
+        status, body = self.answers[req["path"]]
+        return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
 
 
 def holds_only(who, minted: set) -> bool:
@@ -547,6 +563,18 @@ class WorkflowRuns(unittest.TestCase):
         asked.headers = {"link": '<https://api.github.com/repos/owner/widgets/branches/next>; rel="last"'}
         self.assertEqual(settings.workflow_runs(asked, REPO, SHA), ((("push", ".github/workflows/ci.yml"),), None))
 
+    def test_an_actions_run_no_seen_workflow_made_is_read_by_the_port(self):
+        # Decision 0239: an Actions run of no workflow the read saw, code scanning's dynamic run as P-35 recorded it,
+        # is read with its event and path (issue 1930); the grant refuses it, as `Grant` shows.
+        exchange = recorded_runs()
+        call = exchange["request"]["call"].split(" ")[1]
+        repo, sha = "/".join(call.split("/")[2:4]), call.split("head_sha=")[1][:40]
+        asked = Answers(body=exchange["response"]["body"],
+                        path="/repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, sha))
+        got, code = settings.workflow_runs(asked, repo, sha)
+        self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml")))
+        self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql"), got)
+
 
 class CommitReports(unittest.TestCase):
     def test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports(self):
@@ -566,6 +594,42 @@ class CommitReports(unittest.TestCase):
             asked = Answers(body=[], path=None)
             self.assertEqual(read(asked, REPO, SHA), (None, code), read)
             self.assertEqual(len(asked.asked), 1, read)
+
+
+class Grant(unittest.TestCase):
+    def test_the_push_grant_asks_each_commits_actions_runs_and_its_workflows_after_its_reports(self):
+        # Decision 0239's first row (issue 1930): a commit's runs are judged against the workflows read at it, and no
+        # run beside an Actions suite that ran is unreadable, as the two reads disagree.
+        from guards import grant
+        from harness import push_loop
+        folder = "/repos/%s/contents/.github/workflows?ref=%s" % (REPO, SHA)
+        ci = "/repos/%s/contents/.github/workflows/ci.yml?ref=%s" % (REPO, SHA)
+        text = "on: push\n"
+        listing = [{"name": "ci.yml", "path": ".github/workflows/ci.yml", "type": "file"}]
+        held = {"type": "file", "path": ".github/workflows/ci.yml", "size": len(text), "encoding": "base64",
+                "content": base64.b64encode(text.encode()).decode()}
+        work = RULES.replace("/main?", "/work?")
+        reports = [SCAN, RULES, PROTECTION, work, PROTECTION.replace("/main/", "/work/"), SUITES, STATUSES, DEPLOYMENTS]
+        for ran, listed, code, asked in (
+                (runs(run()), listing, None, [RUNS, folder, ci]),
+                (runs(run(path=".github/workflows/made.yml")), listing, grant.RUN, [RUNS, folder, ci]),
+                (runs(run("dynamic", "dynamic/github-code-scanning/codeql")), listing, grant.RUN, [RUNS, folder, ci]),
+                (runs(), listing, grant.UNREADABLE, [RUNS, folder, ci]),
+                (None, listing, "workflow_runs_unreadable", [RUNS]),
+                (runs(run()), None, "workflows_unreadable", [RUNS, folder]),
+                # No run still reads the workflows, and fails closed where they cannot be read: no folder among them.
+                (runs(), None, "workflows_unreadable", [RUNS, folder])):
+            answers = Paths({SCAN: (200, {"state": "not-configured"}), RULES: (200, []), work: (200, []),
+                             PROTECTION: (404, {"message": "Branch not protected"}),
+                             PROTECTION.replace("/main/", "/work/"): (404, {"message": "Branch not found"}),
+                             SUITES: (200, suites(suite())),
+                             STATUSES: (200, statuses()), DEPLOYMENTS: (200, []), ci: (200, held)})
+            if ran is not None:
+                answers.answers[RUNS] = (200, ran)
+            if listed is not None:
+                answers.answers[folder] = (200, listed)
+            self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, ran)
+            self.assertEqual(answers.asked, [("GET", path) for path in reports + asked], ran)
 
 
 class Waiting(unittest.TestCase):
@@ -611,24 +675,6 @@ class Waiting(unittest.TestCase):
     def test_an_installed_app_that_builds_the_branches_is_read_by_the_port(self):
         # Decision 0239: an App installed on the repo that builds its branches, which needs a ruling of its own.
         self.assertTrue(hasattr(settings, "installed_apps"))
-
-    def test_an_actions_run_no_seen_workflow_made_is_read_by_the_port(self):
-        # Decision 0239: an Actions run of no workflow the read saw, code scanning's dynamic run as P-35 recorded it,
-        # is read with its event and path (issue 1930). Its refusal waits on the grant, the test below.
-        exchange = recorded_runs()
-        call = exchange["request"]["call"].split(" ")[1]
-        repo, sha = "/".join(call.split("/")[2:4]), call.split("head_sha=")[1][:40]
-        asked = Answers(body=exchange["response"]["body"],
-                        path="/repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, sha))
-        got, code = settings.workflow_runs(asked, repo, sha)
-        self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml")))
-        self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql"), got)
-
-    @pending
-    def test_the_push_grant_asks_the_actions_runs(self):
-        # Decision 0239: the grant refuses on a run of no workflow the read saw once the push loop asks (issue 1930).
-        from harness import push_loop as loop
-        self.assertIn("workflow_runs", loop.granted.__code__.co_names)
 
     @pending
     def test_an_environments_branch_policy_is_read_by_the_port(self):
