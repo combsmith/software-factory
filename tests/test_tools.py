@@ -5778,7 +5778,7 @@ class Workflows(unittest.TestCase):
     def test_the_hour_an_unlisted_yes_counts_is_no_shorter_than_the_pass_job(self):  # issue 2215, decision 0224
         # The pass job dispatches a review's Run within its own limit, and GitHub lists it within a minute more; once
         # listed, its record counts.
-        job = re.match(r"  pass:\n((?:    .*\n)*)", check_workflows.PASS_FILE.split("\njobs:\n", 1)[1])
+        job = re.match(r"  pass:\n((?:    .*\n|\n)*)", check_workflows.PASS_FILE.split("\njobs:\n", 1)[1])
         self.assertIsNotNone(job)
         self.assertNotRegex(job.group(1), r"(?m)^    needs:")
         self.assertRegex(job.group(1), r"(?m)^        run: python3 -m adapters\.effects$")
