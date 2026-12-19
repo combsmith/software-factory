@@ -7,6 +7,7 @@ LINKED = ("tests.test_evals.EvalJob.test_a_head_swapped_for_a_link_after_the_fet
 SWAPPED = ("tests.test_evals.EvalJob.test_the_run_step_removes_nothing_through_a_heads_folder_swapped_for_a_link",)
 
 TARGETS = ("harness/eval/run.py",)
+OPENING = ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)
 MUTANTS = [
     # Astra's second read of 0138: `--`, a list option's second value, an option dropped from WIDER, a dangling pax header.
     ('a case is asked without its head', 'harness/eval/run.py',
@@ -65,7 +66,7 @@ MUTANTS = [
      ("tests.test_evals.EvalJob.test_a_case_that_holds_its_issue_gives_it_to_the_task_as_a_live_run_is",)),
     # Issue 623: each head is unpacked apart from the cases.
     ("the run step looks for each head in the scratch", 'harness/eval/run.py',
-     'reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace))', 'reviewer(env, kept["release"], began, call, clock, place / "heads")', APART),
+     'reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace),', 'reviewer(env, kept["release"], began, call, clock, place / "heads",', APART),
     # Issue 614: a Run is given no part of its case's answer, and its head no history.
     ("the Task carries the case's answer", 'harness/eval/run.py',
      '        # A diff over the Kernel\'s bound is cut in the Task,', '        the_task["expected"] = case["expected"]\n        # A diff over the Kernel\'s bound is cut in the Task,', NO_ANSWER),
@@ -114,8 +115,8 @@ MUTANTS = [
      '(tasks.Refused, KeyError, UnicodeEncodeError)',
      '(tasks.Refused, KeyError)', ('tests.test_evals.EvalJob.test_a_case_that_names_other_content_or_comes_too_late_is_not_reviewed',)),
     ('the step gives each Task another Release', 'harness/eval/run.py',
-     'reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace))',
-     'reviewer(env, "factory/v0.0.1", began, call, clock, heads_place(env, workspace))', ('tests.test_evals.EvalJob.test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run',)),
+     'reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace),',
+     'reviewer(env, "factory/v0.0.1", began, call, clock, heads_place(env, workspace),', ('tests.test_evals.EvalJob.test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run',)),
     ('every case shares one Run id', 'harness/eval/run.py',
      'for b in os.urandom(20))',
      'for b in bytes(20))', ('tests.test_evals.EvalJob.test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run',)),
@@ -278,23 +279,29 @@ MUTANTS = [
     ("a replay's case may carry reads with no content they are of", 'harness/eval/run.py',
      '    if "advisory" in case and "advisory_content_id" not in case:\n        raise Stop("not_this_set")\n',
      '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
-    # Issue 2170: an opening case is admitted at its branch's head as the Kernel admits a live one, and only a branch
-    # the Kernel would admit is a case of it.
+    # Issues 2170, 2253: an opening case is admitted at its facts' branch as the Kernel admits a live one, and only a branch
+    # the Kernel would admit is a case of it; the manifest is the set's Role's.
     ("an opening case is admitted at no branch head", 'harness/eval/run.py',
      '        if case["intent"] == tasks.OPENING:\n',
-     '        if False:\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+     '        if False:\n', OPENING),
     ("a first opening case is admitted with no base head", 'harness/eval/run.py',
-     '            if branch["branch_head"] is None:\n                admit["base_head"] = branch["base_head"]\n',
-     '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+     '            if facts["branch_head"] is None:\n                admit["base_head"] = facts["base_head"]\n',
+     '', OPENING),
     ("an opening case's branch is read unguarded", 'harness/eval/run.py',
-     ' or not kernel_issue.readable_head(branch) or ', ' or ', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+     ' or not kernel_issue.readable_head(facts) or ', ' or ', OPENING),
     ("an opening case at a commit no opening pushed is admitted", 'harness/eval/run.py',
-     ' or branch.get("branch_pushed") is False \\\n', ' \\\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+     ' or facts.get("branch_pushed") is False \\\n', ' \\\n', OPENING),
     ("a first opening case at an unread base is admitted", 'harness/eval/run.py',
-     '                    or branch["branch_head"] is None and not kernel_issue.readable_base(branch):\n',
-     '                    or False:\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
-    ("another Intent's case may state a branch", 'harness/eval/run.py',
-     '        elif branch is not None:\n            raise Stop("not_this_set")\n', '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
-    ("an opening case of a pull request is admitted", 'harness/eval/run.py',
-     '                    or not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \\\n', '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+     '                    or facts["branch_head"] is None and not kernel_issue.readable_base(facts) \\\n',
+     '                    or False \\\n', OPENING),
+    ("an opening case's head may be other than its branch's", 'harness/eval/run.py',
+     ' \\\n                    or case["head"] != (facts["branch_head"] or facts["base_head"]):\n', ':\n', OPENING),
+    ("every set is asked with the reviewing Role's manifest", 'harness/eval/run.py',
+     '    manifest = role_manifest(role)\n', '    manifest = role_manifest("pr-review")\n', OPENING),
+    ("a case of another Role than the set's is asked", 'harness/eval/run.py',
+     '        if case["role"] != role:\n', '        if False:\n', OPENING),
+    ("a set with no manifest is asked", 'harness/eval/run.py',
+     '    if manifest is None:\n        raise Stop("manifest_unreadable")\n', '', OPENING),
+    ("the step asks with the default Role's manifest", 'harness/eval/run.py',
+     'role=kept.get("role"))', 'role="pr-review")', ('tests.test_evals.EvalJob.test_the_step_gives_each_case_the_release_dispatched_and_a_fresh_run',)),
 ]

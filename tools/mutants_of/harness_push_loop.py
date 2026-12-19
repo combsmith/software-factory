@@ -8,6 +8,7 @@ TREES = ('tests.test_harness.PushLoop.test_a_trees_answer_is_the_ports_listing_o
 ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped',)
 GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
 JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
+PATTERNED = ('tests.test_harness.PushLoop.test_a_work_branch_not_made_yet_is_judged_by_the_classic_patterns_that_may_match_it',)
 OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
 RAN = GRANT + ('tests.test_settings.Grant.test_the_push_grant_asks_each_commits_actions_runs_and_its_workflows_after_its_reports',)
 LOOP_PY = 'harness/push_loop.py'
@@ -211,8 +212,8 @@ MUTANTS = [
      '    if work == base:\n',
      '    if False:\n', JUDGED),
     ("a required check pinned to another App is taken as a workflow's", LOOP_PY,
-     'grant.refusal(rules, scan, ACTIONS)',
-     'grant.refusal(rules, scan, 57789)', GRANT),
+     'why = why or grant.refusal(rules, scan, ACTIONS)',
+     'why = why or grant.refusal(rules, scan, 57789)', GRANT),
     ("a commit's statuses are judged as none", LOOP_PY,
      'grant.reported(suites, statuses, deployers, apps)',
      'grant.reported(suites, 0, deployers, apps)', GRANT),
@@ -224,12 +225,15 @@ MUTANTS = [
     # Issue 1929: classic protection's required checks are one more rule of each branch.
     ("classic protection is not asked", LOOP_PY,
      'checks, why = settings.protected_checks(reader, repo, branch)', 'checks, why = (), None', GRANT),
-    ("classic protection's checks are judged as none", LOOP_PY,
-     'grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)', 'grant.refusal(rules, scan, ACTIONS)', GRANT),
-    ("a missing base is taken as unprotected", LOOP_PY,
-     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '((), None)', GRANT),
+    ("classic protection's checks are judged as none", LOOP_PY, '((grant.REQUIRED, checks, (), ()),) + ', '', GRANT),
+    ("a missing base is taken as unprotected", LOOP_PY, ' and branch == work\n', '\n', GRANT),
     ("a work branch not made yet refuses the grant", LOOP_PY,
-     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '(None, settings.PROTECTION_UNREADABLE)',
+     'why = None if missing else', 'why = settings.PROTECTION_UNREADABLE if missing else', PATTERNED),
+    ("a work branch not made yet has no classic checks", LOOP_PY, 'checks = found[0] if missing else checks',
+     'checks = () if missing else checks', PATTERNED),
+    # Record 2255: each branch's classic patterns bring their required deployments, read after the base's protection.
+    ("a branch that is made takes its patterns' checks", LOOP_PY, 'found[0] if missing else checks', 'found[0]', GRANT),
+    ("a classic rule's required deployments are not judged", LOOP_PY, ' + ((DEPLOYMENTS, (), (), ()),) * found[1]', '',
      GRANT),
     # Each commit's Actions runs, judged against the workflows read at it and reconciled with its suites (issue 1930).
     ("a commit's Actions runs are not judged", LOOP_PY,
@@ -244,11 +248,17 @@ MUTANTS = [
      '    files, why = (None, why) if why is not None else ({}, None) if not runs else workflow_files.workflows_at(reader, repo, sha)\n',
      RAN),
     ("the runs are judged against no workflow", LOOP_PY,
-     '    return grant.ran(runs, tuple(files))\n', '    return grant.ran(runs, ())\n', RAN),
+     '    return grant.ran(runs, tuple(files), suites, ACTIONS)\n', '    return grant.ran(runs, (), suites, ACTIONS)\n', RAN),
     ("no run beside an Actions suite that ran is taken as none", LOOP_PY,
-     '    if not runs and any(app == ACTIONS and count for app, count in suites):\n', '    if False:\n', RAN),
-    ("an Actions suite with no run is taken as one that ran", LOOP_PY,
-     'any(app == ACTIONS and count for app, count in suites)', 'any(app == ACTIONS for app, count in suites)', RAN),
-    ("another App's suite beside no run is unreadable", LOOP_PY,
-     'any(app == ACTIONS and count for app, count in suites)', 'any(count for app, count in suites)', RAN),
+     'grant.ran(runs, tuple(files), suites, ACTIONS)', 'grant.ran(runs, tuple(files), (), ACTIONS)', RAN),
+    ("the suites that ran are counted as another App's", LOOP_PY,
+     'grant.ran(runs, tuple(files), suites, ACTIONS)', 'grant.ran(runs, tuple(files), suites, 57789)', RAN),
+    ("a classic rule's required deployments are judged as an inert rule", LOOP_PY, 'DEPLOYMENTS = "required_deployments"',
+     'DEPLOYMENTS = "creation"', GRANT),
+    ("the base's patterns are not read", LOOP_PY, 'else settings.pattern_checks(reader, repo, branch)',
+     'else settings.pattern_checks(reader, repo, work)', GRANT),
+    ("patterns not read are taken as none", LOOP_PY, 'else settings.pattern_checks(reader, repo, branch)',
+     'else (settings.pattern_checks(reader, repo, branch)[0] or ((), False), None)', GRANT),
+    ("the work branch is read before the base", LOOP_PY, '    for branch in (base, work):\n', '    for branch in (work, base):\n',
+     ('tests.test_harness.PushLoop.test_the_bases_protection_is_read_before_any_pattern',)),
 ]

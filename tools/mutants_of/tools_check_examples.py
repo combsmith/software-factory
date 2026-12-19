@@ -17,6 +17,8 @@ OUTCOME_REFUSED = ("tests.test_tools.Examples.test_an_outcome_line_its_writer_re
 STAMPED_LATE = ("tests.test_tools.Examples.test_a_pass_record_that_stamps_a_waiting_issue_after_its_own_time_is_caught",)
 SCORECARD = ("tests.test_tools.Examples.test_a_scorecard_shows_no_share_below_the_least_sample_and_no_score_for_human",)
 
+FALLBACK = ("tests.test_tools.Repo.test_a_fallback_stands_in_for_one_reader_before_it_of_another_family",)
+
 TARGETS = ("tools/check_examples.py",)
 MUTANTS = [
     # Issue 226: the repos a fixture of the canary reads and is answered with, held in the check.
@@ -309,6 +311,28 @@ MUTANTS = [
     ("a lane's shares are summed by host, not family", 'tools/check_examples.py',
      'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(block.get("host"), [])',
      ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    # Record 2294: a fallback stands in for one reader before it, of another host family, and fits in its lane's time.
+    ("a fallback may stand in for a reader after it", 'tools/check_examples.py',
+     '        elif first not in order[:order.index(name)]:\n', '        elif first not in order:\n', FALLBACK),
+    ("a fallback may stand in for no reader", 'tools/check_examples.py',
+     '        if first not in readers:\n            out.append("harness: the reader %s stands in for %s, which is no reader"',
+     '        if False:\n            out.append("harness: the reader %s stands in for %s, which is no reader"', FALLBACK),
+    ("a fallback may stand before a reader of its own lane", 'tools/check_examples.py',
+     'for later in order[order.index(name) + 1:] if later in readers):', 'for later in [] if later in readers):', FALLBACK),
+    ("a fallback may stand in for a fallback", 'tools/check_examples.py',
+     '        elif "fallback_of" in readers[first]:\n', '        elif False:\n', FALLBACK),
+    ("a fallback may be of its first reader's family", 'tools/check_examples.py',
+     '        elif family == azure.family(readers[name].get("host")):\n', '        elif False:\n', FALLBACK),
+    ("a reader may have two fallbacks", 'tools/check_examples.py',
+     '        elif first in taken:\n', '        elif False:\n', FALLBACK),
+    ("a fallback's share is not counted with its first's lane", 'tools/check_examples.py',
+     '            lane.append(readers[name].get("share"))\n', '', FALLBACK),
+    ("a first's lane is every reader's", 'tools/check_examples.py',
+     'for block in readers.values() if azure.family(block.get("host")) == family]', 'for block in readers.values()]', FALLBACK),
+    ("a first's lane and its fallback's share as long as the step's whole are refused", 'tools/check_examples.py',
+     'and sum(lane) > STEP_SECONDS:', 'and sum(lane) >= STEP_SECONDS:', FALLBACK),
+    ("a counter-example's fallback is not held to its rules", 'tools/check_examples.py',
+     '    out += _fallbacks(harness)\n', '', FALLBACK),
     # Decision 0224: the worst case one read is counted at, held by tools/check_examples.py (worded in 0243).
     ('the worst case may be under what a read may cost', 'tools/check_examples.py',
      '        if worst < least:\n',

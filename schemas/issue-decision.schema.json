@@ -167,6 +167,39 @@
               }
             }
           }
+        },
+        {
+          "$comment": "A pull request is given only to an implementing Run (issue 2259)",
+          "if": {
+            "required": [
+              "pull_request"
+            ]
+          },
+          "then": {
+            "properties": {
+              "intent": {
+                "const": "implement"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "A branch head is given only to an opening or an implementing Run (issue 2228)",
+          "if": {
+            "required": [
+              "branch_head"
+            ]
+          },
+          "then": {
+            "properties": {
+              "intent": {
+                "enum": [
+                  "open-pull-request",
+                  "implement"
+                ]
+              }
+            }
+          }
         }
       ],
       "properties": {

@@ -98,8 +98,8 @@ MUTANTS = [
      '        fault = case_fault(case)\n        if fault is not None:\n            assessed[entry["id"]] = ("unreadable", [fault])\n            continue\n',
      '', ("tests.test_evals.EvalJob.test_what_would_refuse_a_cases_task_says_so_by_a_code_of_its_own",)),
     ("a case's facts are not filled", 'harness/eval/__init__.py',
-     '            case = dict(case, facts=current_facts(case["facts"]))\n',
-     '            case = dict(case)\n', ("tests.test_evals.EvalJob.test_a_case_the_set_predates_is_filled_where_it_is_read_and_the_live_path_is_not",)),
+     'facts=current_facts(case["facts"]) if kind == "facts" else case["facts"])',
+     'facts=case["facts"])', ("tests.test_evals.EvalJob.test_a_case_the_set_predates_is_filled_where_it_is_read_and_the_live_path_is_not",)),
     ('the fill writes over a field a case gives', 'harness/eval/__init__.py',
      '        filled.setdefault(field, copy.deepcopy(default))\n',
      '        filled[field] = copy.deepcopy(default)\n', ("tests.test_evals.EvalJob.test_a_case_the_set_predates_is_filled_where_it_is_read_and_the_live_path_is_not",)),
@@ -137,11 +137,11 @@ MUTANTS = [
      '            assessed[entry["id"]] = ("unreadable", ["facts_not_current"])\n',
      '            assessed[entry["id"]] = ("unreadable", ["not_this_set"])\n', ("tests.test_evals.EvalJob.test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone",)),
     ("facts are not told from another set's", 'harness/eval/__init__.py',
-     '            if _errors(case["facts"], "facts"):\n                assessed[entry["id"]] = ("unreadable", ["facts_not_current"])\n                continue\n',
+     '            if _errors(case["facts"], kind):\n                assessed[entry["id"]] = ("unreadable", ["facts_not_current"])\n                continue\n',
      '', ("tests.test_evals.EvalJob.test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone",)),
     ('a case with no facts is filled', 'harness/eval/__init__.py',
-     '        if isinstance(case, dict) and "facts" in case:\n            case = dict(case, facts',
-     '        if isinstance(case, dict):\n            case = dict(case, facts', ("tests.test_evals.EvalJob.test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone",)),
+     '        if isinstance(case, dict) and "facts" in case:\n            kind',
+     '        if isinstance(case, dict):\n            kind', ("tests.test_evals.EvalJob.test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone",)),
     # Decision 0121: a CLI with no answer is told from an answer that fails, closes the eval's gate, and stays an attempt.
     ("no answer does not close the gate", 'harness/eval/__init__.py', '"rubric_unreadable", "no_answer", "head_unreadable", "vendor_unavailable")', '"rubric_unreadable", "head_unreadable", "vendor_unavailable")', ("tests.test_evals.EvalJob.test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate",)),
     # Decisions 0120 and 0150: the gate's bar of each kind, what closes it whatever the bar, and what no longer does.
@@ -1082,4 +1082,11 @@ MUTANTS = [
     ("a development set is held off its replay's recorded reads too", 'harness/eval/__init__.py',
      '    if gate_set(found):\n        review = unhanded(review)\n', '    review = unhanded(review)\n    if gate_set(found):\n',
      ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
+    # Issue 2253: an opening case's facts are an issue's, issue-facts/1, unfilled, and its Run reads no diff.
+    ("an issue's facts are held to facts/1", 'harness/eval/__init__.py',
+     'kind = "issue-facts" if case.get("intent") == "open-pull-request" else "facts"', 'kind = "facts"', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
+    ("an issue's facts are filled as a pull request's", 'harness/eval/__init__.py',
+     ' if kind == "facts" else case["facts"])', ' if True else case["facts"])', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
+    ("an issue's case may carry a diff", 'harness/eval/__init__.py',
+     '        return "diff_not_content" if case["diff"] else None\n', '        return None\n', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
 ]

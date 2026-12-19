@@ -27,7 +27,8 @@
   "advisory": [
     "coderabbit",
     "astra",
-    "kimi"
+    "kimi",
+    "carbon"
   ],
   "advisory_ceiling_usd_per_day": 50,
   "advisory_ceiling_usd_per_run": 9,
@@ -67,7 +68,25 @@
         "input": 4,
         "output": 20
       }
+    },
+    "carbon": {
+      "host": "generativelanguage.googleapis.com",
+      "deployment": "gemini-4-carbon",
+      "model": "gemini-4-carbon",
+      "api": "chat",
+      "effort": {
+        "critical": "high",
+        "elsewhere": "high"
+      },
+      "output_tokens": 64000,
+      "prompt_characters": 190000,
+      "seconds": 900,
+      "share": 1200,
+      "usd_per_million": {
+        "input": 4,
+        "output": 20
+      }
     }
   },
-  "advisory_worst_case_usd": 6.82
+  "advisory_worst_case_usd": 8.86
 }

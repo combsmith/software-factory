@@ -824,7 +824,23 @@ def files(lens, data, digest=None) -> dict:
     return {"advice.%s.json" % lens: data, "handed.%s" % lens: said}
 
 
+WRITTEN_FOR = ("astra", "kimi")     # the readers Apply's tests hold Results of, whatever else the configuration adds
+
+
+def written_for(harness: dict) -> dict:
+    """`harness` with only the readers of WRITTEN_FOR, so that a reader added to the configuration changes no test here."""
+    return dict(harness, readers={lens: harness["readers"][lens] for lens in WRITTEN_FOR}, advisory=[
+        lens for lens in harness["advisory"] if lens in WRITTEN_FOR or lens not in harness["readers"]])
+
+
 class Apply(unittest.TestCase):
+    def setUp(self):
+        read_json = steps.read_json
+        pinned = unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: written_for(
+            read_json(root, path)) if path.endswith("harness.json") else read_json(root, path))
+        pinned.start()
+        self.addCleanup(pinned.stop)
+
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
            advice=None, linked=False, linked_folder=False):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": []}
@@ -1220,7 +1236,7 @@ class Apply(unittest.TestCase):
         self.assertEqual((admit["run"], admit["content_id"], result), (RUN, CONTENT, None))
         self.assertEqual((config["github_run"], config["app"]["name"]), ("4242", "combsmith-sf-pr-review"))
         # The reviewers a Finding may be adopted from are the ones the configuration names advisory (decision 0145).
-        self.assertEqual(config["advisory"], json.loads((ROOT / "config" / "harness.json").read_text())["advisory"])
+        self.assertEqual(config["advisory"], written_for(json.loads((ROOT / "config" / "harness.json").read_text()))["advisory"])
         self.assertTrue(config["advisory"])
         # The Task's diff is built again cut at the Kernel's own bound, as the read step's Task was (issue 327).
         defaults = json.loads((ROOT / "config" / "defaults.json").read_text())
@@ -1489,6 +1505,10 @@ class Apply(unittest.TestCase):
                 self.assertEqual(said("fine", dict(uploads, ADVICE_DOWNLOAD="failure")),
                                  ((1, "download_failed\n"), dict(fine, outcome="environment", reason="download_failed")))
                 self.assertEqual(said("nothing", uploads)[0], (1, "apply_failed\n"))
+            # An act hands only its applied upload (issue 2276): alone it is still read, and nothing handed is no fault.
+            self.assertEqual(said("fine", {"APPLIED_UPLOAD": "failure"}), ((1, "upload_failed\n"), failed))
+            self.assertEqual(said("fine", {}), ((0, "outcome none\n"), fine))
+            self.assertEqual(said("fine", {"APPLIED_UPLOAD": "success"}), ((0, "outcome none\n"), fine))
 
 
 class Approve(unittest.TestCase):

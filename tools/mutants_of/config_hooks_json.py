@@ -62,6 +62,10 @@ MUTANTS = [
      '    {"path": "tools/reached.*", "is"', '    {"path": "tools/reached.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("a package that shadows the selection of the mutants is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/reached/", "is"', '    {"path": "tools/reached/unused", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("the reader of a diff's lines the selection imports is pushed by a Role", "config/hooks.json",
+     '    {"path": "tools/hunks.*", "is"', '    {"path": "tools/hunks.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("a package that shadows the reader of a diff's lines is pushed by a Role", "config/hooks.json",
+     '    {"path": "tools/hunks/", "is"', '    {"path": "tools/hunks/unused", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     # Issue 1636: the mutants of the gate, the brakes and coverage are protected, the rest of tools/mutants_of/ reported.
     ("the gate's mutants are pushed by a Role at another suffix", "config/hooks.json",
      '    {"path": "tools/mutants_of/kernel_gate.*", "is"', '    {"path": "tools/mutants_of/kernel_gate.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),

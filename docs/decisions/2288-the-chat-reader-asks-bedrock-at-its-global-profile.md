@@ -11,7 +11,7 @@ The reader `kimi` asks Bedrock's runtime host in us-west-2 at its global inferen
 | Host | `bedrock-runtime.us-west-2.amazonaws.com`, `chat`, the global profile as deployment and model |
 | Price | $4 input, $20 output a million tokens: the Kimi K3.1 Pro Highspeed row, global cross-region inference, https://aws.amazon.com/bedrock/pricing/, 2026-12-19 |
 | Why that row | The page has no row for the base model; the dearer row prices a read high, the safe side of the ceiling |
-| Worst case | Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 4 + 64,000 × 20 = $2.04, each over a million. Sum $6.82, under the Run's $9 |
+| Worst case | Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 4 + 64,000 × 20 = $2.04, each over a million. With `carbon` at $2.04 (decision 2293), the sum is $8.86, under the Run's $9 |
 
 Limits: a Bedrock outage leaves the reader silent for that Run; the fallback is issue 2287. A price the page later lists for the base model owes a change of this row.
 

@@ -70,7 +70,8 @@ def checks_alone(root: pathlib.Path) -> None:
     """Give `root` the protected list less the mutants runner, its selection and the desk's note, so a tree of one check and its
     closure stays closed and tools/desk.py stands for a file off the list (issue 1388)."""
     data = json.loads((ROOT / "config" / "hooks.json").read_text())
-    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/")
+    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/",
+              "tools/hunks.*", "tools/hunks/")
     data["protected"] = [entry for entry in data["protected"] if entry["path"] not in runner]
     (root / "config").mkdir(parents=True, exist_ok=True)
     (root / "config" / "hooks.json").write_text(json.dumps(data))
@@ -468,15 +469,25 @@ class Examples(unittest.TestCase):
                              ("an-implementing-run-with-no-pull-request", ["$.admit: missing pull_request"]),
                              ("an-implementing-run-at-no-branch-head", ["$.admit.branch_head: expected string"]),
                              ("a-first-opening-with-no-base-head", ["$.admit: missing base_head"]),
-                             ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"])):
+                             ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"]),
+                             ("an-opening-with-a-pull-request", ["$.admit.intent: must be 'implement'"]),
+                             ("a-branch-head-beside-another-intent",       # issue 2228
+                              ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])):
             wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
             self.assertEqual(validate(wrong, schema), errors, name)
         named = json.loads((ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text())
         named["admit"]["branch_head"] = "main"      # a string, but no commit
         self.assertEqual(validate(named, schema), ["$.admit.branch_head: does not match ^[0-9a-f]{40}$"])
         first = json.loads((ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text())
-        first["admit"]["intent"] = "judge-readiness"     # a base head is an opening's alone
-        self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'"])
+        first["admit"]["intent"] = "judge-readiness"     # a base head, and a branch head, are an opening's alone
+        self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'",
+                                                   "$.admit.intent: 'judge-readiness' is not one of "
+                                                   "['open-pull-request', 'implement']"])
+        wrong = json.loads((ROOT / "examples" / "invalid" / "issue-decision.a-branch-head-beside-another-intent.json")
+                           .read_text())
+        wrong["admit"]["branch_head"] = "a" * 40     # a commit beside another intent, as well as no branch
+        self.assertEqual(validate(wrong, schema),
+                         ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])
 
     def test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape(self):  # issue 2192
         shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},
@@ -4148,6 +4159,69 @@ class Repo(unittest.TestCase):
         for worst, ok in ((0.01, True), (10000, True), (0, False), (0.009, False), (10000.01, False), ("2", False), (None, False)):
             self.assertEqual(validate(worst, figure) == [], ok, worst)
 
+    def test_a_fallback_stands_in_for_one_reader_before_it_of_another_family(self):  # record 2294
+        # A reader's `fallback_of` names an advisory Lens before it, of another host family, that is no fallback and has
+        # no other; it is its lane's last; and the first's lane, with the fallback's share, fits in the step's whole.
+        schema = json.loads((ROOT / "schemas" / "harness.schema.json").read_text())
+        loaded = json.loads((ROOT / "config" / "harness.json").read_text())
+        block = json.loads((ROOT / "examples" / "invalid" / "harness.a-reader-that-is-no-advisory-lens.json").read_text())["readers"]["astra"]
+        azure, bedrock = dict(block, share=540), dict(block, host="bedrock-runtime.us-west-2.amazonaws.com", api="chat", share=540)
+        named = dict(loaded, advisory=["coderabbit", "astra", "kimi", "kimiazure"])
+
+        def found(readers: dict, order=None) -> list:
+            return check_examples._readers(dict(named, readers=readers, advisory_worst_case_usd=10000,
+                                                **({} if order is None else {"advisory": order})))
+        good = {"astra": dict(azure, share=900), "kimi": bedrock, "kimiazure": dict(azure, fallback_of="kimi")}
+        self.assertEqual((validate(dict(named, readers=good), schema), found(good)), ([], []))
+        self.assertEqual(found(dict(good, kimiazure=dict(bedrock, host=block["host"], fallback_of="kimi"))), [])
+        # A name advice/1 can hold, and nothing but a name.
+        for odd in ("kimi-2", "Kimi", "", "a" * 32, 1, None, ["kimi"]):
+            self.assertTrue(validate(dict(named, readers=dict(good, kimiazure=dict(azure, fallback_of=odd))), schema), odd)
+        # Before it in advisory, and a reader.
+        for order, first, why in ((["coderabbit", "astra", "kimiazure", "kimi"], "kimi", "is not before it in advisory"),
+                                  (["coderabbit", "astra", "kimi", "kimiazure"], "muse", "is no reader"),
+                                  (["coderabbit", "astra", "kimi", "kimiazure"], "coderabbit", "is no reader"),
+                                  (["coderabbit", "astra", "kimi", "kimiazure"], "kimiazure", "is not before it in advisory")):
+            readers = dict(good, kimiazure=dict(azure, fallback_of=first))
+            self.assertTrue(caught(found(readers, order), "stands in for %s, which %s" % (first, why)), (order, first))
+        # Last of its own family's lane, since its turn waits on its first's Result; a reader of another family after it
+        # is in another lane.
+        after = dict(good, astra=dict(azure, share=60), other=dict(azure, share=60), late=dict(bedrock, share=60))
+        for order, held in ((["coderabbit", "astra", "kimi", "kimiazure", "late"], True), (["coderabbit", "kimi", "kimiazure", "astra"], False),
+                            (["coderabbit", "astra", "kimi", "kimiazure", "other"], False)):
+            readers = after if "other" in order else {k: v for k, v in after.items() if k != "other"}
+            readers = readers if "late" in order else {k: v for k, v in readers.items() if k != "late"}
+            self.assertEqual(not caught(found(readers, order), "the reader kimiazure has a reader of its own host family after it"),
+                             held, order)
+        # No chain: the first is itself no fallback.
+        chained = dict(good, kimi=dict(bedrock, fallback_of="astra"), kimiazure=dict(azure, fallback_of="kimi"))
+        self.assertTrue(caught(found(chained), "the reader kimiazure stands in for kimi, itself a fallback"))
+        # Of another family: an Azure fallback for an Azure reader, or a Bedrock one for a Bedrock reader, is refused,
+        # two regions of Bedrock alike.
+        for first, second in ((azure, azure), (bedrock, bedrock), (bedrock, dict(bedrock, host="bedrock-runtime.us-east-1.amazonaws.com"))):
+            readers = {"astra": dict(azure, share=60), "kimi": first, "kimiazure": dict(second, fallback_of="kimi", share=60)}
+            self.assertTrue(caught(found(readers), "the reader kimiazure is of its first reader's host family"), second["host"])
+        # One fallback at most for a reader, whatever their families.
+        twice = dict(good, astra=dict(azure, share=60, fallback_of="kimi"))
+        self.assertTrue(caught(found(twice, ["coderabbit", "kimi", "astra", "kimiazure"]), "two readers stand in for kimi"))
+        # The first's lane and the fallback's share fit in the whole: the first's turn leaves the fallback's share.
+        for first, fallback, held in ((540, 540, True), (900, 540, True), (900, 541, False), (1380, 60, True), (1381, 60, False)):
+            readers = dict(good, kimi=dict(bedrock, share=first), kimiazure=dict(azure, fallback_of="kimi", share=fallback))
+            readers["astra"] = dict(azure, share=1440 - fallback)
+            self.assertEqual(not caught(found(readers), "kimi's lane and its fallback's share come to"), held, (first, fallback))
+        # The whole of the first's lane is counted, its other readers too, and the fallback's own family's not at all.
+        for other, held in ((300, True), (301, False)):
+            lane = dict(good, other=dict(bedrock, share=other), kimi=dict(bedrock, share=600))
+            self.assertEqual(not caught(found(lane, ["coderabbit", "astra", "other", "kimi", "kimiazure"]), "kimi's lane and its"),
+                             held, other)
+        # Each counter-example is refused for its own rule, which its schema alone would let pass.
+        for counter, why in (("a-fallback-of-its-first-readers-family", "is of its first reader's host family"),
+                             ("a-fallback-before-a-reader-of-its-lane", "has a reader of its own host family after it")):
+            refused = json.loads((ROOT / "examples" / "invalid" / ("harness.%s.json" % counter)).read_text())
+            self.assertEqual(validate(refused, schema), [], counter)
+            self.assertTrue(caught(check_examples._readers(refused), why), counter)
+            self.assertFalse(caught(check_examples.run(clone({})), "harness.%s.json" % counter), counter)
+
     def test_a_reader_pins_its_model_and_its_deployment_at_their_own_paths_and_nowhere_else(self):  # decision 0224
         # A second place a model is named: an advisory Lens's reader, in the pin's own file, by its model and by its
         # deployment, which Azure may name after a model. The pin's file and its copies may name a model at three paths
@@ -6743,6 +6817,9 @@ class Workflows(unittest.TestCase):
             "an outcome a failure skips": act.replace("      - name: Leave the Run's outcome\n        if: always()\n",
                                                       "      - name: Leave the Run's outcome\n"),
             "no wake": act[:act.index("  wake:\n")],
+            "the queue act's outcome step is handed nothing of its applied upload": act.replace("          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n", ""),
+            "the queue act's applied upload unnamed": act.replace("      - id: applied\n        if:", "      - if:"),
+            **self.unlimited_uploads(act),
         }
         for why, text in broken.items():
             self.assertNotEqual(text, act, why)
@@ -7206,14 +7283,31 @@ class Workflows(unittest.TestCase):
                                                           "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n"),
                           "the item's code": good.replace("          ref: ${{ job.workflow_sha }}\n", "          ref: ${{ inputs.item }}\n"),
                           "no outcome step": good.replace("        run: python3 -m harness.outcome\n", ""),
+                          "the approving act's outcome step is handed nothing of its applied upload":
+                              good.replace("          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n", ""),
+                          "the approving act's applied upload unnamed": good.replace("      - id: applied\n        if:", "      - if:"),
                           "an outcome a failure skips": good.replace("      - if: always()\n        uses: actions/upload-artifact@"
                                                                      "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
-                                                                     "        with:\n          name: outcome",
+                                                                     "        timeout-minutes: 1\n        with:\n          name: outcome",
                                                                      "      - uses: actions/upload-artifact@"
                                                                      "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
-                                                                     "        with:\n          name: outcome")}.items():
+                                                                     "        timeout-minutes: 1\n        with:\n          name: outcome"),
+                          **self.unlimited_uploads(good)}.items():
             self.assertNotEqual(text, good, why)
             self.assertTrue(caught(check_workflows.approve_job_problems(text), "the approving act's one job"), why)
+
+    def unlimited_uploads(self, act: str) -> dict:
+        """An act's job with each of its two uploads in turn left only its job's limit (issue 2211)."""
+        uploads = "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
+        upload = uploads + "        timeout-minutes: 1\n"
+        self.assertEqual(act.count(upload), 2)
+        first = act.index(upload)
+        second = act.index(upload, first + len(upload))
+        broken = {}
+        for n, at in enumerate((first, second)):
+            broken["upload %d with no limit of its own" % n] = act[:at] + uploads + act[at + len(upload):]
+            broken["upload %d with its job's limit" % n] = act[:at] + uploads + "        timeout-minutes: 10\n" + act[at + len(upload):]
+        return broken
 
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
         named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",
@@ -18388,8 +18482,8 @@ class Mutants(unittest.TestCase):
         with mock.patch.object(mutants, "unnamed", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as said:
             self.assertEqual(mutants.main([missed], root, run, workers=1), 1)
         self.assertIn("ERROR     missed (named_test_does_not_kill", said.getvalue())
-        # tools/untested.py's edits, through attempt with no `alone`, still run the whole suite after their tests, which
-        # here fails on it.
+        # Without `alone`, as tools/untested.py's edits call it, a pass of the named tests is not an ERROR: the `run` given
+        # decides what runs after them, here the whole suite, which fails on it.
         del calls[:]
         self.assertEqual(mutants.attempt(missed, root, run), ("killed", ""))
         self.assertEqual(calls[0], {"first": ("t.missed",)})
@@ -19494,12 +19588,14 @@ def merge_group(base: str = BASE_SHA, head: str = HEAD_SHA) -> str:
 
 
 def git_says(diff: str = "k/a.py\0", shallow: str = "false\n", ancestor: int = 0, diff_status: int = 0,
-             checkout: str = HEAD_SHA, calls: list = None):
+             checkout: str = HEAD_SHA, calls: list = None, hunks: str = "", hunks_status: int = 0):
     """A stand-in for `reached.git`, answering each question the selection asks, and keeping each in `calls`."""
     def run(root, *args):
         (calls if calls is not None else []).append(args)
         if args[:2] == ("rev-parse", "HEAD"):
             return 0, checkout + "\n"
+        if "-U0" in args:
+            return hunks_status, hunks
         return {"rev-parse": (0, shallow), "merge-base": (ancestor, ""), "diff": (diff_status, diff)}[args[0]]
     return run
 
@@ -19528,7 +19624,8 @@ class MutantSelection(unittest.TestCase):
         for path in ("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
                      "tools/check_decisions.py", "tools/check_context.py", "tools/mutants_of/__init__.py",
                      "tools/mutants_of/common.py", "tools/mutants_of/weights.json", "tools/verify.py",
-                     ".github/workflows/verify.yml", ".github/workflows/mutants-all.yml", "tools/needs_passed.py", "Makefile"):
+                     ".github/workflows/verify.yml", ".github/workflows/mutants-all.yml", "tools/needs_passed.py", "Makefile",
+                     "tools/hunks.py"):
             self.assertEqual(self.chosen("docs/x.md", path), (None, "runner_changed:%r" % path))
         self.assertEqual(self.chosen("tests/support.py"), (None, "test_helper_changed:'tests/support.py'"))
         self.assertEqual(self.chosen("tests/__init__.py"), (None, "test_helper_changed:'tests/__init__.py'"))
@@ -19722,6 +19819,136 @@ class MutantSelection(unittest.TestCase):
             self.assertEqual(ran.call_args[0][0], broken[1:])
             self.assertIn("selection (issue 1583): 1 of 2 mutants, 1 of this shard's 2", said.getvalue())
         self.assertEqual(sum(len(mutants) for _, mutants in mutants.GROUPS), len(mutants.MUTANTS))
+
+    # A test module's classes, each with the lines it spans: Base 4-6, Sub 9-11 with its decorator, Apart 18-20, Calls
+    # 23-25 through helper, Global 28-30, Left 31-32 and Right 33-34 with no line between, Dotted 37-38.
+    CLASSES = ("import sys\nimport unittest\n\n"
+               "class Base(unittest.TestCase):\n    def test_one(self):\n        pass\n\n\n"
+               "@(lambda cls: cls)\nclass Sub(Base):\n    pass\n\n\n"
+               "def helper():\n    return Base\n\n\n"
+               "class Apart(unittest.TestCase):\n    def test_two(self):\n        pass\n\n\n"
+               "class Calls(unittest.TestCase):\n    def test_three(self):\n        helper()\n\n\n"
+               "class Global(unittest.TestCase):\n    def test_four(self):\n        global X\n"
+               "class Left(unittest.TestCase):\n    x = 1\nclass Right(unittest.TestCase):\n    y = 2\n\n\n"
+               "class Dotted(unittest.TestCase):\n    of = sys.modules[__name__].Apart\n")
+    NAMES = frozenset(("Base", "Sub", "Apart", "Calls", "Global", "Left", "Right", "Dotted"))
+
+    def test_a_changed_test_module_reaches_the_mutants_naming_the_classes_its_lines_are_in_and_those_naming_them(self):
+        spares = lambda *lines: reached.spares(self.CLASSES, "tests/test_m.py", set(lines))
+        self.assertEqual(spares(5), self.NAMES - {"Base", "Sub", "Calls"}, "a subclass, and a class calling a helper")
+        self.assertEqual(spares(19), self.NAMES - {"Apart", "Dotted"}, "a class naming it as an attribute")
+        self.assertEqual(spares(9), self.NAMES - {"Sub"}, "a decorator's line is its class's")
+        self.assertEqual(spares(5, 19), self.NAMES - {"Base", "Sub", "Calls", "Apart", "Dotted"}, "two classes edited")
+        self.assertEqual(spares(32), self.NAMES - {"Left"})
+        self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef f():\n    return A\n\n\nclass B:\n    pass\n", "t.py",
+                                        {2}), {"B"}, "a def naming it, with no global")
+        self.assertEqual([reached._test_module(path) for path in ("tests/test_x.py", "tests/support.py", "k/test_x.py")],
+                         [True, False, False], "only a test_ module of tests/ is read by its classes")
+        self.assertEqual(reached.spares("class Twin:\n    a = 1\n\n\nclass Twin:\n    b = 2\n", "t.py", {2}), frozenset(),
+                         "two classes of one name are both reached")
+        self.assertEqual(reached.spares("class Twin:\n    a = 1\nclass Twin:\n    b = 2\nclass C:\n    pass\n", "t.py", {2, 3}),
+                         frozenset(), "a run across two classes of one name")
+        graph = {"tests/__init__.py": set(), "tests/test_m.py": set(), "tests/test_n.py": set(), "k/a.py": set(),
+                 "k/b.py": {"tests/test_m.py"}, "kernel/gate.py": set(), "kernel/brakes.py": set(),
+                 "tools/mutants_of/k.py": set()}
+        mutants = [("apart", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                   ("base", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two", "tests.test_m.Sub.test_one")),
+                   ("whole", "k/a.py", "x", "y", ("tests.test_m",)),
+                   ("not at the top", "k/a.py", "x", "y", ("tests.test_m.Hidden.test_x",)),
+                   ("followed", "kernel/gate.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                   ("brakes", "kernel/brakes.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                   ("imported", "k/b.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                   ("second module", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two", "tests.test_n.T.test_x"))]
+        spared = {"tests/test_m.py": frozenset(("Apart",)), "tests/test_n.py": frozenset(("T",))}
+        def picked(*changed):
+            return [mutant[0] for mutant in reached.chosen(list(changed), [("tools/mutants_of/k.py", mutants)], graph,
+                                                           spared)[0]]
+        reached_m = ["base", "whole", "not at the top", "followed", "brakes", "imported"]
+        self.assertEqual(picked("tests/test_m.py"), reached_m)
+        self.assertEqual(picked("tests/test_m.py", "tests/test_n.py"), reached_m)
+        self.assertEqual(picked("tests/test_m.py", "k/a.py"), ["apart"] + reached_m + ["second module"], "a target too")
+        spared["tests/test_n.py"] = frozenset()
+        self.assertEqual(picked("tests/test_m.py", "tests/test_n.py"), reached_m + ["second module"], "one module's class")
+        self.assertEqual(reached.chosen(["tests/test_m.py"], [("tools/mutants_of/k.py", mutants)], graph)[0], mutants,
+                         "a test module spared nothing is reached whole")
+
+    def test_a_test_module_is_reached_whole_where_a_line_is_outside_its_classes_or_a_class_holds_a_global(self):
+        for lines, why in (((2,), "a line outside every class"), ((0,), "a removed top-level line"), ((), "no line read"),
+                           ((32, 33), "a run of lines from one class to the next"), ((29,), "a global in a touched class"),
+                           ((99,), "a line past the end")):
+            self.assertEqual(reached.spares(self.CLASSES, "tests/test_m.py", set(lines)), frozenset(), why)
+        self.assertEqual(reached.spares("class A:\n    def f(self):\n        x = 0\n        def g():\n            nonlocal x\n"
+                                        "class B:\n    pass\n", "t.py", {3}), frozenset(), "a nonlocal")
+        self.assertEqual(reached.spares("class A(:\n    pass\n", "t.py", {2}), frozenset(), "a module that does not parse")
+        # Each module touches line 2, in A, and holds a class B that nothing names.
+        for head, why in (("ALIAS = A\n", "a name bound to it"), ("Other.shared = A\n", "an attribute bound to it"),
+                          ("REG = {}\nREG[0] = A\n", "an item bound to it"), ("REG = []\nREG.append(A)\n", "a call taking it"),
+                          ("for T in (A,):\n    pass\n", "a loop bound to it"),
+                          ("if True:\n    def f():\n        return A\n", "a def in an if"),
+                          ("def f():\n    global X\n    return A\n", "a global in a def naming it"),
+                          ("class S(A):\n    def g(self):\n        setattr(B, 'x', 1)\n", "a setattr"),
+                          ("class S(A):\n    def g(self):\n        delattr(B, 'x')\n", "a delattr"),
+                          ("from os import *\nclass S(A):\n    def g(self):\n        environ['X'] = '1'\n", "a star import"),
+                          ("import os.path\nclass S(A):\n    def g(self):\n        os.environ['X'] = '1'\n", "a dotted import"),
+                          ("def __getattr__(name):\n    return A\n", "a module's __getattr__"),
+                          ("def __dir__():\n    return [A]\n", "a module's __dir__"),
+                          ("SHARED = {}\nclass S(A):\n    SHARED.update(k=1)\n", "a call on a module's name in a class body"),
+                          ("SHARED = {}\nclass S(A):\n    SHARED.get('k').append(1)\n", "a call on a call's result"),
+                          ("REG = []\nclass S(A):\n    def g(self, x=REG.append(1)):\n        pass\n", "a call in a default"),
+                          ("REG = []\nclass S(A):\n    def g(self) -> REG.append(1):\n        pass\n", "a call in an annotation"),
+                          ("import unittest\nclass S(A):\n    @unittest.skipIf(False, 'x')\n    def g(self):\n        pass\n",
+                           "a decorator's call"),
+                          ("def register(cls):\n    return cls\n@register\nclass S(A):\n    pass\n", "a bare decorator"),
+                          ("REG = []\nclass S(A):\n    def wrap(x):\n        return lambda f: f\n    @wrap(REG.append(1))\n"
+                           "    def g(self):\n        pass\n", "a call in a class's own decorator's argument"),
+                          ("import unittest\nclass S(A):\n    @unittest.expectedFailure\n    def g(self):\n        pass\n",
+                           "a bare decorator on a method"),
+                          ("REG = []\nclass S(A):\n    REG += [1]\n", "an augmented store to a module's name"),
+                          ("class Meta(type):\n    pass\nclass S(A, metaclass=Meta):\n    pass\n", "a metaclass"),
+                          ("X = 1\nclass S(A, flag=X):\n    pass\n", "a class keyword on a module's name"),
+                          ("class Meta(type):\n    pass\nclass S(A, **{'metaclass': Meta}):\n    pass\n",
+                           "a class keyword with no name at its root"),
+                          ("class Meta(type):\n    pass\nclass S(A, metaclass=Meta if 1 else type):\n    pass\n",
+                           "a class keyword chosen by an expression"),
+                          ("def init():\n    global REG\n    REG = {}\nclass S(A):\n    REG.update(k=1)\n",
+                           "a module's name bound by a global alone"),
+                          ("class S(A):\n    def g(self):\n        B.x = 1\n", "a store to a class's attribute"),
+                          ("class S(A):\n    def g(self):\n        del B.x\n", "a deletion of a class's attribute"),
+                          ("import unittest\nclass S(A):\n    def g(self):\n        unittest.TestCase.x = 1\n",
+                           "a store through an import"),
+                          ("SHARED = {}\nclass S(A):\n    def g(self):\n        SHARED['k'] = 1\n", "a module's dict"),
+                          ("class S(A):\n    def g(self):\n        if (n := 1):\n            pass\n", "a walrus")):
+            self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}),
+                             frozenset(), why)
+        self.assertEqual(reached.spares("class A:\n    def g(self, fake):\n        self.x = fake.y = 1\n\n\nclass B:\n    pass\n",
+                                        "t.py", {2}), {"B"}, "a store to its own or a local name's attribute")
+        # A call in a method or a lambda runs when a test does: one mutating a module's name is not read (the record's Limits).
+        # A metaclass the module does not bind reads nothing of it.
+        for head in ("SHARED = []\nclass S(A):\n    def g(self):\n        SHARED.append(1)\n",
+                     "SHARED = []\nclass S(A):\n    f = lambda self: SHARED.append(1)\n",
+                     "class S(A, metaclass=type):\n    pass\n"):
+            self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}), {"B"},
+                             head)
+        self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef setUpModule():\n    A()\n\n\nclass B:\n    pass\n", "t.py",
+                                        {2}), frozenset(), "a module's fixture runs for every class")
+        self.assertEqual(reached.spares("class A:\n    pass\r# x\n\n\nclass B:\n    pass\n", "t.py", {2}), frozenset(),
+                         "a lone carriage return, a line end to Python alone")
+
+    def test_the_lines_are_read_from_the_merge_group_and_a_fault_runs_every_mutant(self):
+        root = tree({"tests/__init__.py": "", "tests/test_m.py": self.CLASSES, "k/__init__.py": "", "k/a.py": ""})
+        groups = [("tools/mutants_of/k.py", [("apart", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                                             ("base", "k/a.py", "x", "y", ("tests.test_m.Base.test_one",))])]
+        good, calls = {"GITHUB_EVENT_PATH": merge_group()}, []
+        hunk = "diff --git a/tests/test_m.py b/tests/test_m.py\n--- a/tests/test_m.py\n+++ b/tests/test_m.py\n@@ -19 +19 @@\n-    def test_two(self):\n+    def test_two(self, x=0):\n"
+        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=calls)),
+                         (groups[0][1][:1], "reached"))
+        self.assertIn(("diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-U0",
+                       "--no-textconv", "--end-of-options", BASE_SHA, HEAD_SHA), calls)
+        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0")), (groups[0][1], "reached"),
+                         "no line read")
+        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks_status=128)),
+                         (None, "hunks_unreadable"))
+        self.assertEqual(reached.lines({}, root, git_says()), (None, "payload_unreadable"))
 
 
 class ContextEval(unittest.TestCase):

@@ -59,4 +59,8 @@ MUTANTS = [
     ("the pin may be a model's id one longer", 'schemas/harness.schema.json',
      '"pattern": "^(?=.{1,128}$)claude-', '"pattern": "^(?=.{1,129}$)claude-',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
+    # Record 2294: a fallback names its first reader as advice/1 holds a Lens's name.
+    ("a fallback may name any text", 'schemas/harness.schema.json',
+     '"type": "string",\n            "pattern": "^[a-z]{1,31}$"', '"type": "string"',
+     ('tests.test_tools.Repo.test_a_fallback_stands_in_for_one_reader_before_it_of_another_family',)),
 ]

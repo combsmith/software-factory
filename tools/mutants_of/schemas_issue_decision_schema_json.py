@@ -31,4 +31,14 @@ MUTANTS = [
      '"type": "null"\n              },\n              "intent": {\n                "const": "open-pull-request"\n              }\n',
      '"type": "null"\n              }\n',
      ("tests.test_tools.Examples.test_an_opening_is_admitted_only_with_its_branch_head",)),
+    # Issue 2259: a pull request is an implementing Run's alone.
+    ("a pull request may stand beside another intent", 'schemas/issue-decision.schema.json',
+     '"if": {\n            "required": [\n              "pull_request"\n', '"if": {\n            "required": [\n              "no_field"\n',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",
+      "tests.test_apply.Job.test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint")),
+    # Issue 2228: a branch head is an opening's or an implementing Run's alone.
+    ("a branch head may stand beside another intent", 'schemas/issue-decision.schema.json',
+     '"required": [\n              "branch_head"\n            ]\n          },',
+     '"required": [\n              "no_field"\n            ]\n          },',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
 ]

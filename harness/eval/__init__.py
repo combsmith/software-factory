@@ -538,6 +538,11 @@ def current_facts(facts):
     return filled
 
 
+def facts_of_an_issue(facts) -> bool:
+    """Whether a case's facts are of an issue, as their item's type says: `issue-facts/1`, or else `facts/1`."""
+    return isinstance(facts, dict) and isinstance(facts.get("item"), dict) and facts["item"].get("type") == "issue"
+
+
 def case_fault(case: dict):
     """The code of what would refuse this case's Task, read before it is built, or None: `harness/task.py` refuses each of
     these too, in words a live Run's report needs and this job may not print. Held here so that a set that fails says
@@ -545,6 +550,9 @@ def case_fault(case: dict):
     facts = case["facts"]
     if not all(v is True for v in facts["complete"].values()):
         return "facts_read_short"
+    # An issue's Run is given no diff, and its content is the issue's, which no diff is (issue 2253).
+    if facts_of_an_issue(facts):
+        return "diff_not_content" if case["diff"] else None
     try:
         diff = case["diff"].encode("utf-8")
     except UnicodeEncodeError:
@@ -566,8 +574,8 @@ def case_fault(case: dict):
 def assess(found: dict, why: dict, place: pathlib.Path, review, causes: dict = None, alternates: set = None,
            surplus: dict = None, usages: dict = None, results: dict = None) -> dict:
     """`{id: (verdict, reasons)}` for every case the set names: one not fetched is `unreadable` by its fetch's code;
-    the facts of each are filled as `current_facts` says, for all that reads the case after; one whose facts are still no
-    `facts/1` is `unreadable`, `facts_not_current`; one that is no `eval-case/1` of this set's Role and Intent is
+    each one's facts are filled as `current_facts` says, for all that reads it after; one whose facts are not its
+    Intent's kind is `unreadable`, `facts_not_current`; one that is no `eval-case/1` of this set's Role and Intent is
     `unreadable`, `not_this_set`; one `case_fault` finds a fault in is `unreadable` by that code; one whose expected Finding
     is off its rubric is `unreadable`, `answer_off_rubric`; every other is given to `review`, which returns its `result/1`,
     and scored against the case by `tools/eval_result.py`. What `cause_of` and `seen_of` say of a case unanswered, or
@@ -595,9 +603,12 @@ def assess(found: dict, why: dict, place: pathlib.Path, review, causes: dict = N
         except (OSError, ValueError, RecursionError, Stop):
             assessed[entry["id"]] = ("unreadable", ["schema"])
             continue
+        # A pull request's facts are filled as the set predates them; an opening's, `issue-facts/1` by its Intent as in the
+        # schema, are as they are, the kind `harness/task.from_admission` holds them to (issue 2253).
         if isinstance(case, dict) and "facts" in case:
-            case = dict(case, facts=current_facts(case["facts"]))
-            if _errors(case["facts"], "facts"):
+            kind = "issue-facts" if case.get("intent") == "open-pull-request" else "facts"
+            case = dict(case, facts=current_facts(case["facts"]) if kind == "facts" else case["facts"])
+            if _errors(case["facts"], kind):
                 assessed[entry["id"]] = ("unreadable", ["facts_not_current"])
                 continue
         if _errors(case, "eval-case") or case["id"] != entry["id"] or \

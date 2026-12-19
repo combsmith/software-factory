@@ -427,6 +427,78 @@ class ProtectedChecks(unittest.TestCase):
             self.assertEqual(asked.asked, [])
 
 
+PATTERNS = "/graphql"
+
+
+def rules(*nodes, more=False):
+    """A GraphQL answer of classic protection's rules, each node `(pattern, checks[, requires[, deploys]])` with checks
+    `(context, app id)`; a rule requires its checks and no deployments unless told otherwise."""
+    full = [node + (None, None, True, False)[len(node):] for node in nodes]
+    listed = [{"pattern": pattern, "requiresStatusChecks": requires, "requiresDeployments": deploys,
+               "requiredStatusChecks": None if checks is None
+               else [{"context": c, "app": None if a is None else {"databaseId": a}} for c, a in checks]}
+              for pattern, checks, requires, deploys in full]
+    return {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": more}, "nodes": listed}}}}
+
+
+class PatternChecks(unittest.TestCase):
+    """The checks and deployments of each classic rule whose pattern may match a branch (record 2255)."""
+
+    def test_each_pattern_that_may_match_the_branch_brings_its_checks(self):
+        for body, checks in ((rules(), ()), (rules(("main", (("ci", 7),))), ()),
+                             (rules(("factory/x", (("ci", 7),))), (("ci", 7),)), (rules(("Factory/X", (("ci", 7),))), (("ci", 7),)),
+                             (rules(("factory/*", (("ci", 7),)), ("main", (("x", 9),))), (("ci", 7),)),
+                             # Any pattern of more than a branch's characters may match: GitHub's matching is not redone.
+                             (rules(("release/*", (("a", None),)), ("**", (("b", 15368),)), ("f?ctory/x", ())), (("a", None), ("b", 15368))),
+                             (rules(("[f]actory/x", None, False)), ()),
+                             # A rule whose required checks are turned off brings none, though its list is kept.
+                             (rules(("factory/*", (("ci", 7),), False), ("factory/x", (("cd", 9),))), (("cd", 9),))):
+            asked = Answers(body=body, path=PATTERNS)
+            self.assertEqual(settings.pattern_checks(asked, REPO, "factory/x"), ((checks, False), None), body)
+            self.assertEqual(asked.asked, [("POST", PATTERNS)])
+        # A rule that may match the branch and requires deployments says so; one that cannot match does not.
+        for body, deploys in ((rules(("main", (), True, True)), False), (rules(("factory/*", (), False, True)), True),
+                              (rules(("main", (), True, True), ("Factory/X", (("ci", 7),), True, True)), True)):
+            asked = Answers(body=body, path=PATTERNS)
+            self.assertEqual(settings.pattern_checks(asked, REPO, "factory/x")[0][1], deploys, body)
+            self.assertEqual(asked.asked, [("POST", PATTERNS)])
+
+    def test_rules_not_read_whole_are_unreadable(self):
+        whole = rules(("factory/*", (("ci", 7),)))
+        node = whole["data"]["repository"]["branchProtectionRules"]["nodes"][0]
+        for status, body in ((403, whole), (200, None), (200, dict(whole, errors=[{}])), (200, {"data": None}),
+                             (200, {"data": {"repository": None}}), (200, {"data": {"repository": {}}}),
+                             (200, rules(("factory/*", ()), more=True)), (200, rules(*[("p%d" % n, ()) for n in range(100)])),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"nodes": []}}}}),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": None}, "nodes": []}}}}),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": False}}}}}),
+                             (200, rules(("", ()))), (200, rules((None, ()))), (200, rules((Word("main"), ()))),
+                             (200, rules(("main", (("", 7),)))), (200, rules(("main", ((None, 7),)))),
+                             (200, rules(("main", (("ci", 0),)))), (200, rules(("main", (("ci", True),)))),
+                             (200, rules(("main", (("ci", "7"),)))), (200, rules(("main", (), None))),
+                             (200, rules(("main", (), 1))), (200, rules(("main", (), "true"))),
+                             (200, rules(("main", (), True, None))), (200, rules(("main", (), True, 0))),
+                             # A rule that requires checks but gives no list of them may require any (record 2255).
+                             (200, rules(("factory/*", None))), (200, rules(("main", None, None)))):
+            got = settings.pattern_checks(Answers(status, body, PATTERNS), REPO, "factory/x")
+            self.assertEqual(got, (None, "branch_protection_unreadable"), (status, body))
+        for broken in ({}, {"requiresStatusChecks": False}, {"requiredStatusChecks": {}}, None, {"requiredStatusChecks": [None]},
+                       {"requiredStatusChecks": [{"context": "ci", "app": {}}]}, {"requiredStatusChecks": [{"context": "ci"}]},
+                       {"requiresStatusChecks": None, "requiredStatusChecks": []}, {"requiresDeployments": None}):
+            body = copy.deepcopy(whole)
+            broken = None if broken is None else dict({"pattern": "main", "requiresStatusChecks": True,
+                                                       "requiresDeployments": False}, **broken)
+            body["data"]["repository"]["branchProtectionRules"]["nodes"] = [node, broken]
+            got = settings.pattern_checks(Answers(200, body, PATTERNS), REPO, "factory/x")
+            self.assertEqual(got, (None, "branch_protection_unreadable"), broken)
+        asked = Answers(path="/elsewhere")
+        self.assertEqual(settings.pattern_checks(asked, REPO, "factory/x"), (None, "branch_protection_unreadable"))
+        for repo, branch in ((None, "x"), ("owner", "x"), (REPO, ".."), (REPO, None), (REPO, "a*")):
+            asked = Answers(body=whole, path=PATTERNS)
+            self.assertEqual(settings.pattern_checks(asked, repo, branch), (None, "branch_protection_unreadable"), branch)
+            self.assertEqual(asked.asked, [])
+
+
 class CheckSuites(unittest.TestCase):
     def test_a_commits_check_suites_are_read_with_each_app_and_its_count_of_runs(self):
         asked = Answers(body=suites(suite(), suite(12526, 2), suite(1, 0)), path=SUITES)
@@ -609,7 +681,10 @@ class Grant(unittest.TestCase):
         held = {"type": "file", "path": ".github/workflows/ci.yml", "size": len(text), "encoding": "base64",
                 "content": base64.b64encode(text.encode()).decode()}
         work = RULES.replace("/main?", "/work?")
-        reports = [SCAN, RULES, PROTECTION, work, PROTECTION.replace("/main/", "/work/"), SUITES, STATUSES, DEPLOYMENTS]
+        # Each branch's classic patterns are read after its protection (record 2255).
+        reports = [("GET", path) for path in (SCAN, RULES, PROTECTION)] + [("POST", PATTERNS)] \
+            + [("GET", path) for path in (work, PROTECTION.replace("/main/", "/work/"))] + [("POST", PATTERNS)] \
+            + [("GET", path) for path in (SUITES, STATUSES, DEPLOYMENTS)]
         for ran, listed, code, asked in (
                 (runs(run()), listing, None, [RUNS, folder, ci]),
                 (runs(run(path=".github/workflows/made.yml")), listing, grant.RUN, [RUNS, folder, ci]),
@@ -623,14 +698,31 @@ class Grant(unittest.TestCase):
                              PROTECTION: (404, {"message": "Branch not protected"}),
                              PROTECTION.replace("/main/", "/work/"): (404, {"message": "Branch not found"}),
                              SUITES: (200, suites(suite())),
-                             STATUSES: (200, statuses()), DEPLOYMENTS: (200, []), ci: (200, held)})
+                             STATUSES: (200, statuses()), DEPLOYMENTS: (200, []), ci: (200, held), PATTERNS: (200, rules())})
             if ran is not None:
                 answers.answers[RUNS] = (200, ran)
             if listed is not None:
                 answers.answers[folder] = (200, listed)
             self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, ran)
-            self.assertEqual(answers.asked, [("GET", path) for path in reports + asked], ran)
+            self.assertEqual(answers.asked, reports + [("GET", path) for path in asked], ran)
 
+    def test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them(self):
+        # Decision 2292 (issue 2258): each Actions suite that ran holds one run, re-runs included, so more such suites
+        # than runs is a run the read missed. The count agrees at each P-111 read; one run fewer is unreadable.
+        from guards import grant
+        found = json.loads((ROOT / "trials" / "P-111.json").read_text())["exchanges"]
+        reads = [e for e in found if "/check-suites?" in e["request"]["call"] or "/actions/runs?" in e["request"]["call"]]
+        judged = []
+        for listed, ran in zip(reads[::2], reads[1::2]):
+            call = listed["request"]["call"].split(" ")[1]
+            repo, sha = "/".join(call.split("/")[2:4]), call.split("/")[5]
+            got, why = settings.check_suites(github.Replay([listed]), repo, sha)
+            runs, gone = settings.workflow_runs(github.Replay([ran]), repo, sha)
+            seen = tuple(sorted({path for _, path in runs if path.startswith(".github/")}))
+            ours = sum(1 for app, count in got if app == 15368 and count)
+            judged.append((why, gone, ours, len(runs), grant.ran(runs, seen, got, 15368)))
+            self.assertEqual(grant.ran(runs[1:], seen, got, 15368), grant.UNREADABLE, sha)
+        self.assertEqual(judged, [(None, None, 3, 3, None)] * 3 + [(None, None, 3, 3, grant.RUN)])
 
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the

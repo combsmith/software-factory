@@ -1629,7 +1629,7 @@ class Push(unittest.TestCase):
             "tools/" + name for name in ("check_apps", "check_authority", "check_context", "check_decisions",
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
-                                         "eval_result", "mutants", "desk", "reached"))
+                                         "eval_result", "mutants", "desk", "reached", "hunks"))
         # And the mutants of each target a Role may not push whose imports reach pushable code, derived so a module
         # that gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644, 1657).
         from tools import mutants, reached
@@ -2452,6 +2452,18 @@ class Job(unittest.TestCase):
             if not order:
                 self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
                                  ("superseded", "opening_branch_elsewhere", []), case)
+        # An implementing admit at no branch head, and an opening that carries a pull request, are refused as the
+        # Task is built, by the schema alone (issue 2259).
+        record = json.loads((ROOT / "examples" / "pass.json").read_text())
+        record["issues"][0].update(run="r_01JA7W", decision=json.loads(
+            (ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text()))
+        self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], "implement")
+        for over in ({"branch_head": None}, {"intent": "open-pull-request"}):
+            wrong = copy.deepcopy(record)
+            wrong["issues"][0]["decision"]["admit"].update(over)
+            unread = "^the pass record, the manifest or the findings cannot be read$"   # the schema's refusal
+            with self.assertRaisesRegex(task_.Refused, unread, msg=over):
+                apply.admitted(wrong, "r_01JA7W", role, [])
 
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
