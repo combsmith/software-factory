@@ -1,6 +1,6 @@
 # 2304. A fallback is asked only where its first bought nothing
 
-Status: accepted. 2026-12-19, the Solution Architect, issue 2287. Extends decision 2294; amends by row 2294's Called on.
+Status: accepted. 2026-12-19, the Solution Architect, issue 2287. Extends decision 2294; amends by row 2294's Called on and Time.
 
 ## Decision
 
