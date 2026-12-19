@@ -278,11 +278,21 @@ MUTANTS = [
     ("a replay's case may carry reads with no content they are of", 'harness/eval/run.py',
      '    if "advisory" in case and "advisory_content_id" not in case:\n        raise Stop("not_this_set")\n',
      '', ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
-    # Issue 2170: an opening case is admitted at its branch's head as the Kernel admits a live one.
+    # Issue 2170: an opening case is admitted at its branch's head as the Kernel admits a live one, and only a branch
+    # the Kernel would admit is a case of it.
     ("an opening case is admitted at no branch head", 'harness/eval/run.py',
      '        if case["intent"] == tasks.OPENING:\n',
      '        if False:\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
     ("a first opening case is admitted with no base head", 'harness/eval/run.py',
-     '            if admit["branch_head"] is None:\n                admit["base_head"] = facts.get("base_head")\n',
+     '            if branch["branch_head"] is None:\n                admit["base_head"] = branch["base_head"]\n',
      '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+    ("an opening case's branch is read unguarded", 'harness/eval/run.py',
+     ' or not kernel_issue.readable_head(branch) or ', ' or ', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+    ("an opening case at a commit no opening pushed is admitted", 'harness/eval/run.py',
+     ' or branch.get("branch_pushed") is False \\\n', ' \\\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+    ("a first opening case at an unread base is admitted", 'harness/eval/run.py',
+     '                    or branch["branch_head"] is None and not kernel_issue.readable_base(branch):\n',
+     '                    or False:\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+    ("another Intent's case may state a branch", 'harness/eval/run.py',
+     '        elif branch is not None:\n            raise Stop("not_this_set")\n', '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
 ]

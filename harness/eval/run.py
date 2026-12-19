@@ -27,6 +27,7 @@ import time
 
 from harness import engine, head as head_, passes, run as live, steps, task as tasks
 from harness.eval import Stop, _planned, exit_with, heads_place, score, transient
+from kernel import issue as kernel_issue
 
 # The seconds the job may spend before the last case is started, counted from when `plan` was made: the job's 120
 # minutes (tools/check_workflows.py, EVAL_RUNNER) less eleven for the checkout before it, the seal, the uploads and judge
@@ -152,12 +153,18 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         calls.clear()
         facts = case["facts"]
         admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
-        # An opening is admitted at its branch's head as the Kernel admits a live one: none, with the base's head, for
-        # the first (issue 2170).
+        # An opening is admitted as the Kernel admits a live one, at a branch it would admit; another Intent at none
+        # (issue 2170).
+        branch = dict(case["opening"], complete={"branch": True}) if "opening" in case else None
         if case["intent"] == tasks.OPENING:
-            admit["branch_head"] = facts.get("branch_head")
-            if admit["branch_head"] is None:
-                admit["base_head"] = facts.get("base_head")
+            if branch is None or not kernel_issue.readable_head(branch) or branch.get("branch_pushed") is False \
+                    or branch["branch_head"] is None and not kernel_issue.readable_base(branch):
+                raise Stop("not_this_set")
+            admit["branch_head"] = branch["branch_head"]
+            if branch["branch_head"] is None:
+                admit["base_head"] = branch["base_head"]
+        elif branch is not None:
+            raise Stop("not_this_set")
         # The issue a change serves, as a live Run reads it (adapters/texts.py), where the case holds one (decision 0110).
         texts = [{"id": "issue:%d" % case["issue"]["number"], "by": case["issue"]["by"], "body": case["issue"]["body"]}] \
             if "issue" in case else []
