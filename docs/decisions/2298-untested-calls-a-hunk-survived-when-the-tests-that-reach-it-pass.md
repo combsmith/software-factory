@@ -1,4 +1,4 @@
-# 2299. Untested calls a hunk survived when the tests that reach it pass
+# 2298. Untested calls a hunk survived when the tests that reach it pass
 
 Status: accepted. 2026-12-19, the Solution Architect. Issue 2277, its first part. Amends decision 0166's rows "The tests run first" and "The budget", which hold no longer as written there.
 
