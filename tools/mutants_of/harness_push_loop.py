@@ -215,4 +215,9 @@ MUTANTS = [
     ("a commit's statuses are judged as none", LOOP_PY,
      'grant.reported(suites, statuses, deployers, apps)',
      'grant.reported(suites, 0, deployers, apps)', GRANT),
+    # The rulesets, not asked until trial P-110 is recorded (decision 2196; issue 1967).
+    ("the grant asks for the rulesets before trial P-110", LOOP_PY,
+     "    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).\n",
+     '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n    if why is not None:\n        return why\n',
+     GRANT),
 ]

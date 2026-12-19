@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import pathlib
+import re
 import unittest
 
 from adapters import github, settings
@@ -33,6 +34,8 @@ SUITES = "/repos/%s/commits/%s/check-suites?per_page=100" % (REPO, SHA)
 STATUSES = "/repos/%s/commits/%s/status?per_page=100" % (REPO, SHA)
 DEPLOYMENTS = "/repos/%s/deployments?sha=%s&per_page=100" % (REPO, SHA)
 RUNS = "/repos/%s/actions/runs?head_sha=%s&per_page=100" % (REPO, SHA)
+# A permission and its level as a trial's `as` names them, after its last word `permissions`: `metadata: read`, say.
+PERMISSION = re.compile(r"([a-z_]+): (read|write)")
 
 
 class Word(str):
@@ -63,6 +66,19 @@ class Answers:
         if req["path"] != self.path:
             raise github.Unanswered("not this path")
         return {"status": self.status, "headers": dict(self.headers), "body": copy.deepcopy(self.body)}
+
+
+def holds_only(who, minted: set) -> bool:
+    """Whether a trial's `as` is an App's or a workflow's token whose name ends `permissions ` and then exactly the
+    permissions `minted`, `(permission, level)` pairs joined by `, `; a name not parsed whole is no such token."""
+    name = who.get("name") if type(who) is dict and who.get("kind") in ("app", "workflow") else None
+    if type(name) is not str or "permissions " not in name:
+        return False
+    before, after = name.rsplit("permissions ", 1)
+    if PERMISSION.search(before):   # a permission named before the last `permissions ` is one more
+        return False
+    named = [PERMISSION.fullmatch(part) for part in after.split(", ")]
+    return all(named) and len(named) == len(minted) and {m.groups() for m in named} == minted
 
 
 def recorded_ruleset() -> dict:
@@ -526,11 +542,13 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 0239: that the list names a ruleset in evaluate mode to a token with `metadata: read` alone is
-        # GitHub's documented word until a trial records it.
-        found = [e for path in sorted((ROOT / "trials").glob("P-*.json"))
-                 for e in json.loads(path.read_text()).get("exchanges", [])
-                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())]
+        # Decision 2196: whether the list names a ruleset in evaluate mode to a token holding only the grant's need for
+        # it is untested until trial P-110 records it, read with such a token; no other trial's list is taken.
+        need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
+        trial = ROOT / "trials" / "P-110.json"
+        found = [e for e in (json.loads(trial.read_text()).get("exchanges", []) if trial.exists() else [])
+                 if str((e.get("request") or {}).get("call", "")).startswith("GET /repos/%s/rulesets?" % canary())
+                 and holds_only((e.get("request") or {}).get("as"), {(need["permission"], need["level"])})]
         self.assertIn(("branch", "evaluate"), [pair for e in found[:1]
                                                for pair in settings.rulesets(github.Replay([e]), canary())[0] or ()])
 
