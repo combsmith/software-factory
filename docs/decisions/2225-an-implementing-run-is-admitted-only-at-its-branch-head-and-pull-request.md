@@ -1,4 +1,4 @@
-# 0000. An implementing Run is admitted only at its branch head and pull request
+# 2225. An implementing Run is admitted only at its branch head and pull request
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2192. Extends decision 2193, which stands as it is.
 
