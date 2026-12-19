@@ -13343,9 +13343,10 @@ class Contents(unittest.TestCase):
                  "rename to p102/b.png\nindex 1234567..7baa604 100644\nBinary files a/p102/a.png and b/p102/b.png differ\n"}
         renamed = rows[:2] + [dict(rows[2], status="renamed", previous_filename="p102/a.png")]
         self.assertIsNotNone(self.contents(self.reads(self.COMMIT, renamed, moved)[:2])[self.COMMIT])     # by its old path
-        unread = self.reads(self.COMMIT, rows[:2] + [dict(rows[2], status="renamed")], moved)
-        with self.assertRaises(github.Unanswered):     # the path it had not read
-            self.contents(unread + unread[:1])
+        for had in ({"status": "renamed"}, {"status": "renamed", "previous_filename": ""}, {"status": "copied"}):
+            unread = self.reads(self.COMMIT, rows[:2] + [dict(rows[2], **had)], moved)
+            with self.assertRaises(github.Unanswered, msg=had):     # the path it had not read
+                self.contents(unread + unread[:1])
         gone = [dict(row, status="removed", sha="0" * 40) for row in rows[:3]]     # no blob given: none read again
         found = self.reads(self.COMMIT, gone, {"body": self.DIFF + EndedOn.BINARY})
         self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
