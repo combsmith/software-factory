@@ -19666,8 +19666,10 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(spares(19), self.NAMES - {"Apart", "Dotted"}, "a class naming it as an attribute")
         self.assertEqual(spares(9), self.NAMES - {"Sub"}, "a decorator's line is its class's")
         self.assertEqual(spares(32), self.NAMES - {"Left"})
-        self.assertEqual(reached.spares("class A:\n    pass\n\n\nALIAS = A\n\n\nclass B:\n    case = ALIAS\n\n\nclass C:\n"
-                                        "    pass\n", "t.py", {2}), {"C"}, "a class naming a name bound to it")
+        self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef f():\n    return A\n\n\nclass B:\n    pass\n", "t.py",
+                                        {2}), {"B"}, "a def naming it, with no global")
+        self.assertEqual([reached._test_module(path) for path in ("tests/test_x.py", "tests/support.py", "k/test_x.py")],
+                         [True, False, False], "only a test_ module of tests/ is read by its classes")
         self.assertEqual(reached.spares("class Twin:\n    a = 1\n\n\nclass Twin:\n    b = 2\n", "t.py", {2}), frozenset(),
                          "two classes of one name are both reached")
         graph = {"tests/__init__.py": set(), "tests/test_m.py": set(), "tests/test_n.py": set(), "k/a.py": set(),
@@ -19698,6 +19700,21 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.spares("class A:\n    def f(self):\n        x = 0\n        def g():\n            nonlocal x\n"
                                         "class B:\n    pass\n", "t.py", {3}), frozenset(), "a nonlocal")
         self.assertEqual(reached.spares("class A(:\n    pass\n", "t.py", {2}), frozenset(), "a module that does not parse")
+        # Each module touches line 2, in A, and holds a class B that nothing names.
+        for head, why in (("ALIAS = A\n", "a name bound to it"), ("Other.shared = A\n", "an attribute bound to it"),
+                          ("REG = {}\nREG[0] = A\n", "an item bound to it"), ("REG = []\nREG.append(A)\n", "a call taking it"),
+                          ("for T in (A,):\n    pass\n", "a loop bound to it"),
+                          ("if True:\n    def f():\n        return A\n", "a def in an if"),
+                          ("try:\n    def f():\n        return A\nexcept OSError:\n    pass\n", "a def in a try"),
+                          ("def f():\n    global X\n    return A\n", "a global in a def naming it"),
+                          ("class S(A):\n    def g(self):\n        setattr(B, 'x', 1)\n", "a setattr"),
+                          ("class S(A):\n    def g(self):\n        delattr(B, 'x')\n", "a delattr"),
+                          ("class S(A):\n    def g(self):\n        A.x = 1\n", "a store to its attribute"),
+                          ("class S(A):\n    def g(self):\n        A[0] = 1\n", "a store to its item")):
+            self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}),
+                             frozenset(), why)
+        self.assertEqual(reached.spares("class A:\n    pass\r# x\n\n\nclass B:\n    pass\n", "t.py", {2}), frozenset(),
+                         "a lone carriage return, a line end to Python alone")
 
     def test_the_lines_are_read_from_the_merge_group_and_a_fault_runs_every_mutant(self):
         root = tree({"tests/__init__.py": "", "tests/test_m.py": self.CLASSES, "k/__init__.py": "", "k/a.py": ""})
@@ -19708,7 +19725,7 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=calls)),
                          (groups[0][1][:1], "reached"))
         self.assertIn(("diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-U0",
-                       BASE_SHA, HEAD_SHA), calls)
+                       "--end-of-options", BASE_SHA, HEAD_SHA), calls)
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0")), (groups[0][1], "reached"),
                          "no line read")
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks_status=128)),

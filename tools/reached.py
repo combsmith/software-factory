@@ -1,8 +1,8 @@
 """Which mutants a merge group's change reaches (issue 1583): each shard runs those it holds, and every one on a fault.
 
-A mutant is reached by a change to its target, its target's package or imports, a test module it names (its imports
-only for FOLLOWED), or its own file of mutants or that file's imports. Every mutant is reached by a change that
-cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
+A mutant is reached by a change to its target, its target's package or imports, a test module it names (its imports only
+for FOLLOWED; by touched classes, record 2243), or its own file of mutants and its imports. Every mutant is reached by a
+change that cannot be read or touches the runner, by a Python file the head lacks, by a file that is not Python but in
 NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
 name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
 written out (issue 1619). Limits: only FOLLOWED's tests' imports are followed; no child started otherwise is.
@@ -192,8 +192,10 @@ def _names(node) -> set:
 def spares(source: str, path: str, lines: set) -> frozenset:
     """The top-level classes of the test module `source`, at `path`, that a change touching its head's `lines` cannot
     reach (issue 1583, part 4; the Solution Architect, 2026-12-19)."""
-    # None where a line is outside every class (0: a removed top-level line), a run of lines crosses two classes, a
-    # touched class holds a global or nonlocal, no line is read, or the module does not parse.
+    # None where a line is outside every class (0: a removed top-level line), a run of lines crosses two classes, no
+    # line is read, the module does not parse, or a lone CR ends a line for Python alone.
+    if re.search("\r(?!\n)", source):
+        return frozenset()
     try:
         tree = walk.parse(source, path)
     except (SyntaxError, ValueError, RecursionError):     # walk.TooDeep is a SyntaxError
@@ -203,18 +205,28 @@ def spares(source: str, path: str, lines: set) -> frozenset:
              for at in range(min([node.lineno] + [found.lineno for found in node.decorator_list]), node.end_lineno + 1)}
     if not lines or any(at not in owner or at + 1 in lines and owner.get(at + 1) is not owner[at] for at in lines):
         return frozenset()
-    touched = {owner[at] for at in lines}
-    if any(isinstance(sub, (ast.Global, ast.Nonlocal)) for node in touched for sub in ast.walk(node)):
-        return frozenset()
-    names, carried = {node.name for node in touched}, set()
-    # A reached class carries the change to each top-level statement that names it, and on through the names it binds.
+    names, carried = {owner[at].name for at in lines}, set()
+    # A reached class carries the change to each top-level def or class that names it, and on; any other statement
+    # naming it reaches the module whole.
     while carried != names:
         carried = set(names)
         for node in tree.body:
-            if _names(node) & carried:
-                names |= {node.name} if hasattr(node, "name") else {
-                    sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name) and not isinstance(sub.ctx, ast.Load)}
+            if not _names(node) & carried:
+                continue
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                return frozenset()
+            names.add(node.name)
+    if any(_writes(sub, names) for node in tree.body if getattr(node, "name", None) in names for sub in ast.walk(node)):
+        return frozenset()
     return frozenset(node.name for node in classes) - names
+
+
+def _writes(node, names: set) -> bool:
+    """Whether `node` binds outside its own scope: a global, a nonlocal, a setattr or delattr, or a store to an
+    attribute or item of a name in `names`."""
+    return isinstance(node, (ast.Global, ast.Nonlocal)) or isinstance(node, ast.Call) and getattr(
+        node.func, "id", None) in ("setattr", "delattr") or isinstance(node, (ast.Attribute, ast.Subscript)) \
+        and not isinstance(node.ctx, ast.Load) and getattr(node.value, "id", None) in names
 
 
 def git(root: pathlib.Path, *args: str) -> tuple:
@@ -266,7 +278,7 @@ def lines(environ, root: pathlib.Path, run=git) -> tuple:
     if shas is None:
         return None, why
     status, said = run(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
-                       "-U0", *shas)
+                       "-U0", "--end-of-options", *shas)
     if status:
         return None, "hunks_unreadable"
     return hunks.touched(said), "read"
@@ -293,7 +305,7 @@ def selection(environ, root: pathlib.Path, groups: list, run=git) -> tuple:
         return None, why
     try:
         tree = graph(root)
-        return chosen(paths, groups, tree, {path: spares((root / path).read_text(encoding="utf-8"), path,
+        return chosen(paths, groups, tree, {path: spares((root / path).read_bytes().decode("utf-8"), path,
                                                          edited.get(path, set())) for path in paths
                                             if _test_module(path) and path in tree})
     except (SyntaxError, OSError, UnicodeDecodeError) as err:
