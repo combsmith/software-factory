@@ -706,10 +706,9 @@ class Grant(unittest.TestCase):
             self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, ran)
             self.assertEqual(answers.asked, reports + [("GET", path) for path in asked], ran)
 
-
     def test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them(self):
         # Decision 2292 (issue 2258): each Actions suite that ran holds one run, re-runs included, so more such suites
-        # than runs is a run the read missed. P-111's reads, through the port, pass; one run fewer is unreadable.
+        # than runs is a run the read missed. The count agrees at each P-111 read; one run fewer is unreadable.
         from guards import grant
         found = json.loads((ROOT / "trials" / "P-111.json").read_text())["exchanges"]
         reads = [e for e in found if "/check-suites?" in e["request"]["call"] or "/actions/runs?" in e["request"]["call"]]

@@ -1,12 +1,12 @@
 # 2292. The push grant counts the Actions suites that ran against the runs
 
-Status: accepted. 2026-12-19, the Solution Architect; issue 2258, after trial P-111. Extends decision 2254 and re-points its first Boundary row here; its sentence that the counts are not compared no longer holds.
+Status: accepted. 2026-12-19, the Solution Architect; issue 2258, after trial P-111. Extends decision 2254; its sentence that the counts are not compared no longer holds.
 
 ## Decision
 
 `guards/grant.py`'s `ran` takes a commit's suites and the Actions App's id beside its runs. Where more of the Actions App's suites ran, a count above zero, than the runs number, the runs are unreadable; fewer suites pass. It judges the shape first, then the count, then each run. `harness/push_loop.py` passes the suites it read for `reported`, and no longer judges no run beside a suite that ran itself.
 
-Limits: a suite's count is its jobs', not its runs', so it counts once whatever the count. A suite with no run is not counted. A hidden run offset by a listed run whose suite has no check run passes; matching `check_suite_id` would close it, in the port.
+Limits: a suite's count is its jobs', not its runs', so it counts once whatever the count. A suite with no check run is not counted. A hidden run offset by a listed run whose suite has no check run passes; matching `check_suite_id` would close it, in the port.
 
 ## Why
 
@@ -16,6 +16,6 @@ P-111 recorded, at three reads of one commit, before and after a re-run of all o
 
 | Boundary | Check |
 |---|---|
-| More Actions suites that ran than runs is unreadable; fewer pass; a suite with no run, or another App's, is not counted; P-111's reads pass | `tests/test_guards.py::Grant.test_more_actions_suites_that_ran_than_runs_are_unreadable`, `tests/test_settings.py::Grant.test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them`, `guards/grant.py`, mutant: "more Actions suites that ran than runs pass" |
+| More Actions suites that ran than runs is unreadable; fewer pass; a suite with no run, or another App's, is not counted; at each of P-111's reads the count agrees | `tests/test_guards.py::Grant.test_more_actions_suites_that_ran_than_runs_are_unreadable`, `tests/test_settings.py::Grant.test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them`, `guards/grant.py`, mutant: "more Actions suites that ran than runs pass" |
 | The count is judged before each run | `tests/test_guards.py::Grant.test_more_actions_suites_that_ran_than_runs_are_unreadable`, `guards/grant.py`, mutant: "the runs are judged before the count" |
 | The push loop passes the commit's suites and the Actions App's id | `tests/test_harness.py::PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins`, `tests/test_settings.py::Grant.test_the_push_grant_asks_each_commits_actions_runs_and_its_workflows_after_its_reports`, `harness/push_loop.py`, mutant: "no run beside an Actions suite that ran is taken as none" |

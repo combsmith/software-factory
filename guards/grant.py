@@ -167,9 +167,8 @@ def _workflow(path) -> bool:
 
 
 def ran(runs, seen, suites, actions):
-    """None where each `(event, path)` run is of a path `seen` holds whole, else `RUN`, or `UNREADABLE` where more
-    `actions` suites ran than `runs` holds. Limits: another repo's workflow giving a seen path passes; evaluate mode
-    waits for issue 1967."""
+    """None, or `UNREADABLE` if more `actions` suites ran than `runs`, or `RUN` for a run of no path `seen` holds.
+    Limits: a run whose suite counts none, or one listed twice, may stand for one the read missed (decision 2292)."""
     if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
             and _words(seen) and all(_workflow(path) for path in seen)
             and type(suites) is tuple and all(_suite(suite) for suite in suites) and _apps((actions,))):
@@ -178,6 +177,7 @@ def ran(runs, seen, suites, actions):
     # is a run the read missed. A run is matched by its path, not the text that ran.
     if sum(1 for app, count in suites if app == actions and count) > len(runs):
         return UNREADABLE
+    # Limits: another repo's workflow giving a seen path passes; evaluate mode waits for issue 1967.
     for event, path in runs:
         if event == DYNAMIC or path not in seen:
             return RUN
