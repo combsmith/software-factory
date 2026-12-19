@@ -7224,8 +7224,11 @@ class Workflows(unittest.TestCase):
         self.assertEqual(act.count(upload), 2)
         first = act.index(upload)
         second = act.index(upload, first + len(upload))
-        return {"upload %d with no limit of its own" % n: act[:at] + uploads + act[at + len(upload):]
-                for n, at in enumerate((first, second))}
+        broken = {}
+        for n, at in enumerate((first, second)):
+            broken["upload %d with no limit of its own" % n] = act[:at] + uploads + act[at + len(upload):]
+            broken["upload %d with its job's limit" % n] = act[:at] + uploads + "        timeout-minutes: 10\n" + act[at + len(upload):]
+        return broken
 
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
         named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",

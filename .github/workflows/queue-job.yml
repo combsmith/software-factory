@@ -1,7 +1,7 @@
 # The queue act's job and its wake, called by queue.yml at the Release's channel, with the item's lane on the calling job (decision 0128; issue 381).
 # `queue`, on `factory-queue`, holds the queue App's key and the job's own token, which reads the pass record and nothing else; the step mints the App's token only for the one write its Decision names, and revokes it.
 # It reads the Pause from the vars context and sends nothing under one. It checks out the Release, never the item's code; it leaves the Run's outcome whatever failed.
-# Each upload has a minute of its own, so one that hangs fails its step and the outcome still goes up (issue 2211, as decision 2210 rules for the Run's); the job's 10 minutes hold its steps' 8 and two more.
+# Each upload has a minute of its own, so one that hangs fails its step and the steps after it still run: a hung `applied` upload still leaves the outcome its own upload (issue 2211, as decision 2210 rules for the Run's); the job's 10 minutes hold its steps' 8 and two more.
 name: sf-queue-job
 on:
   workflow_call:
