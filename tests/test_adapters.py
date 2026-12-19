@@ -1578,13 +1578,20 @@ class Records(unittest.TestCase):
                        {"head_branch": "trial/x"}, {"path": ".github/workflows/%s@refs/tags/main" % WORKFLOW},
                        {"repository": {"full_name": "someone/fork"}}, {"head_repository": {"full_name": "someone/fork"}},
                        {"actor": {"id": MAINTAINER, "type": "Bot"}}, {"actor": {"id": 1, "type": "User"}}, {"actor": None},
-                       {"repository": None}, {"head_repository": None}):
+                       {"repository": None}, {"head_repository": None}, {"path": None}, {"event": None},
+                       {"head_branch": None}, {"repository": {"full_name": None}}, {"head_repository": {}},
+                       {"actor": {"id": None, "type": "User"}}, {"actor": {"id": MAINTAINER, "type": None}}):
             got, slept = self.read(listing("P-17", 3, rows=change))
             self.assertEqual((got["runs"], got["unidentified"], slept, got["complete"]), ([], [], [], True), change)
         # An actor, a repository or a head repository that is no object cannot be read, and leaves the read not whole
         # (issue 2262).
         for change in ({"actor": "dispatcher"}, {"actor": []}, {"repository": ["a"]}, {"repository": "combsmith/software-factory"},
-                       {"repository": ""}, {"head_repository": ["a"]}, {"head_repository": 7}):
+                       {"repository": ""}, {"head_repository": ["a"]}, {"head_repository": 7},
+                       # A value the test of a Run reads, of a type GitHub does not give it, cannot be read (issue 2266).
+                       {"path": [".github/workflows/%s" % WORKFLOW]}, {"event": ["workflow_dispatch"]}, {"head_branch": 7},
+                       {"repository": {"full_name": ["combsmith/software-factory"]}}, {"head_repository": {"full_name": 7}},
+                       {"actor": {"id": str(MAINTAINER), "type": "User"}}, {"actor": {"id": True, "type": "User"}},
+                       {"actor": {"id": MAINTAINER, "type": ["User"]}}):
             got, slept = self.read(listing("P-17", 3, rows=change))
             self.assertEqual((got["runs"], got["unidentified"], slept, got["complete"]), ([], [], [], False), change)
         got, _ = self.read(listing("P-17", 3, rows={"name": NAME, "path": ".github/workflows/%s@refs/heads/main" % WORKFLOW}))

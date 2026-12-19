@@ -228,6 +228,11 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     actor, home, head = ({} if row.get(key) is None else row.get(key) for key in ("actor", "repository", "head_repository"))
     if not (isinstance(actor, dict) and isinstance(home, dict) and isinstance(head, dict)):
         return None
+    # A value the test below reads, given and of a type GitHub does not give it, cannot be read (issue 2266).
+    texts = (row.get("path"), row.get("event"), row.get("head_branch"), home.get("full_name"), head.get("full_name"),
+             actor.get("type"))
+    if not (all(_given_as(value, str) for value in texts) and _given_as(actor.get("id"), int)):
+        return None
     counted = (path in roles and ref in ("", "refs/heads/" + branch) and row.get("event") == "workflow_dispatch"
                and row.get("head_branch") == branch
                and home.get("full_name") == repo
@@ -292,6 +297,11 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
             and again.get("type") in ("User", "Bot")
         record["rerun_by_dispatcher"] = (again["id"], again["type"]) == dispatcher if told else None
     return (record, None)
+
+
+def _given_as(value, kind: type) -> bool:
+    """Whether `value` is none, or of `kind`, a bool never an int: what a run's list may give for a value it names."""
+    return value is None or isinstance(value, kind) and not isinstance(value, bool)
 
 
 def _time(value) -> bool:
