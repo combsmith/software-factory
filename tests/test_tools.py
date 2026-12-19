@@ -2686,6 +2686,73 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
         self.assertEqual(self.needs["write:workflow_commit_tag"]["permission"], "workflows")
         self.assertFalse(caught(self.check(), "which no Factory App may hold"))
 
+    def test_no_app_may_hold_copilot_requests(self):
+        self._refused_at_any_level("copilot_requests")
+
+    def test_no_app_may_hold_models(self):
+        self._refused_at_any_level("models")
+
+    def test_no_app_may_hold_drives(self):
+        self._refused_at_any_level("drives")
+
+    def test_no_app_may_hold_discussions(self):
+        self._refused_at_any_level("discussions")
+
+    def test_no_app_may_hold_repository_projects(self):
+        self._refused_at_any_level("repository_projects")
+
+    def test_a_need_mapped_at_write_to_a_permission_held_at_read_at_most_is_caught(self):
+        # No App may hold it at write, so no need may map it there; at read the need stands (issue 2221).
+        for permission in sorted(check_apps.READ_ONLY):
+            for code in ("read:grant.x", "write:x", "effect:x"):
+                for level in ("read", "write"):
+                    with self.subTest(permission=permission, code=code, level=level):
+                        self.setUp()
+                        self.needs[code] = {"permission": permission, "level": level}
+                        said = "%s maps to %s at write, which %s; no Factory App may hold it at write" % (
+                            code, permission, check_apps.READ_ONLY[permission])
+                        self.assertEqual(caught(self.check(), said), level == "write")
+
+    def test_every_permission_github_grants_its_own_actions_app_is_allowed_or_refused(self):
+        # GitHub's own Actions App holds what GitHub grants a repository, as trial P-24 recorded it (issue 2221): each
+        # name is allowed by the schema or refused by the check. A new name is caught when P-24 is rerun, not live.
+        enum = set(json.loads((ROOT / "schemas" / "apps.schema.json").read_text())["$defs"]["permission"]["enum"])
+        trial = json.loads((ROOT / "trials" / "P-24.json").read_text())
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get("slug") == "github-actions" and node.get("name") == "GitHub Actions":
+                    found.append(node.get("permissions"))
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(trial)
+        self.assertTrue(found and all(isinstance(p, dict) and p for p in found), "P-24 records no Actions App grant")
+        for permissions in found:
+            for name in sorted(permissions):
+                with self.subTest(name=name):
+                    self.assertTrue(name in enum or check_apps._refused(name), name)
+        # The schema allows eleven names; of them the check refuses only workflows, which the release App holds.
+        self.assertEqual(len(enum), 11)
+        self.assertEqual({n for n in enum if check_apps._refused(n)}, set(check_apps.EXCEPT))
+        # A name held at read at most is one the schema allows and the check does not refuse outright.
+        self.assertLessEqual(set(check_apps.READ_ONLY), enum)
+        self.assertFalse({n for n in check_apps.READ_ONLY if check_apps._refused(n)})
+
+    def test_no_app_may_hold_statuses_at_write_and_any_may_at_read(self):
+        # A commit status under a required context's name might stand for a Lens's verdict (issue 2221, decision 0022).
+        for app in sorted(self.apps):
+            for level in ("read", "write"):
+                with self.subTest(app=app, level=level):
+                    self.setUp()
+                    self.apps[app]["permissions"]["statuses"] = {"level": level, "needs": ["read:grant.statuses"]}
+                    said = "%s: holds statuses at write" % app
+                    self.assertEqual(caught(self.check(), said), level == "write")
+
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
         self._refused_at_any_level("organization_hooks")
@@ -2711,6 +2778,8 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 self.installed[name]["permissions"]["administration"] = level
                 self.registered[name]["permissions"]["administration"] = level
                 self.assertEqual(self.check(), [] if level == "read" else [
+                    "write:settings maps to administration at write, which changes the repo's settings and rulesets; no "
+                    "Factory App may hold it at write, so map it at read or take the need out",
                     "controller: holds administration at write, which changes the repo's settings and rulesets; no "
                     "Factory App may, so make it read"])
         self.setUp()
@@ -2735,6 +2804,8 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 self.installed[name]["permissions"]["actions_variables"] = level
                 self.registered[name]["permissions"]["actions_variables"] = level
                 self.assertEqual(self.check(), [] if level == "read" else [
+                    "write:switch maps to actions_variables at write, which sets or clears the Pause and the release "
+                    "switch; no Factory App may hold it at write, so map it at read or take the need out",
                     "controller: holds actions_variables at write, which sets or clears the Pause and the release "
                     "switch; no Factory App may, so make it read"])
 
@@ -2761,6 +2832,8 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                                                       if e["request"]["call"].startswith(check_apps.REGISTRATION)})
                 registered[name]["permissions"]["actions"] = level
                 self.assertEqual(self.check(), [] if level == "read" else [
+                    "write:rerun maps to actions at write, which re-runs, cancels or dispatches workflows and changes their "
+                    "artifacts; no Factory App may hold it at write, so map it at read or take the need out",
                     "controller: holds actions at write, which re-runs, cancels or dispatches workflows and changes "
                     "their artifacts; no Factory App may, so make it read"])
 

@@ -4,7 +4,7 @@ A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `w
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
 No App holds, and no need maps to, what `_refused` refuses; the release App holds `workflows` (EXCEPT).
-No App holds at write what READ_ONLY names.
+No App or need holds at write what READ_ONLY names.
 A write serves a read too.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
@@ -13,7 +13,7 @@ org's installations as GitHub listed them, and the repos each installation reach
 The repos an installation reaches are read no earlier than it last changed, by the date GitHub's answer carries and
 the installations' read records. For each App, its registration and its installation are of its `app_id` and its
 name, with exactly the permissions and levels here and no events; the installation is on `selected` repos; and it
-reaches exactly `installed_on`. Anything short of that fails; no key is stored. Each App's key is kept in
+reaches exactly `installed_on`. Anything short fails; no key is stored. Each App's key is kept in
 the environment of the one job that holds it (design §4.9): the Controller's in the poller's, the reader's in
 `run`'s, the queue App's in the queue step's (issue 381), the release App's in the release job's (ruling 4′ of issue
 197), and each Role's in `apply`'s. A job that names an
@@ -54,7 +54,12 @@ NEVER = ("workflows", "security_events",  # and, whatever the schema allows (iss
          "custom_properties",   # sets the properties a ruleset may target
          "repository_custom_properties",  # the same, by GitHub's other name
          "code_quality",        # might stand for a tool's verdict
-         "artifact_metadata")   # signs provenance, as attestations
+         "artifact_metadata",   # signs provenance, as attestations
+         "copilot_requests",    # asks Copilot in the repo's name
+         "models",              # calls GitHub's models in the org's name
+         "drives",              # GitHub documents no effect for it
+         "discussions",         # writes the repo's discussions
+         "repository_projects")  # changes the repo's projects
 ORG = "organization_"                    # reaches past the repos an App is installed on
 SPACES = "codespaces"                    # runs a machine with the repo's secrets, or reads or sets them
 ENTERPRISE = "enterprise_"               # reaches past the org
@@ -63,11 +68,12 @@ ENTERPRISE = "enterprise_"               # reaches past the org
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
 # (decision 0114).
 EXCEPT = {"workflows": "release"}
-# Held at read at most; each says what it does at write (issues 2074 and 2112).
+# Held at read at most; each says what it does at write (decision 2187; issue 2221 for statuses).
 READ_ONLY = {
     "actions": "re-runs, cancels or dispatches workflows and changes their artifacts",
     "administration": "changes the repo's settings and rulesets",
     "actions_variables": "sets or clears the Pause and the release switch",
+    "statuses": "sets a commit status under a required context's name, which might stand for a Lens's verdict",
 }
 REPO = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$")
 # What trial P-39 recorded: in trials/P-39.json or a fixture of it, as P-39.grants.json and P-39.reach.json. Each read
@@ -336,6 +342,9 @@ def _table(needs: dict, facts: set) -> list:
         permission = entry.get("permission")
         if isinstance(permission, str) and _refused(permission) and permission not in EXCEPT:
             problems.append("%s maps to %s, which no Factory App may hold; take the need out" % (code, permission))
+        if isinstance(permission, str) and permission in READ_ONLY and entry.get("level") == "write":
+            problems.append("%s maps to %s at write, which %s; no Factory App may hold it at write, so map it at read "
+                            "or take the need out" % (code, permission, READ_ONLY[permission]))
         if code.startswith(FACT) and code[len(FACT):] not in facts:
             problems.append("%s reads a field facts/1 does not have; name a field in schemas/facts.schema.json, or a "
                             "property of one of its definitions as definition.property" % code)
