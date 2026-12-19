@@ -706,6 +706,23 @@ class Grant(unittest.TestCase):
             self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, ran)
             self.assertEqual(answers.asked, reports + [("GET", path) for path in asked], ran)
 
+    def test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them(self):
+        # Decision 2292 (issue 2258): each Actions suite that ran holds one run, re-runs included, so more such suites
+        # than runs is a run the read missed. The count agrees at each P-111 read; one run fewer is unreadable.
+        from guards import grant
+        found = json.loads((ROOT / "trials" / "P-111.json").read_text())["exchanges"]
+        reads = [e for e in found if "/check-suites?" in e["request"]["call"] or "/actions/runs?" in e["request"]["call"]]
+        judged = []
+        for listed, ran in zip(reads[::2], reads[1::2]):
+            call = listed["request"]["call"].split(" ")[1]
+            repo, sha = "/".join(call.split("/")[2:4]), call.split("/")[5]
+            got, why = settings.check_suites(github.Replay([listed]), repo, sha)
+            runs, gone = settings.workflow_runs(github.Replay([ran]), repo, sha)
+            seen = tuple(sorted({path for _, path in runs if path.startswith(".github/")}))
+            ours = sum(1 for app, count in got if app == 15368 and count)
+            judged.append((why, gone, ours, len(runs), grant.ran(runs, seen, got, 15368)))
+            self.assertEqual(grant.ran(runs[1:], seen, got, 15368), grant.UNREADABLE, sha)
+        self.assertEqual(judged, [(None, None, 3, 3, None)] * 3 + [(None, None, 3, 3, grant.RUN)])
 
 class Waiting(unittest.TestCase):
     """Rules that wait on reads not built yet, each expected to fail until its part lands. A stub can pass each, so the

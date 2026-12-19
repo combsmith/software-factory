@@ -20,6 +20,9 @@ PINNED = ('tests.test_guards.Grant.test_the_parameters_held_are_those_this_repos
 RUN_PASSES = ('tests.test_guards.Grant.test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand',)
 RUN_REFUSES = ('tests.test_guards.Grant.test_a_run_of_no_workflow_the_read_saw_refuses_the_grant',)
 RUN_SHAPE = ('tests.test_guards.Grant.test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable',)
+# Issue 2258: the Actions suites that ran against the runs (the Solution Architect's ruling of 2026-12-19; P-111).
+RUN_COUNT = ('tests.test_guards.Grant.test_more_actions_suites_that_ran_than_runs_are_unreadable',)
+TRIED = RUN_COUNT + ('tests.test_settings.Grant.test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them',)
 
 TARGETS = ("guards/grant.py",)
 MUTANTS = [
@@ -87,7 +90,8 @@ MUTANTS = [
      'if any(app not in own for app in deployers):', 'if any(app is not None and app not in own for app in deployers):',
      REPORTED + ('tests.test_guards.Grant.test_a_releases_own_deployment_refuses_the_grant_until_main_moves',)),
     ("a suite after the first is read in any shape", 'guards/grant.py',
-     'all(_suite(suite) for suite in suites)', 'all(_suite(suite) for suite in suites[:1])', REPORT_SHAPE),
+     'all(_suite(suite) for suite in suites) and type(statuses)', 'all(_suite(suite) for suite in suites[:1]) and type(statuses)',
+     REPORT_SHAPE),
     ("a deployment after the first is read in any shape", 'guards/grant.py',
      'all(app is None or _apps((app,)) for app in deployers)', 'all(app is None or _apps((app,)) for app in deployers[:1])',
      REPORT_SHAPE),
@@ -204,7 +208,7 @@ MUTANTS = [
     ("an unsized run raises instead of being unreadable", 'guards/grant.py',
      'all(type(run) is tuple and len(run)', 'all(len(run)', RUN_SHAPE),
     ("a seen path outside the workflows' folder is judged", 'guards/grant.py',
-     ' and all(_workflow(path) for path in seen)):', '):', RUN_SHAPE),
+     ' and all(_workflow(path) for path in seen)\n', '\n', RUN_SHAPE),
     ("a seen path in no character a workflow's name holds is judged", 'guards/grant.py',
      ' and all(char in NAMED for char in name)', '', RUN_SHAPE),
     ("a seen path of no workflow's ending is judged", 'guards/grant.py',
@@ -215,4 +219,28 @@ MUTANTS = [
      'return path.startswith(FOLDER) and name', 'return name', RUN_SHAPE),
     ("seen paths in no shape are judged", 'guards/grant.py',
      ' for run in runs)\n            and _words(seen) and all(', ' for run in runs)\n            and all(', RUN_SHAPE),
+    ("more Actions suites that ran than runs pass", 'guards/grant.py',
+     '    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n', '', TRIED),
+    ("an Actions suite with no run is counted", 'guards/grant.py',
+     'if app == actions and count) > len(runs):', 'if app == actions) > len(runs):', RUN_COUNT),
+    ("another App's suites that ran are counted", 'guards/grant.py',
+     'if app == actions and count) > len(runs):', 'if count) > len(runs):', RUN_COUNT),
+    ("as many Actions suites that ran as runs are unreadable", 'guards/grant.py',
+     'and count) > len(runs):', 'and count) >= len(runs):', RUN_COUNT),
+    ("a suite's jobs are counted as its runs", 'guards/grant.py',
+     'if sum(1 for app, count in suites', 'if sum(count for app, count in suites', RUN_COUNT),
+    ("the Actions App is counted whatever id the caller gives", 'guards/grant.py',
+     'if app == actions and count) > len(runs):', 'if app == 15368 and count) > len(runs):', RUN_COUNT),
+    ("the runs are judged before the count", 'guards/grant.py',
+     '    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n    # Limits: another repo\'s workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path in runs:\n        if event == DYNAMIC or path not in seen:\n            return RUN\n',
+     '    # Limits: another repo\'s workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path in runs:\n        if event == DYNAMIC or path not in seen:\n            return RUN\n    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n', RUN_COUNT),
+    ("suites in no shape are counted", 'guards/grant.py',
+     '            and type(suites) is tuple and all(_suite(suite) for suite in suites) and', '            and', RUN_SHAPE),
+    ("suites in another kind of tuple are counted", 'guards/grant.py',
+     'and type(suites) is tuple and all(_suite(', 'and isinstance(suites, tuple) and all(_suite(', RUN_SHAPE),
+    ("a suite in no shape the port gives is counted", 'guards/grant.py',
+     'all(_suite(suite) for suite in suites) and _apps(', 'all(type(suite) is tuple and len(suite) == 2 for suite in suites) and _apps(',
+     RUN_SHAPE),
+    ("an Actions App's id in no shape is taken", 'guards/grant.py',
+     ' and _apps((actions,))):', '):', RUN_SHAPE),
 ]
