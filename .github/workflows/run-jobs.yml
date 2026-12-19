@@ -176,6 +176,7 @@ jobs:
         timeout-minutes: 1
         run: python3 -m harness.handed
       - name: Upload it over the cost the run job uploaded, which the pass finds by its name alone
+        id: cost
         if: always() && steps.handed.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 1
@@ -216,7 +217,8 @@ jobs:
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step
-      - if: always()
+      - id: applied
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 1
         with:
@@ -230,6 +232,8 @@ jobs:
           RESULT_DOWNLOAD: ${{ steps.result.outcome }}
           READER_DOWNLOAD: ${{ steps.reader.outcome }}
           ADVICE_DOWNLOAD: ${{ steps.advice.outcome }}
+          COST_UPLOAD: ${{ steps.cost.outcome }}
+          APPLIED_UPLOAD: ${{ steps.applied.outcome }}
         timeout-minutes: 2
         run: python3 -m harness.outcome
       - if: always()

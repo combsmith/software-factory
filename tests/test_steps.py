@@ -1460,6 +1460,36 @@ class Apply(unittest.TestCase):
                 for folder in ("nothing", "another"):
                     self.assertEqual(said(folder, downloads), ((1, "apply_failed\n"), apply_failed))
 
+    def test_a_failed_upload_names_the_environment_where_apply_named_no_fault(self):  # decision 2251
+        fine = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": None, "reason": None,
+                "engine_started": True}
+        item = dict(fine, outcome="item", reason="uncovered")
+        failed = dict(fine, outcome="environment", reason="upload_failed")
+        # Named here, not read from outcome.UPLOADS, so that a name dropped there is caught.
+        words = ("COST_UPLOAD", "APPLIED_UPLOAD")
+        with tempfile.TemporaryDirectory() as d:
+            for folder, kept in (("fine", fine), ("item", item), ("unstarted", dict(fine, engine_started=False))):
+                os.mkdir(os.path.join(d, folder))
+                pathlib.Path(d, folder, "outcome.json").write_text(json.dumps(kept))
+            outs = iter(range(1000))
+
+            def said(folder, handed):
+                out = "o%d" % next(outs)
+                code = ran(outcome.step, [NAME, folder, out], dict(handed, RELEASE=RELEASE), d)
+                return code, json.loads(pathlib.Path(d, out, "outcome.json").read_text())
+            for word in words:
+                uploads = {**{other: "success" for other in words}, word: "failure"}
+                # A failed upload, where apply named no fault, is GitHub's, and whether the Engine started is kept.
+                self.assertEqual(said("fine", uploads), ((1, "upload_failed\n"), failed))
+                self.assertEqual(said("unstarted", uploads), ((1, "upload_failed\n"), dict(failed, engine_started=False)))
+                for value in ("success", "skipped", "cancelled", "", "Failure"):
+                    self.assertEqual(said("fine", dict(uploads, **{word: value})), ((0, "outcome none\n"), fine))
+                # A fault apply named stands; a failed download is told before a failed upload.
+                self.assertEqual(said("item", uploads), ((1, "uncovered\n"), item))
+                self.assertEqual(said("fine", dict(uploads, ADVICE_DOWNLOAD="failure")),
+                                 ((1, "download_failed\n"), dict(fine, outcome="environment", reason="download_failed")))
+                self.assertEqual(said("nothing", uploads)[0], (1, "apply_failed\n"))
+
 
 class Approve(unittest.TestCase):
     def test_the_approver_holds_to_its_item(self):

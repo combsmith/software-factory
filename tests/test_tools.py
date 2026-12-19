@@ -6822,7 +6822,7 @@ class Workflows(unittest.TestCase):
         engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         handed = good[good.index("      - name: Write the readers' cost as the run job handed"):
                       good.index("      - id: result\n")]
-        applying = good[good.index("      - name: Apply the Result\n"):good.index("      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        timeout-minutes: 1\n        with:\n          name: applied\n")]
+        applying = good[good.index("      - name: Apply the Result\n"):good.index("      - id: applied\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -6907,6 +6907,12 @@ class Workflows(unittest.TestCase):
             "the outcome step is handed nothing of the reader's download": good.replace("          READER_DOWNLOAD: ${{ steps.reader.outcome }}\n", ""),
             "the advice's download unnamed": good.replace("      - id: advice\n        if:", "      - if:"),
             "one download's outcome handed for another": good.replace("steps.reader.outcome", "steps.result.outcome"),
+            # Each upload's before the outcome step reaches it too, which charges one that failed to GitHub (issue 2242).
+            "the outcome step is handed nothing of the cost's upload": good.replace("          COST_UPLOAD: ${{ steps.cost.outcome }}\n", ""),
+            "the outcome step is handed nothing of the applied upload": good.replace("          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n", ""),
+            "the applied upload unnamed": good.replace("      - id: applied\n        if:", "      - if:"),
+            "the cost's upload unnamed": good.replace("        id: cost\n", ""),
+            "one upload's outcome handed for another": good.replace("steps.applied.outcome", "steps.cost.outcome"),
         }
         # Each upload has a minute of its own, so one that hangs fails its step and apply still leaves the outcome
         # (issue 1958): with any one's limit gone, the jobs are not the Run's.
@@ -7013,7 +7019,7 @@ class Workflows(unittest.TestCase):
                            "GH_TOKEN", "ITEM", "NAME",
                            "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY", "COST",
-                           "RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD"},
+                           "RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD", "COST_UPLOAD", "APPLIED_UPLOAD"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
                 "actions/upload-artifact": {"name", "path", "if-no-files-found", "overwrite"},
                 "actions/download-artifact": {"artifact-ids", "path"}}

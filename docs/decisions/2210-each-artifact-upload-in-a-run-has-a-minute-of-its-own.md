@@ -30,3 +30,4 @@ An upload that never ends runs to its job's limit, where the job, cut, concludes
 |---|---|
 | Each upload has its own minute, and the jobs' limits hold it | `tests/test_tools.py::Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome`, `.github/workflows/run-jobs.yml`; mutant: "apply's upload of the outcome runs to its job's limit" |
 | A hung `applied` upload fails its step, and `apply` still uploads the outcome | `tests/test_tools.py::Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome`, `.github/workflows/run-jobs.yml`; mutant: "apply's upload of what it applied runs to its job's limit" |
+| A failed `applied` upload, where `apply` named no fault, is no attempt but `environment`, `upload_failed` (decision 2251) | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "the applied upload is not read" |

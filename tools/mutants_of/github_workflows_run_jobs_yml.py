@@ -134,4 +134,11 @@ MUTANTS = [
     ("the outcome step is handed nothing of the reader's download", '.github/workflows/run-jobs.yml',
      '          READER_DOWNLOAD: ${{ steps.reader.outcome }}\n', '',
      ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    # Issue 2242: each upload's outcome before the outcome step reaches it, which charges a failed one to GitHub.
+    ("the outcome step is handed nothing of the applied upload", '.github/workflows/run-jobs.yml',
+     '          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n', '',
+     ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    ("the outcome step is handed nothing of the cost's upload", '.github/workflows/run-jobs.yml',
+     '          COST_UPLOAD: ${{ steps.cost.outcome }}\n', '',
+     ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
 ]

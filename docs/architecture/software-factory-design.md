@@ -990,7 +990,7 @@ every item. The cost of a timeout is accepted (issue 433): a Task the model cann
 `max_runs_per_item` Runs and not `max_attempts`, its spend unrecorded; such a Run reached its Engine step, so it is
 never counted apart with the Runs that spent no model (decision 0202), and two such items in the
 window can raise the automatic pause, which stops no act. A Run whose download in `apply` failed where `apply` named no
-fault reads `environment` too, `download_failed`, at the same cost (decision 2213). No Run has a tool that runs; the review reads
+fault reads `environment` too, `download_failed`, at the same cost (decision 2213), and one whose upload before the outcome step failed where `apply` named no fault, `upload_failed` (decision 2251). No Run has a tool that runs; the review reads
 its head with Read, Grep and Glob alone, confined to it by `--restricted` and kept from the head's own settings
 by `--setting-sources ""` (decision 0138, P-59), each read a turn of the tier's, so an item can slow its Run
 only by what the model reads, within the tier's turns and its cost ceiling. One the CLI ends because the model could not finish,
