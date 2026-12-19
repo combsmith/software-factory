@@ -9,7 +9,7 @@ Status: accepted. 2026-12-19, the Solution Architect; issue 2062. Extends decisi
 | The line | Each thread a person opened (decision 2208) that no read Run records gives one Finding of the Lens, kind and category `human`, its id `finding_id("human", surface)`. |
 | Its fields | Severity, criterion, Run, location, `raised_elsewhere` and the later code are null; its outcome is `not_scored` (decision 1994). |
 | Its content | The content its opening commit was read for (decision 2189), the head's thread taking `final`. |
-| A none content | The line is `unreadable`, its `content_id` null; a null content under any other outcome is refused. |
+| A none content | The line is `unreadable`, its `content_id` null; a null content under any other outcome, or on a Lens's Finding, is refused. |
 | No line | A thread a read Run records is that Run's line alone; a thread a Lens opened that no Run recorded, or one of no opener, gives none. |
 | No credit | A person's line never makes another Finding's `raised_elsewhere` true. |
 
@@ -31,3 +31,4 @@ A person's thread is the work a Lens missed or a person added; counting it, unsc
 | A none content is unreadable, its content null | `tests/test_controller.py::OutcomesFound.test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content`, `controller/outcomes.py`; mutant: "a person's line of no content is not scored" |
 | A null content under any other outcome is refused | `tests/test_controller.py::OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable`, `controller/outcomes.py`; mutant: "a Finding of no content may be given an outcome" |
 | A person's line makes no raised_elsewhere true | `tests/test_controller.py::OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content`, `controller/outcomes.py`; mutant: "a person is another Lens" |
+| A Lens's Finding of null content is refused | `tests/test_controller.py::OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable`, `controller/outcomes.py`; mutant: "a Lens's Finding may be given no content" |

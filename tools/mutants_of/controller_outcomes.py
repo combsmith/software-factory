@@ -299,4 +299,7 @@ MUTANTS = [
     ("a Finding of no content may be given an outcome", 'controller/outcomes.py',
      'if finding["content_id"] is None and finding["outcome"] != "unreadable":',
      'if False:', ('tests.test_controller.OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable',)),
+    ("a Lens's Finding may be given no content", 'controller/outcomes.py',
+     'if finding["content_id"] is None and not person:',
+     'if False:', ('tests.test_controller.OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable',)),
 ]

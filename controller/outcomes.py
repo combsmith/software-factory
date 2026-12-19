@@ -213,6 +213,8 @@ def unsuited(line: dict) -> list:
             problems.append("$.findings[%d].outcome: a person's Finding is given a score" % at)
         if finding["content_id"] is None and finding["outcome"] != "unreadable":
             problems.append("$.findings[%d].content_id: a Finding of no content is given an outcome" % at)
+        if finding["content_id"] is None and not person:
+            problems.append("$.findings[%d].content_id: a Lens's Finding is given no content" % at)
         # A later code on a person's Finding is a verdict on one person, per item (Amendment 3 of issue 1674).
         if person and finding["later"] is not None:
             problems.append("$.findings[%d].later: a person's Finding is given a later code" % at)

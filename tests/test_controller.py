@@ -5557,6 +5557,9 @@ class OutcomesFound(unittest.TestCase):
         for outcome in ("not_scored", "standing"):
             told = dict(line, findings=[dict(line["findings"][0], outcome=outcome)])
             self.assertIn("$.findings[0].content_id: a Finding of no content is given an outcome", outcomes.unsuited(told))
+        lens = dict(line["findings"][0], lens="pr-review", kind="role", category="correctness")     # a person's alone
+        self.assertIn("$.findings[0].content_id: a Lens's Finding is given no content",
+                      outcomes.unsuited(dict(line, findings=[lens])))
 
     def test_runs_not_read_whole_give_no_findings(self):
         self.assertEqual(self.found(self.read([])), ([], [], True))     # read whole, and none ran
