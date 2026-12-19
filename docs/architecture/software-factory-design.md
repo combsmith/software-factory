@@ -1203,6 +1203,11 @@ criteria:
     evidence: The diff.
     severity_if_violated: major
     applies_when: { paths: ["**/*.py"] }
+  - id: PR-6
+    statement: No test the head holds, in or outside the diff, fails because of the change.
+    category: functional
+    evidence: The diff, and the tests in the head that read what it changes.
+    severity_if_violated: blocking
 ```
 
 Three things bind to it.

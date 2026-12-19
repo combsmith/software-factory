@@ -75,4 +75,7 @@ MUTANTS = [
     ("a Finding's body leads with the reasoning", 'roles/pr-review/prompt.md', 'Put the fault first, then', 'Put your reasoning first, then', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first',)),
     ("a Finding's annotation body is left out", 'roles/pr-review/prompt.md', 'comment or annotation body', 'comment body', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first',)),
     ("a Finding's sentences may run long", 'roles/pr-review/prompt.md', 'about 25 words', 'about 250 words', ('tests.test_evals.EvalJob.test_the_review_writes_a_findings_body_fault_first',)),
+    # Issue 2309: the review is told which criterion a test the change leaves failing falls under.
+    ("the review is not told where a broken test is cited", 'roles/pr-review/prompt.md', ' A test the head holds that the change leaves failing, whatever file the change is in, falls\n  under the criterion on the head\'s tests; a logic error, or new behaviour with no test, falls under the one on logic.', '',
+     ("tests.test_evals.EvalJob.test_a_change_that_leaves_a_test_failing_is_blocking_on_any_path",)),
 ]
