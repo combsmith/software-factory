@@ -2269,6 +2269,92 @@ class Identity(unittest.TestCase):
                         "gh api repos/o/r/issues -X $M", "gh api repos/o/r/issues --method=$(printf POST)"):
             self.assertIn("account_is_machine_user", self.refused(command, FAKE_GH_USER=MACHINE), command)
 
+    def test_a_session_never_dispatches_the_release_workflow_whoever_it_is(self):
+        # Issue 2114: the Maintainer's own account passes the release's gate, so the hook refuses the dispatch itself.
+        home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
+        api = "gh api -X POST repos/%s/actions/workflows/%s/dispatches"
+        for command in ("gh workflow run release.yml -f command=cut", "gh workflow run sf-release", "gh workflow run SF-Release",
+                        "gh workflow run .github/workflows/release.yml", "gh workflow run -f command=cut release.yml",
+                        "gh workflow run --raw-field command=cut release.yml", "gh workflow run -r main release.yml",
+                        "gh workflow run --ref main release.yml", "gh workflow run 123", "gh workflow run", "gh workflow run $W",
+                        "gh workflow --ref run run 42", "gh workflow -R run run release.yml -R %s" % home,
+                        "gh workflow run -R %s --ref -Ro/r release.yml" % home,
+                        "gh -R %s workflow run release.yml" % home, "gh workflow run release.yml --repo=%s" % home.upper(),
+                        "gh workflow run release.yml -R https://github.com/%s.git" % home,
+                        "gh workflow run release.yml -R https://github.com/%s/" % home,
+                        "gh workflow run release.yml -R https://github.com/%s#x" % home,
+                        "gh workflow run release.yml -R github.com/%s" % home,
+                        "gh workflow run release.yml -R git@github.com:%s.git" % home,
+                        "gh workflow run release.yml -R {owner}/{repo}", "gh workflow run release.yml -R $R",
+                        "gh workflow run release.yml -R $R/o/r",
+                        api % (home, "release.yml") + " -f ref=main", api % (home, "42"), api % (home, "%72elease.yml"),
+                        api % ("{owner}/{repo}", "sf-release"), api % (":owner/:repo", "release.yml"),
+                        api % (home, "release.yml/."), api % (home, "release.yml/"), api % ("%63" + home[1:], "release.yml"),
+                        "gh api -X POST https://api.github.com/repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -X POST repositories/7/actions/workflows/release.yml/dispatches",
+                        "gh api -H X:/repos/o/r/actions/workflows/ci.yml/dispatches -X POST repos/%s/actions/workflows/"
+                        "release.yml/dispatches" % home, "gh api --method=POST $E",
+                        "gh --hostname github.com api -X POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        api % ("o/r", "../../../../repos/%s/actions/workflows/release.yml" % home),
+                        # Short flags grouped: the valued one takes the next word, or the group's rest.
+                        "gh api -iX POST repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api -iX POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -iX=POST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -ifref=main repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -i=t repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
+                        "gh api -t -XGET repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api -p -XGET repos/%s/actions/workflows/release.yml/dispatches -f ref=main" % home,
+                        "gh api -f -X=GET repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        # An endpoint the hook cannot read is refused unless what precedes its first unread mark
+                        # settles it: a repository and a section, not the home's workflows.
+                        "gh api -X POST $E/dispatches -f ref=main", "gh api -X POST repos/$R/dispatches",
+                        "gh api -X POST repos/%s/$P" % home, "gh api -X POST repos/%s/actions/workflows/$W/x" % home,
+                        "gh api -X POST ~", "OLDPWD=x; gh api -X POST ~-", "gh api -X POST $E/dispatches/.",
+                        "gh api -X POST $E/dispatches/x/..", "gh api -X POST repos/{owner}/{repo}/actions/$P",
+                        "gh api -X POST repos/%s/Actions/$P" % home, "gh api -X POST repos/o/r/issues/$N/../../../%s/"
+                        "actions/workflows/$W" % home, "gh api -X POST https://api.github.com/repos/%s/actions/$P" % home,
+                        "gh api -X POST repos/%s/$S/x" % home, "gh api -X POST repositories/7/repos/o/r/issues/$P",
+                        "gh api -X POST repos/:owner/:repo/actions/$P", "gh api -X POST repos/%s/actions/Workflows/$W" % home,
+                        "gh api -X POST repos/%s/actions/$P/x" % home,
+                        "gh api -XPOST repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -iHX:y repos/%s/actions/workflows/release.yml/dispatches -X POST" % home,
+                        "gh workflow run -R=%s release.yml" % home,
+                        "gh workflow run -iR=%s release.yml" % home, "gh workflow run release.yml -rR main %s" % home,
+                        # A GH_REPO the command sets is not read, so the repository is unread.
+                        "GH_REPO=o/r gh workflow run release.yml -R %s" % home, "GH_REPO=%s gh workflow run release.yml" % home):
+            self.assertIn("release_dispatch", self.refused(command), command)
+        self.assertIn("release_dispatch", self.refused("gh workflow run release.yml", GH_REPO=home))
+        self.assertIn("release_dispatch", self.refused("gh workflow run release.yml --repo %s" % home, GH_REPO="o/r"))
+        self.assertIn("release_dispatch", self.refused("unset GH_REPO; gh workflow run release.yml", GH_REPO="o/r"))
+        for command in ("gh workflow --ref main run release.yml", "gh workflow -f command=cut run release.yml",
+                        "gh workflow run release.yml -f --repo=o/r"):
+            self.assertIn("release_dispatch", self.refused(command), command)
+        # Another workflow, or another repository plainly named, passes; so do a read and a re-run, which the gate holds.
+        for command in ("gh workflow run ci.yml", "gh workflow run release.yml -R o/r", "gh workflow run release.yml -Ro/r",
+                        "gh workflow run release.yml --repo o/r", "gh workflow run release.yml -R github.com/o/r.git",
+                        "gh workflow run release.yml -R git@github.com:o/r.git", "gh workflow run nightly/sf-release",
+                        "gh workflow view release.yml", "gh run rerun 1", "gh run list -w release.yml",
+                        api % ("o/r", "release.yml"), api % (home, "ci.yml"), "gh api -X POST repos/o/r/issues/$N/comments",
+                        "gh api -X POST repos/{owner}/{repo}/dispatches -f event_type=x",
+                        "gh api -X PUT repos/%s/actions/workflows/ci.yml/enable" % home,
+                        "gh api repos/%s/actions/workflows/release.yml/dispatches" % home,
+                        "gh api -X POST repos/o/r/issues/5/comments -f body=actions/workflows/release.yml/dispatches",
+                        "gh api repos/o/r/issues/5/comments -fbody=actions/workflows/release.yml/dispatches",
+                        "gh api -iX POST repos/o/r/actions/workflows/release.yml/dispatches", "gh workflow run -R=o/r release.yml",
+                        "gh workflow run -iR o/r release.yml", "gh api -X PATCH repos/o/r/issues/$N -f state=closed",
+                        "gh api -X DELETE repos/%s/git/refs/heads/$B" % home,
+                        "gh api -X POST repos/{owner}/{repo}/statuses/$SHA -f state=success",
+                        "gh api -X POST repos/o/r/actions/runs/$R/cancel",
+                        "gh api -X PATCH https://api.github.com/repos/o/r/issues/$N -f state=closed",
+                        "gh api -X POST repos/%s/actions/runs/$R/cancel" % home,
+                        "gh api -X POST repos/{owner}/{repo}/actions/runs/$R/cancel",
+                        "gh api -X POST repos/:owner/:repo/issues/5/comments -f body=hi"):
+            self.assertEqual(self.codes(command), "", command)
+        self.assertEqual(self.codes("gh workflow run release.yml", GH_REPO="o/r"), "")
+        # The names the hook reads are the live workflow's file and name.
+        live = ROOT / ".github" / "workflows" / identity.RELEASE_FILE
+        self.assertIn("name: %s\n" % identity.RELEASE_NAME, live.read_text().splitlines(keepends=True)[0])
+
     def test_a_gh_command_that_writes_nothing_to_github_passes_as_the_machine_user(self):
         for command in ("gh pr view 7", "gh pr list", "gh pr checks 7", "gh pr diff 7", "gh pr status",
                         "gh issue view 7", "gh issue list", "gh issue status", "gh run view 1", "gh run list",

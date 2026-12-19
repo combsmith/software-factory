@@ -227,6 +227,22 @@ LOADER_VARIABLES = {"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LI
                     "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH"}
 # gh's commands that write, as WRITE_TEXT names them, given to a program the hook cannot read.
 GH_WRITES = {"pr", "release", "api"}
+# The release workflow's file and its name (decision 2113): a session never dispatches it (release_dispatch).
+RELEASE_FILE, RELEASE_NAME = "release.yml", "sf-release"
+# gh workflow run's options that take the next word: what follows is a field or a ref, never the workflow.
+WORKFLOW_RUN_VALUED = {"-f", "-F", "--field", "--raw-field", "-r", "--ref"} | GH_VALUED
+# gh api's options that take the next word: a field's value naming the dispatches path is text, not the endpoint.
+API_VALUED = {"-f", "-F", "--field", "--raw-field", "-H", "--header", "--input", "-q", "--jq", "-t", "--template", "-X",
+              "--method", "--cache", "-p", "--preview"} | GH_VALUED
+DISPATCHES = re.compile(r"actions/workflows/([^/?#\s]*)/dispatches")
+DISPATCH_REPO = re.compile(r"(?:^|/)repos/([^/?#\s]+/[^/?#\s]+)/actions/workflows/")
+# A path GitHub may read as another than the hook does: a dot or an empty segment. One the hook cannot read passes
+# only if what precedes its first unread mark settles it: a repository, a section, then not actions/workflows.
+DOTTED = re.compile(r"(?:^|/)\.{1,2}(?:/|$)|[^:/]//")
+UNREAD = re.compile(r"[$`{}*?\[\\%#:~]")
+SETTLED = re.compile(r"/?repos/([^/]+/[^/]+)/([^/]+)/(?:([^/]+)/)?")
+URL = re.compile(r"(?i)^https?://[^/]*")
+PLACEHOLDER = re.compile(r"\{(?:owner|repo|branch)\}|(?<=/):(?:owner|repo)(?=/|$)")
 RUNS_GIT = shell.WRAPPERS | shell.PREFIXES
 # Reserved words whose own words are data: a loop's word list, a case's word and its patterns. Only what the body runs
 # is read, as a command of its own.
@@ -587,7 +603,7 @@ def _gh_kind(words: list) -> str:
         return "approve"
     method, fields, i = None, False, 1
     while i < len(words):
-        option, given, value = words[i].partition("=")
+        option, given, value = _grouped(words[i], API_VALUED) or words[i].partition("=")
         if option in ("-X", "--method") or (option.startswith("-X") and len(option) > 2):
             if option.startswith("-X") and len(option) > 2:
                 value = option[2:]
@@ -595,11 +611,86 @@ def _gh_kind(words: list) -> str:
                 i += 1
                 value = words[i] if i < len(words) else ""
             method = value.upper()
-        elif option in ("-f", "-F", "--field", "--raw-field", "--input") or option[:2] in ("-f", "-F"):     # -fbody=x
+        elif option in ("-f", "-F", "--field", "--raw-field", "--input"):     # -fbody=x is read as a group
             fields = True
+        if option in API_VALUED and not given and option not in ("-X", "--method"):
+            i += 1     # the word it takes is its value, never an option: -t -XGET
         i += 1
     method = method or ("POST" if fields else "GET")
     return "" if method in ("GET", "HEAD") else "account"     # a method the hook cannot read, -X $M, writes
+
+
+def _release_dispatch(words: list, env: dict) -> list:
+    """release_dispatch, whoever the account, when gh workflow run or a gh api POST dispatches the release workflow in
+    the Factory's home. A workflow or repository unread (an id, a variable, none) is the release's. Re-runs are not
+    read (below)."""
+    # A re-run is left to release.yml's run_attempt gate (decision 2113): which workflow a run is, only the network
+    # says, and the hook reads none (decision 0024).
+    home = json.loads((ROOT / "config" / "controller.json").read_text())["home"]["repo"]
+    said, repo = _gh_words(words, API_VALUED if _positional(words)[:1] == ["api"] else WORKFLOW_RUN_VALUED)
+    if said[:2] == ["workflow", "run"]:
+        workflow = said[2] if said[2:] else None
+        repo, marks = repo if repo is not None else env.get("GH_REPO") or "", ""     # a URL's : is plain
+    elif said[:1] == ["api"] and said[1:]:
+        path, plain = said[1], not DOTTED.search(said[1])     # a dotted path's workflow and repository are unread
+        found = DISPATCHES.search(path)
+        unread = PLACEHOLDER.sub("\0", URL.sub("", path))     # gh fills {owner}, :owner and the like; $R may hold /
+        settled = SETTLED.match(UNREAD.split(unread, 1)[0])
+        if not found and plain and (_plainly(unread, ":~") or settled and (
+                settled.group(2).lower() != "actions" or (settled.group(3) or "workflows").lower() != "workflows" or (
+                "\0" not in settled.group(1) and settled.group(1).lower() != home.lower()))):
+            return []     # read, or settled: no workflow's, or a repository not home
+        workflow = found.group(1) if found else None
+        found = DISPATCH_REPO.search(path)
+        repo, marks = (found.group(1) if found and plain else ""), ":"     # gh api fills :owner and :repo
+    else:
+        return []
+    named = (workflow or "").lower()
+    if _plainly(workflow) and named != RELEASE_NAME and os.path.basename(named) != RELEASE_FILE and not named.isdigit():
+        return []
+    if _plainly(repo, marks) and _owner_repo(repo).lower() != home.lower():
+        return []
+    return [("release_dispatch", "the command may dispatch the release workflow, %s, in %s; a session never "
+                                 "dispatches it, the Maintainer does (decision 2113)" % (RELEASE_FILE, home))]
+
+
+def _gh_words(words: list, valued: set) -> tuple:
+    """(gh's positional words, the last -R or --repo given, else None), each option's value taken by its arity."""
+    said, repo, i = [], None, 0
+    while i < len(words):
+        option, given, value = _grouped(words[i], valued) or words[i].partition("=")
+        if option in valued and not given:
+            value, i = (words[i + 1] if i + 1 < len(words) else ""), i + 1
+        if option in ("-R", "--repo"):
+            repo = value
+        elif option.startswith("-R") and not option.startswith("--"):
+            repo = words[i][2:]
+        elif not option.startswith("-"):
+            said.append(words[i])
+        i += 1
+    return said, repo
+
+
+def _grouped(word: str, valued: set):
+    """(flag, given, value) of a group of short flags, such as -iX POST, as pflag reads it: its first valued flag before
+    any = takes the group's rest, an = cut, or the next word where none is left; else None."""
+    flags = word[1:].partition("=")[0] if word[:1] == "-" and word[1:2].isalpha() else ""
+    at = next((n for n, flag in enumerate(flags) if "-" + flag in valued), None)
+    if len(flags) < 2 or at is None:
+        return None
+    rest = word[at + 2:]
+    return "-" + flags[at], "=" if rest else "", rest.removeprefix("=")
+
+
+def _plainly(word, marks: str = ":") -> bool:
+    """Whether `word` is named, and plain: no variable, substitution, wildcard or escape, nor one of `marks`."""
+    return bool(word) and not any(mark in word for mark in "$`{}*?[\\%#" + marks)
+
+
+def _owner_repo(named: str) -> str:
+    """OWNER/REPO of a repository given to gh as OWNER/REPO, HOST/OWNER/REPO, a URL or user@HOST:OWNER/REPO.git."""
+    parts = [part for part in re.split(r"[/:]", named) if part]
+    return "/".join(parts[-2:]).removesuffix(".git")
 
 
 def _approval(words: list):
@@ -904,6 +995,9 @@ def _calls(commands: list, cwd, text: str, env: dict = None, spend=None) -> tupl
                 always.append(("command_unreadable", "git %s runs a command the hook cannot read" % sub))
         else:
             kind = _gh_kind(words if _known_before(rest, 1) else rest)     # an unknown option before the verb may hide it
+            if kind:
+                # A GH_REPO the command sets or unsets is not the hook's to read.
+                always += _release_dispatch(rest, {} if "GH_REPO" in text else env or {})
             if kind and _hosts(rest, env or {}) - {"github.com"}:
                 inline.append(("account_unreadable", "gh writes to a host other than github.com, as an account the "
                                                      "hook does not read"))
