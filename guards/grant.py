@@ -7,7 +7,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
 `reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits.
 `evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
-`ran(runs, seen)`: a commit's Actions runs (issue 1930).
+`ran(runs, seen, suites, actions)`: a commit's Actions runs and suites (issue 1930).
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
@@ -15,7 +15,8 @@ values are not read but a tool's name; classic protection is one more rule (issu
 """
 from __future__ import annotations
 
-UNREADABLE = "grant_unreadable"         # an argument in no shape the port gives, or an id that is no positive int
+UNREADABLE = "grant_unreadable"         # an argument in no shape the port gives, an id no positive int, or two
+                                        # reads of a commit that disagree
 UNKNOWN = "grant_rule_unknown"          # a type not named inert, required_deployments among them
 UNPINNED = "grant_check_unpinned"       # a required check that any App or status may meet
 OUTSIDE = "grant_check_outside"         # a required check pinned to another App, an outside CI's
@@ -131,7 +132,7 @@ def reported(suites, statuses, deployers, own):
         return UNREADABLE
     # A suite with no run passes, though an outside App's may mean it builds pull requests' heads, until
     # tests/test_settings.py::Waiting.test_an_installed_app_that_builds_the_branches_is_read_by_the_port holds. An
-    # Actions suite counts as the workflows' until the push loop asks `ran` of its runs (issue 1930).
+    # Actions suite counts as the workflows': `ran` matches the commit's runs to the workflows seen and to its suites.
     if any(runs and app not in own for app, runs in suites):
         return SUITE
     if statuses:
@@ -165,15 +166,18 @@ def _workflow(path) -> bool:
     return path.startswith(FOLDER) and name.casefold().endswith(ENDINGS) and all(char in NAMED for char in name)
 
 
-def ran(runs, seen):
-    """None where each `(event, path)` run is of a workflow path `seen` holds whole, else `RUN`. Limits: another repo's
-    required workflow, its run's bare path in `seen`, passes; `refusal` refuses an active `workflows` rule; evaluate
-    mode waits for issue 1967."""
+def ran(runs, seen, suites, actions):
+    """None where each `(event, path)` run is of a path `seen` holds whole, else `RUN`, or `UNREADABLE` where more
+    `actions` suites ran than `runs` holds. Limits: another repo's workflow giving a seen path passes; evaluate mode
+    waits for issue 1967."""
     if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
-            and _words(seen) and all(_workflow(path) for path in seen)):
+            and _words(seen) and all(_workflow(path) for path in seen)
+            and type(suites) is tuple and all(_suite(suite) for suite in suites) and _apps((actions,))):
         return UNREADABLE
-    # No runs pass, but prove nothing alone: the push loop must reconcile them with the Actions suite's count (issue
-    # 1930). A run is matched by its file's path, not the text that ran, a pull request's merge ref's among them.
+    # P-111: an Actions suite that ran holds one run, re-run or not; its count is its jobs'. More such suites than runs
+    # is a run the read missed. A run is matched by its path, not the text that ran.
+    if sum(1 for app, count in suites if app == actions and count) > len(runs):
+        return UNREADABLE
     for event, path in runs:
         if event == DYNAMIC or path not in seen:
             return RUN
