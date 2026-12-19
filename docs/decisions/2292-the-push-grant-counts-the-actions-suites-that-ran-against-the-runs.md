@@ -1,4 +1,4 @@
-# 9999. The push grant counts the Actions suites that ran against the runs
+# 2292. The push grant counts the Actions suites that ran against the runs
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2258, after trial P-111. Extends decision 2254 and re-points its first Boundary row here; its sentence that the counts are not compared no longer holds.
 

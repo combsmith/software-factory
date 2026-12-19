@@ -3168,7 +3168,7 @@ class Grant(unittest.TestCase):
             self.assertEqual(grant.ran((good,), seen, (), actions), "grant_unreadable", actions)
 
     def test_more_actions_suites_that_ran_than_runs_are_unreadable(self):
-        # Decision 9999 (P-111): an Actions suite that ran holds one run, re-run or not; its count is its jobs'.
+        # Decision 2292 (P-111): an Actions suite that ran holds one run, re-run or not; its count is its jobs'.
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
         one, two = ("push", seen[0]), ("push", seen[1])
         for runs, suites in (((), ((ACTIONS, 1),)), ((one,), ((ACTIONS, 2), (ACTIONS, 1))),
