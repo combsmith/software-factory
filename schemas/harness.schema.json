@@ -261,6 +261,11 @@
             "minimum": 60,
             "maximum": 1440
           },
+          "fallback_of": {
+            "description": "The reader of another host family this one stands in for: it is asked only when that one gives no answer (record 9287).",
+            "type": "string",
+            "pattern": "^[a-z]{1,31}$"
+          },
           "usd_per_million": {
             "type": "object",
             "additionalProperties": false,

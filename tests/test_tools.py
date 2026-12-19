@@ -4149,6 +4149,56 @@ class Repo(unittest.TestCase):
         for worst, ok in ((0.01, True), (10000, True), (0, False), (0.009, False), (10000.01, False), ("2", False), (None, False)):
             self.assertEqual(validate(worst, figure) == [], ok, worst)
 
+    def test_a_fallback_stands_in_for_one_reader_before_it_of_another_family(self):  # record 9287
+        # A reader's `fallback_of` names an advisory Lens before it, of another host family, that is no fallback and has
+        # no other; and the first's lane, with the fallback's share, fits in the step's whole.
+        schema = json.loads((ROOT / "schemas" / "harness.schema.json").read_text())
+        loaded = json.loads((ROOT / "config" / "harness.json").read_text())
+        block = json.loads((ROOT / "examples" / "invalid" / "harness.a-reader-that-is-no-advisory-lens.json").read_text())["readers"]["astra"]
+        azure, bedrock = dict(block, share=540), dict(block, host="bedrock-runtime.us-west-2.amazonaws.com", api="chat", share=540)
+        named = dict(loaded, advisory=["coderabbit", "astra", "kimi", "kimiazure"])
+
+        def found(readers: dict, order=None) -> list:
+            return check_examples._readers(dict(named, readers=readers, advisory_worst_case_usd=10000,
+                                                **({} if order is None else {"advisory": order})))
+        good = {"astra": dict(azure, share=900), "kimi": bedrock, "kimiazure": dict(azure, fallback_of="kimi")}
+        self.assertEqual((validate(dict(named, readers=good), schema), found(good)), ([], []))
+        self.assertEqual(found(dict(good, kimiazure=dict(bedrock, host=block["host"], fallback_of="kimi"))), [])
+        # A name advice/1 can hold, and nothing but a name.
+        for odd in ("kimi-2", "Kimi", "", "a" * 32, 1, None, ["kimi"]):
+            self.assertTrue(validate(dict(named, readers=dict(good, kimiazure=dict(azure, fallback_of=odd))), schema), odd)
+        # Before it in advisory, and a reader.
+        for order, first in ((["coderabbit", "astra", "kimiazure", "kimi"], "kimi"), (["coderabbit", "astra", "kimi", "kimiazure"], "muse"),
+                             (["coderabbit", "astra", "kimi", "kimiazure"], "coderabbit"), (["coderabbit", "astra", "kimi", "kimiazure"], "kimiazure")):
+            readers = dict(good, kimiazure=dict(azure, fallback_of=first))
+            self.assertTrue(caught(found(readers, order), "stands in for %s, which is no reader before it" % first), (order, first))
+        # No chain: the first is itself no fallback.
+        chained = dict(good, kimi=dict(bedrock, fallback_of="astra"), kimiazure=dict(azure, fallback_of="kimi"))
+        self.assertTrue(caught(found(chained), "the reader kimiazure stands in for kimi, itself a fallback"))
+        # Of another family: an Azure fallback for an Azure reader, or a Bedrock one for a Bedrock reader, is refused,
+        # two regions of Bedrock alike.
+        for first, second in ((azure, azure), (bedrock, bedrock), (bedrock, dict(bedrock, host="bedrock-runtime.us-east-1.amazonaws.com"))):
+            readers = {"astra": dict(azure, share=60), "kimi": first, "kimiazure": dict(second, fallback_of="kimi", share=60)}
+            self.assertTrue(caught(found(readers), "the reader kimiazure is of its first reader's host family"), second["host"])
+        # One fallback at most for a reader, whatever their families.
+        twice = dict(good, astra=dict(azure, share=60, fallback_of="kimi"))
+        self.assertTrue(caught(found(twice, ["coderabbit", "kimi", "astra", "kimiazure"]), "two readers stand in for kimi"))
+        # The first's lane and the fallback's share fit in the whole: the first's turn leaves the fallback's share.
+        for first, fallback, held in ((540, 540, True), (900, 540, True), (900, 541, False), (1380, 60, True), (1381, 60, False)):
+            readers = dict(good, kimi=dict(bedrock, share=first), kimiazure=dict(azure, fallback_of="kimi", share=fallback))
+            readers["astra"] = dict(azure, share=1440 - fallback)
+            self.assertEqual(not caught(found(readers), "kimi's lane and its fallback's share come to"), held, (first, fallback))
+        # The whole of the first's lane is counted, its other readers too, and the fallback's own family's not at all.
+        for other, held in ((300, True), (301, False)):
+            lane = dict(good, other=dict(bedrock, share=other), kimi=dict(bedrock, share=600))
+            self.assertEqual(not caught(found(lane, ["coderabbit", "astra", "other", "kimi", "kimiazure"]), "kimi's lane and its"),
+                             held, other)
+        # The counter-example is refused for its fallback's family, which its schema alone would let pass.
+        counter = json.loads((ROOT / "examples" / "invalid" / "harness.a-fallback-of-its-first-readers-family.json").read_text())
+        self.assertEqual(validate(counter, schema), [])
+        self.assertTrue(caught(check_examples._readers(counter), "is of its first reader's host family"))
+        self.assertFalse(caught(check_examples.run(clone({})), "harness.a-fallback-of-its-first-readers-family.json"))
+
     def test_a_reader_pins_its_model_and_its_deployment_at_their_own_paths_and_nowhere_else(self):  # decision 0224
         # A second place a model is named: an advisory Lens's reader, in the pin's own file, by its model and by its
         # deployment, which Azure may name after a model. The pin's file and its copies may name a model at three paths

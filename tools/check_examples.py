@@ -400,6 +400,7 @@ def _readers(harness) -> list:
               and harness["readers"][name].get("api") != "chat"):
             # adapters/azure.py asks a Bedrock or Google host a chat completion alone (decisions 1771, 1893).
             out.append("harness: the reader %s is on Bedrock or Google, which are asked a chat alone; set its api to chat" % name)
+    out += _fallbacks(harness)
     # The worst case one read is counted at is no less than what one Run may cost by the readers' own caps and prices:
     # each reader's largest prompt at a token a byte, which is the most a prompt of that many bytes can be and what the
     # step that asks holds a prompt to (`prompt_characters` bounds its bytes of UTF-8), and its whole output cap. A
@@ -422,6 +423,32 @@ def _readers(harness) -> list:
         if worst < least:
             out.append("harness: the worst case one read is counted at, %s, is under what the readers' caps and prices let "
                        "one Run cost, %s; raise it, or lower a cap" % (worst, least))
+    return out
+
+
+def _fallbacks(harness) -> list:
+    """What harness/1 cannot say of `fallback_of`: it names an advisory Lens before it, of another family, that is no
+    fallback and has no other; and that Lens's lane with the fallback's share fits in the step's whole (record 9287)."""
+    from adapters import azure
+    out, readers, order, taken = [], harness.get("readers", {}), harness.get("advisory", []), set()
+    for name in [lens for lens in order if "fallback_of" in readers.get(lens, {})]:
+        first = readers[name]["fallback_of"]
+        family = azure.family(readers.get(first, {}).get("host"))
+        if first not in order[:order.index(name)] or first not in readers:
+            out.append("harness: the reader %s stands in for %s, which is no reader before it in advisory" % (name, first))
+        elif "fallback_of" in readers[first]:
+            out.append("harness: the reader %s stands in for %s, itself a fallback; a fallback has none" % (name, first))
+        elif family == azure.family(readers[name].get("host")):
+            out.append("harness: the reader %s is of its first reader's host family; a fallback is of another" % name)
+        elif first in taken:
+            out.append("harness: two readers stand in for %s; it has one fallback at most" % first)
+        else:
+            taken.add(first)
+            lane = [block.get("share") for block in readers.values() if azure.family(block.get("host")) == family]
+            lane.append(readers[name].get("share"))
+            if all(type(seconds) is int for seconds in lane) and sum(lane) > STEP_SECONDS:
+                out.append("harness: %s's lane and its fallback's share come to %d seconds, past the advise step's whole of "
+                           "%d; lower one" % (first, sum(lane), STEP_SECONDS))
     return out
 
 
