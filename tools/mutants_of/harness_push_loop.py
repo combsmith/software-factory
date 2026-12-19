@@ -220,4 +220,14 @@ MUTANTS = [
      "    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).\n",
      '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n    if why is not None:\n        return why\n',
      GRANT),
+    # Issue 1929: classic protection's required checks are one more rule of each branch.
+    ("classic protection is not asked", LOOP_PY,
+     'checks, why = settings.protected_checks(reader, repo, branch)', 'checks, why = (), None', GRANT),
+    ("classic protection's checks are judged as none", LOOP_PY,
+     'grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)', 'grant.refusal(rules, scan, ACTIONS)', GRANT),
+    ("a missing base is taken as unprotected", LOOP_PY,
+     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '((), None)', GRANT),
+    ("a work branch not made yet refuses the grant", LOOP_PY,
+     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '(None, settings.PROTECTION_UNREADABLE)',
+     GRANT),
 ]

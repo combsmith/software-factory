@@ -3112,21 +3112,35 @@ class PushLoop(unittest.TestCase):
                 (lambda name, _: (None, settings.SCAN_UNREADABLE) if name == "scan_setup" else None, settings.SCAN_UNREADABLE, 1),
                 # Default setup, configured, refuses before a branch's rules are read.
                 (lambda name, _: ("configured", None) if name == "scan_setup" else None, grant.SCAN, 1),
-                (lambda name, at: (((settings.REQUIRED, (("ci", None),), (), ()),), None) if at == "main" else None,
-                 grant.UNPINNED, 2),
-                (lambda name, at: (None, settings.RULES_UNREADABLE) if at == "work" else None, settings.RULES_UNREADABLE, 3),
+                (lambda name, at: (((settings.REQUIRED, (("ci", None),), (), ()),), None) if (name, at) == ("branch_rules", "main")
+                 else None, grant.UNPINNED, 2),
+                (lambda name, at: (None, settings.RULES_UNREADABLE) if (name, at) == ("branch_rules", "work") else None,
+                 settings.RULES_UNREADABLE, 4),
+                # Classic protection's checks are one more required checks rule, read once the branch's rules let it stand.
+                (lambda name, at: ((("ci", None),), None) if (name, at) == ("protected_checks", "main") else None,
+                 grant.UNPINNED, 3),
+                (lambda name, at: ((("ci", 57789),), None) if (name, at) == ("protected_checks", "work") else None,
+                 grant.OUTSIDE, 5),
+                (lambda name, at: ((("ci", 15368),), None) if name == "protected_checks" else None, None, None),
+                (lambda name, at: (None, settings.PROTECTION_UNREADABLE) if (name, at) == ("protected_checks", "work")
+                 else None, settings.PROTECTION_UNREADABLE, 5),
+                # A work branch not made yet has no classic checks; a missing base is unread.
+                (lambda name, at: (None, settings.BRANCH_MISSING) if (name, at) == ("protected_checks", "work") else None,
+                 None, None),
+                (lambda name, at: (None, settings.BRANCH_MISSING) if (name, at) == ("protected_checks", "main") else None,
+                 settings.PROTECTION_UNREADABLE, 3),
                 # A required check pinned to Actions is a workflow's; one pinned to another App is an outside CI's.
                 (lambda name, at: (((settings.REQUIRED, (("ci", 15368),), (), ()),), None) if name == "branch_rules"
                  else None, None, None),
-                (lambda name, at: (((settings.REQUIRED, (("ci", 57789),), (), ()),), None) if at == "work" else None,
-                 grant.OUTSIDE, 3),
-                (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 6),
+                (lambda name, at: (((settings.REQUIRED, (("ci", 57789),), (), ()),), None) if (name, at) == ("branch_rules", "work")
+                 else None, grant.OUTSIDE, 4),
+                (lambda name, at: (((57789, 1),), None) if (name, at) == ("check_suites", a) else None, grant.SUITE, 8),
                 (lambda name, at: (2, None) if (name, at) == ("status_count", b) else None, grant.STATUS, None),
-                (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 4),
+                (lambda name, at: (None, settings.SUITES_UNREADABLE) if at == a else None, settings.SUITES_UNREADABLE, 6),
                 (lambda name, at: (None, settings.STATUSES_UNREADABLE) if (name, at) == ("status_count", a) else None,
-                 settings.STATUSES_UNREADABLE, 5),
+                 settings.STATUSES_UNREADABLE, 7),
                 (lambda name, at: (None, settings.DEPLOYMENTS_UNREADABLE) if at == a and name == "deployers" else None,
-                 settings.DEPLOYMENTS_UNREADABLE, 6),
+                 settings.DEPLOYMENTS_UNREADABLE, 8),
                 (lambda name, at: ((None,), None) if (name, at) == ("deployers", b) else None, grant.DEPLOYMENT, None)):
             asked = []
             with granting(asked, said):
@@ -3645,8 +3659,8 @@ def granting(asked: list, said=None):
     """The grant's reads in `adapters/settings.py` patched: each kept in `asked` as `(read, transport, repo, at)`, and
     answered by `said(read, at)` where it gives an answer, else as a repo only the workflows report on."""
     from adapters import settings
-    plain = {"scan_setup": ("not-configured", None), "branch_rules": ((), None), "check_suites": (((15368, 3),), None),
-             "status_count": (0, None), "deployers": ((), None)}
+    plain = {"scan_setup": ("not-configured", None), "branch_rules": ((), None), "protected_checks": ((), None),
+             "check_suites": (((15368, 3),), None), "status_count": (0, None), "deployers": ((), None)}
 
     def read(name):
         def answer(transport, repo, *at):
@@ -3658,8 +3672,10 @@ def granting(asked: list, said=None):
 
 
 def grant_reads(reader: str, repo: str, branches: tuple, heads: tuple) -> list:
-    """The grant's reads in their order: default setup once, each branch's rules, then each commit's three reports."""
-    return [("scan_setup", reader, repo)] + [("branch_rules", reader, repo, branch) for branch in branches] \
+    """The grant's reads in their order: default setup once, each branch's rules and classic protection, then each
+    commit's three reports."""
+    return [("scan_setup", reader, repo)] + [(name, reader, repo, branch) for branch in branches
+                                             for name in ("branch_rules", "protected_checks")] \
         + [(name, reader, repo, sha) for sha in heads for name in ("check_suites", "status_count", "deployers")]
 
 

@@ -119,9 +119,9 @@ def own() -> tuple:
 
 
 def granted(reader, repo, base, work, heads):
-    """None, or the first code, a failed read's first: default setup, `base`'s rules and `work`'s by `guards/grant.py`'s
-    `refusal`, then each of `heads`' reports by its `reported` for `own()`'s Apps. A branch unnamed or named twice, or
-    `heads` no tuple or empty, is `UNREADABLE`, unread."""
+    """None, or the first code, a failed read's first: default setup, each branch's rules and classic checks by
+    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` for `own()`'s Apps. A branch unnamed or named
+    twice, or `heads` no tuple or empty, is `UNREADABLE`, unread."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
         return grant.UNREADABLE
     if work == base:
@@ -135,6 +135,13 @@ def granted(reader, repo, base, work, heads):
     for branch in (base, work):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)
+        if why is None:
+            # A work branch not made yet reads no classic rule by pattern yet (issue 2233); a missing base is unread
+            # (record 2231).
+            checks, why = settings.protected_checks(reader, repo, branch)
+            if why == settings.BRANCH_MISSING:
+                checks, why = ((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)
+            why = why or grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)
         if why is not None:
             return why
     apps = own()

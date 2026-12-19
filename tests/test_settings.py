@@ -18,6 +18,7 @@ TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
 SCAN = "/repos/%s/code-scanning/default-setup" % REPO
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
 LISTED = "/repos/%s/rulesets?includes_parents=true&per_page=100" % REPO
+PROTECTION = "/repos/%s/branches/main/protection" % REPO
 # A next page named in the other forms a link header allows (issue 2099): among other relations, unquoted, spaced,
 # beside a quoted bracket, or on a later link.
 NEXTS = ('<https://api.github.com/repositories/1/x?page=2>; rel="next last"',
@@ -351,6 +352,65 @@ class Rulesets(unittest.TestCase):
             self.assertEqual(asked.asked, [])
 
 
+class ProtectedChecks(unittest.TestCase):
+    """Classic protection's required checks, read with `administration: read` (decision 0239, issue 1929)."""
+
+    def test_classic_protections_required_checks_are_read_by_the_port(self):
+        def protection(*checks, contexts=None):
+            listed = [context for context, _ in checks] if contexts is None else contexts
+            required = {"strict": True, "contexts": listed, "checks": [{"context": c, "app_id": a} for c, a in checks]}
+            return {"required_status_checks": required, "enforce_admins": {"enabled": True}}
+        for body, checks in ((protection(("verify", 15368), ("ci/outside", 7)), (("verify", 15368), ("ci/outside", 7))),
+                             # Any App, or any status, may meet a check of app_id -1 or null: it is pinned to none.
+                             (protection(("ci", -1), ("lint", None)), (("ci", None), ("lint", None))),
+                             (protection(), ()), ({"required_status_checks": None}, ()), ({}, ())):
+            asked = Answers(body=body, path=PROTECTION)
+            self.assertEqual(settings.protected_checks(asked, REPO, "main"), (checks, None), body)
+            self.assertEqual(asked.asked, [("GET", PROTECTION)])
+        path = "/repos/%s/branches/release%%2Fv1.2/protection" % OTHER
+        got = settings.protected_checks(Answers(body=protection(("v", 1)), path=path), OTHER, "release/v1.2")
+        self.assertEqual(got, ((("v", 1),), None))
+        # A branch with no protection has none; a missing branch says so by its own code.
+        unprotected = Answers(404, {"message": "Branch not protected"}, PROTECTION)
+        self.assertEqual(settings.protected_checks(unprotected, REPO, "main"), ((), None))
+        missing = Answers(404, {"message": "Branch not found"}, PROTECTION)
+        self.assertEqual(settings.protected_checks(missing, REPO, "main"), (None, "branch_protection_branch_missing"))
+
+    def test_classic_protection_not_read_whole_is_unreadable(self):
+        def required(*checks, **more):
+            return {"required_status_checks": dict({"checks": list(checks), "contexts": []}, **more)}
+        for status, body in ((403, {"message": "Resource not accessible by integration"}), (404, {"message": "Not Found"}),
+                             (404, {"message": Word("Branch not protected")}), (404, {"message": "branch not protected"}),
+                             (404, None), (206, {}), (200, None), (200, []), (200, {"required_status_checks": []}),
+                             (200, required(checks=None)), (200, {"required_status_checks": {"checks": {}}}),
+                             # Each of the two lists is GitHub's to give: one missing is not read as empty.
+                             (200, {"required_status_checks": {"checks": [{"context": "ci", "app_id": 9}]}}),
+                             (200, {"required_status_checks": {"contexts": []}}), (200, {"required_status_checks": {"strict": True}}),
+                             (200, required(contexts={})), (200, required("ci")), (200, required({})),
+                             (200, required({"context": "ci"})), (200, required({"context": "", "app_id": 7})),
+                             (200, required({"context": 7, "app_id": 7})), (200, required({"context": Word("ci"), "app_id": 7})),
+                             (200, required({"context": "ci", "app_id": 0})), (200, required({"context": "ci", "app_id": -2})),
+                             (200, required({"context": "ci", "app_id": True})), (200, required({"context": "ci", "app_id": "7"})),
+                             (200, required({"context": "ci", "app_id": 1.5})),
+                             (200, required({"context": "ci", "app_id": 7}, {"context": "x", "app_id": 0})),
+                             # A context listed but in no check, which may be any App's or a status.
+                             (200, required(contexts=["ci"])), (200, required({"context": "ci", "app_id": 7}, contexts=["ci", "x"])),
+                             (200, required({"context": "ci", "app_id": 7}, contexts=[Word("ci")])),
+                             (200, required({"context": "ci", "app_id": 7}, contexts=[None]))):
+            got = settings.protected_checks(Answers(status, body, PROTECTION), REPO, "main")
+            self.assertEqual(got, (None, "branch_protection_unreadable"), (status, body))
+        asked = Answers(path="/elsewhere")
+        self.assertEqual(settings.protected_checks(asked, REPO, "main"), (None, "branch_protection_unreadable"))
+        self.assertEqual(len(asked.asked), 1)
+
+    def test_a_repo_or_branch_that_names_none_is_never_asked_for_its_protection(self):
+        for repo, branch in ((None, "main"), ("owner", "main"), ("owner/..", "main"), (REPO, None), (REPO, ""),
+                             (REPO, ".."), (REPO, "a/../b"), (REPO, "/main"), (REPO, "main.lock"), (REPO, Word("main"))):
+            asked = Answers(body={}, path=PROTECTION)
+            self.assertEqual(settings.protected_checks(asked, repo, branch), (None, "branch_protection_unreadable"), branch)
+            self.assertEqual(asked.asked, [])
+
+
 class CheckSuites(unittest.TestCase):
     def test_a_commits_check_suites_are_read_with_each_app_and_its_count_of_runs(self):
         asked = Answers(body=suites(suite(), suite(12526, 2), suite(1, 0)), path=SUITES)
@@ -520,11 +580,6 @@ class Waiting(unittest.TestCase):
                  for e in json.loads(path.read_text()).get("exchanges", [])
                  if str((e.get("request") or {}).get("call", "")).startswith("GET " + TOKEN.replace(REPO, home))]
         self.assertEqual([settings.token_default(github.Replay([e]), home) for e in found[:1]], [("read", None)])
-
-    @pending
-    def test_classic_protections_required_checks_are_read_by_the_port(self):
-        # Decision 0239: a required check of classic branch protection, read with `administration: read` (issue 1929).
-        self.assertTrue(hasattr(settings, "protected_checks"))
 
     @pending
     def test_the_canarys_branch_rules_read_as_a_trial_recorded_them(self):

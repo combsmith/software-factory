@@ -120,8 +120,9 @@ WHOSE = {patch.UNREADABLE: ROLE, patch.NOT_APPLIED: ROLE, patch.NOT_A_FILE: ROLE
          base.PUSH_BASE_MOVED: SUPERSEDED, base.OPENING_BASE_MOVED: SUPERSEDED, base.ELSEWHERE: SUPERSEDED,
          # A read with no answer, or a credential refused: the environment's.
          settings.TOKEN_UNREADABLE: PORT, settings.SCAN_UNREADABLE: PORT, settings.RULES_UNREADABLE: PORT,
-         settings.RULESETS_UNREADABLE: PORT, settings.SUITES_UNREADABLE: PORT, settings.STATUSES_UNREADABLE: PORT,
-         settings.DEPLOYMENTS_UNREADABLE: PORT, settings.RUNS_UNREADABLE: PORT, rules.UNREADABLE: PORT, rules.WORKFLOWS_UNREADABLE: PORT,
+         settings.RULESETS_UNREADABLE: PORT, settings.PROTECTION_UNREADABLE: PORT, settings.SUITES_UNREADABLE: PORT,
+         settings.STATUSES_UNREADABLE: PORT, settings.DEPLOYMENTS_UNREADABLE: PORT, settings.RUNS_UNREADABLE: PORT,
+         rules.UNREADABLE: PORT, rules.WORKFLOWS_UNREADABLE: PORT,
          judged.CONSUMER: PORT, base.PUSH_BASE_UNREAD: PORT, base.OPENING_BASE_UNREAD: PORT, base.ONE_UNREAD: PORT,
          base.OPENING_PUSHES_UNREAD: PORT, TOKEN_REFUSED: PORT,
          # What the Role's own work asks for: the list's paths, its draft's text, a commit it never pushed.
