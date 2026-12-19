@@ -5412,9 +5412,9 @@ class OutcomesFound(unittest.TestCase):
         return {"lens": lens, "run": name, "content_id": content,
                 "applied": None if unread else {"findings": list(findings), "rulings": []}}
 
-    def read(self, runs, later=None, places=None, rulings=()) -> dict:
+    def read(self, runs, later=None, places=None, rulings=(), opened=None) -> dict:
         return {"runs": runs, "rulings": list(rulings), "later": later or {}, "places": places or {},
-                "overridden": False}
+                "opened": opened or {}, "overridden": False}
 
     def found(self, read) -> list:
         from controller import outcomes
@@ -5428,8 +5428,10 @@ class OutcomesFound(unittest.TestCase):
                               adopted_from={"lens": "coderabbit", "surface": {"type": "thread", "key": "PRRT_c"}})
         runs = [self.ran("r_01JA61", thread, adopter), self.ran("r_01JA62", note, lens="astra"), self.ran("r_01JA63", check, lens="verify")]
         later = {note["id"]: {"reported_later": False, "lines_changed": True}}
-        places = {"PRRT_a": {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT"},
-                  "verify": {"outdated": True, "path": "a.py", "line": None, "start": None, "side": "RIGHT"}}
+        places = {"PRRT_a": {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT",
+                             "opened_on": None, "opened_by": None},
+                  "verify": {"outdated": True, "path": "a.py", "line": None, "start": None, "side": "RIGHT",
+                             "opened_on": None, "opened_by": None}}
         ruling = {"finding": thread["id"], "thread": "PRRT_a", "result": "rejected"}
         findings, owner, _ = self.found(self.read(runs, later, places, [("r_01JA61", [ruling])]))
         self.assertEqual(owner, [("r_01JA61", [ruling])])
@@ -5468,7 +5470,8 @@ class OutcomesFound(unittest.TestCase):
         self.assertEqual([{k: f[k] for k in ("reported_later", "lines_changed")} for f in findings], said)
 
     def test_a_thread_is_given_lines_changed_by_its_place_and_keeps_its_last_reports_location(self):
-        place = {"outdated": True, "path": "z.py", "line": None, "start": None, "side": "RIGHT"}
+        place = {"outdated": True, "path": "z.py", "line": None, "start": None, "side": "RIGHT", "opened_on": None,
+                 "opened_by": None}
         for places, changed in (({"PRRT_a": place}, True), ({"PRRT_a": dict(place, outdated=False, line=9)}, False),
                                 ({"PRRT_b": place}, None), (None, None)):
             read = self.read([self.ran("r_01JA61", self.report())], places=places)
@@ -5511,6 +5514,49 @@ class OutcomesFound(unittest.TestCase):
         theirs = self.report("coderabbit", "advisory", ("thread", "PRRT_c"))
         findings, _, _ = self.found(self.read([self.ran("r_01JA61", theirs, self.report())]))
         self.assertEqual([f["lens"] for f in findings], ["pr-review"])
+
+    def test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content(self):
+        # decision 9999: by its opener and opening commit alone; a Run's own, a Lens's or no opener kept gives none.
+        from controller import outcomes
+        from harness.apply import finding_id
+        person, head, early, gone = {"kind": "human"}, "c" * 40, "e" * 40, "d" * 40
+
+        def place(by, on):
+            return {"outdated": False, "path": "a.py", "line": 4, "start": None, "side": "RIGHT", "opened_on": on,
+                    "opened_by": by}
+        places = {"PRRT_h": place(person, early), "PRRT_t": place(person, head), "PRRT_a": place(person, early),
+                  "PRRT_l": place({"kind": "lens", "name": "astra"}, early), "PRRT_n": place(None, early),
+                  "PRRT_u": place(person, gone), "PRRT_z": place(person, None)}
+        opened = {early: self.A, head: self.FINAL, gone: None}     # adapters/closed.contents: the head's is final
+        findings, owner, every = self.found(self.read([self.ran("r_01JA61", self.report())], places=places,
+                                                      opened=opened, rulings=[("r_01JA61", [])]))
+        self.assertEqual([(f["kind"], f["surface"]["key"], f["content_id"]) for f in findings],
+                         [("role", "PRRT_a", self.A), ("human", "PRRT_h", self.A), ("human", "PRRT_t", self.FINAL),
+                          ("human", "PRRT_u", None), ("human", "PRRT_z", None)])
+        line = outcomes.at_close({"repo": "combsmith/software-factory", "number": 42}, "2026-12-04", "merged",
+                                 self.FINAL, False, findings, owner, self.LENSES, every_run_read=every)
+        self.assertEqual((shared.errors(line, "finding-outcome"), outcomes.unsuited(line)), ([], []))
+        people = line["findings"][1:]
+        self.assertEqual([(f["finding"], f["outcome"], f["content_id"]) for f in people],
+                         [(finding_id("human", {"type": "thread", "key": "PRRT_h"}), "not_scored", self.A),
+                          (finding_id("human", {"type": "thread", "key": "PRRT_t"}), "not_scored", self.FINAL),
+                          (finding_id("human", {"type": "thread", "key": "PRRT_u"}), "unreadable", None),
+                          (finding_id("human", {"type": "thread", "key": "PRRT_z"}), "unreadable", None)])
+        self.assertEqual({(f["lens"], f["kind"], f["category"], f["severity"], f["criterion"], f["run"],
+                           f["raised_elsewhere"], f["later"]) for f in people},
+                         {("human", "human", "human", None, None, None, None, None)})
+        self.assertNotIn('"a"', json.dumps(line))     # no line holds a login: the Run's actor is "a"
+        # No place read: no person's line.
+        self.assertEqual(len(self.found(dict(self.read([]), places=None, opened=None))[0]), 0)
+
+    def test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable(self):  # decision 9999
+        from controller import outcomes
+        line = OutcomesAtClose().line([OutcomesAtClose.seen("human", "human", ("thread", "PRRT_h"), content_id=None)])
+        self.assertEqual(([f["outcome"] for f in line["findings"]], line["findings"][0]["content_id"]),
+                         (["unreadable"], None))
+        for outcome in ("not_scored", "standing"):
+            told = dict(line, findings=[dict(line["findings"][0], outcome=outcome)])
+            self.assertIn("$.findings[0].content_id: a Finding of no content is given an outcome", outcomes.unsuited(told))
 
     def test_runs_not_read_whole_give_no_findings(self):
         self.assertEqual(self.found(self.read([])), ([], [], True))     # read whole, and none ran

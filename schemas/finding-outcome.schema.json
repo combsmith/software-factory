@@ -148,7 +148,11 @@
           "pattern": "^[A-Z]+-[0-9]+$"
         },
         "content_id": {
-          "type": "string",
+          "description": "The content it was raised on; null only for a person's thread whose opening content was not read, whose outcome is then unreadable (decision 9999)",
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^sha256:[0-9a-f]{4,64}$"
         },
         "run": {

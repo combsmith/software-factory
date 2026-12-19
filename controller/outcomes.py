@@ -48,8 +48,8 @@ def at_close(item: dict, date: str, ended: str, final, overridden: bool, finding
 
 def found(read: dict):
     """`(findings, runs, every_run_read)` for `at_close` from `adapters/closed.item`'s reads of one item: the Findings of
-    its Lens Runs alone, a third party's or a person's left to their own read (issue 2062). None where the Runs were not
-    read whole."""
+    its Lens Runs and of threads people opened; a third party's waits on its own read (issue 2062). None where the Runs
+    were not read whole."""
     if read["runs"] is None:
         return None
     first, last = {}, {}
@@ -79,8 +79,23 @@ def found(read: dict):
                               "category": f["category"], "severity": f["severity"], "content_id": f["content_id"],
                               "criterion": f["criterion"] if CRITERION.fullmatch(f["criterion"] or "") else None,
                               "location": f.get("location"), "adopted_from": f.get("adopted_from")}, **told))
+    own = {f["surface"]["key"] for f in last.values() if f["surface"]["type"] == "thread"}
+    findings += _people(read["places"], read["opened"], own)
     every_run_read = all(run["applied"] is not None for run in read["runs"])
     return findings, list(read["rulings"]), every_run_read
+
+
+def _people(places, opened, own) -> list:
+    """A person's Finding for each thread a person opened that no Run records, on its opening content (decision 9999)."""
+    people = []
+    for key, place in (places or {}).items():
+        if key in own or place["opened_by"] != {"kind": HUMAN}:
+            continue
+        people.append({"lens": HUMAN, "kind": HUMAN, "surface": {"type": "thread", "key": key}, "run": None,
+                       "category": HUMAN, "severity": None, "criterion": None,
+                       "content_id": (opened or {}).get(place["opened_on"]), "location": None, "adopted_from": None,
+                       "reported_later": None, "lines_changed": None})
+    return people
 
 
 def _named(finding: dict, lenses) -> str:
@@ -94,6 +109,8 @@ def _outcome(finding: dict, fid: str, final, overridden, runs: list, adopting: l
     """Section 8.7's outcome at close. `declined`, `deferred` and `not_applicable` need an author's proposal, which no
     Role records yet, so none is given."""
     kind, surface = finding["kind"], finding["surface"]["type"]
+    if kind == HUMAN and finding["content_id"] is None:
+        return "unreadable"     # decision 9999
     if kind in (HUMAN, "tool"):
         return "not_scored"
     if surface == "annotation":
@@ -194,6 +211,8 @@ def unsuited(line: dict) -> list:
         # A person is never scored on the public feed: no outcome but not_scored, unless it could not be read.
         if person and finding["outcome"] not in ("not_scored", "unreadable"):
             problems.append("$.findings[%d].outcome: a person's Finding is given a score" % at)
+        if finding["content_id"] is None and finding["outcome"] != "unreadable":
+            problems.append("$.findings[%d].content_id: a Finding of no content is given an outcome" % at)
         # A later code on a person's Finding is a verdict on one person, per item (Amendment 3 of issue 1674).
         if person and finding["later"] is not None:
             problems.append("$.findings[%d].later: a person's Finding is given a later code" % at)

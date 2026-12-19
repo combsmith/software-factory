@@ -43,7 +43,7 @@ class Reads:
         self.asked.append((repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses, owner))
         if number in self.faults:
             raise self.faults[number]
-        return {"runs": [], "rulings": [], "later": {}, "places": {},
+        return {"runs": [], "rulings": [], "later": {}, "places": {}, "opened": {},
                 "overridden": self.overridden.get(number, merged_at is not None)}
 
     def read(self, first=FIRST, last=FOURTH, now=NOW) -> tuple:
