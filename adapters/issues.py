@@ -34,7 +34,7 @@ import urllib.parse
 
 from adapters import applied, branches, effects, facts, linked, timeline
 from adapters.github import Unanswered, raw, request
-from kernel import gate
+from kernel import gate, terms
 from tools.jsonschema_lite import validate
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -361,4 +361,18 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
         moved.seen = first if first[0] > again[0] else again if again[0] > first[0] else (again[0],)
         moved.told = labels
         raise moved
+    if whole and not _agree(first[2], labels, seen[2] if seen is not None and len(seen) == 3 else ()):
+        moved = facts.Moved("the issue's labels and its timeline disagree")
+        moved.seen, moved.told = first, labels
+        raise moved
     return {"state": state, "label_events": labels, "complete": {"timeline": whole}}
+
+
+def _agree(names, labels: list, seen=()) -> bool:
+    """Whether the Hold and hands-off are on the issue just where their last events applied them, and each seen on
+    the issue before has an event (record 2226)."""
+    for name in (terms.LABEL_HOLD, terms.LABEL_HANDS_OFF):
+        told = [event["action"] == "labeled" for event in labels if event["label"] == name]
+        if (name in names) != (told[-1:] == [True]) or name in seen and not told:
+            return False
+    return True
