@@ -678,7 +678,7 @@ class WorkflowRuns(unittest.TestCase):
                              (200, runs(run(event=Equal()))), (200, runs(run(sha=OTHER_SHA))), (200, runs(run(sha=SHA.upper()))),
                              (200, runs(run(sha=None))), (200, runs(run(sha=Word(SHA)))), (200, runs(run(sha=Equal()))),
                              (200, runs(run(event=Word("push")))), (200, runs(Row(run()))),
-                             (200, runs(run(), dict(run(sha=OTHER_SHA), id=10))), (200, runs(run(ident=3), run(ident=3))),
+                             (200, runs(run(ident=1), dict(run(sha=OTHER_SHA), id=10))), (200, runs(run(ident=3), run(ident=3))),
                              (200, runs(run(ident=0))), (200, runs(run(ident=True))), (200, runs(run(ident="9"))),
                              (200, runs(dict(run(), id=None)))):
             got = settings.workflow_runs(Answers(status, body, RUNS), REPO, SHA)
