@@ -58,7 +58,7 @@ HAND = "hand"           # who a person's resolution of a thread a Role opened is
 PERSON_WAITS = ("model_lens_input_needs_person", "path_needs_person")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
-LATE = 60 * 60          # how much later than its record's own making a pass's or a Run's write can be: the job's limits
+LATE = 60 * 60          # how long after its queue Run began its enqueue or dequeue lands: its job's limit, and a wait
 
 
 def _identities(accounts) -> tuple:

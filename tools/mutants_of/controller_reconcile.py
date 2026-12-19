@@ -6,6 +6,7 @@ WIRE_CARRY = ("tests.test_reconcile.Carried",)
 F901_TRACKED = ("tests.test_reconcile.Tracking.test_the_tracking_issues_number_is_what_the_passes_recorded_and_none_while_their_records_are_not_whole",)
 
 QUEUE_THREAD = ('tests.test_reconcile.Matching.test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded',)
+QUEUE_HOUR = ("tests.test_tools.Workflows.test_the_hour_an_item_credit_is_kept_is_no_shorter_than_the_queue_acts_job",)
 ITEM_HOUR = ("tests.test_reconcile.Carried.test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began",)
 QUEUE_ITEM = ('tests.test_reconcile.Matching.test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded',)
 HAND_NON = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_non_hand_pr_never_passes_as_information',)
@@ -216,6 +217,9 @@ MUTANTS = [
      'if 0 <= (then - c).total_seconds() <= LATE]', 'if 0 <= (then - c).total_seconds()]', ITEM_HOUR),
     ('an item credit matches a write before its Run began', 'controller/reconcile.py',
      'if 0 <= (then - c).total_seconds() <= LATE]', 'if (then - c).total_seconds() <= LATE]', ITEM_HOUR),
+    # Issue 2212: the hour is no shorter than the queue act's job.
+    ('the hour is shorter than the queue act\'s job', 'controller/reconcile.py',
+     'LATE = 60 * 60  ', 'LATE = 59  ', QUEUE_HOUR),
     ('a write is matched by its item in the order it was seen', 'controller/reconcile.py',
      'for n in sorted(places, key=lambda n: _stamp(writes[n]["at"])):', 'for n in places:', ITEM_HOUR),
     ('a write spends the newest credit it fits', 'controller/reconcile.py',
