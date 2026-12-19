@@ -3035,58 +3035,85 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(job.case_fault(spaced), "issue_unreadable")
         self.assertIsNone(job.case_fault(held))
 
-    def test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is(self):  # issue 2170
-        # Through `assess`, so that each case is one the schemas pass. The test stops at the admit: `from_admission` is
-        # where it is read, and nothing is asked of a model.
+    def test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is(self):  # issues 2170, 2253
+        # Through `assess` and an unmocked `from_admission`, with a fixture manifest: no opening Role is named yet.
         import tempfile
         from harness import eval as job, task
         from harness.eval import run as step
         case, live = self.reviewed()
-        intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
-        named = ("role", "intent", "content_id")
+        effects = ["push_commits", "open_pull_request"]
+        role = dict(live.manifest(), name="qa-lead", kind="author", intents=[dict(
+            live.manifest()["intents"][0], name=task.OPENING, permitted_effects=effects, evals="evals/qa-lead")])
         place = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, place, True)
         (place / "cases").mkdir()
-        seen = []
+        built = []
 
-        def building(admit, *given):
-            seen.append(admit)
-            raise task.Refused("seen")
+        def answered(the_task, *given, **named):
+            built.append(the_task)
+            raise job.Stop("unanswered")
+        admits, from_admission = [], task.from_admission
 
-        def assessed(opening, of=task.OPENING, item="issue"):
-            made = dict(case, intent=of, facts=dict(case["facts"], item=dict(case["facts"]["item"], type=item)))
-            if opening is not None:
-                made["opening"] = opening
+        def admitted(admit, *given):
+            admits.append(admit)
+            return from_admission(admit, *given)
+
+        def assessed(facts, of=task.OPENING, manifests=None):
+            made = dict(case, role="qa-lead", intent=of, facts=facts, diff="")
             (place / "cases" / (case["id"] + ".json")).write_text(json.dumps(made))
-            found = {"role": case["role"], "intent": of, "cases": [{"id": case["id"]}]}
-            del seen[:]
-            with mock.patch.object(step.tasks, "from_admission", building):
-                verdict = job.assess(found, {case["id"]: None}, place,
-                                     reviewed(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0)))
-            self.assertEqual(verdict, {case["id"]: ("unreadable", ["not_this_set"])}, opening)
-            return list(seen)
+            found = {"role": "qa-lead", "intent": of, "cases": [{"id": case["id"]}]}
+            del built[:]
+            with mock.patch.object(step, "role_manifest", lambda name: (manifests or {"qa-lead": role}).get(name)), \
+                    mock.patch.object(step.live, "answer", answered), mock.patch.object(step.tasks, "from_admission", admitted):
+                verdict = job.assess(found, {case["id"]: None}, place, step.reviewer(
+                    dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0), None, role="qa-lead"))
+            return verdict[case["id"]][1], list(built)
+        issue = load("examples/issue-facts.json")
         # The Kernel's admit at a commit an earlier opening pushed, and at the first opening, with no branch yet.
         for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
             kernel = json.loads((ROOT / "examples" / example).read_text())["admit"]
-            told = {"branch_head": kernel["branch_head"]}
-            told.update({"branch_pushed": True} if kernel["branch_head"] else {"base_head": kernel["base_head"]})
-            admit, = assessed(told)
-            self.assertEqual({k: v for k, v in admit.items() if k not in named},
-                             {k: v for k, v in kernel.items() if k not in named}, example)
-            self.assertEqual(task.permitted(admit, intent), task.permitted(kernel, intent), example)
-        # A branch none states, or one the Kernel defers or holds, or the schema refuses, is no case: no admit is built.
+            facts = dict(issue, branch_head=kernel["branch_head"], branch_pushed=True if kernel["branch_head"] else None,
+                         base_head=kernel.get("base_head", issue["base_head"]))
+            codes, (made,) = assessed(facts)
+            self.assertEqual((made["role"], made["intent"], made["item"]), ("qa-lead", task.OPENING, issue["item"]), example)
+            self.assertEqual(made["permitted_effects"], task.permitted(kernel, {"permitted_effects": effects}), example)
+            self.assertEqual(made["permitted_effects"], effects if kernel["branch_head"] is None else ["open_pull_request"], example)
+            self.assertEqual({k: v for k, v in admits[-1].items() if k.endswith("_head")},
+                             {k: v for k, v in kernel.items() if k.endswith("_head")}, example)
+        # A branch the Kernel defers or holds, or the schema refuses, builds no Task.
         commit, base = "a" * 40, "b" * 40
-        for told in (None, {"branch_head": None}, {"branch_head": commit}, {"branch_head": commit, "branch_pushed": False},
-                     {"branch_head": None, "branch_pushed": True, "base_head": base}, {"branch_head": "main"},
-                     {"branch_head": None, "base_head": "main"}):
-            self.assertEqual(assessed(told), [], told)
-        self.assertEqual(len(assessed({"branch_head": None, "branch_pushed": None, "base_head": base})), 1)
-        # The Kernel admits an opening of an issue alone: one of a pull request is no case.
-        self.assertEqual(assessed({"branch_head": None, "base_head": base}, item="pull_request"), [])
-        # Another Intent's admit is told no head, and its case states no branch.
-        admit, = assessed(None, case["intent"], "pull_request")
-        self.assertEqual(sorted(admit), sorted(named))
-        self.assertEqual(assessed({"branch_head": None, "base_head": base}, case["intent"], "pull_request"), [])
+        for over in ({"branch_head": commit, "branch_pushed": False}, {"branch_head": None, "branch_pushed": True},
+                     {"branch_head": commit, "branch_pushed": None}, {"branch_head": None, "base_head": "main"},
+                     {"branch_head": "main"}, {"complete": dict(issue["complete"], branch=False)}):
+            codes, made = assessed(dict(issue, **over))
+            self.assertEqual(made, [], over)
+            self.assertNotEqual(codes, ["unanswered"], over)
+        self.assertEqual(job.case_fault(dict(case, facts=dict(issue))), "diff_not_content")
+        self.assertIsNone(job.case_fault(dict(case, facts=dict(issue), diff="")))
+        opening = dict(case, role="qa-lead", intent=task.OPENING, facts=dict(issue), diff="")
+        self.assertEqual(job._errors(opening, "eval-case"), [])
+        self.assertTrue(job._errors(dict(opening, facts=dict(issue, branch_head="main")), "eval-case"))
+        unread = {k: v for k, v in issue.items() if k != "base_head"}
+        self.assertEqual(assessed(dict(unread, branch_head=None, branch_pushed=None)), (["not_this_set"], []))
+        self.assertEqual(assessed(dict(issue, branch_head=None, branch_pushed=None, base_head=base))[0], ["unanswered"])
+        # An opening of a pull request, a review of an issue, and a set whose Role has no manifest are no case.
+        self.assertEqual(assessed(dict(case["facts"]))[1], [])
+        self.assertEqual(assessed(dict(issue), case["intent"]), (["not_this_set"], []))
+        self.assertEqual(assessed(dict(issue), manifests={"pr-review": live.manifest()}), (["not_this_set"], []))
+        # Nor, asked directly, is a case of another Role than the set's.
+        review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0), None, role="pr-review")
+        for role_, facts in (("qa-lead", dict(issue)), ("pr-review", dict(case["facts"]))):
+            with self.assertRaises(job.Stop) as stopped:      # nor an opening of a pull request, past the schema
+                review(dict(case, role=role_, intent=task.OPENING, facts=facts, diff=""))
+            self.assertEqual(stopped.exception.code, "not_this_set", role_)
+        branched = dict(case["facts"], **{k: issue[k] for k in ("complete", "branch_head", "branch_pushed", "base_head")})
+        with mock.patch.object(step, "role_manifest", lambda name: role), mock.patch.object(step.live, "answer", answered):
+            for set_role, facts in (("qa-lead", branched), ("pr-review", dict(issue))):
+                review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0), None,
+                                       role=set_role)
+                with self.assertRaises(job.Stop) as stopped:
+                    review(dict(case, role="qa-lead", intent=task.OPENING, facts=facts, diff=""))
+                self.assertEqual((stopped.exception.code, built), ("not_this_set", []), set_role)
 
     def test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate(self):  # decision 0121
         from harness import eval as job
@@ -3744,6 +3771,13 @@ class EvalJob(unittest.TestCase):
         kept = json.loads((self.temp / "heldout" / "plan.json").read_text())
         (self.temp / "heldout" / "plan.json").write_text(json.dumps(dict(kept, planned_at="soon")))
         self.assertEqual(self.step(step.step, live.CLI(), lambda: 1000.0), "scratch_unreadable")
+        # The step asks with the manifest of the Role the plan read from the repo's set (issue 2253).
+        (self.temp / "heldout" / "plan.json").write_text(json.dumps(dict(kept, role="qa-lead")))
+        roles = []
+        with mock.patch.object(step, "reviewer", lambda *given, **named: roles.append(named.get("role"))), \
+                mock.patch.object(step, "score", lambda *given: "scored"):
+            self.assertEqual(self.step(step.step, live.CLI(), lambda: 1000.0), "scored")
+        self.assertEqual(roles, ["qa-lead"])
 
     def test_a_step_says_counts_and_codes_and_never_what_it_raised(self):
         # Whatever a step raised is never printed: its message could quote a case or name the home.

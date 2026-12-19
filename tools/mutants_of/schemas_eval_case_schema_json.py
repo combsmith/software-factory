@@ -86,4 +86,15 @@ MUTANTS = [
     ("a case's pins may hold any other field", 'schemas/eval-case.schema.json',
      '      "type": "object",\n      "additionalProperties": false,\n      "required": [\n        "head_sha256",',
      '      "type": "object",\n      "required": [\n        "head_sha256",', PINS),
+    # Issue 2253: a case's facts are typed by its item, and an opening is of an issue alone.
+    ("a pull request's facts are held to no schema", 'schemas/eval-case.schema.json',
+     '"then": { "properties": { "facts": { "$ref": "facts.schema.json" }, ', '"then": { "properties": { ', ('tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught',)),
+    ("an issue's facts are held to no schema", 'schemas/eval-case.schema.json',
+     '"then": { "properties": { "facts": { "$ref": "issue-facts.schema.json" }, ', '"then": { "properties": { ', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
+    ("a review may be of an issue", 'schemas/eval-case.schema.json',
+     ', "intent": { "const": "open-pull-request" } }', ' }', ('tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught',)),
+    ("an opening may be of a pull request", 'schemas/eval-case.schema.json',
+     ', "intent": { "pattern": "^(?!open-pull-request$)" } }', ' }', ('tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught',)),
+    ("facts of another item are held to no schema", 'schemas/eval-case.schema.json',
+     '"pattern": "^(?!issue$)"', '"pattern": "^pull_request$"', ('tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught',)),
 ]

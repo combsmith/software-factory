@@ -26,7 +26,7 @@ import subprocess
 import time
 
 from harness import engine, head as head_, passes, run as live, steps, task as tasks
-from harness.eval import Stop, _planned, exit_with, heads_place, score, transient
+from harness.eval import Stop, _planned, exit_with, heads_place, score, transient, within
 from kernel import issue as kernel_issue
 
 # The seconds the job may spend before the last case is started, counted from when `plan` was made: the job's 120
@@ -80,7 +80,17 @@ def run_id() -> str:
     return "r_" + "".join(ALPHABET[b % 32] for b in os.urandom(20))
 
 
-def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, heads=None, sleep=time.sleep):
+def role_manifest(role):
+    """The checkout's manifest of Role `role`, or None where it has none that reads."""
+    try:
+        with open(within(os.path.join(str(live.ROOT), "roles"), role + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, TypeError, Stop):
+        return None
+
+
+def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, heads=None, sleep=time.sleep,
+             role: str = "pr-review"):
     """The review Intent, as `assess` asks it: a case's `result/1`, or Stop with the code that says why there is none.
     Its Task is the case's, built as a live Run's; a case its Task is refused for is `not_this_set`, and one whose diff is
     over the bound `diff_not_whole`, and nothing is asked of the model: `harness.eval.case_fault` has told the rest apart. The
@@ -91,8 +101,8 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
     `review.retried` says how many times each case was, by its id (issue 615)."""
     config = dict(live.configuration(), release=release)
     job_env = env = dict(env)
-    with open(os.path.join(str(live.ROOT), "roles", "pr-review.json"), encoding="utf-8") as f:
-        manifest = json.load(f)
+    # The manifest of the set's Role, `role`; none, or a case of another Role, is no case (issue 2253).
+    manifest = role_manifest(role)
     deadline = began + BUDGET
     asked = call or live.cli_call
     seen, retried, calls = {}, {}, []
@@ -152,20 +162,18 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen.clear()
         calls.clear()
         facts = case["facts"]
-        admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
-        # An opening is admitted as the Kernel admits a live one, of an issue at a branch it would admit; another Intent at none
-        # (issue 2170).
-        branch = dict(case["opening"], complete={"branch": True}) if "opening" in case else None
-        if case["intent"] == tasks.OPENING:
-            if branch is None or not kernel_issue.readable_head(branch) or branch.get("branch_pushed") is False \
-                    or not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \
-                    or branch["branch_head"] is None and not kernel_issue.readable_base(branch):
-                raise Stop("not_this_set")
-            admit["branch_head"] = branch["branch_head"]
-            if branch["branch_head"] is None:
-                admit["base_head"] = branch["base_head"]
-        elif branch is not None:
+        if manifest is None or case["role"] != role:
             raise Stop("not_this_set")
+        admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
+        # An opening, as the Kernel admits one at its facts' branch (issues 2170, 2253).
+        if case["intent"] == tasks.OPENING:
+            if not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \
+                    or not kernel_issue.readable_head(facts) or facts.get("branch_pushed") is False \
+                    or facts["branch_head"] is None and not kernel_issue.readable_base(facts):
+                raise Stop("not_this_set")
+            admit["branch_head"] = facts["branch_head"]
+            if facts["branch_head"] is None:
+                admit["base_head"] = facts["base_head"]
         # The issue a change serves, as a live Run reads it (adapters/texts.py), where the case holds one (decision 0110).
         texts = [{"id": "issue:%d" % case["issue"]["number"], "by": case["issue"]["by"], "body": case["issue"]["body"]}] \
             if "issue" in case else []
@@ -253,7 +261,8 @@ def step(env, root, workspace, call=None, clock=time.time):
     began = kept.get("planned_at")
     if not isinstance(began, int) or isinstance(began, bool):
         raise Stop("scratch_unreadable")
-    return score(env, root, workspace, reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace)))
+    return score(env, root, workspace, reviewer(env, kept["release"], began, call, clock, heads_place(env, workspace),
+                                                role=kept.get("role")))
 
 
 if __name__ == "__main__":

@@ -48,6 +48,18 @@
       }
     }
   },
+  "allOf": [
+    {
+      "$comment": "Facts of anything but an issue are facts/1, whose item is a pull request's or an issue's, and of no opening, which the Kernel admits of an issue alone (issue 2253)",
+      "if": { "properties": { "facts": { "properties": { "item": { "properties": { "type": { "pattern": "^(?!issue$)" } } } } } } },
+      "then": { "properties": { "facts": { "$ref": "facts.schema.json" }, "intent": { "pattern": "^(?!open-pull-request$)" } } }
+    },
+    {
+      "$comment": "An issue's facts are issue-facts/1, which tell the next opening's branch, and only an opening is of one (issue 2253)",
+      "if": { "properties": { "facts": { "properties": { "item": { "properties": { "type": { "const": "issue" } } } } } } },
+      "then": { "properties": { "facts": { "$ref": "issue-facts.schema.json" }, "intent": { "const": "open-pull-request" } } }
+    }
+  ],
   "additionalProperties": false,
   "required": [
     "schema",
@@ -76,7 +88,7 @@
       "pattern": "^[a-z][a-z-]*[a-z]$"
     },
     "facts": {
-      "$ref": "facts.schema.json"
+      "description": "The facts a Run would be given, as harness/task.from_admission holds them: an issue's, of an opening case alone, issue-facts/1, and any other facts/1 (issue 2253). The pairs of allOf type them."
     },
     "diff": {
       "type": "string"
@@ -115,17 +127,6 @@
     "advisory_content_id": {
       "description": "The content every recording under `advisory` was read of. A case that carries `advisory` without it is unreadable, `not_this_set`; one whose content is not the facts' hands each recording as unread, `advice_not_the_content`. The eval path checks both, since this validator has no `dependentRequired` (decision 0224, issue 2081).",
       "$ref": "facts.schema.json#/$defs/content_id"
-    },
-    "opening": {
-      "description": "The next opening's branch, as an issue's facts tell it (issue-facts/1's branch_head, branch_pushed and base_head): its Task is admitted at that head as the Kernel admits a live opening Run (issue 2170). A case of the opening Intent without it, or with a branch the Kernel would defer or hold, is not asked, not_this_set; so is a case of another Intent with it.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["branch_head"],
-      "properties": {
-        "branch_head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
-        "branch_pushed": { "type": ["boolean", "null"] },
-        "base_head": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
-      }
     },
     "issue": {
       "description": "The issue the change serves, as a live Run's Task holds it (decision 0110): optional, so a case without one is reviewed on its diff alone.",
