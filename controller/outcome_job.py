@@ -1,4 +1,4 @@
-"""The outcome job's join (issue 2004): what `controller/outcome_reads.py` read of each due date, handed on as one
+"""The outcome job's join (decision 2230): what `controller/outcome_reads.py` read of each due date, handed on as one
 `outcome-handoff/1`; what of it `controller/publish.py` is handed; and one line for each date not written. Pure: its
 caller holds the token, the clock and the sleep, and sends the files."""
 from __future__ import annotations

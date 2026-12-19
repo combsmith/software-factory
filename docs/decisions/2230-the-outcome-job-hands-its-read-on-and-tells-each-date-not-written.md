@@ -1,4 +1,4 @@
-# 0000. The outcome job hands its read on as one document and tells each date not written
+# 2230. The outcome job hands its read on and tells each date not written
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2004. Extends decisions 1687, 2033 and 2171, which stand as they are; narrows 2171's limit on the job's entry to what still waits on issue 1686.
 
