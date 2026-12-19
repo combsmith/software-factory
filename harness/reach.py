@@ -164,6 +164,9 @@ def touched(diff: str) -> dict:
             path = name
         elif row.startswith("+++ /dev/null") and base is not None:
             path = base
+        elif row.startswith(("rename from ", "rename to ")):     # a move with no hunk changes both paths
+            moved = row.split(" ", 2)[2].rstrip("\n")
+            found.setdefault(moved if moved.isprintable() and moved[:1] != '"' else None, set())
         found.setdefault(path, set())
     del found[None]
     return {path: frozenset(lines) for path, lines in found.items()}

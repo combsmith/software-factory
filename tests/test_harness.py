@@ -4972,9 +4972,11 @@ class Reach(unittest.TestCase):
                  '+++ b/forged.py\n x\n'
         lone = "diff --git a/r.py b/r.py\r\n--- a/r.py\r\n+++ b/r.py\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
         spaced = "diff --git a/s p.py b/s p.py\n--- a/s p.py\t\n+++ b/s p.py\t\n@@ -1 +1 @@\n-a\n+b\n"
-        self.assertEqual(reach.touched(CHANGE + added + gone + quoted + lone + spaced), {
+        moved = "diff --git a/d/old.json b/d/new.json\nsimilarity index 100%\nrename from d/old.json\nrename to d/new.json\n" \
+                'diff --git "a/q\\tq" b/q\nrename from "q\\tq"\nrename to q\x07\n'
+        self.assertEqual(reach.touched(CHANGE + added + gone + quoted + lone + spaced + moved), {
             "pkg/mod.py": frozenset({4, 5, 6}), "n.py": frozenset({1, 2}), "g.py": frozenset({0, 1}),
-            "s p.py": frozenset({0, 1, 2})})
+            "s p.py": frozenset({0, 1, 2}), "d/old.json": frozenset(), "d/new.json": frozenset()})
         self.assertEqual(reach.select(self.planted(REACHED), "", 10 ** 6), ([], []))
 
     def test_the_head_is_parsed_never_imported_or_run(self):
