@@ -1,8 +1,8 @@
 """Which mutants a merge group's change reaches (issue 1583): each shard runs those it holds, and every one on a fault.
 
-A mutant is reached by a change to its target, its target's package or imports, a test module it names (its imports
-only for FOLLOWED), or its own file of mutants or that file's imports. Every mutant is reached by a change that
-cannot be read or touches the runner, by a Python file the head does not hold, by a file that is not Python but in
+A mutant is reached by a change to its target, its target's package or imports, a test module it names (its imports only
+for FOLLOWED; by touched classes, record 2243), or its own file of mutants and that file's imports. Every mutant is reached by a
+change that cannot be read or touches the runner, by a Python file the head lacks, by a file that is not Python but in
 NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
 name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
 written out (issue 1619). Limits: only FOLLOWED's tests' imports are followed; no child started otherwise is.
@@ -15,15 +15,15 @@ import pathlib
 import re
 import subprocess
 
-from tools import walk
+from tools import hunks, walk
 
 # A change to any of these reaches every mutant: the runner, the selection, what both import, the reader of the files
-# of mutants, how shards are dealt, the merge group and the daily full run.
+# of mutants, how shards are dealt, the merge group, the daily full run and the diff's reader.
 RUN_ALL = frozenset(("tools/mutants.py", "tools/reached.py", "tools/walk.py", "tools/__init__.py",
                      "tools/check_decisions.py", "tools/check_context.py",
                      "tools/mutants_of/__init__.py", "tools/mutants_of/common.py", "tools/mutants_of/weights.json",
                      "tools/verify.py", ".github/workflows/verify.yml", ".github/workflows/mutants-all.yml",
-                     "tools/needs_passed.py", "Makefile"))
+                     "tools/needs_passed.py", "Makefile", "tools/hunks.py"))
 # A file that is not Python may be read by any test, so a change to one reaches every mutant, but in these, which reach
 # only the mutants that target them. Only the Solution Architect grows the list.
 NARROW = ("docs/", ".claude/skills/")
@@ -38,6 +38,7 @@ LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pyd
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
 # Their tests' imports reach their mutants, since code outside them calls them (issue 1635).
 FOLLOWED = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
+FIXTURES = frozenset(("setUpModule", "tearDownModule", "load_tests", "__getattr__", "__dir__"))   # PEP 562 too
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -139,9 +140,9 @@ def reach(mutant: tuple, owner: str, graph: dict, memo: dict) -> frozenset:
     return frozenset(paths | _closure(graph, owner, memo))
 
 
-def chosen(changed: list, groups: list, graph: dict) -> tuple:
+def chosen(changed: list, groups: list, graph: dict, spared: dict = None) -> tuple:
     """(the mutants of `groups`, a list of (the file that defines them, mutants), that the paths `changed` reach, or None
-    for every mutant; a code for why). `graph` maps each Python file of the tree to the files it imports."""
+    for every mutant; a code for why). `graph` maps a file to its imports, `spared` a test module to `spares`."""
     # A claim on a target counts only while its file is unchanged, as the base holds it (issue 1623).
     owned = {owner for owner, _ in groups} | {mutant[1] for owner, mutants in groups if owner not in changed
                                               for mutant in mutants}
@@ -160,8 +161,129 @@ def chosen(changed: list, groups: list, graph: dict) -> tuple:
         if LOADS in graph[path] and not path.startswith("tests/") and path not in BY_NAME:
             return None, "loads_by_name:%r" % path
     changed, memo = set(changed), {}
-    return [mutant for owner, mutants in groups for mutant in mutants if reach(mutant, owner, graph, memo) & changed], \
-        "reached"
+    return [mutant for owner, mutants in groups for mutant in mutants
+            if _hit(mutant, owner, graph, memo, changed, spared or {})], "reached"
+
+
+def _test_module(path: str) -> bool:
+    return path.startswith("tests/") and path.endswith(".py") and path.rsplit("/", 1)[-1].startswith("test_")
+
+
+def _hit(mutant: tuple, owner: str, graph: dict, memo: dict, changed: set, spared: dict) -> bool:
+    """Whether the paths `changed` reach `mutant`, defined in `owner`: a test module of `spared` through its tests'
+    classes alone, unless its target is FOLLOWED or the module reaches the mutant otherwise too."""
+    hit = reach(mutant, owner, graph, memo) & changed
+    if not hit.issubset(spared) or mutant[1] in FOLLOWED or hit & reach(mutant[:4], owner, graph, memo):
+        return bool(hit)
+    for test in (mutant[4] if len(mutant) > 4 else ()):
+        parts = test.split(".")
+        at, module = next(((at, found) for at, found in ((at, _module_file(".".join(parts[:at]), graph))
+                                                         for at in range(len(parts), 0, -1)) if found), (0, None))
+        if module in hit and ".".join(parts[at:at + 1]) not in spared[module]:
+            return True     # a class the change reaches, one not at the top of the module, or the module whole
+    return False
+
+
+def _names(node) -> set:
+    """The names `node` reads or binds, and the attributes it reads."""
+    return {sub.id if isinstance(sub, ast.Name) else sub.attr for sub in ast.walk(node)
+            if isinstance(sub, (ast.Name, ast.Attribute))}
+
+
+def spares(source: str, path: str, lines: set) -> frozenset:
+    """The top-level classes of the test module `source`, at `path`, that a change touching its head's `lines` cannot
+    reach (issue 1583, part 4; the Solution Architect, 2026-12-19)."""
+    # None where a line is outside every class (0: a removed top-level line), a run of lines crosses two classes, no
+    # line is read, the module does not parse, or a lone CR ends a line for Python alone.
+    if re.search("\r(?!\n)", source):
+        return frozenset()
+    try:
+        tree = walk.parse(source, path)
+    except (SyntaxError, ValueError, RecursionError):     # walk.TooDeep is a SyntaxError
+        return frozenset()
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+    owner = {at: node for node in classes
+             for at in range(min([node.lineno] + [found.lineno for found in node.decorator_list]), node.end_lineno + 1)}
+    if not lines or any(at not in owner or at + 1 in lines and owner.get(at + 1) is not owner[at] for at in lines):
+        return frozenset()
+    names, carried = {owner[at].name for at in lines}, set()
+    # A reached class carries the change to each top-level def or class that names it, and on; any other statement
+    # naming it reaches the module whole.
+    while carried != names:
+        carried = set(names)
+        for node in tree.body:
+            if not _names(node) & carried:
+                continue
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                return frozenset()
+            names.add(node.name)
+    if names & FIXTURES:
+        return frozenset()      # unittest runs a module's fixtures for every class in it
+    bound = _bound(tree)
+    if "*" in bound:
+        return frozenset()      # a star import binds names no scan sees
+    reached = [node for node in tree.body if getattr(node, "name", None) in names]
+    if any(_writes(sub, bound) for node in reached for sub in ast.walk(node)):
+        return frozenset()
+    if any(_on_import(sub, bound) for node in reached for sub in _eager(node)):
+        return frozenset()
+    return frozenset(node.name for node in classes) - names
+
+
+def _bound(tree) -> set:
+    """The names the top level of the module `tree` binds: its defs, classes and imports, and each name it stores."""
+    bound = set()
+    for node in tree.body:
+        for sub in [node] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else ast.walk(node):
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                bound.add(sub.name)
+            elif isinstance(sub, ast.Name) and not isinstance(sub.ctx, ast.Load):
+                bound.add(sub.id)
+            elif isinstance(sub, ast.alias):
+                bound.add((sub.asname or sub.name).split(".")[0])
+    bound.update(name for sub in ast.walk(tree) if isinstance(sub, ast.Global) for name in sub.names)
+    return bound
+
+
+def _on_import(node, bound: set) -> bool:
+    """Whether `node`, run on import, may change a name in `bound` and so what every class sees: a call or a decorator,
+    bare or called, rooted at one, or an augmented store to one."""
+    if isinstance(node, ast.Call):
+        return _root(node.func) in bound
+    if isinstance(node, ast.AugAssign):
+        return getattr(node.target, "id", None) in bound
+    return any(_root(getattr(dec, "func", dec)) in bound for dec in getattr(node, "decorator_list", ()))
+
+
+def _eager(node):
+    """`node` and each node in it that runs when its module is imported: all but the bodies of its defs and lambdas."""
+    yield node
+    if isinstance(node, ast.Lambda):
+        parts = [node.args]
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        parts = node.decorator_list + [node.args] + [node.returns] * (node.returns is not None)
+    else:
+        parts = list(ast.iter_child_nodes(node))
+    for part in parts:
+        yield from _eager(part)
+
+
+def _root(node):
+    """The name an attribute or item chain `node` starts at, or None; a call in the chain is read as its own."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return getattr(node, "id", None)
+
+
+def _writes(node, bound: set) -> bool:
+    """Whether `node` binds outside its own scope: a global, a nonlocal, a walrus, a setattr or delattr, or a store,
+    deletion or augmented store to an attribute or item of a name in `bound` (no alias: record 0215)."""
+    if isinstance(node, (ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load):
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        return getattr(node, "id", None) in bound
+    return isinstance(node, (ast.Global, ast.Nonlocal, ast.NamedExpr)) or isinstance(node, ast.Call) and getattr(
+        node.func, "id", None) in ("setattr", "delattr")
 
 
 def git(root: pathlib.Path, *args: str) -> tuple:
@@ -172,9 +294,9 @@ def git(root: pathlib.Path, *args: str) -> tuple:
     return done.returncode, done.stdout.decode("utf-8", "surrogateescape")     # no newline translation of a path
 
 
-def changed(environ, root: pathlib.Path, run=git) -> tuple:
-    """(the paths a merge group changes from its base to its head, or None; a code for why not), read from the event
-    payload at GITHUB_EVENT_PATH and the clone in `root`."""
+def _shas(environ) -> tuple:
+    """(the merge group's base and head, or None; a code for why not), read from the event payload at
+    GITHUB_EVENT_PATH."""
     try:
         group = json.loads(pathlib.Path(environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["merge_group"]
         base, head = group["base_sha"], group["head_sha"]
@@ -182,6 +304,16 @@ def changed(environ, root: pathlib.Path, run=git) -> tuple:
         return None, "payload_unreadable"
     if not all(isinstance(sha, str) and SHA.fullmatch(sha) for sha in (base, head)):
         return None, "payload_unreadable"
+    return (base, head), "read"
+
+
+def changed(environ, root: pathlib.Path, run=git) -> tuple:
+    """(the paths a merge group changes from its base to its head, or None; a code for why not), read from the event
+    payload at GITHUB_EVENT_PATH and the clone in `root`."""
+    shas, why = _shas(environ)
+    if shas is None:
+        return None, why
+    base, head = shas
     status, said = run(root, "rev-parse", "--is-shallow-repository")
     if status or said.strip() != "false":
         return None, "shallow_clone"
@@ -194,6 +326,19 @@ def changed(environ, root: pathlib.Path, run=git) -> tuple:
     if status:
         return None, "diff_unreadable"
     return [path for path in said.split("\0") if path], "read"
+
+
+def lines(environ, root: pathlib.Path, run=git) -> tuple:
+    """({path: the head's lines the merge group's change touches}, or None; a code for why not), read from the same base
+    and head as `changed`, with tools/reach_run.py's flags."""
+    shas, why = _shas(environ)
+    if shas is None:
+        return None, why
+    status, said = run(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+                       "-U0", "--no-textconv", "--end-of-options", *shas)
+    if status:
+        return None, "hunks_unreadable"
+    return hunks.touched(said), "read"
 
 
 def graph(root: pathlib.Path) -> dict:
@@ -212,7 +357,13 @@ def selection(environ, root: pathlib.Path, groups: list, run=git) -> tuple:
     paths, why = changed(environ, root, run)
     if paths is None:
         return None, why
+    edited, why = lines(environ, root, run)
+    if edited is None:
+        return None, why
     try:
-        return chosen(paths, groups, graph(root))
+        tree = graph(root)
+        return chosen(paths, groups, tree, {path: spares((root / path).read_bytes().decode("utf-8"), path,
+                                                         edited.get(path, set())) for path in paths
+                                            if _test_module(path) and path in tree})
     except (SyntaxError, OSError, UnicodeDecodeError) as err:
         return None, "tree_unreadable:" + type(err).__name__
