@@ -648,16 +648,25 @@ def _opened(transport, repo: str, runs: dict, against: str, commit: str):
         return None
 
     def settle(binary: bool):
-        """Unanswered unless the compare a none rests on reads alike twice (decision 2147)."""
-        if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(
-                isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) for f in files):
+        """Unanswered unless the compare a none rests on reads alike twice (decision 2147), each row by a blob."""
+        if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(_blobbed(f) for f in files):
             raise Unanswered("the compare of %s moved between reads, or names a file by no blob" % commit)
     shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": repo}}, "changed_files": len(files),
               "additions": sum(f[1] for f in files), "deletions": sum(f[2] for f in files)}
+    # The blobs a binary file's id is made whole from: this one list's, as `pull.named` keeps them, but a removed row's,
+    # which names no content after (issue 2195).
+    blobs = tuple((f[4] if isinstance(f[4], str) else f[0], f[0], f[3]) for f in files if f[5] != "removed")
     try:
-        return _content(transport, shaped, against, settle)
+        return _content(transport, shaped, against, settle, blobs)
     except Answered as answered:
         raise Unanswered("the diff of %s answered %d, though its compare was read" % (commit, answered.status)) from None
+
+
+def _blobbed(f) -> bool:
+    """Whether a compare's row names its file by a blob: a whole id, all zeros only where removed, unverified by any
+    trial, and a rename or a copy by the path it had (issue 2195)."""
+    return isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) is not None and (f[5] == "removed" or set(f[3]) != {"0"}) \
+        and (f[5] not in ("renamed", "copied") or isinstance(f[4], str) and f[4] != "")
 
 
 def _rows(answer: dict, commit: str) -> list:
@@ -667,7 +676,8 @@ def _rows(answer: dict, commit: str) -> list:
             type(f.get(k)) is int and f[k] >= 0 for k in ("additions", "deletions")) for f in files) \
             or len({f["filename"] for f in files}) != len(files):
         raise Unanswered("the compare of %s was not read whole" % commit)
-    return [(f["filename"], f["additions"], f["deletions"], f.get("sha")) for f in files]
+    return [(f["filename"], f["additions"], f["deletions"], f.get("sha"), f.get("previous_filename"), f.get("status"))
+            for f in files]
 
 
 def item(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, poller: str, number: int,
@@ -907,13 +917,13 @@ def _final(transport, repo: str, node: dict, base):
         return None
 
 
-def _content(transport, shaped: dict, base: str, settle=None):
+def _content(transport, shaped: dict, base: str, settle=None, blobs=None):
     """The content id of `shaped`'s head diffed from `base`, held to its counts; None where settled (decision 2013)."""
-    read = pull.diff(transport, shaped, base, strict=True)
+    read = pull.diff(transport, shaped, base, strict=True, rows=blobs)
     # Its counts first: a diff at odds is read twice before either rule settles it (decision 2147).
     if read["complete"] is not True:
         try:
-            again = pull.diff(transport, shaped, base, strict=True)
+            again = pull.diff(transport, shaped, base, strict=True, rows=blobs)
         except Answered:     # served a moment before: no commit gone
             raise Unanswered("a diff read once and then not found") from None
         if again["content_id"] != read["content_id"]:
