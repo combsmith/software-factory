@@ -190,7 +190,7 @@ def data_files(tree: pathlib.Path) -> tuple:
             found = imports(walk.parse(path.read_text()), package_of(name))
         except (SyntaxError, ValueError, OSError):
             return common, True
-        if any("tools.mutants_of" in _prefixes(named) for named in found.values()):
+        if any("mutants_of" in named.split(".") for named in found.values()):
             return common, True
     return common, False
 

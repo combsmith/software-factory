@@ -426,7 +426,8 @@ class Reverts(unittest.TestCase):
         self.assertEqual(paths(found), sorted(code + [folder + "__init__.py"]))
         # Code outside tests/ that imports the folder, in any form, or cannot be read to tell, makes it all code.
         for rel, text in (("pkg/uses.py", "from tools.mutants_of.common import KILLS\n"),
-                          ("tools/uses.py", "from . import mutants_of\n"), ("pkg/broken.py", "def (\n")):
+                          ("tools/uses.py", "from . import mutants_of\n"), ("pkg/broken.py", "def (\n"),
+                          ("tools/path.py", "import mutants_of.common\n")):     # tools/ on the path
             found = checked(dict(base, **{rel: text}), head)
             self.assertEqual(paths(found), every, rel)
             self.assertEqual(found["skipped"]["data_file"], 0, rel)
