@@ -49,6 +49,8 @@ def tree(at: pathlib.Path, files: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         if text is None:
             path.unlink()
+        elif isinstance(text, bytes):
+            path.write_bytes(text)
         else:
             path.write_text(text)
 
@@ -351,6 +353,18 @@ class Reverts(unittest.TestCase):
         found = checked({}, {"pkg/odd name.py": "x = 1\n", "pkg/plain.py": "x = 1\n"})
         self.assertEqual(found["skipped"]["unsafe_path"], 1)
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
+
+    def test_a_deleted_or_undecodable_file_is_skipped_and_a_blob_git_cannot_give_is_an_error(self):
+        found = checked({"pkg/gone.py": "x = 1\n", "pkg/plain.py": "x = 1\n"},
+                        {"pkg/gone.py": None, "pkg/latin.py": b"x = '\xe9'\n", "pkg/plain.py": "x = 2\n"})
+        self.assertEqual((found["skipped"]["deleted"], found["skipped"]["undecodable"]), (1, 1))
+        self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
+        made, root, base, head = change({"pkg/plain.py": "x = 1\n"}, {"pkg/plain.py": "x = 2\n"})
+        with made:
+            held = git(root, "rev-parse", "%s:pkg/plain.py" % head).strip()
+            (root / ".git" / "objects" / held[:2] / held[2:]).unlink()      # named by the head's tree, and gone
+            with self.assertRaises(ValueError):
+                untested.changed(root, base, head)
 
     def test_no_run_of_the_tests_begins_past_the_budget(self):
         base = {"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST}
