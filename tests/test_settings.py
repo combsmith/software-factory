@@ -85,6 +85,33 @@ class Paths:
         return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
 
 
+def page_of(at: int) -> str:
+    """The path of page `at` of commit `SHA`'s runs: the first is asked with no page named."""
+    return RUNS if at == 1 else RUNS + "&page=%d" % at
+
+
+class Pages:
+    """Answers each page of `total` runs, a hundred a page, each its own workflow, a next link before the last;
+    `change[page]` changes that page's body, or is `None` for no answer, a status, or `"next"` for a next link."""
+
+    def __init__(self, total: int, change=None):
+        self.total, self.change, self.asked = total, change or {}, []
+
+    def send(self, req):
+        self.asked.append((req["method"], req["path"]))
+        at = next((at for at in range(1, 12) if page_of(at) == req["path"]), None)
+        change = self.change.get(at, {})
+        if at is None or change is None:
+            raise github.Unanswered("not this path")
+        rows = [run(path=".github/workflows/%d.yml" % n) for n in range((at - 1) * 100, min(at * 100, self.total))]
+        body = {"total_count": self.total, "workflow_runs": rows}
+        if callable(change):
+            change(body)
+        last = at * 100 >= self.total
+        link = '<https://api.github.com/x?page=%d>; rel="next"' % (at + 1) if not last or change == "next" else ""
+        return {"status": change if type(change) is int else 200, "headers": {"link": link} if link else {}, "body": body}
+
+
 def holds_only(who, minted: set) -> bool:
     """Whether a trial's `as` is an App's or a workflow's token whose name ends `permissions ` and then exactly the
     permissions `minted`, `(permission, level)` pairs joined by `, `; a name not parsed whole is no such token."""
@@ -601,14 +628,44 @@ class WorkflowRuns(unittest.TestCase):
              ("pull_request", ".github/workflows/ci.yml@main")), None))
         self.assertEqual(asked.asked, [("GET", RUNS)])
         self.assertEqual(settings.workflow_runs(Answers(body=runs(), path=RUNS), REPO, SHA), ((), None))
-        listed = [run() for _ in range(99)]
-        self.assertEqual(len(settings.workflow_runs(Answers(body=runs(*listed), path=RUNS), REPO, SHA)[0]), 99)
+        # A full page that holds its count is whole: no next page is asked.
+        for many in (99, 100):
+            asked = Answers(body=runs(*[run() for _ in range(many)]), path=RUNS)
+            self.assertEqual(len(settings.workflow_runs(asked, REPO, SHA)[0]), many)
+            self.assertEqual(asked.asked, [("GET", RUNS)])
+
+    def test_a_commits_actions_runs_are_read_on_every_page_while_one_count_stands(self):
+        # Issue 2257: each page is read, to GitHub's thousand.
+        for total in (101, 250, 999):
+            pages = Pages(total)
+            got = settings.workflow_runs(pages, REPO, SHA)
+            self.assertEqual(got, (tuple(("push", ".github/workflows/%d.yml" % at) for at in range(total)), None), total)
+            self.assertEqual(pages.asked, [("GET", page_of(at)) for at in range(1, -(-total // 100) + 1)], total)
+
+    def test_actions_runs_not_read_whole_on_every_page_are_unreadable(self):
+        for total, change, asked in (
+                (1000, {}, 1), (1001, {}, 1),
+                # A run made or gone between pages moves the count.
+                (250, {2: lambda body: body.update(total_count=251)}, 2),
+                (250, {3: lambda body: body.update(total_count=249)}, 3),
+                # A page short of a hundred before the last, or the last short of the count, or past it.
+                (250, {2: lambda body: body["workflow_runs"].pop()}, 2),
+                (250, {3: lambda body: body["workflow_runs"].pop()}, 3),
+                (250, {3: lambda body: body["workflow_runs"].append(run())}, 3),
+                (250, {2: lambda body: body.update(total_count="250")}, 2),
+                (250, {2: lambda body: body.update(workflow_runs=None)}, 2),
+                (250, {2: None}, 2), (250, {3: 403}, 3),
+                # The last page names a page after it.
+                (250, {3: "next"}, 3)):
+            pages = Pages(total, change)
+            self.assertEqual(settings.workflow_runs(pages, REPO, SHA), (None, "workflow_runs_unreadable"), (total, change))
+            self.assertEqual(len(pages.asked), asked, (total, change))
 
     def test_actions_runs_not_read_whole_are_unreadable(self):
         for status, body in ((403, runs()), (404, {"message": "Not Found"}), (206, runs(run())), (200, []), (200, None),
                              (200, {"workflow_runs": []}), (200, {"total_count": 0}), (200, {"total_count": 1, "workflow_runs": []}),
                              (200, {"total_count": 0, "workflow_runs": [run()]}), (200, {"total_count": True, "workflow_runs": [run()]}),
-                             (200, {"total_count": 0, "workflow_runs": {}}), (200, runs(*[run() for _ in range(100)])),
+                             (200, {"total_count": 0, "workflow_runs": {}}),
                              (200, runs(*[run() for _ in range(101)])), (200, runs(None)), (200, runs("push")),
                              (200, runs(run(event=None))), (200, runs(run(event=""))), (200, runs(run(event=1))),
                              (200, runs(run(path=None))), (200, runs(run(path=""))), (200, runs(run(path=[".github"]))),
