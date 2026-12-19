@@ -167,7 +167,9 @@ def outcome(transport, repo: str, github_id: int, run: str, seen=None, started=N
     except (ValueError, RecursionError):
         # A body nested deeper than Python parses is no outcome, never an error that ends the pass.
         record = None
-    if not isinstance(record, dict) or validate(record, SCHEMA) or record["run"] != run or record["outcome"] is None:
+    # One that names no fault, from a Run that failed after its act, as at a hung upload, is whole: no outcome, an
+    # attempt (decisions 0049, 2210; issue 2237).
+    if not isinstance(record, dict) or validate(record, SCHEMA) or record["run"] != run:
         return None, False
     if started is not None and "engine_started" in record:
         started.append(record["engine_started"])
