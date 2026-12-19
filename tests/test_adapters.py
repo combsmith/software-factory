@@ -1576,7 +1576,9 @@ class Records(unittest.TestCase):
         for change in ({"path": ".github/workflows/other.yml"}, {"event": "schedule"}, {"event": "pull_request"},
                        {"head_branch": "trial/x"}, {"path": ".github/workflows/%s@refs/tags/main" % WORKFLOW},
                        {"repository": {"full_name": "someone/fork"}}, {"head_repository": {"full_name": "someone/fork"}},
-                       {"actor": {"id": MAINTAINER, "type": "Bot"}}, {"actor": {"id": 1, "type": "User"}}, {"actor": None}):
+                       {"actor": {"id": MAINTAINER, "type": "Bot"}}, {"actor": {"id": 1, "type": "User"}}, {"actor": None},
+                       {"repository": ["a"]}, {"repository": "combsmith/software-factory"},     # issue 2262
+                       {"head_repository": ["a"]}, {"head_repository": 7}):
             got, slept = self.read(listing("P-17", 3, rows=change))
             self.assertEqual((got["runs"], got["unidentified"], slept), ([], [], []), change)
         got, _ = self.read(listing("P-17", 3, rows={"name": NAME, "path": ".github/workflows/%s@refs/heads/main" % WORKFLOW}))
@@ -1650,6 +1652,9 @@ class Records(unittest.TestCase):
         rows = [nth_run(n) for n in range(records.SERVED)]
         got, _ = self.read(*slice_of(rows, 1500), *slice_of(rows, 1500, bound=rows[-1]["created_at"]), per_page=100)
         self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED, False))
+        # A row that is no object, in a full slice, ends the read not whole, and stops nothing (issue 2262).
+        got, _ = self.read(*slice_of(rows[:5] + ["x"] + rows[6:], 1500), per_page=100)
+        self.assertEqual((len(got["runs"]), got["complete"]), (records.SERVED - 1, False))
 
     def test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole(self):
         rows = [nth_run(n) for n in range(1002)]

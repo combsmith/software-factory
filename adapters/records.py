@@ -152,7 +152,7 @@ def _list(transport, repo: str, workflow: str, branch: str, per_page: int, floor
         if count <= SERVED:
             return rows, reads, len(seen) == first
         # Inclusive, so a run of that second not yet served is read; a bound that is no time, or does not move, ends it.
-        created = [row.get("created_at") for row in got]
+        created = [row.get("created_at") if isinstance(row, dict) else None for row in got]
         if not all(_time(c) for c in created) or (bound is not None and not min(created) < bound):
             return rows, reads, False
         bound = min(created)
@@ -225,10 +225,12 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
         return None
     path, _, ref = str(row.get("path", "")).partition("@")
     actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
+    home = row.get("repository") if isinstance(row.get("repository"), dict) else {}
+    head = row.get("head_repository") if isinstance(row.get("head_repository"), dict) else {}
     counted = (path in roles and ref in ("", "refs/heads/" + branch) and row.get("event") == "workflow_dispatch"
                and row.get("head_branch") == branch
-               and (row.get("repository") or {}).get("full_name") == repo
-               and (row.get("head_repository") or {}).get("full_name") == repo
+               and home.get("full_name") == repo
+               and head.get("full_name") == repo
                and (actor.get("id"), actor.get("type")) == dispatcher)
     if not counted:
         return (None, None)
