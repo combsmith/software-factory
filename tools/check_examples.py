@@ -107,7 +107,8 @@ def _load(path: pathlib.Path):
 
 def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -> list:
     """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map. An `if` is no
-    shape, nor a `then` beside one; `additionalProperties` closes only where it types a field (issue 2168)."""
+    shape, nor a `then` or an `allOf`'s pair beside one (issues 2168, 2192); `additionalProperties` closes only where
+    it types a field."""
     out = []
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
@@ -119,7 +120,6 @@ def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -
         for key, value in schema.items():
             if key == "if" and not names:
                 continue
-            # Each pair of an allOf stands as if it stood here: its if no shape, its then narrowing this one (issue 2192).
             if key == "allOf" and not names and isinstance(value, list):
                 for i, member in enumerate(value):
                     if isinstance(member, dict):

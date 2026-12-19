@@ -4,7 +4,8 @@ TARGETS = ("schemas/issue-decision.schema.json",)
 MUTANTS = [
     # Issue 2168: the Kernel admits an opening at its branch's head, or at none where the branch does not exist yet.
     ("an opening may be admitted with no branch head", 'schemas/issue-decision.schema.json',
-     '"const": "open-pull-request"\n', '"const": "no-intent"\n',
+     '"if": {\n            "properties": {\n              "intent": {\n                "const": "open-pull-request"\n',
+     '"if": {\n            "properties": {\n              "intent": {\n                "const": "no-intent"\n',
      ("tests.test_tools.Examples.test_an_opening_is_admitted_only_with_its_branch_head",)),
     # Issue 2192: an implementing Run at its draft's commit, and a base head exactly where the branch does not exist yet.
     ("an implementing Run may be admitted with no branch head", 'schemas/issue-decision.schema.json',
@@ -22,4 +23,12 @@ MUTANTS = [
     ("a base head may stand beside a commit", 'schemas/issue-decision.schema.json',
      '"if": {\n            "required": [\n              "base_head"\n', '"if": {\n            "required": [\n              "no_field"\n',
      ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("a base head may stand beside another intent", 'schemas/issue-decision.schema.json',
+     '"intent": {\n                "const": "open-pull-request"\n              },\n              "branch_head"',
+     '"branch_head"',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("a base head is asked of any Run at no branch", 'schemas/issue-decision.schema.json',
+     '"type": "null"\n              },\n              "intent": {\n                "const": "open-pull-request"\n              }\n',
+     '"type": "null"\n              }\n',
+     ("tests.test_tools.Examples.test_an_opening_is_admitted_only_with_its_branch_head",)),
 ]

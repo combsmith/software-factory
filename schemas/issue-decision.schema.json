@@ -127,7 +127,7 @@
           }
         },
         {
-          "$comment": "Where the branch does not exist yet, the Run is admitted at the default branch's head (issue 2192)",
+          "$comment": "Where its branch does not exist yet, an opening is admitted at the default branch's head (issue 2192)",
           "if": {
             "required": [
               "branch_head"
@@ -135,6 +135,9 @@
             "properties": {
               "branch_head": {
                 "type": "null"
+              },
+              "intent": {
+                "const": "open-pull-request"
               }
             }
           },
@@ -145,7 +148,7 @@
           }
         },
         {
-          "$comment": "A base head is given only where the branch does not exist yet (issue 2192)",
+          "$comment": "A base head is given only to an opening where the branch does not exist yet (issue 2192)",
           "if": {
             "required": [
               "base_head"
@@ -156,6 +159,9 @@
               "branch_head"
             ],
             "properties": {
+              "intent": {
+                "const": "open-pull-request"
+              },
               "branch_head": {
                 "type": "null"
               }

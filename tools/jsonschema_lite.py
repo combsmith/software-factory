@@ -84,9 +84,13 @@ def _not_finite(value, path: str) -> list:
     return found
 
 
+# What may stand beside an allOf's if and then: notes alone, never a $defs or an $id that no reference reaches.
+NOTES = {"$comment", "title", "description"}
+
+
 def _pair(member) -> bool:
-    """Whether `member` of an allOf is an if and its then, with nothing beside them but annotations."""
-    return isinstance(member, dict) and set(member) - ANNOTATIONS == {"if", "then"}
+    """Whether `member` of an allOf is an if and its then, with nothing beside them but notes."""
+    return isinstance(member, dict) and set(member) - NOTES == {"if", "then"}
 
 
 def validate(value, schema: dict, root: dict = None, path: str = "$", schemas: dict = None, chain: tuple = ()) -> list:
