@@ -537,10 +537,14 @@ class Handed(unittest.TestCase):
                     {"lens": "astra", "status": "skipped", "reason": None}, {"lens": "Astra", "status": "unread", "reason": None},
                     {"lens": "astra", "status": "unread", "reason": None, "cost": 1}):
             self.assertTrue(shared.errors(dict(t, advisory=[bad]), "task"), bad)
-        self.assertEqual((shared.errors(dict(t, advisory=t["advisory"] * 4), "task") == [],
-                          shared.errors(dict(t, advisory=t["advisory"] * 5), "task") == []), (True, False))
-        self.assertEqual(t["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
-                                         {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        self.assertEqual((shared.errors(dict(t, advisory=t["advisory"][:1] * 8), "task") == [],
+                          shared.errors(dict(t, advisory=t["advisory"][:1] * 9), "task") == []), (True, False))
+        # Each reader the configuration names past these two has no Result given here, so is missing, in its order.
+        shipped = json.loads((ROOT / "config" / "harness.json").read_text())
+        lenses = [lens for lens in shipped["advisory"] if lens in shipped["readers"]]
+        self.assertEqual(lenses[:2], ["astra", "kimi"])
+        self.assertEqual(t["advisory"], [{"lens": "astra", "status": "completed", "reason": None}] + [
+            {"lens": lens, "status": "unread", "reason": "advice_missing"} for lens in lenses[1:]])
         mine = [x for x in others(t) if x["id"] == FOUND]
         self.assertEqual([(x["trust"], x["source"]) for x in mine], [("advisory", "astra")])
         body = mine[0]["body"]
