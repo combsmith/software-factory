@@ -1,6 +1,6 @@
-# 0000. A selector names the tests and mutants of the head a change reaches
+# 2313. A selector names the tests and mutants of the head a change reaches
 
-Status: accepted. 2026-12-19, the Solution Architect, issue 2310, "pr-review: the Role barely explores the head it reviews", and part 1 of issue 2295, "harness: show the advisory readers the tests a diff reaches, behind a flag". Extends decisions 0138 and 0110. The selector has no caller yet; its switch, under decision 0185, comes with the next part.
+Status: accepted. 2026-12-19, the Solution Architect, issue 2310 and issue 2295, part 1. Extends decisions 0138 and 0110. The selector has no caller yet; its switch, under decision 0185, comes with the next part.
 
 ## Decision
 
