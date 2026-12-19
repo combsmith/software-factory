@@ -5,7 +5,7 @@
   "intent": "review-change",
   "facts": {
     "schema": "facts/1",
-    "item": {"repo": "combsmith/software-factory", "type": "discussion", "number": 42},
+    "item": {"repo": "combsmith/software-factory", "type": "pull_request\n", "number": 42},
     "state": "open",
     "is_draft": false,
     "class": "maintainer",

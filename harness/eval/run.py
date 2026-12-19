@@ -101,8 +101,10 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
     `review.retried` says how many times each case was, by its id (issue 615)."""
     config = dict(live.configuration(), release=release)
     job_env = env = dict(env)
-    # The manifest of the set's Role, `role`; none, or a case of another Role, is no case (issue 2253).
+    # The manifest of the set's Role, `role`: none stops the step, and a case of another Role is no case (issue 2253).
     manifest = role_manifest(role)
+    if manifest is None:
+        raise Stop("manifest_unreadable")
     deadline = began + BUDGET
     asked = call or live.cli_call
     seen, retried, calls = {}, {}, []
@@ -162,14 +164,15 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         seen.clear()
         calls.clear()
         facts = case["facts"]
-        if manifest is None or case["role"] != role:
+        if case["role"] != role:
             raise Stop("not_this_set")
         admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
         # An opening, as the Kernel admits one at its facts' branch (issues 2170, 2253).
         if case["intent"] == tasks.OPENING:
             if not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \
                     or not kernel_issue.readable_head(facts) or facts.get("branch_pushed") is False \
-                    or facts["branch_head"] is None and not kernel_issue.readable_base(facts):
+                    or facts["branch_head"] is None and not kernel_issue.readable_base(facts) \
+                    or case["head"] != (facts["branch_head"] or facts["base_head"]):
                 raise Stop("not_this_set")
             admit["branch_head"] = facts["branch_head"]
             if facts["branch_head"] is None:

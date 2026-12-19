@@ -3058,8 +3058,9 @@ class EvalJob(unittest.TestCase):
             admits.append(admit)
             return from_admission(admit, *given)
 
-        def assessed(facts, of=task.OPENING, manifests=None):
-            made = dict(case, role="qa-lead", intent=of, facts=facts, diff="")
+        def assessed(facts, of=task.OPENING, manifests=None, head=None):
+            made = dict(case, role="qa-lead", intent=of, facts=facts, diff="",
+                        head=head or facts.get("branch_head") or facts.get("base_head") or case["head"])
             (place / "cases" / (case["id"] + ".json")).write_text(json.dumps(made))
             found = {"role": "qa-lead", "intent": of, "cases": [{"id": case["id"]}]}
             del built[:]
@@ -3096,10 +3097,14 @@ class EvalJob(unittest.TestCase):
         unread = {k: v for k, v in issue.items() if k != "base_head"}
         self.assertEqual(assessed(dict(unread, branch_head=None, branch_pushed=None)), (["not_this_set"], []))
         self.assertEqual(assessed(dict(issue, branch_head=None, branch_pushed=None, base_head=base))[0], ["unanswered"])
-        # An opening of a pull request, a review of an issue, and a set whose Role has no manifest are no case.
+        # An opening of a pull request, a review of an issue, and one at a head not its branch's are no case; a set whose
+        # Role has no manifest stops.
         self.assertEqual(assessed(dict(case["facts"]))[1], [])
         self.assertEqual(assessed(dict(issue), case["intent"]), (["not_this_set"], []))
-        self.assertEqual(assessed(dict(issue), manifests={"pr-review": live.manifest()}), (["not_this_set"], []))
+        self.assertEqual(assessed(dict(issue), head=base), (["not_this_set"], []))
+        with self.assertRaises(job.Stop) as stopped:
+            assessed(dict(issue), manifests={"pr-review": live.manifest()})
+        self.assertEqual(stopped.exception.code, "manifest_unreadable")
         # Nor, asked directly, is a case of another Role than the set's.
         review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0), None, role="pr-review")
         for role_, facts in (("qa-lead", dict(issue)), ("pr-review", dict(case["facts"]))):
@@ -3112,7 +3117,7 @@ class EvalJob(unittest.TestCase):
                 review = step.reviewer(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0), None,
                                        role=set_role)
                 with self.assertRaises(job.Stop) as stopped:
-                    review(dict(case, role="qa-lead", intent=task.OPENING, facts=facts, diff=""))
+                    review(dict(case, role="qa-lead", intent=task.OPENING, facts=facts, diff="", head=facts["branch_head"]))
                 self.assertEqual((stopped.exception.code, built), ("not_this_set", []), set_role)
 
     def test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate(self):  # decision 0121

@@ -50,14 +50,19 @@
   },
   "allOf": [
     {
-      "$comment": "Facts of anything but an issue are facts/1, whose item is a pull request's or an issue's, and of no opening, which the Kernel admits of an issue alone (issue 2253)",
-      "if": { "properties": { "facts": { "properties": { "item": { "properties": { "type": { "pattern": "^(?!issue$)" } } } } } } },
-      "then": { "properties": { "facts": { "$ref": "facts.schema.json" }, "intent": { "pattern": "^(?!open-pull-request$)" } } }
+      "$comment": "An opening's facts are an issue's, issue-facts/1, which tell the next opening's branch (issue 2253)",
+      "if": { "properties": { "intent": { "const": "open-pull-request" } } },
+      "then": { "properties": { "facts": { "$ref": "issue-facts.schema.json" } } }
     },
     {
-      "$comment": "An issue's facts are issue-facts/1, which tell the next opening's branch, and only an opening is of one (issue 2253)",
+      "$comment": "Any other Intent's are facts/1. The intent's own pattern refuses a line end, which no pattern here passes",
+      "if": { "properties": { "intent": { "pattern": "^(?!open-pull-request$)" } } },
+      "then": { "properties": { "facts": { "$ref": "facts.schema.json" } } }
+    },
+    {
+      "$comment": "facts/1 may be an issue's, but only an opening is of an issue: the Kernel admits no other Intent on one",
       "if": { "properties": { "facts": { "properties": { "item": { "properties": { "type": { "const": "issue" } } } } } } },
-      "then": { "properties": { "facts": { "$ref": "issue-facts.schema.json" }, "intent": { "const": "open-pull-request" } } }
+      "then": { "properties": { "intent": { "const": "open-pull-request" } } }
     }
   ],
   "additionalProperties": false,
@@ -88,7 +93,7 @@
       "pattern": "^[a-z][a-z-]*[a-z]$"
     },
     "facts": {
-      "description": "The facts a Run would be given, as harness/task.from_admission holds them: an issue's, of an opening case alone, issue-facts/1, and any other facts/1 (issue 2253). The pairs of allOf type them."
+      "description": "The facts a Run would be given, as harness/task.from_admission holds them: an opening's, issue-facts/1, and any other Intent's facts/1, never of an issue (issue 2253). The pairs of allOf type them."
     },
     "diff": {
       "type": "string"
