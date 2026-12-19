@@ -3097,11 +3097,19 @@ class EvalJob(unittest.TestCase):
         unread = {k: v for k, v in issue.items() if k != "base_head"}
         self.assertEqual(assessed(dict(unread, branch_head=None, branch_pushed=None)), (["not_this_set"], []))
         self.assertEqual(assessed(dict(issue, branch_head=None, branch_pushed=None, base_head=base))[0], ["unanswered"])
-        # An opening of a pull request, a review of an issue, and one at a head not its branch's are no case; a set whose
-        # Role has no manifest stops.
+        # An opening of a pull request, a review given an issue's facts, which are no facts/1, and an opening at a head not
+        # its branch's are no case; a set whose Role has no manifest stops.
         self.assertEqual(assessed(dict(case["facts"]))[1], [])
-        self.assertEqual(assessed(dict(issue), case["intent"]), (["not_this_set"], []))
+        self.assertEqual(assessed(dict(issue), case["intent"]), (["facts_not_current"], []))
         self.assertEqual(assessed(dict(issue), head=base), (["not_this_set"], []))
+        # The counter-examples, typed by their Intent as the schema types them: a review's facts/1 of an issue is no case of
+        # its set, and an opening's facts of a pull request are no issue's (issue 2253).
+        for name, code in (("a-review-of-an-issue", "not_this_set"), ("an-opening-of-a-pull-request", "facts_not_current")):
+            bad = json.loads((ROOT / "examples" / "invalid" / ("eval-case.%s.json" % name)).read_text())
+            (place / "cases" / (bad["id"] + ".json")).write_text(json.dumps(bad))
+            found = {"role": bad["role"], "intent": bad["intent"], "cases": [{"id": bad["id"]}]}
+            self.assertEqual(job.assess(found, {bad["id"]: None}, place, lambda c: self.fail("nothing is asked"))[bad["id"]],
+                             ("unreadable", [code]), name)
         with self.assertRaises(job.Stop) as stopped:
             assessed(dict(issue), manifests={"pr-review": live.manifest()})
         self.assertEqual(stopped.exception.code, "manifest_unreadable")

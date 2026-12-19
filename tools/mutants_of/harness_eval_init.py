@@ -1084,7 +1084,7 @@ MUTANTS = [
      ('tests.test_evals.EvalJob.test_a_replays_case_is_handed_its_recorded_reads_and_no_other_case_is',)),
     # Issue 2253: an opening case's facts are an issue's, issue-facts/1, unfilled, and its Run reads no diff.
     ("an issue's facts are held to facts/1", 'harness/eval/__init__.py',
-     'kind = "issue-facts" if facts_of_an_issue(case["facts"]) else "facts"', 'kind = "facts"', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
+     'kind = "issue-facts" if case.get("intent") == "open-pull-request" else "facts"', 'kind = "facts"', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
     ("an issue's facts are filled as a pull request's", 'harness/eval/__init__.py',
      ' if kind == "facts" else case["facts"])', ' if True else case["facts"])', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
     ("an issue's case may carry a diff", 'harness/eval/__init__.py',

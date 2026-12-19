@@ -603,10 +603,10 @@ def assess(found: dict, why: dict, place: pathlib.Path, review, causes: dict = N
         except (OSError, ValueError, RecursionError, Stop):
             assessed[entry["id"]] = ("unreadable", ["schema"])
             continue
-        # A pull request's facts are filled as the set predates them; an issue's, of an opening case, are `issue-facts/1`
-        # as they are, the kind `harness/task.from_admission` holds them to (issue 2253).
+        # A pull request's facts are filled as the set predates them; an opening's are an issue's, `issue-facts/1`, as they
+        # are, the kind `harness/task.from_admission` holds them to. The Intent picks the kind, as the schema's does (2253).
         if isinstance(case, dict) and "facts" in case:
-            kind = "issue-facts" if facts_of_an_issue(case["facts"]) else "facts"
+            kind = "issue-facts" if case.get("intent") == "open-pull-request" else "facts"
             case = dict(case, facts=current_facts(case["facts"]) if kind == "facts" else case["facts"])
             if _errors(case["facts"], kind):
                 assessed[entry["id"]] = ("unreadable", ["facts_not_current"])
