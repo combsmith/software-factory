@@ -8913,14 +8913,28 @@ class Issues(unittest.TestCase):
             reads(({}, later), (later, latest))
         # A Hold or hands-off on the issue unlike its last event is read again, and refused if it stands (record 2226).
         off, hold = [issue_event("labeled", 1, label={"name": "factory:hands-off"})], {"labels": [{"name": "factory:hold"}]}
+        # Each label by its own last event: a Hold against a hands-off's event, and a Hold applied again (Astra).
+        reheld = held + unheld + [issue_event("labeled", 3, label={"name": "factory:hold"})]
         for odd in (hold, {"labels": [{"name": "factory:hands-off"}]}, {"events": held, "labels": []},
-                    {"events": off, "labels": []}, {"events": held + unheld, "labels": hold["labels"]}):
+                    {"events": off, "labels": []}, {"events": held + unheld, "labels": hold["labels"]},
+                    {"events": off, "labels": hold["labels"]}, {"events": reheld, "labels": []}):
             with self.assertRaises(facts.Moved, msg=odd):
                 reads((odd, odd), (odd, odd))
             self.assertEqual(len(left[0]._left), 0, odd)
         told = reads((hold, hold), (dict(hold, events=held), hold))
         self.assertEqual([e["label"] for e in told["label_events"]], ["factory:hold"])
-        self.assertEqual(reads(({"labels": [{"name": "factory:admit"}]}, {"labels": [{"name": "factory:admit"}]}))["state"], "open")
+        admit = {"labels": [{"name": "factory:admit"}]}
+        admitted = {"events": [issue_event("labeled", 1, label={"name": "factory:admit"})], "labels": []}
+        self.assertEqual([reads((odd, odd))["state"] for odd in (admit, admitted)], ["open", "open"])
+        # A timeline read short is not checked, so it is read once (Carbon, Astra). A disagreement read again is held to
+        # the time and the label events read first, and a Hold read before has an event (Carbon, Astra).
+        self.assertFalse(reads((dict(hold, more=True), hold))["complete"]["timeline"])
+        for first, retry in (({"events": held, "labels": []}, (latest, latest)), (dict(later, **hold), ({}, {}))):
+            with self.assertRaises(github.Unanswered, msg=first) as refused:
+                reads((first, first), retry)
+            self.assertNotIsInstance(refused.exception, facts.Moved, first)
+        with self.assertRaises(facts.Moved):
+            reads((dict(later, **hold),) * 2, (latest, latest))
         # A read again older than the newer read seen, or of a second the issue read two ways in, is refused: a close
         # or a Hold seen is never lost (Astra).
         for first, retry in ((dict(later, **hold), ({}, {})), (dict(later, **hold), ({"state": "closed"}, {})),
