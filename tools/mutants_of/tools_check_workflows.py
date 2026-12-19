@@ -877,6 +877,13 @@ MUTANTS = [
     ('the release is checked against no configuration of its own', 'tools/check_workflows.py',
      'for p in release_problems(raw(path), root)]',
      'for p in release_problems(raw(path))]', ('tests.test_release_workflow.Shape.test_the_dispatcher_is_the_maintainer_the_configuration_names',)),
+    # Issue 2174: the dispatcher's id is the id of the opener the hooks name as the Maintainer.
+    ("the release's Maintainer need not be the opener the hooks name", 'tools/check_workflows.py',
+     '    if openers != [maintainer]:\n', '    if False:\n', ('tests.test_release_workflow.Shape.test_the_dispatchers_id_is_the_opener_the_hooks_list_names',)),
+    ("an unreadable list of openers passes the release", 'tools/check_workflows.py',
+     '        openers = None\n', '        openers = [maintainer]\n', ('tests.test_release_workflow.Shape.test_the_dispatchers_id_is_the_opener_the_hooks_list_names',)),
+    ("the Maintainer's login is not compared with the hooks'", 'tools/check_workflows.py',
+     '                   if one.get("login") == login]\n', '                   ]\n', ('tests.test_release_workflow.Shape.test_the_dispatchers_id_is_the_opener_the_hooks_list_names',)),
     ('a run cancelling another passes', 'tools/check_workflows.py',
      '    if held != RELEASE_CONCURRENCY:',
      '    if False:', ('tests.test_release_workflow.Shape.test_each_counter_example_is_refused_for_its_one_fault',)),
