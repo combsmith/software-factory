@@ -313,7 +313,12 @@ MUTANTS = [
      ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     # Record 2294: a fallback stands in for one reader before it, of another host family, and fits in its lane's time.
     ("a fallback may stand in for a reader after it", 'tools/check_examples.py',
-     'if first not in order[:order.index(name)] or first not in readers:', 'if first not in order or first not in readers:', FALLBACK),
+     '        elif first not in order[:order.index(name)]:\n', '        elif first not in order:\n', FALLBACK),
+    ("a fallback may stand in for no reader", 'tools/check_examples.py',
+     '        if first not in readers:\n            out.append("harness: the reader %s stands in for %s, which is no reader"',
+     '        if False:\n            out.append("harness: the reader %s stands in for %s, which is no reader"', FALLBACK),
+    ("a fallback may stand before a reader of its own lane", 'tools/check_examples.py',
+     'for later in order[order.index(name) + 1:] if later in readers):', 'for later in [] if later in readers):', FALLBACK),
     ("a fallback may stand in for a fallback", 'tools/check_examples.py',
      '        elif "fallback_of" in readers[first]:\n', '        elif False:\n', FALLBACK),
     ("a fallback may be of its first reader's family", 'tools/check_examples.py',

@@ -156,7 +156,7 @@ def _result(told: dict, reason, findings: list, texts: list, off: int, usage: di
 
 def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undeleted: int = 0) -> dict:
     """The Result of a read that has no answer: over the day's ceiling, too large to ask, no key, out of time, Azure
-    not reached, or a re-run's, which asks nobody."""
+    not reached, or a re-run's or an uncalled fallback's, which ask nobody."""
     if reason not in UNASKED:
         raise ValueError("no answer in hand is one of %s" % ", ".join(UNASKED))
     return _result(told, reason, [], [], 0, _usage(told, None, (None, None), asks, seconds, undeleted), schemas)

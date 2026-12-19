@@ -427,15 +427,17 @@ def _readers(harness) -> list:
 
 
 def _fallbacks(harness) -> list:
-    """What harness/1 cannot say of `fallback_of`: it names an advisory Lens before it, of another family, that is no
-    fallback and has no other; and that Lens's lane with the fallback's share fits in the step's whole (record 2294)."""
+    """What harness/1 cannot say of `fallback_of`: it names a reader before it, of another family, that is no fallback
+    and has no other; it is its lane's last; and the first's lane with its share fits the whole (record 2294)."""
     from adapters import azure
     out, readers, order, taken = [], harness.get("readers", {}), harness.get("advisory", []), set()
     for name in [lens for lens in order if "fallback_of" in readers.get(lens, {})]:
         first = readers[name]["fallback_of"]
         family = azure.family(readers.get(first, {}).get("host"))
-        if first not in order[:order.index(name)] or first not in readers:
-            out.append("harness: the reader %s stands in for %s, which is no reader before it in advisory" % (name, first))
+        if first not in readers:
+            out.append("harness: the reader %s stands in for %s, which is no reader" % (name, first))
+        elif first not in order[:order.index(name)]:
+            out.append("harness: the reader %s stands in for %s, which is not before it in advisory" % (name, first))
         elif "fallback_of" in readers[first]:
             out.append("harness: the reader %s stands in for %s, itself a fallback; a fallback has none" % (name, first))
         elif family == azure.family(readers[name].get("host")):
@@ -446,6 +448,11 @@ def _fallbacks(harness) -> list:
             taken.add(first)
             lane = [block.get("share") for block in readers.values() if azure.family(block.get("host")) == family]
             lane.append(readers[name].get("share"))
+            if any(azure.family(readers.get(later, {}).get("host")) == azure.family(readers[name].get("host"))
+                   for later in order[order.index(name) + 1:] if later in readers):
+                # Its turn waits on its first's Result, so a reader after it in its own lane could leave it no time.
+                out.append("harness: the reader %s has a reader of its own host family after it in advisory; a fallback "
+                           "is its lane's last" % name)
             if all(type(seconds) is int for seconds in lane) and sum(lane) > STEP_SECONDS:
                 out.append("harness: %s's lane and its fallback's share come to %d seconds, past the advise step's whole of "
                            "%d; lower one" % (first, sum(lane), STEP_SECONDS))
