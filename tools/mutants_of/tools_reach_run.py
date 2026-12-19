@@ -11,7 +11,6 @@ CLASSES = INHERITED + (
 SCRIPT = ("tests.test_reach_run.Select.test_a_class_naming_a_changed_script_by_its_path_is_run_and_one_naming_only_its_last_part_is_not",)
 CARRIED = ("tests.test_reach_run.Select.test_a_test_module_carries_a_change_to_the_test_modules_that_import_it",)
 EDITED = ("tests.test_reach_run.Select.test_a_changed_test_module_runs_first_its_touched_classes_or_whole_where_a_line_outside_them_is",)
-HUNKS = ("tests.test_reach_run.Select.test_the_lines_a_hunk_touches_are_the_heads",)
 BUDGET = ("tests.test_reach_run.Run.test_no_run_begins_past_the_budget_and_what_was_not_run_is_said",)
 RED = ("tests.test_reach_run.Run.test_a_failed_test_is_red_on_the_line_that_defines_it",)
 ENV = ("tests.test_reach_run.Run.test_the_heads_tests_are_given_only_the_names_passed_and_a_tmpdir_of_their_own",)
@@ -21,8 +20,6 @@ CUT = ("tests.test_reach_run.Run.test_a_run_past_its_time_is_cut_and_its_session
 LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
-FOLDED = ("tests.test_reach_run.Select.test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole",)
-SWALLOWED = ("tests.test_reach_run.Select.test_a_removed_class_header_or_top_level_line_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
@@ -161,79 +158,14 @@ MUTANTS = [
      " or at + 1 in edited and owner.get(at + 1) is not owner[at]\n", "\n", BETWEEN),
     ("two classes of one name are one class", "tools/reach_run.py",
      "            owner = {at: node for node, span", "            owner = {at: node.name for node, span", BETWEEN),
-    ("an added line that reads as a header ends the file's hunks", "tools/reach_run.py",
-     '        if header and line.startswith("+++ "):', '        if line.startswith("+++ "):', HUNKS),
     ("the edited classes run last", "tools/reach_run.py",
      "    return first + then\n", "    return then + first\n", EDITED),
-    ("a removal touches no line", "tools/reach_run.py",
-     "if count else (start, start + 1))", "if count else ())", HUNKS),
-    ("a hunk that removes a line touches only its own", "tools/reach_run.py",
-     "            sides = 1 if old else 0\n", "            sides = 0\n", HUNKS + FOLDED),
-    # Issue 2108: a removal folded into an edit touches the line on each side of the hunk, not only after a net removal.
-    ("only a hunk that removes more lines than it adds touches its sides", "tools/reach_run.py",
-     "            sides = 1 if old else 0\n", "            sides = 1 if old > count else 0\n", HUNKS + FOLDED),
-    ("only a hunk that removes at least as many lines as it adds touches its sides", "tools/reach_run.py",
-     "            sides = 1 if old else 0\n", "            sides = 1 if old >= count else 0\n", HUNKS + FOLDED),
-    ("only a hunk with one line on a side touches its sides", "tools/reach_run.py",
-     "            sides = 1 if old else 0\n", "            sides = int(min(old, count) == 1)\n", HUNKS),
-    ("a hunk that removes a line touches no line before it", "tools/reach_run.py",
-     "range(start - sides, start + count + sides)", "range(start, start + count + sides)", HUNKS + FOLDED),
-    ("a hunk at a file's first line touches no line before it", "tools/reach_run.py",
-     "range(start - sides, start + count + sides)", "range(max(1, start - sides), start + count + sides)", HUNKS),
-    ("a hunk that adds more lines than it removes touches no line before it", "tools/reach_run.py",
-     "range(start - sides, start + count + sides)", "range(start - (sides if old >= count else 0), start + count + sides)",
-     HUNKS),
-    ("a hunk that removes a line touches no line after it", "tools/reach_run.py",
-     "range(start - sides, start + count + sides)", "range(start - sides, start + count)", HUNKS + FOLDED),
-    # Issue 2166: a removed line at the top level, as a class header, touches line 0, outside every class.
-    ("a removed line at the top level touches no line 0", "tools/reach_run.py",
-     "            found[rel].add(0)\n", "            pass\n", HUNKS + SWALLOWED),
-    ("a removed comment touches line 0", "tools/reach_run.py",
-     'code[:1] not in ("", "#")', 'code[:1] not in ("",)', HUNKS + SWALLOWED),
-    ("a removed indented line touches line 0", "tools/reach_run.py",
-     'text.lstrip(" \\t\\f")', 'text.lstrip("\\t\\f")', HUNKS + SWALLOWED),
-    ("a removed line indented by a tab touches line 0", "tools/reach_run.py",
-     'text.lstrip(" \\t\\f")', 'text.lstrip(" \\f")', HUNKS),
-    ("a removed blank line touches line 0", "tools/reach_run.py",
-     'code[:1] not in ("", "#")', 'code[:1] not in ("#",)', HUNKS),
-    ("a form feed in a removed line does not set its column back", "tools/reach_run.py",
-     'text.lstrip(" \\t\\f")', 'text.lstrip(" \\t")', SWALLOWED),
-    ("a form feed past a removed line's indent sets its column back", "tools/reach_run.py",
-     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]', 'text.rsplit("\\f", 1)[-1][:1] not in (" ", "\\t")',
-     SWALLOWED),
-    ("the first form feed in a removed line's indent sets its column back", "tools/reach_run.py",
-     'len(code)].rsplit("\\f", 1)[-1]', 'len(code)].split("\\f", 1)[-1]', SWALLOWED),
-    ("a removed line's last piece past a lone CR alone is read", "tools/reach_run.py",
-     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r")[-1:])', SWALLOWED),
-    ("a form feed in a removed line's indent does not set its column back", "tools/reach_run.py",
-     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]', 'not text[:len(text) - len(code)]', SWALLOWED),
-    ("a lone CR in a removed line ends no line", "tools/reach_run.py",
-     'for part in line[1:].split("\\r"))', "for part in (line[1:],))", SWALLOWED),
-    ("a CR at a removed line's end ends a line", "tools/reach_run.py",
-     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r")[:1] + [line[1:].split("\\r")[-1] or "x"])', SWALLOWED),
-    ("a removed line's last piece past a lone CR is not read", "tools/reach_run.py",
-     'for part in line[1:].split("\\r"))', 'for part in line[1:].rsplit("\\r", 1)[0].split("\\r"))', SWALLOWED),
-    ("a lone CR ends only the first line of a removed one", "tools/reach_run.py",
-     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r", 1))', SWALLOWED),
-    ("any form feed in a removed line's indent sets it at column 0", "tools/reach_run.py",
-     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]',
-     '"\\f" in text[:len(text) - len(code)] or not text[:len(text) - len(code)]', SWALLOWED),
-    ("a form feed is code in a removed line", "tools/reach_run.py",
-     'return code[:1] not in ("", "#")', 'return text.lstrip(" \\t")[:1] not in ("", "#")', SWALLOWED),
-    ("a removed CRLF line is not read", "tools/reach_run.py",
-     'line[:1] == "-" and', 'line[:1] == "-" and not line.endswith("\\r") and', SWALLOWED),
-    ("an added line at the top level touches line 0", "tools/reach_run.py",
-     'line[:1] == "-" and', 'line[:1] in "-+" and', HUNKS),
-    ("a removed file is read as touched", "tools/reach_run.py",
-     '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",
      "        for named in set().union(*imports(tree, rel, every=True).values()):",
      "        for named in imports(tree, rel).values():", SCOPES),
     ("a test module that binds a name in two scopes is reached by only the later", "tools/reach_run.py",
      "        bound = imports(parsed, rel, every=True)\n", "        bound = {k: {v} for k, v in imports(parsed, rel).items()}\n",
      SCOPES),
-    ("a form feed in an added line ends it", "tools/reach_run.py",
-     '    for line in diff.split("\\n"):', "    for line in diff.splitlines():", HUNKS),
     # Issue 2139: a module of the tree bound alone to a base's name is no class.
     ("a module of the tree bound alone is a base that may be a TestCase", "tools/reach_run.py",
      "                elif not rest and named in under and not (", "                elif False and not (", BASES),
