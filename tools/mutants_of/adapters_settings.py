@@ -130,7 +130,7 @@ MUTANTS = [
      'return type(said) is str and said == sha', 'return said == sha', SUITES_READ),
     ("a commit named by a str subclass is read", 'adapters/settings.py',
      'return type(said) is str and said == sha', 'return isinstance(said, str) and said == sha',
-     SUITES_READ + STATUSES_READ + DEPLOYERS_READ),
+     SUITES_READ + STATUSES_READ + DEPLOYERS_READ + RUNS_READ),
     ("a status of another commit is read", 'adapters/settings.py',
      'not _same(body.get("sha"), sha) or ', '', STATUSES_READ),
     ("a commit's statuses are counted as none", 'adapters/settings.py',
