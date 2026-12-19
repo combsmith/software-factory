@@ -681,6 +681,29 @@ class Advise(unittest.TestCase):
         self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
                          ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
 
+    def test_the_shipped_readers_fit_the_runs_ceiling_and_each_on_googles_host_is_asked_as_configured(self):
+        # The pin above leaves the shipped configuration unasked here, so it is held on its own: every reader it names
+        # fits the Run's ceiling together, and none is refused for its cost alone (decision 1881).
+        shipped = config()
+        readers = [shipped["readers"][lens] for lens in shipped["advisory"] if lens in shipped["readers"]]
+        self.assertEqual(advise.within(shipped["advisory_ceiling_usd_per_run"], readers), len(readers))
+        # A reader shipped on Google's host is asked a chat of its own pin, effort and output cap, under Google's key.
+        google = azure.family("generativelanguage.googleapis.com")
+        for lens, block in shipped["readers"].items():
+            if azure.family(block["host"]) != google:
+                continue
+
+            def alone(changed: dict, lens=lens, block=block) -> None:
+                changed["readers"], changed["advisory"] = {lens: block}, [lens]
+            answer = completion()
+            answer["body"]["model"] = block["model"]
+            results, azure_, _ = advised([answer], readers=alone, env=dict(FIRST, ADVISORY_GOOGLE_KEY="g" * 32))
+            self.assertEqual(codes(results), {lens: ("completed", None, 0, 1)}, lens)
+            (sent,), (made,) = azure_.sent, azure_.made
+            self.assertEqual((made[:2], sent["body"]["model"], sent["body"]["max_completion_tokens"]),
+                             ((block["host"], "g" * 32), block["model"], block["output_tokens"]), lens)
+            self.assertIn(sent["body"]["reasoning_effort"], (block["effort"]["critical"], block["effort"]["elsewhere"]), lens)
+
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.
         results, azure_, clock = advised([LIMITED, response(), LIMITED, LIMITED])

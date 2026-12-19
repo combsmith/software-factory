@@ -10,19 +10,21 @@ The reader `carbon` is configured on Google's host before any trial of its answe
 |---|---|
 | Host and API | Google's host, `chat`; the model code from Google's models page |
 | Effort | `high` in both slots: the model takes no `xhigh`, and `max` is sent as `xhigh` (decision 1893) |
-| Caps | 64,000 output tokens, Google's default most; 190,000 prompt bytes; 900 seconds an ask; a share of 1,200, its lane its own |
-| Price | $4 input and $20 output a million tokens, thinking counted as output: the Standard paid tier of https://aistudio.google.com/docs/pricing, read 2026-12-19 |
-| Worst case | Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 2.3 + 64,000 × 11.5 = $1.173; `carbon` 190,000 × 4 + 64,000 × 20 = $2.04, each over a million. The sum, $7.993, is the new `advisory_worst_case_usd`, under the Run's ceiling of $9 |
+| Caps | 64,000 output tokens, Google's default; 190,000 prompt bytes; 900 seconds; a share of 1,200 |
+| Price | $4 input, $20 output a million tokens, thinking as output: Standard tier, https://aistudio.google.com/docs/pricing, 2026-12-19 |
+| Worst case | In millionths: Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 2.3 + 64,000 × 11.5 = $1.173; `carbon` 190,000 × 4 + 64,000 × 20 = $2.04. Sum $7.993, under the Run's $9 |
 | The trial's record | No fixture: a later record cites the Run's Result, its `answering_model`, counts and cost |
 
 Limits:
-- If that Result is `not_the_model` with no `answering_model`, or a completed read has no counts, a trial of the raw answer by a workflow of its own is owed, amending decision 1893.
-- A wrong model code costs a second change and a Release, as it did for trial P-75.
+- A `not_the_model` with no `answering_model`, or a completed read with no counts, owes a trial of the raw answer by its own workflow.
+- A wrong model code costs a change and a Release (trial P-75).
 - No check holds that a reader on another of Google's models names neither `xhigh` nor `max`.
+- The closing record checks the output count holds the thinking tokens; with neither nor a total, a read is priced low.
+- The day's $50 now admits six Runs of unknown cost, not eight.
 
 ## Why
 
-The key may be used in CI alone, held by the served Release's advise step, so no trial runs without a protected edit or a Release. An untried answer fails safe: a name not the pin is `not_the_model` (decision 0243), and an unread cost counts at the worst case under the day's ceiling (decision 1939). A one-off workflow was rejected: a second holder of a production key for one call.
+The key may be used in CI alone, held by the served Release's advise step, so no trial runs without a protected edit or a Release. An untried answer fails safe: a name not the pin is `not_the_model` (decision 0243), and its null cost counts at the configured worst case under the day's ceiling (decisions 1939, 0243). A one-off workflow was rejected: a second holder of a production key for one call.
 
 ## Boundaries
 

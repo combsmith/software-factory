@@ -537,10 +537,12 @@ class Handed(unittest.TestCase):
                     {"lens": "astra", "status": "skipped", "reason": None}, {"lens": "Astra", "status": "unread", "reason": None},
                     {"lens": "astra", "status": "unread", "reason": None, "cost": 1}):
             self.assertTrue(shared.errors(dict(t, advisory=[bad]), "task"), bad)
-        self.assertEqual((shared.errors(dict(t, advisory=t["advisory"] * 4), "task") == [],
-                          shared.errors(dict(t, advisory=t["advisory"] * 5), "task") == []), (True, False))
-        self.assertEqual(t["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
-                                         {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        self.assertEqual((shared.errors(dict(t, advisory=t["advisory"][:1] * 8), "task") == [],
+                          shared.errors(dict(t, advisory=t["advisory"][:1] * 9), "task") == []), (True, False))
+        # Each reader the configuration adds past these two has no Result given here, so is unread.
+        self.assertEqual(t["advisory"][:2], [{"lens": "astra", "status": "completed", "reason": None},
+                                             {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        self.assertEqual({(x["status"], x["reason"]) for x in t["advisory"][2:]} - {("unread", "advice_missing")}, set())
         mine = [x for x in others(t) if x["id"] == FOUND]
         self.assertEqual([(x["trust"], x["source"]) for x in mine], [("advisory", "astra")])
         body = mine[0]["body"]
