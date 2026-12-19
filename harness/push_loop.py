@@ -161,14 +161,11 @@ def granted(reader, repo, base, work, heads):
 
 
 def _ran(reader, repo, sha, suites):
-    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha`. No run beside an
-    Actions suite that ran is `UNREADABLE`: the two reads disagree."""
+    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha` and its `suites`."""
     runs, why = settings.workflow_runs(reader, repo, sha)
     files, why = (None, why) if why is not None else workflow_files.workflows_at(reader, repo, sha)
     if why is not None:
         return why
-    if not runs and any(app == ACTIONS and count for app, count in suites):
-        return grant.UNREADABLE
     # By path, not the text that ran: another repo's required workflow giving a path seen here passes, held by an
     # active `workflows` rule's refusal; a merge ref runs the base's files only where its list holds `.github/workflows/`.
-    return grant.ran(runs, tuple(files))
+    return grant.ran(runs, tuple(files), suites, ACTIONS)
