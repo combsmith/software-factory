@@ -2597,6 +2597,32 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                     "controller: holds actions_variables at write, which sets or clears the Pause and the release "
                     "switch; no Factory App may, so make it read"])
 
+    def test_no_app_may_hold_actions_at_write_and_any_may_at_read(self):
+        # A run's records are read; only the pass, wake and lane jobs' own tokens start a run (issue 2112).
+        for app in sorted(self.apps):
+            for level in ("read", "write"):
+                with self.subTest(app=app, level=level):
+                    self.setUp()
+                    self.apps[app]["permissions"]["actions"] = {"level": level, "needs": ["read:records.runs"]}
+                    said = "%s: holds actions at write" % app
+                    self.assertEqual(caught(self.check(), said), level == "write")
+        # As GitHub granted it, a read passes clean for every App, and a write need the table maps to actions is refused.
+        for app, level, need in [(app, "read", "read:records.runs") for app in sorted(self.apps)] + [
+                ("controller", "write", "write:rerun")]:
+            with self.subTest(app=app, need=need):
+                self.setUp()
+                name = "combsmith-sf-" + app
+                self.needs[need] = {"permission": "actions", "level": level}
+                self.apps[app]["permissions"]["actions"] = {"level": level, "needs": [need]}
+                self.installed[name]["permissions"]["actions"] = level
+                registered = dict(self.registered, **{e["response"]["body"]["slug"]: e["response"]["body"]
+                                                      for e in self.release["exchanges"]
+                                                      if e["request"]["call"].startswith(check_apps.REGISTRATION)})
+                registered[name]["permissions"]["actions"] = level
+                self.assertEqual(self.check(), [] if level == "read" else [
+                    "controller: holds actions at write, which re-runs, cancels or dispatches workflows and changes "
+                    "their artifacts; no Factory App may, so make it read"])
+
     def test_only_the_release_app_holds_workflows_and_it_holds_security_events_as_little_as_any(self):
         # Ruling 4′ of issue 197: a tag on a commit that touches .github/workflows/ needs `workflows`. The exception is
         # that App's alone, its key is kept in the release job's environment, and it opens nothing else in NEVER.

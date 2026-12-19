@@ -153,4 +153,10 @@ MUTANTS = [
     ("actions_variables is refused at read as at write", "tools/check_apps.py",
      'NEVER = ("workflows", "security_events",', 'NEVER = ("workflows", "security_events", "actions_variables",',
      ("tests.test_tools.Apps.test_no_app_may_hold_actions_variables_at_write_and_any_may_at_read",)),
+    # Issue 2112: actions at write re-runs, cancels or dispatches workflows and changes their artifacts.
+    ("an App may hold actions at write", "tools/check_apps.py",
+     '    "actions": "re-runs, cancels or dispatches workflows and changes their artifacts",\n', "", ("tests.test_tools.Apps.test_no_app_may_hold_actions_at_write_and_any_may_at_read",)),
+    ("actions is refused at read as at write", "tools/check_apps.py",
+     'NEVER = ("workflows", "security_events",', 'NEVER = ("workflows", "security_events", "actions",',
+     ("tests.test_tools.Apps.test_no_app_may_hold_actions_at_write_and_any_may_at_read",)),
 ]
