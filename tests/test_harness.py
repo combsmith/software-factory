@@ -3731,8 +3731,8 @@ def granting(asked: list, said=None):
 
 
 def grant_reads(reader: str, repo: str, branches: tuple, heads: tuple) -> list:
-    """The grant's reads in their order: default setup once, each branch's rules and classic protection, then each
-    commit's three reports, its Actions runs and its workflows."""
+    """The grant's reads in their order: default setup once, each branch's rules, classic protection and the classic
+    patterns that may match it, then each commit's three reports, its Actions runs and its workflows."""
     return [("scan_setup", reader, repo)] + [(name, reader, repo, branch) for branch in branches
                                              for name in ("branch_rules", "protected_checks", "pattern_checks")] \
         + [(name, reader, repo, sha) for sha in heads
