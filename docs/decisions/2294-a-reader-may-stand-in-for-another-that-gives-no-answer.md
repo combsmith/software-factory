@@ -1,4 +1,4 @@
-# 9287. A reader may stand in for another that gives no answer
+# 2294. A reader may stand in for another that gives no answer
 
 Status: accepted. 2026-12-19, the Solution Architect, issue 2287. Extends decisions 0224 and 1771. Amends by row 0224's What it is and What it is asked, 0243's Configuration, 1885's Turns and Shares, and 1881's Not due.
 

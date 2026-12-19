@@ -428,7 +428,7 @@ def _readers(harness) -> list:
 
 def _fallbacks(harness) -> list:
     """What harness/1 cannot say of `fallback_of`: it names an advisory Lens before it, of another family, that is no
-    fallback and has no other; and that Lens's lane with the fallback's share fits in the step's whole (record 9287)."""
+    fallback and has no other; and that Lens's lane with the fallback's share fits in the step's whole (record 2294)."""
     from adapters import azure
     out, readers, order, taken = [], harness.get("readers", {}), harness.get("advisory", []), set()
     for name in [lens for lens in order if "fallback_of" in readers.get(lens, {})]:

@@ -943,7 +943,7 @@ class Schemas(unittest.TestCase):
                             ("an-id-made-of-text", "$.findings[0].id"),
                             ("a-finding-that-carries-its-text", "$.findings[0]")):
             self.assertEqual(wrong("advice", name), [place], name)
-        # The reasons are the design's ten, a re-run's and a fallback's not called (record 9287), and no other, and a
+        # The reasons are the design's ten, a re-run's and a fallback's not called (record 2294), and no other, and a
         # reader's words lie under `body` alone.
         self.assertEqual(SCHEMAS["advice"]["properties"]["reason"]["enum"],
                          [None, "too_large", "cut_short", "unparsed", "not_the_model", "rate_limited", "refused",

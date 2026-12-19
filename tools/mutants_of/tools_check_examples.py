@@ -311,7 +311,7 @@ MUTANTS = [
     ("a lane's shares are summed by host, not family", 'tools/check_examples.py',
      'lanes.setdefault(azure.family(block.get("host")), [])', 'lanes.setdefault(block.get("host"), [])',
      ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
-    # Record 9287: a fallback stands in for one reader before it, of another host family, and fits in its lane's time.
+    # Record 2294: a fallback stands in for one reader before it, of another host family, and fits in its lane's time.
     ("a fallback may stand in for a reader after it", 'tools/check_examples.py',
      'if first not in order[:order.index(name)] or first not in readers:', 'if first not in order or first not in readers:', FALLBACK),
     ("a fallback may stand in for a fallback", 'tools/check_examples.py',
