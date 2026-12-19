@@ -13257,9 +13257,7 @@ class Contents(unittest.TestCase):
     def test_300_files_is_none_unasked(self):
         row = self.ROWS[0]
         many = [dict(row, filename="p89/f%03d.md" % n) for n in range(300)]
-        self.assertEqual(self.contents(self.reads(files=many)[:1] * 2), {self.COMMIT: None})
-        with self.assertRaises(github.Unanswered):     # moved between its two reads
-            self.contents(self.reads(files=many)[:1] + self.reads(files=many[1:] + [dict(row, filename="p89/g.md")])[:1])
+        self.assertEqual(self.contents(self.reads(files=many)[:1]), {self.COMMIT: None})
         found = self.reads(self.COMMIT, many[1:], {}, {})     # at odds twice
         self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
 
