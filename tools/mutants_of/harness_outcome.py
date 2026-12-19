@@ -61,6 +61,15 @@ MUTANTS = [
      '"reason": "upload_failed"}', UPLOAD),
     ("the applied upload is not read", 'harness/outcome.py',
      'UPLOADS = ("COST_UPLOAD", "APPLIED_UPLOAD")', 'UPLOADS = ("COST_UPLOAD",)', UPLOAD),
-    ("a failed download beside a failed upload is told as the upload", 'harness/outcome.py',
-     '"failure" for word in DOWNLOADS)', '"failure" for word in ())', UPLOAD),
+    ("a failed upload is told before a failed download", 'harness/outcome.py',
+     '    if kept["outcome"] is None and any(environ.get(word) == "failure" for word in DOWNLOADS):\n'
+     '        kept = dict(kept, outcome="environment", reason="download_failed")\n'
+     '    elif kept["outcome"] is None and any(environ.get(word) == "failure" for word in UPLOADS):\n'
+     '        kept = dict(kept, outcome="environment", reason="upload_failed")\n',
+     '    if kept["outcome"] is None and any(environ.get(word) == "failure" for word in UPLOADS):\n'
+     '        kept = dict(kept, outcome="environment", reason="upload_failed")\n'
+     '    elif kept["outcome"] is None and any(environ.get(word) == "failure" for word in DOWNLOADS):\n'
+     '        kept = dict(kept, outcome="environment", reason="download_failed")\n', UPLOAD),
+    ("the cost's upload is not read", 'harness/outcome.py',
+     'UPLOADS = ("COST_UPLOAD", "APPLIED_UPLOAD")', 'UPLOADS = ("APPLIED_UPLOAD",)', UPLOAD),
 ]

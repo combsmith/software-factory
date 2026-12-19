@@ -18,6 +18,7 @@ Limits:
 - Such a Run is bound by the Run ceiling and the automatic pause, not by `max_attempts` (decisions 0201, 0202), as for `engine_timeout`.
 - Its writes may have landed with no `applied/1` read, so the Intent is admitted again and reconciliation can raise `write_unmatched` (decision 0061).
 - Which upload failed is in the job's log alone; one code serves both.
+- Where the cost's upload failed, the pass reads the run job's `advice-cost`, which a step after the Engine could have replaced (issue 1846).
 
 ## Why
 
@@ -29,7 +30,8 @@ A failed upload fails its job, and a failed Run with no fault named is read as a
 |---|---|
 | A failed upload, where `apply` named no fault, is `environment`, `upload_failed` | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "a failed upload leaves the outcome none" |
 | A fault `apply` named stands | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "a failed upload overrides the fault apply named" |
-| A failed download is told first | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "a failed download beside a failed upload is told as the upload" |
+| A failed download is told first | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "a failed upload is told before a failed download" |
 | Only `failure` is read as failed | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "an upload skipped or cancelled is read as failed" |
 | Whether the Engine started is kept | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "a failed upload drops whether the Engine started" |
 | Both uploads are read | `tests/test_steps.py::Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault`, `harness/outcome.py`; mutant: "the applied upload is not read" |
+| The outcome step is handed each upload's outcome | `tests/test_tools.py::Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome`, `.github/workflows/run-jobs.yml`; mutant: "the outcome step is handed nothing of the applied upload" |

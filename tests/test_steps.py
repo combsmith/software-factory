@@ -1460,7 +1460,7 @@ class Apply(unittest.TestCase):
                 for folder in ("nothing", "another"):
                     self.assertEqual(said(folder, downloads), ((1, "apply_failed\n"), apply_failed))
 
-    def test_a_failed_upload_names_the_environment_where_apply_named_no_fault(self):  # decision 2242
+    def test_a_failed_upload_names_the_environment_where_apply_named_no_fault(self):  # decision 2251
         fine = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": None, "reason": None,
                 "engine_started": True}
         item = dict(fine, outcome="item", reason="uncovered")
