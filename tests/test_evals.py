@@ -3175,10 +3175,13 @@ class EvalJob(unittest.TestCase):
         self.assertEqual((held["category"], held["severity_if_violated"]), ("functional", "blocking"))
         self.assertNotIn("applies_when", held)
         self.assertEqual(held["evidence"], "The diff, and the tests in the head that read what it changes.")
+        self.assertEqual(held["statement"], "No test the head holds, in or outside the diff, fails because of the change: "
+                                            "a test that reads what the change alters still holds of it.")
         prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
-        self.assertIn("A test the head holds that the change leaves failing, whatever file the change is in, falls under "
-                      "the criterion on the head's tests; a logic error, or new behaviour with no test, falls under the one "
-                      "on logic.", prompt)
+        self.assertIn("falls under the criterion on logic, even where a test the head holds fails because of it: one fault, "
+                      "one Finding", prompt)
+        self.assertIn("A test the head holds that the change leaves failing any other way, whatever file the change is in, "
+                      "falls under the criterion on tests the head already holds: a fixture,", prompt)
 
     def test_the_review_is_told_to_rule_on_each_finding_it_is_shown(self):  # issue 856
         # What the reviewer is told of the Findings it raised before: their texts are data, each is ruled once,

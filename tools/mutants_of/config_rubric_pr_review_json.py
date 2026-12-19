@@ -14,4 +14,7 @@ MUTANTS = [
      ("tests.test_evals.EvalJob.test_a_change_that_leaves_a_test_failing_is_blocking_on_any_path",)),
     ("a change that breaks a test is judged on test results no Task holds", 'config/rubric-pr-review.json', '"The diff, and the tests in the head that read what it changes."', '"The diff, and the test results."',
      ("tests.test_evals.EvalJob.test_a_change_that_leaves_a_test_failing_is_blocking_on_any_path",)),
+    ("a change that breaks a test outside the diff is not judged", 'config/rubric-pr-review.json',
+     'No test the head holds, in or outside the diff, fails', 'No test in the diff fails',
+     ("tests.test_evals.EvalJob.test_a_change_that_leaves_a_test_failing_is_blocking_on_any_path",)),
 ]

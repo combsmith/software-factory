@@ -31,6 +31,11 @@
       "a rule naming a test that does not exist, or that would not fail if the rule were broken",
       "a rule held by a file merely existing",
       "a rule that stopped waiting with no check named"
+    ],
+    "PR-6": [
+      "a fixture, schema, config or document an existing test reads, changed so the test no longer holds",
+      "a test in the diff changed so it fails on the head",
+      "a name, path or output an existing test depends on, renamed or removed"
     ]
   }
 }
