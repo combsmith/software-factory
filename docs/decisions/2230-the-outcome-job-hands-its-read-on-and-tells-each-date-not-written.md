@@ -8,15 +8,15 @@ Status: accepted. 2026-12-19, the Solution Architect; issue 2004. Extends decisi
 |---|---|
 | The handoff | `derived` of `controller/outcome_job.py` hands what `controller/outcome_reads.py` read on as one `outcome-handoff/1`: each date read whole with its lines, and each date skipped with its one code. What fails the schema is refused there. |
 | The person | A date `past_bound` on its day 76 to 89, in `ready`'s measure, is told `past_bound_expiring`: `controller/days.py` `expiring`. |
-| The handing | `handed` gives `publish` the handoff's own stage, moment and whole dates. A handoff outside its schema, or naming a date twice, is refused whole, so nothing of it is sent. |
-| The writer | `controller/publish.py` stays the one writer of the view's files: the join sends nothing itself. |
-| What is told | `told` gives `DATE code` for each date not written, oldest first: the read's code, `refused` where `days.files` refused the date, or the port's code. A file created or already there tells nothing. |
+| The handing | `handed` gives `publish` the handoff's stage, moment and whole dates. One outside its schema, naming a date twice or no date, with a date not due, or made after the publisher's clock, is refused whole, textless. |
+| The writer | `controller/publish.py` stays the view's one writer: the join sends nothing. |
+| What is told | `told` checks the handoff again, then gives `DATE code` for each date not written, oldest first: the read's code, `refused` where `days.files` refused the date, or the port's code. A file created or already there tells nothing. |
 
 Limits: the job's entry, its mints, its two workflows and the view App's need wait on issue 1686, the Maintainer's control room and App; until then no code is printed and `past_bound_expiring` calls no one. `refused` is one code for any line `days.files` refuses. The reads and the write are owed their tokens in `tests/test_token_needs.py`. Only the `close` stage is handed.
 
 ## Why
 
-The read and the write run under different tokens, the Controller's reads and the view App's write (decision 1687), so what passes between them is a message, and a message has a schema (decision 0004). A handoff checked again where it is used cannot carry a fault's text into a file or a line. Keeping `publish` the one writer leaves `tools/check_writes.py` as it is. A date past the bound before day 76 has days left for a later walk to read it; from day 76 a person is called while its Runs still stand (decision 2033).
+The read and the write run under different tokens, the Controller's reads and the view App's write (decision 1687), so what passes between them is a message, and a message has a schema (decision 0004). A handoff checked again where it is used carries no fault's text into a file or line. Keeping `publish` the one writer leaves `tools/check_writes.py` as it is. Before day 76 a later walk can still read a date past the bound; from day 76 a person is called while its Runs stand (decision 2033).
 
 ## Boundaries
 
@@ -27,4 +27,5 @@ The read and the write run under different tokens, the Controller's reads and th
 | Each date not written tells one code, a file written none | `tests/test_outcome_job.py::OutcomeJob.test_each_date_not_written_tells_one_code_and_a_file_written_none`, `controller/outcome_job.py`; mutant: "a file created or already there tells a code" |
 | A refused date tells its own code | `tests/test_outcome_job.py::OutcomeJob.test_a_refused_date_tells_its_own_code`, `controller/outcome_job.py`; mutant: "a refused date tells nothing" |
 | A handoff outside its schema sends nothing | `tests/test_outcome_job.py::OutcomeJob.test_a_handoff_outside_its_schema_or_naming_a_date_twice_sends_nothing`, `controller/outcome_job.py`; mutant: "a handoff outside its schema is handed on" |
+| A handoff with a date not due, or made later than it is handed, sends nothing | `tests/test_outcome_job.py::OutcomeJob.test_the_files_are_sent_at_the_reads_moment_and_stage`, `controller/outcome_job.py`; mutant: "a handoff with a date not due at its moment is handed on" |
 | The files are sent at the read's moment and stage | `tests/test_outcome_job.py::OutcomeJob.test_the_files_are_sent_at_the_reads_moment_and_stage`, `controller/outcome_job.py`; mutant: "the files are sent at another moment than the read's" |

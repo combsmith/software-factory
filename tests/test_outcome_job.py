@@ -20,9 +20,9 @@ from tests.test_publish import Hub
 PATH = "view/outcomes/%s.jsonl"
 
 
-def sent(hub: Hub, document: dict) -> tuple:
-    """`publish`'s `(sent, refused)` of what the join hands it."""
-    return publish.publish(hub, CONTROL_ROOM, HISTORY, *outcome_job.handed(document))
+def sent(hub: Hub, document: dict, clock: str = None) -> tuple:
+    """`publish`'s `(sent, refused)` of what the join hands it at `clock`, by default the moment it was made."""
+    return publish.publish(hub, CONTROL_ROOM, HISTORY, *outcome_job.handed(document, clock or document.get("now", NOW)))
 
 
 def derived(reads: Reads, first=FIRST, last=FOURTH, now=NOW) -> dict:
@@ -88,6 +88,7 @@ class OutcomeJob(unittest.TestCase):
         for change in (lambda d: d["skipped"].append({"date": THIRD, "code": SECRET}),
                        lambda d: d["skipped"].append({"date": FIRST, "code": "unanswered"}),
                        lambda d: d["days"].append({"date": SECOND, "lines": []}),
+                       lambda d: d["skipped"].append({"date": "2026-02-31", "code": "unanswered"}),
                        lambda d: d.update(stage="later"), lambda d: d.pop("now"),
                        lambda d: d["days"][0]["lines"][0].update(item="a path")):
             wrong = copy.deepcopy(document)
@@ -96,9 +97,13 @@ class OutcomeJob(unittest.TestCase):
         for wrong in broken:
             with self.subTest(wrong=wrong["skipped"]):
                 hub = Hub()
-                with self.assertRaises(Refused):
+                with self.assertRaises(Refused) as refusal:
                     sent(hub, wrong)
                 self.assertEqual(hub.sent, [])
+                self.assertNotIn(SECRET, str(refusal.exception))
+        with self.assertRaises(Refused) as refusal:
+            outcome_job.told(broken[0], {}, [])
+        self.assertNotIn(SECRET, str(refusal.exception))
         hub = Hub()
         self.assertEqual(len(sent(hub, document)[0]), 2)
         # What the read hands on is held to the schema too: a code the read never says is refused there.
@@ -109,12 +114,18 @@ class OutcomeJob(unittest.TestCase):
 
     def test_the_files_are_sent_at_the_reads_moment_and_stage(self):
         document = derived(Reads({FIRST: []}), last=FIRST)
-        self.assertEqual(outcome_job.handed(document), ("close", NOW, {FIRST: ([], True)}))
-        # A handoff of a moment before its date was due sends nothing, whenever it is sent.
-        early = dict(document, now="2026-12-03T05:59:59Z")
-        hub = Hub()
-        self.assertEqual(sent(hub, early), ({}, []))
-        self.assertEqual(hub.sent, [])
+        self.assertEqual(outcome_job.handed(document, NOW), ("close", NOW, {FIRST: ([], True)}))
+        self.assertEqual(outcome_job.handed(document, "2026-12-07T09:00:00Z")[1], NOW)
+        # A handoff made later than the clock it is handed at, or holding a date not due or past the horizon at its own
+        # moment, is refused whole: none of its dates is sent, and none is left untold.
+        for wrong, clock in ((document, "2026-12-06T08:59:59Z"), (document, "a moment"),
+                             (dict(document, now="2026-12-03T05:59:59Z"), NOW),
+                             (dict(document, days=[{"date": "2026-08-01", "lines": []}]), NOW)):
+            with self.subTest(made=wrong["now"], clock=clock, days=wrong["days"]):
+                hub = Hub()
+                with self.assertRaises(Refused):
+                    sent(hub, wrong, clock)
+                self.assertEqual(hub.sent, [])
 
     def test_the_example_is_a_handoff_as_the_join_makes_one(self):
         example = json.loads((ROOT / "examples" / "outcome-handoff.json").read_text(encoding="utf-8"))

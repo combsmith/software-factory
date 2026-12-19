@@ -387,8 +387,9 @@ STEPS = {
                  lambda: pass_main.wanted({"app": APPS["apps"]["controller"], "needs": APPS["needs"]}), {}),
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
-    # The view's dated files, read and written: no App mints either yet, so both are owed (issue 1686).
-    "the view's files": ((("controller.outcome_job", "derived"), ("controller.publish", "publish")), lambda: {}, {}),
+    # The outcome read and the view's dated files: no App mints either yet, so both are owed (issue 1686).
+    "the outcome read": (("controller.outcome_job", "derived"), lambda: {}, {}),
+    "the view's files": (("controller.publish", "publish"), lambda: {}, {}),
 }
 # The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.
 APPROVING_OWED = {
@@ -404,7 +405,7 @@ REACH_OWED = "all"
 # yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
 OWED = {"an issue's apply": {"actions", "actions_variables", "administration", "checks", "contents", "deployments",
                              "issues", "metadata", "pull_requests", "statuses"},
-        "the view's files": {"actions", "checks", "contents", "pull_requests"}}
+        "the outcome read": {"actions", "checks", "contents", "pull_requests"}, "the view's files": {"contents"}}
 
 
 def short(held: dict, leaf: str) -> set:

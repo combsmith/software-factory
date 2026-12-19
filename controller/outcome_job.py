@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from adapters import view
 from controller import days, outcome_reads
-from controller.shared import Refused, checked
+from controller.shared import Refused, checked, errors, seconds
 
 SCHEMA = "outcome-handoff/1"
 EXPIRING, REFUSED = "past_bound_expiring", "refused"
@@ -24,20 +24,35 @@ def derived(transport, repo: str, branch: str, workflows: list, dispatcher: tupl
                     "skipped": [{"date": date, "code": said[date]} for date in sorted(said)]}, "outcome-handoff")
 
 
-def handed(document: dict) -> tuple:
-    """`(stage, now, read)` for `publish`, the one writer of the view's files: the dates `document` read whole, at its
-    own stage and moment. A document outside its schema, or naming a date twice, is refused whole."""
-    checked(document, "outcome-handoff")
-    dates = [day["date"] for day in document["days"]] + [skip["date"] for skip in document["skipped"]]
+def _held(document: dict) -> dict:
+    """`document`, if it is an `outcome-handoff/1`; else refused, keeping none of its text."""
+    if errors(document, "outcome-handoff"):
+        raise Refused("outcome-handoff: outside its schema")
+    return document
+
+
+def handed(document: dict, now: str) -> tuple:
+    """`(stage, now, read)` for `publish`: `document`'s whole dates at its own stage and moment. Refused whole: outside
+    its schema, naming a date twice or no date, a date not due, or made later than `now`, the publisher's clock."""
+    stage, made = _held(document)["stage"], document["now"]
+    whole = [day["date"] for day in document["days"]]
+    dates = whole + [skip["date"] for skip in document["skipped"]]
     if len(set(dates)) != len(dates):
         raise Refused("outcome-handoff: a date is given twice")
-    return document["stage"], document["now"], {day["date"]: (day["lines"], True) for day in document["days"]}
+    for date in dates:
+        days.path(stage, date)      # refuses what is no date
+    if any(days.due(stage, made, date, date) != [date] for date in whole):
+        raise Refused("outcome-handoff: a date not due at its moment")
+    later = seconds(now, made)
+    if later is None or later < 0:
+        raise Refused("outcome-handoff: made later than it is handed")
+    return stage, made, {day["date"]: (day["lines"], True) for day in document["days"]}
 
 
 def told(document: dict, sent: dict, refused: list) -> list:
     """`DATE code` for each date not written, oldest first: skipped by the read, refused by `days.files`, or failed at
     the port. A file created or already there tells nothing; no line holds a fault's text."""
-    found = {skip["date"]: skip["code"] for skip in document["skipped"]}
+    found = {skip["date"]: skip["code"] for skip in _held(document)["skipped"]}
     found.update(dict.fromkeys(refused, REFUSED))
     for path, (state, code) in sent.items():
         if state == view.FAILED:
