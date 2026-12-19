@@ -1,11 +1,11 @@
 """What of the head a change reaches, for a reader to read beside the diff (issue 2310; issue 2295, part 1).
 
-`select(head, diff, room, bodies)` names, in a fixed order, the test classes, mutant entries and checks of the head
-unpacked at `head` that name a path the diff changes or a name it touches: test classes first, those a touched
-target's mutants name among them, then the mutant entries, then the checks. An entry is a pointer: path, line span,
-kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits `room`, as the Task
-carries it, or dropped whole and named. Each file is read by its name, through no link, under `head`, and parsed,
-never imported or run (decision 0138). `text` makes the Task's text `reach:<content id>`, `outside` like the diff.
+`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or reaches,
+by its rule copied, not imported; then the mutant entries of each changed target, read by tools/check_decisions.py's
+`data`; then each check's statements naming a changed path. An entry is a pointer: path, line span, kind and what
+matched; with `bodies`, its lines too, numbered. It is kept whole while it fits `room`, as the Task carries it; the
+files of those dropped are named, GROUPS of a kind, then counted. Each file is read by its name, through no link,
+within harness/structure.py's bounds, and parsed, never imported or run (decision 0138).
 """
 from __future__ import annotations
 
@@ -13,20 +13,21 @@ import ast
 import os
 import re
 
-from harness import task
+from harness import structure, task
+from tools import check_decisions
 
 # The kinds of entry, in the order they are named.
 KINDS = ("test", "mutant", "check")
 # A file of the head, opened by its one name through no link, and never waited on, as harness/head.py opens a folder.
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 FOLDER = FILE | os.O_DIRECTORY
-DEFINES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-SOURCE = 8 * 1024 * 1024   # bytes a file read may hold: this repo's largest is under 2 MiB
-BUILT = 1 << 22            # items and characters the names a file of mutants binds may build, all told
-COMMON = "tools.mutants_of.common"
-# The names of the files read in each folder: plain ones alone, so that no name the head chose can forge a line.
-TESTS, MUTANTS, CHECKS = (re.compile(r"test_\w+\.py", re.A), re.compile(r"\w+\.py", re.A),
-                          re.compile(r"check_\w+\.py", re.A))
+GROUPS = 20     # files named of each kind whose entries are dropped; the rest are counted
+SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")     # tools/verify.py's, which reach_run runs not
+# A name the head chose is read only when plain, so that none can forge a line a reader is given.
+PLAIN, MUTANTS = re.compile(r"[\w.-]+", re.A), re.compile(r"[a-z_][a-z0-9_]*\.py")
+# A line as ast.parse counts one, once a carriage return is a newline: a form feed or a separator ends none.
+LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
+NOT_DATA = (check_decisions.NotData, SyntaxError, ValueError, RecursionError, MemoryError)
 
 
 def _open(at: int, parts: list, flags: int):
@@ -39,78 +40,115 @@ def _open(at: int, parts: list, flags: int):
             at = os.open(part, FOLDER, dir_fd=at)
             opened.append(at)
         return os.open(parts[-1], flags, dir_fd=at)
-    except OSError:
+    except (OSError, ValueError):
         return None
     finally:
         for fd in opened:
             os.close(fd)
 
 
-def _read(root: int, path: str):
-    """The text of the file `path` of the head, or None where it cannot be read whole, or is not UTF-8. The head as
-    harness/head.py unpacks it holds regular files and folders alone; a folder cannot be read."""
-    fd = _open(root, path.split("/"), FILE)
+def _read(head: dict, path: str, most: int):
+    """The bytes of the regular file `path` of the head, or None past `most` or the bytes left, charged to the head."""
+    fd = _open(head["root"], path.split("/"), FILE)
     if fd is None:
         return None
     try:
+        if not os.path.isfile(fd):
+            return None
         chunks, size = [], 0
-        while size <= SOURCE:
+        while size <= min(most, head["bytes"]):
             chunk = os.read(fd, 1 << 16)
             if not chunk:
-                return b"".join(chunks).decode("utf-8")
+                head["bytes"] -= size
+                return b"".join(chunks)
             chunks.append(chunk)
             size += len(chunk)
         return None
-    except (OSError, UnicodeDecodeError):
+    except OSError:
         return None
     finally:
         os.close(fd)
 
 
-def _names(root: int, folder: str, plain) -> list:
-    """The names in the head's folder `folder` that `plain` matches whole, sorted; none where it is no folder."""
-    fd = _open(root, folder.split("/"), FOLDER)
+def _listed(head: dict, parts: list) -> list:
+    """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none."""
+    fd = _open(head["root"], parts, FOLDER) if parts else os.dup(head["root"])
     if fd is None:
         return []
     try:
-        return sorted(name for name in os.listdir(fd) if plain.fullmatch(name))
+        with os.scandir(fd) as entries:
+            return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in entries if PLAIN.fullmatch(e.name)
+                          and (e.is_dir(follow_symlinks=False) or e.is_file(follow_symlinks=False)))
     except OSError:
         return []
     finally:
         os.close(fd)
 
 
-def _parsed(root: int, path: str) -> tuple:
-    """(the head's file `path` parsed, its lines), or (None, []) where it cannot be read or parsed."""
-    source = _read(root, path)
+def _files(head: dict) -> list:
+    """The head's Python files, sorted: at most harness/structure.py's FILES."""
+    found, todo = [], [[]]
+    while todo and len(found) <= structure.FILES:
+        folder = todo.pop()
+        for name, inner in _listed(head, folder):
+            if inner:
+                todo.append(folder + [name])
+            elif name.endswith(".py"):
+                found.append("/".join(folder + [name]))
+    return sorted(found)[:structure.FILES]
+
+
+def _parsed(head: dict, path: str) -> tuple:
+    """(the head's file `path` parsed, its lines), or (None, []); within the tokens left, charged to the head."""
+    raw = _read(head, path, structure.FILE_BYTES)
     try:
-        return ast.parse(source), source.splitlines(True)
-    except (SyntaxError, ValueError, RecursionError, MemoryError, TypeError):     # TypeError: no file
+        source = raw.decode("utf-8")
+        tree, tokens = structure._parse(source, min(structure.FILE_TOKENS, head["tokens"]))
+    except (AttributeError, UnicodeDecodeError):    # AttributeError: no file
         return None, []
+    except structure.Unparsed as err:
+        head["tokens"] -= err.tokens
+        return None, []
+    head["tokens"] -= tokens
+    return tree, LINE.findall(source.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def _top(text: str) -> bool:
+    """Whether the line `text` holds code at column 0, as tools/hunks.py reads one."""
+    code = text.lstrip(" \t\f")
+    return code[:1] not in ("", "#") and not text[:len(text) - len(code)].rsplit("\f", 1)[-1]
 
 
 def touched(diff: str) -> dict:
-    """{each path the diff changes: the head's lines it touches}, counted as harness/task.py numbers a diff. A removed
-    line touches the head's line it falls before. A path git quotes, or with a control character, is left out."""
-    found, path, base, old, new, line = {}, None, None, 0, 0, 0
-    for row in task.ROW.findall(diff):
+    """{each path the diff changes: the head's lines it touches}, read as harness/task.py numbers a diff, the lines
+    tools/hunks.py finds in the same change as `-U0`. A path git quotes, or with a control character, is left out."""
+    found, path, base, old, new, line, run = {None: set()}, None, None, 0, 0, 0, None
+    for row in task.ROW.findall(diff) + [""]:
         mark = row[:1]
         if mark == "\\":
             continue
-        if mark == "-" and old > 0:
-            old -= 1
-            found[path].add(line)
+        if mark in ("-", "+") and (old if mark == "-" else new) > 0:
+            run = run or [line, 0, 0]      # where a run of changes starts in the head; the lines it removes, adds
+            run[2 if mark == "+" else 1] += 1
+            if mark == "-":
+                old -= 1
+                found[path] |= {0} if any(_top(part) for part in row[1:].split("\r")) else set()
+            else:
+                line, new = line + 1, new - 1
             continue
-        context = mark in (" ", "\r", "\n")
-        if (mark == "+" and new > 0) or (context and old > 0 and new > 0):
-            if mark == "+":
-                found[path].add(line)
-            line, new, old = line + 1, new - 1, old - context
+        if run:
+            start, removed, added = run
+            found[path] |= set(range(start - 1, start + added + 1) if removed and added else
+                               range(start, start + added) if added else (start - 1, start))
+            run = None
+        if mark in (" ", "\r", "\n") and old > 0 and new > 0:
+            line, old, new = line + 1, old - 1, new - 1
             continue
-        header = task.HUNK.match(row) if path is not None else None
+        header = task.HUNK.match(row)
         old, new = (int(header.group(1) or 1), int(header.group(3) or 1)) if header else (0, 0)
-        line = int(header.group(2)) if header else 0
+        line = int(header.group(2)) + (new == 0) if header else 0     # a hunk adding nothing starts before its line
         name = row[6:].rstrip("\n")
+        name = name[:-1] if name.endswith("\t") else name     # git ends a name holding a space with a tab
         if header:
             continue
         if row.startswith("diff --git "):
@@ -121,143 +159,194 @@ def touched(diff: str) -> dict:
             path = name
         elif row.startswith("+++ /dev/null") and base is not None:
             path = base
-        if path is not None:
-            found.setdefault(path, set())
+        found.setdefault(path, set())
+    del found[None]
     return {path: frozenset(lines) for path, lines in found.items()}
 
 
-def _defined(tree, lines: frozenset) -> set:
-    """The names of what `tree` defines or assigns at its top level across any of `lines`, its classes' and functions'
-    own at any depth."""
-    names = set()
+# From here to _defines, tools/reach_run.py's rule, copied and not imported, as harness/structure.py's is (record 1756).
+def module_of(rel: str) -> str:
+    name = rel[:-3].replace("/", ".")
+    return name[:-len(".__init__")] if name.endswith(".__init__") else name
+
+
+def imports(tree, rel: str) -> dict:
+    """{the name an import in `tree` binds: each module any scope binds it to}, relative ones read from `rel`."""
+    package = module_of(rel) if rel.endswith("/__init__.py") else rel.rpartition("/")[0].replace("/", ".")
+    each = {}
     for node in ast.walk(tree):
-        if isinstance(node, DEFINES) or isinstance(node, ast.Assign) and node in tree.body:
-            if any(node.lineno <= at <= node.end_lineno for at in lines):
-                names |= {node.name} if isinstance(node, DEFINES) else \
-                    {target.id for target in node.targets if isinstance(target, ast.Name)}
-    return names
-
-
-def _module(path: str) -> str:
-    return path[:-3].replace("/", ".") if path.endswith(".py") else ""
-
-
-def _imports(tree) -> set:
-    found = set()
-    for node in tree.body:
         if isinstance(node, ast.Import):
-            found |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            found |= {node.module} | {node.module + "." + alias.name for alias in node.names}
+            for alias in node.names:
+                each.setdefault(alias.asname or alias.name.split(".")[0], set()).add(
+                    alias.name if alias.asname else alias.name.split(".")[0])
+                each.setdefault(alias.name, set()).add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            parts = package.split(".") if package else []
+            if node.level > len(parts):
+                continue
+            stem = parts[:len(parts) - node.level + 1] if node.level else []
+            base = ".".join(stem + ([node.module] if node.module else []))
+            for alias in node.names:
+                each.setdefault(alias.asname or alias.name, set()).add(base + "." + alias.name)
+    return each
+
+
+def _prefixes(dotted: str) -> list:
+    parts = dotted.split(".")
+    return [".".join(parts[:end]) for end in range(len(parts), 0, -1)]
+
+
+def _strings(tree) -> set:
+    return {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+
+
+def _names_a_file(strings: set, paths: tuple):
+    """The first of `paths` `strings` name: whole, by its end, or by its last part, a Python file's beside each of
+    its folders; or None."""
+    pieces = {piece for text in strings for piece in text.split("/")}
+    for rel in paths:
+        folders, _, last = rel.rpartition("/")
+        if any(text == rel or text.endswith("/" + rel) for text in strings) \
+                or not rel.endswith(".py") and last in strings \
+                or rel.endswith(".py") and folders and last in pieces and all(p in pieces for p in folders.split("/")):
+            return rel
+    return None
+
+
+def reached(trees: dict, changed: tuple) -> set:
+    """The modules of `changed`, or importing one at any remove, or naming a changed file of data, among `trees`;
+    a test module carries reach by its imports alone."""
+    importers, found = {}, set()
+    todo = [module_of(rel) for rel in changed if rel.endswith(".py")]
+    files = tuple(rel for rel in changed if not rel.endswith(".py"))
+    for rel, tree in trees.items():
+        for named in set().union(*imports(tree, rel).values()):
+            for prefix in _prefixes(named):
+                importers.setdefault(prefix, set()).add(module_of(rel))
+        if not _test(rel) and files and _names_a_file(_strings(tree), files):
+            todo.append(module_of(rel))
+    while todo:
+        name = todo.pop()
+        if name not in found:
+            found.add(name)
+            todo.extend(importers.get(name, ()))
     return found
 
 
-def _said(node) -> tuple:
-    """(the names `node` reads, the strings it holds)."""
-    names, strings = set(), []
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Name):
-            names.add(sub.id)
-        elif isinstance(sub, ast.Attribute):
-            names.add(sub.attr)
-        elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-            strings.append(sub.value)
-    return names, strings
+def _chain(node) -> str:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return ".".join([node.id] + parts[::-1]) if isinstance(node, ast.Name) else ""
 
 
-def _matched(node, paths: list, names: dict, imported: set):
-    """The first changed path a string of `node` holds, else the first changed name it reads of a module `imported`."""
-    read, strings = _said(node)
-    for path in paths:
-        if any(path in string for string in strings):
-            return path
-    for name in sorted(names):
-        if name in read and names[name] & imported:
-            return name
-    return None
+def _reaches(node, names: set, modules: set, data: tuple):
+    """What `node` uses of `names`, a chain into `modules`, a string or an import naming one, or a changed file."""
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Name) and inner.id in names:
+            return inner.id
+        chain = _chain(inner) if isinstance(inner, ast.Attribute) else ""
+        if chain and any(p in modules for p in _prefixes(chain)):
+            return chain
+        if isinstance(inner, ast.Constant) and inner.value in modules:
+            return inner.value
+        if isinstance(inner, (ast.Import, ast.ImportFrom)):
+            for module in (p for m in imports(inner, "").values() for each in m for p in _prefixes(each)):
+                if module in modules:
+                    return module
+    return _names_a_file(_strings(node), data) if data else None
+
+
+def _defines(node) -> set:
+    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+        return {node.name}
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+    return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
+
+
+def _test(rel: str) -> bool:
+    return rel.startswith("tests/") and rel.rpartition("/")[2].startswith("test")
+
+
+def _start(node) -> int:
+    """The first line of `node`, its decorators' among them."""
+    return min([node.lineno] + [above.lineno for above in getattr(node, "decorator_list", ())])
 
 
 def _entry(path: str, node, kind: str, matched: str, lines: list) -> dict:
-    return {"path": path, "start": node.lineno, "end": node.end_lineno, "kind": kind, "matched": matched,
-            "body": "".join(lines[node.lineno - 1:node.end_lineno])}
+    return {"path": path, "start": _start(node), "end": node.end_lineno, "kind": kind, "matched": matched,
+            "body": "".join(lines[_start(node) - 1:node.end_lineno])}
 
 
-def _value(node, bound: dict, built: list):
-    """What `node` is, read as data: a text, a tuple of them, a name `bound` binds, or two of these added; None for
-    anything else, or once all a file builds passes BUILT."""
-    if isinstance(node, ast.Constant):
-        return node.value if isinstance(node.value, str) else None
-    if isinstance(node, ast.Name):
-        return bound.get(node.id)
-    if isinstance(node, (ast.Tuple, ast.List)):
-        items = tuple(_value(item, bound, built) for item in node.elts)
-        return None if None in items else items
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left, right = _value(node.left, bound, built), _value(node.right, bound, built)
-        if type(left) is not type(right) or left is None:
-            return None
-        built[0] += len(left) + len(right)
-        return left + right if built[0] <= BUILT else None
-    return None
-
-
-def _bound(tree, common: dict, built: list) -> dict:
-    """The names a file of mutants binds at its top level, and those it imports from common.py, as data."""
-    bound = {}
-    for node in tree.body if tree else ():
-        if isinstance(node, ast.ImportFrom) and node.module == COMMON and not node.level:
-            bound.update({alias.name: common.get(alias.name) for alias in node.names if alias.asname is None})
-        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            bound[node.targets[0].id] = _value(node.value, bound, built)
-    return bound
-
-
-def _mutants(root: int, paths: list) -> tuple:
-    """(each mutant entry of a changed target, the test classes its tests name {(module, class): target})."""
-    entries, named = [], {}
-    common = _bound(_parsed(root, "tools/mutants_of/common.py")[0], {}, [0])
-    files = ["tools/mutants_of/" + name for name in _names(root, "tools/mutants_of", MUTANTS) if name != "common.py"]
-    for path in ["tools/mutants.py"] + files:
-        tree, lines = _parsed(root, path)
-        bound, built = _bound(tree, common, [0]), [0]     # what the names build, and then what the entries do
-        for node in ast.walk(tree) if tree else ():
-            if not isinstance(node, ast.Tuple) or len(node.elts) < 4:
-                continue
-            target = _value(node.elts[1], bound, built)
-            if target not in paths:
-                continue
-            entries.append(_entry(path, node, "mutant", target, lines))
-            tests = _value(node.elts[4], bound, built) if len(node.elts) > 4 else None
-            for test in tests if isinstance(tests, tuple) else ():
-                parts = test.split(".")
-                if len(parts) > 2 and parts[0] == "tests":
-                    named.setdefault(("tests/%s.py" % parts[1], parts[2]), target)
-    return entries, named
-
-
-def _tests(root: int, paths: list, names: dict, named: dict) -> list:
-    entries = []
-    for name in _names(root, "tests", TESTS):
-        path = "tests/" + name
-        tree, lines = _parsed(root, path)
-        imported = _imports(tree) if tree else set()
-        for node in tree.body if tree else ():
-            if isinstance(node, ast.ClassDef):
-                matched = named.get((path, node.name)) or _matched(node, paths, names, imported)
-                if matched:
-                    entries.append(_entry(path, node, "test", matched, lines))
+def _tests(parsed: dict, changed: dict) -> list:
+    """The classes of each test module that tools/reach_run.py runs first, as edited, or as reaching a change."""
+    trees = {rel: tree for rel, (tree, _) in parsed.items() if tree is not None}
+    modules, data, entries = reached(trees, tuple(sorted(changed))), tuple(sorted(changed)), []
+    for rel in sorted(rel for rel in trees if _test(rel) and module_of(rel).rpartition(".")[2] not in SLOW):
+        tree, lines = parsed[rel]
+        classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+        spans = {node: set(range(_start(node), node.end_lineno + 1)) for node in classes}
+        edited = changed.get(rel, frozenset())
+        whole = rel in changed and (not edited or any(all(at not in span for span in spans.values()) for at in edited))
+        edits = {node.name for node in classes if rel in changed and (whole or spans[node] & edited)}
+        names = {name for name, named in imports(tree, rel).items()
+                 if any(p in modules for m in named for p in _prefixes(m))}
+        helpers, grown = set(edits), True
+        while grown:
+            more = {name for node in tree.body if _defines(node) - helpers
+                    and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
+            grown, helpers = bool(more), helpers | more
+        for node in classes:
+            matched = "edited" if node.name in edits else _reaches(node, names | helpers, modules, data)
+            if matched:
+                entries.append(_entry(rel, node, "test", matched, lines))
     return entries
 
 
-def _checks(root: int, paths: list) -> list:
+def _target(mutant):
+    return mutant[1] if isinstance(mutant, tuple) and len(mutant) > 1 and isinstance(mutant[1], str) else None
+
+
+def _mutants(head: dict, paths: tuple) -> list:
+    """Each mutant entry of a changed target, as the runner reads its file; spanning its own lines where its
+    description is written out, else its list's."""
+    entries, folder = [], ["tools", "mutants_of"]
+    try:
+        common = check_decisions.data(_read(head, "tools/mutants_of/common.py", check_decisions.DATA_BYTES) or b"")
+    except NOT_DATA:
+        common = {}
+    for name, _ in _listed(head, folder):
+        rel = "tools/mutants_of/" + name
+        if not MUTANTS.fullmatch(name) or name in ("common.py", "__init__.py"):
+            continue
+        raw = _read(head, rel, structure.FILE_BYTES)     # data() holds it to its own bound
+        tree, lines = _parsed(head, rel) if raw is not None else (None, [])
+        try:
+            mutants = check_decisions.data(raw, common).get("MUTANTS") if tree is not None else None
+        except NOT_DATA:
+            mutants = None
+        if not isinstance(mutants, list) or not any(_target(mutant) in paths for mutant in mutants):
+            continue
+        written = {node.elts[0].value: node for node in ast.walk(tree) if isinstance(node, ast.Tuple) and node.elts
+                   and isinstance(node.elts[0], ast.Constant) and isinstance(node.elts[0].value, str)}
+        whole = next((node for node in tree.body if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "MUTANTS" for target in node.targets)), tree.body[-1])
+        for mutant in mutants:
+            if _target(mutant) in paths:
+                entries.append(_entry(rel, written.get(mutant[0], whole), "mutant", mutant[1], lines))
+    return entries
+
+
+def _checks(parsed: dict, paths: tuple) -> list:
     entries = []
-    for name in _names(root, "tools", CHECKS):
-        path = "tools/" + name
-        tree, lines = _parsed(root, path)
-        for node in tree.body if tree else ():
-            matched = _matched(node, paths, {}, set())
-            if matched:
-                entries.append(_entry(path, node, "check", matched, lines))
+    for rel in sorted(parsed):
+        tree, lines = parsed[rel]
+        if tree is not None and rel.startswith("tools/check_") and "/" not in rel[len("tools/"):]:
+            for node in tree.body:
+                matched = _names_a_file(_strings(node), paths)
+                if matched:
+                    entries.append(_entry(rel, node, "check", matched, lines))
     return entries
 
 
@@ -267,43 +356,50 @@ def pointer(entry: dict) -> str:
 
 def shown(entry: dict) -> str:
     """The entry as a reader is given it: its pointer, then each of its lines numbered, where it carries them."""
-    lines = entry.get("body", "").splitlines(True)
     return pointer(entry) + "".join("%d%s%s" % (entry["start"] + at, task.SEPARATOR, line)
-                                    for at, line in enumerate(lines))
+                                    for at, line in enumerate(LINE.findall(entry.get("body", ""))))
 
 
 def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
-    """(the entries kept, in the fixed order, the most that fit `room`; the entries dropped, named by their pointers).
-    `head` is the folder the head is unpacked to; `diff` the change as git writes it."""
+    """(the entries kept, in the fixed order, the most that fit `room`; the files of those dropped, each with kind,
+    span and count, GROUPS of a kind, then the rest counted). `head` is the unpacked head's folder."""
     changed = touched(diff)
     if not changed:
         return [], []
-    paths = sorted(changed)
-    root = os.open(head, os.O_RDONLY | os.O_DIRECTORY)
+    paths = tuple(sorted(changed))
+    read = {"root": os.open(head, os.O_RDONLY | os.O_DIRECTORY), "bytes": structure.BYTES, "tokens": structure.TOKENS}
     try:
-        names = {}
-        for path in paths:
-            tree = _parsed(root, path)[0] if path.endswith(".py") else None
-            for name in _defined(tree, changed[path]) if tree else ():
-                names.setdefault(name, set()).add(_module(path))
-        mutants, named = _mutants(root, paths)
-        found = _tests(root, paths, names, named) + mutants + _checks(root, paths)
+        parsed = {rel: _parsed(read, rel) for rel in _files(read)}
+        found = _tests(parsed, changed) + _mutants(read, paths) + _checks(parsed, paths)
     finally:
-        os.close(root)
-    kept, dropped = [], []
+        os.close(read["root"])
+    kept, groups = [], {}
     for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), e["path"], e["start"])):
         if not bodies:
             del entry["body"]
         if task.carried(shown(entry)) <= room:
             kept.append(entry)
             room -= task.carried(shown(entry))
-        else:
-            dropped.append({key: entry[key] for key in ("path", "start", "end", "kind", "matched")})
+            continue
+        group = groups.setdefault((entry["kind"], entry["path"]), dict(entry, count=0))
+        group["end"], group["count"] = max(group["end"], entry["end"]), group["count"] + 1
+    dropped = []
+    for kind in KINDS:
+        files = [{key: group[key] for key in ("kind", "path", "start", "end", "count")}
+                 for (of, _), group in groups.items() if of == kind]
+        dropped += files[:GROUPS] + [{"kind": kind, "more": sum(g["count"] for g in files[GROUPS:]),
+                                      "files": len(files) - GROUPS}] * (len(files) > GROUPS)
     return kept, dropped
 
 
+def named(group: dict) -> str:
+    if "more" in group:
+        return "dropped %d more %s entries in %d files\n" % (group["more"], group["kind"], group["files"])
+    return "dropped %d %s %s:%d-%d\n" % (group["count"], group["kind"], group["path"], group["start"], group["end"])
+
+
 def text(kept: list, dropped: list, content_id: str, source: str) -> dict:
-    """The Task's text of what the change reaches: `outside`, whoever wrote the head, as the diff is; each dropped
-    entry named after those kept."""
-    body = "".join(shown(entry) for entry in kept) + "".join("dropped " + pointer(entry) for entry in dropped)
-    return {"id": "reach:" + content_id.split(":", 1)[1], "trust": "outside", "source": source, "body": body}
+    """The Task's text of what the change reaches: `outside`, whoever wrote the head, as the diff is; the files of
+    the entries dropped named after those kept."""
+    body = "".join(shown(entry) for entry in kept) + "".join(named(group) for group in dropped)
+    return {"id": "reach:" + content_id.partition(":")[2], "trust": "outside", "source": source, "body": body}

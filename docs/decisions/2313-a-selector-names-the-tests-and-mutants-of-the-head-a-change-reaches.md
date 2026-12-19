@@ -1,6 +1,6 @@
 # 2313. A selector names the tests and mutants of the head a change reaches
 
-Status: accepted. 2026-12-19, the Solution Architect, issue 2310 and issue 2295, part 1. Extends decisions 0138 and 0110. The selector has no caller yet; its switch, under decision 0185, comes with the next part.
+Status: accepted. 2026-12-19, the Solution Architect, issue 2310 and issue 2295, part 1. Extends decisions 0138, 0110 and 1756. The selector has no caller yet; its switch comes with the next part.
 
 ## Decision
 
@@ -8,32 +8,33 @@ Status: accepted. 2026-12-19, the Solution Architect, issue 2310 and issue 2295,
 
 | What | Decided |
 |---|---|
-| Selected | Test classes that name a changed path or name, or that a touched target's mutants name; then the mutant entries of each touched target; then the checks naming a changed path. A fixed order |
-| Two forms | Pointers for the review, which reads them with its read tools: path, line span, kind and what matched. Bodies for the advisory readers, behind a flag still to come |
-| Read | Parsed and never imported or run (decision 0138); each file by its name, through no link, under the head |
-| Label | The Task's text `reach:<content id>`, trust class `outside`, as the diff is (decision 0110) |
-| Room | Only the room left of the prompt; an entry that does not fit is dropped whole and named, never a cause of `too_large` |
+| Tests | The classes tools/reach_run.py runs first or reaches: its rule copied, not imported, as decision 1756 copies; held to it by a test |
+| Mutants and checks | Each changed target's mutant entries, read by tools/check_decisions.py's `data`, which the runner reads with; then each check's statements naming a changed path |
+| Lines | The diff's touched lines are those tools/hunks.py finds in the same change as `-U0`, held so by a test; the Task's diff carries context, so hunks.py is not called on it |
+| Two forms | Pointers for the review, which has its read tools; bodies for the advisory readers, behind a flag still to come |
+| Read | Parsed, never imported or run (decision 0138); each file by its plain name through no link, within harness/structure.py's bounds, its tokens and bytes charged to one budget |
+| Label | `reach:<content id>`, trust class `outside`, as the diff is (decision 0110) |
+| Room | Only the room left; an entry that does not fit is dropped whole, never a cause of `too_large`. The files of those dropped are named with kind, span and count, at most 20 of a kind, then counted |
 
 Limits:
-- A name is matched as text, so a test reading another module's name of the same spelling is selected only if it imports the changed module.
-- A mutant whose target or tests are built by code, not data, is not found.
+- A class unittest does not run as a case may be named too, as may a subclass's base; reach_run's narrowing of both is not copied.
+- A mutant entry not written out spans its whole list.
 - A path git quotes is left out.
-- The names of dropped entries are carried beyond the room, as the Task's `omitted` is.
 
 ## Why
 
-The review takes 3 to 9 turns and barely reads the head beyond the diff, so it can miss a test or a mutant the change breaks. The advisory readers, diff-only, missed such breaks in the 12-19 bake-off. Words alone were rejected: the list is what makes the read load-bearing. Bodies for the review were rejected: it has the read tools.
+The review barely reads the head beyond the diff, so it can miss a test or a mutant the change breaks. Reach_run is not imported: it runs tests and reads git, and is no lens input of the review (decision 0046). One rule for the mutant files, as decision 2243 asks, since two readers drift.
 
 ## Boundaries
 
 | Boundary | Check |
 |---|---|
-| A touched target's mutant entries are selected | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_naming_a_changed_path_or_name_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a mutant entry of a touched target is not selected" |
-| A test class reading a changed name is selected only where its module imports the changed one | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_naming_a_changed_path_or_name_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a test class reading a changed name of a module it does not import is selected" |
-| The entries are named in a fixed order | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_naming_a_changed_path_or_name_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "the entries are named in the order they were found" |
-| A removed line touches the head's line it falls before | `tests/test_harness.py::Reach.test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches`, `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_naming_a_changed_path_or_name_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a removed line touches nothing" |
-| A link, or a name stepping out of the head, is never read | `tests/test_harness.py::Reach.test_a_link_or_a_file_outside_the_head_is_never_read`, `harness/reach.py`; mutant: "a link in the head is followed" |
-| An entry over the room is dropped whole | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_named`, `harness/reach.py`; mutant: "an entry over the room is kept" |
-| A dropped entry is named | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_named`, `harness/reach.py`; mutant: "a dropped entry is not named" |
-| The text of what a change reaches is `outside` | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_named`, `harness/reach.py`; mutant: "the text of what a change reaches is a Role's" |
-| A file is read and built only within its bounds | `tests/test_harness.py::Reach.test_a_file_is_read_only_within_its_bounds`, `harness/reach.py`; mutant: "what a file of mutants builds is unbounded" |
+| A changed target's mutant entries are selected | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a mutant entry of a changed target is not selected" |
+| A test class importing a changed module at a remove is selected, as reach_run selects it | `tests/test_harness.py::Reach.test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads`, `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a test module importing a changed module at a remove is not reached" |
+| The lines touched are those hunks.py reads | `tests/test_harness.py::Reach.test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads`, `tests/test_harness.py::Reach.test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches`, `harness/reach.py`; mutant: "a run that only removes touches no line" |
+| The entries are named in a fixed order | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "the entries are named in the order they were found" |
+| A link, a name stepping out of the head, or no regular file is never read | `tests/test_harness.py::Reach.test_a_link_or_a_file_outside_the_head_is_never_read`, `harness/reach.py`; mutant: "a link in the head is followed" |
+| An entry over the room is dropped whole | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_its_file_named`, `harness/reach.py`; mutant: "an entry over the room is kept" |
+| The files dropped are named at most 20 of a kind | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_its_file_named`, `harness/reach.py`; mutant: "each dropped file is named past GROUPS" |
+| The text of what a change reaches is `outside` | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_its_file_named`, `harness/reach.py`; mutant: "the text of what a change reaches is a Role's" |
+| The tokens and bytes read are charged to one budget | `tests/test_harness.py::Reach.test_a_file_is_read_only_within_its_bounds`, `harness/reach.py`; mutant: "the tokens parsed are not charged to the head" |
