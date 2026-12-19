@@ -11,6 +11,7 @@ PAST_READ = ("tests.test_untested.FirstTests.test_a_class_whose_base_is_named_pa
 STAGES = ("tests.test_untested.Reverts.test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget",)
 SURVIVES = ("tests.test_untested.Reverts.test_a_pass_of_the_tests_that_reach_an_edit_is_a_survivor_and_the_whole_suite_never_runs",)
 UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchecked_and_never_run",)
+LARGE_UNREACHED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -80,6 +81,11 @@ MUTANTS = [
     ("a pass of the tests that reach an edit runs the whole suite", "tools/untested.py",
      "        return status, output\n    return run\n",
      "        return mutants.suite(cwd, timeout) if status == 0 else (status, output)\n    return run\n", SURVIVES),
+    ("a large hunk no test reaches is over budget", "tools/untested.py",
+     'next((w for k, w in said if k == "UNCHECKED"), "over budget")', '"over budget"', LARGE_UNREACHED),
+    ("an edit no test reaches is not warned of", "tools/untested.py",
+     'if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and', 'if hunk["outcome"] == "SURVIVED" and',
+     LARGE_UNREACHED),
     ("an edit no test reaches is not counted apart", "tools/untested.py",
      'if h["why"] == UNREACHED]),', "if False]),", UNREACHED),
     ("a file's line endings are read as the newline", "tools/untested.py",
@@ -266,7 +272,7 @@ MUTANTS = [
      "sort_keys=True)))\n        return 0\n", "sort_keys=True)))\n        return 1\n",
      ("tests.test_untested.Job.test_on_a_merge_group_it_does_not_run_and_it_is_green_whatever_fails",)),
     ("a survivor is not warned of", "tools/untested.py",
-     '        if hunk["outcome"] == "SURVIVED" and not hunk["covered"]:\n', "        if False:\n",
+     '        if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and not hunk["covered"]:\n', "        if False:\n",
      ("tests.test_untested.Job.test_a_survivor_is_warned_of_on_its_lines_and_told_its_trailer",)),
     ("a hunk that only removes is put back a line early", "tools/untested.py",
      '    at = hunk["new"] - 1 if hunk["new_n"] else hunk["new"]\n', '    at = hunk["new"] - 1\n',

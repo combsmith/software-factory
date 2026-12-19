@@ -322,6 +322,19 @@ class Reverts(unittest.TestCase):
         self.assertEqual({k: untested.counts(found, 0)[k] for k in ("unchecked", "over_budget", "unreached")},
                          {"unchecked": 1, "over_budget": 0, "unreached": 1})
 
+    def test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of(self):  # issue 2277
+        def run(work, **given):
+            raise AssertionError("no run of the tests for an edit no test reaches")
+        head = "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(39))
+        made_at, root, first, last = change({"pkg/big.py": "def (\n"}, {"pkg/big.py": head})
+        with made_at:
+            found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+        self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
+                         [("UNCHECKED", "no test reaches it", "mutants")])
+        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        log, _ = untested.report(found, 0)
+        self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
+
     def test_a_path_a_pull_request_names_is_read_only_in_plain_characters(self):
         found = checked({}, {"pkg/odd name.py": "x = 1\n", "pkg/plain.py": "x = 1\n"})
         self.assertEqual(found["skipped"]["unsafe_path"], 1)

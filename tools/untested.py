@@ -824,7 +824,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
                            hunk["outcome"])
             hunk.setdefault("tried", []).append("mutants")
             hunk.update(by="mutants", mutants=len(said), outcome=outcome,
-                        why="over budget" if outcome == "UNCHECKED" else
+                        why=next((w for k, w in said if k == "UNCHECKED"), "over budget") if outcome == "UNCHECKED" else
                         "%d of %d mutants of its added lines ran" % (len(ran), len(said)) if ran else hunk["why"])
         for hunk in todo:
             if hunk["outcome"] in UNRUN:
@@ -872,7 +872,7 @@ def report(found: dict, seconds: float) -> tuple:
                                        "; " + ", ".join(notes) if notes else ""))
         if hunk["outcome"] != "killed" or hunk.get("by") == "file":
             rows.append("| %s | `%s` | %s |" % (hunk["outcome"], span, ", ".join(notes)))
-        if hunk["outcome"] == "SURVIVED" and not hunk["covered"]:
+        if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and not hunk["covered"]:
             first = hunk["new"] if hunk["new_n"] else hunk["new"] + 1
             log.append("::warning file=%s,line=%d,endLine=%d::no test notices this hunk reverted; if it keeps behaviour, "
                        "say so in the head commit: %s: %s" % (hunk["path"], first, first + max(hunk["new_n"], 1) - 1,
