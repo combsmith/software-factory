@@ -9,9 +9,9 @@ NAME is the Run's run-name, APPLIED the folder `harness.apply_step` wrote into, 
 `release_moved` (#197's ruling 8); its `run` job failed by that code, so `apply` said `run_failed`, and the reader's
 outcome, when this Run's and Release's, is kept. The outcome `apply` recorded is kept when this Run's and Release's
 (`steps.release`); else, as when the step before failed or never ran, the Run ends `environment`, `apply_failed`. Where
-`apply` named no fault but a download failed, as `DOWNLOADS` say, it ends `environment`, `download_failed` (decision
-2213). OUT holds `outcome.json` alone. An outcome naming a fault fails the step once written, so the run concludes as it
-ended (`adapters/records.py` reads a failed Run's outcome alone); the upload after it runs whatever failed."""
+`apply` named no fault, a failed download makes it `environment`, `download_failed` (decision 2213), else a failed upload
+`upload_failed` (decision 2250). OUT holds `outcome.json` alone. An outcome naming a fault fails the step once written,
+so the run concludes as it ended (`adapters/records.py` reads a failed Run's outcome alone)."""
 from __future__ import annotations
 
 import os
@@ -25,6 +25,7 @@ from harness.steps import Stop
 
 MOVED = ("superseded", "release_moved")
 DOWNLOADS = ("RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD")
+UPLOADS = ("COST_UPLOAD", "APPLIED_UPLOAD")
 
 
 def _read(base, folder: str):
@@ -56,6 +57,8 @@ def step(argv: list, environ: dict, base) -> str:
                 "reason": "apply_failed"}
     if kept["outcome"] is None and any(environ.get(word) == "failure" for word in DOWNLOADS):
         kept = dict(kept, outcome="environment", reason="download_failed")
+    elif kept["outcome"] is None and any(environ.get(word) == "failure" for word in UPLOADS):
+        kept = dict(kept, outcome="environment", reason="upload_failed")
     steps.write(steps.new_folder(base, out), "outcome.json", kept)
     # A Run that did not succeed must conclude so, or the pass never reads its outcome (section 3.10).
     if kept["outcome"] is not None:

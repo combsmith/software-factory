@@ -1,6 +1,7 @@
 """The mutants of `harness/outcome.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/outcome.py",)
+UPLOAD = ('tests.test_steps.Apply.test_a_failed_upload_names_the_environment_where_apply_named_no_fault',)
 DOWNLOAD = ('tests.test_steps.Apply.test_a_failed_download_names_the_environment_where_apply_named_no_fault',)
 MUTANTS = [
     # Muse's read of #194's PR 3.
@@ -37,7 +38,8 @@ MUTANTS = [
     ('a failed download overrides the fault apply named', 'harness/outcome.py',
      '    if kept["outcome"] is None and any(', '    if any(', DOWNLOAD),
     ('a download skipped or cancelled is read as failed', 'harness/outcome.py',
-     'environ.get(word) == "failure"', 'environ.get(word, "") not in ("success", "")', DOWNLOAD),
+     'environ.get(word) == "failure" for word in DOWNLOADS',
+     'environ.get(word, "") not in ("success", "") for word in DOWNLOADS', DOWNLOAD),
     ('a failed download drops whether the Engine started', 'harness/outcome.py',
      'kept = dict(kept, outcome="environment", reason="download_failed")',
      'kept = {"schema": "outcome/1", "run": kept["run"], "release": kept["release"], "outcome": "environment", '
@@ -45,4 +47,20 @@ MUTANTS = [
     ("the advice's download is not read", 'harness/outcome.py',
      'DOWNLOADS = ("RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD")',
      'DOWNLOADS = ("RESULT_DOWNLOAD", "READER_DOWNLOAD")', DOWNLOAD),
+    # Issue 2242: a failed upload before the outcome step, where apply named no fault, is the environment's.
+    ('a failed upload leaves the outcome none', 'harness/outcome.py',
+     '        kept = dict(kept, outcome="environment", reason="upload_failed")\n', '        pass\n', UPLOAD),
+    ('a failed upload overrides the fault apply named', 'harness/outcome.py',
+     '    elif kept["outcome"] is None and any(', '    elif any(', UPLOAD),
+    ('an upload skipped or cancelled is read as failed', 'harness/outcome.py',
+     'environ.get(word) == "failure" for word in UPLOADS', 'environ.get(word, "") not in ("success", "") for word in UPLOADS',
+     UPLOAD),
+    ('a failed upload drops whether the Engine started', 'harness/outcome.py',
+     'kept = dict(kept, outcome="environment", reason="upload_failed")',
+     'kept = {"schema": "outcome/1", "run": kept["run"], "release": kept["release"], "outcome": "environment", '
+     '"reason": "upload_failed"}', UPLOAD),
+    ("the applied upload is not read", 'harness/outcome.py',
+     'UPLOADS = ("COST_UPLOAD", "APPLIED_UPLOAD")', 'UPLOADS = ("COST_UPLOAD",)', UPLOAD),
+    ("a failed download beside a failed upload is told as the upload", 'harness/outcome.py',
+     '"failure" for word in DOWNLOADS)', '"failure" for word in ())', UPLOAD),
 ]
