@@ -175,13 +175,38 @@ def holds_data(rel: str) -> tuple:
     return DATA[1] if rel == DATA[0] else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()
 
 
-def data_file(tree: pathlib.Path, rel: str) -> bool:
-    """Whether `rel`, directly in tools/mutants_of/, is data in `tree`, the head, as the base's check_decisions reads it."""
-    if not rel.startswith(DATA_FOLDER[0]) or "/" in rel[len(DATA_FOLDER[0]):]:
-        return False
+def data_files(tree: pathlib.Path) -> tuple:
+    """(what the head's common.py binds, None where it is not data; whether a file outside tests/ imports the folder,
+    or cannot be read to tell), of `tree`, the head, read once a check."""
     try:
-        common = None if rel == DATA_FOLDER[0] + "common.py" else check_decisions.data(
-            check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
+        common = check_decisions.data(check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
+    except check_decisions.NotData:
+        common = None
+    for path in walk.files(tree):
+        name = path.relative_to(tree).as_posix()
+        if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
+            continue
+        try:
+            found = imports(walk.parse(path.read_text()), package_of(name))
+        except (SyntaxError, ValueError, OSError):
+            return common, True
+        if any("tools.mutants_of" in _prefixes(named) for named in found.values()):
+            return common, True
+    return common, False
+
+
+def data_file(tree: pathlib.Path, rel: str, common, imported: bool) -> bool:
+    """Whether `rel` is a file of tools/mutants_of/ that the base's check_decisions reads, and as data, in `tree`, the
+    head; never while `imported`, since code then reads the folder."""
+    if imported or not rel.startswith(DATA_FOLDER[0]) or not check_decisions.AREA.fullmatch(rel[len(DATA_FOLDER[0]):]):
+        return False
+    if rel == DATA_FOLDER[0] + "common.py":
+        return common is not None
+    try:
+        if rel == DATA_FOLDER[0] + "__init__.py":
+            return not check_decisions.data(check_decisions._bytes(tree / rel))
+        if common is None:
+            return False
         check_decisions.data(check_decisions._bytes(tree / rel), common)
     except check_decisions.NotData:
         return False
@@ -752,7 +777,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
         tree = pathlib.Path(made) / "head"
         tree.mkdir()
         export(root, head, tree)
-        texts = {}
+        texts, shared = {}, None
         for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
             if not rel or rel.startswith(LEFT_OUT):
                 continue
@@ -773,7 +798,9 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
             except ValueError:
                 base_text = ""     # a file the change adds
             diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
-            if data_file(tree, rel):
+            if rel.startswith(DATA_FOLDER[0]) and shared is None:
+                shared = data_files(tree)
+            if data_file(tree, rel, *(shared or (None, True))):
                 listed = hunks(diff, rel)
                 read += listed
                 skipped["data_file"] += len(listed)

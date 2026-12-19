@@ -6,13 +6,14 @@ Status: accepted. 2026-12-19, the Solution Architect, issue 2291. Amends decisio
 
 | What | Decided | Because |
 |---|---|---|
-| What is read | A file directly in `tools/mutants_of/` that the base's `check_decisions.data` reads as data at the head, with the head's `tools/mutants_of/common.py`, is never read. Each hunk of it is counted apart, `data_file`. `data_file` in `tools/untested.py` holds the form | Records 1605 and 1608: such a file is data, and no code imports it |
-| Fail closed | A file that `data` refuses, one below the folder, and every file when the head's `tools/mutants_of/common.py` is not data, is read as code, as before | Decision 0023: the base's tool judges what is data |
-| The tests run first | None, for a file of data: its hunks are never run, so never UNCHECKED "no test reaches it" | No test can reach a file that nothing imports |
-| The budget | A file of data is skipped whatever the budget: reading it runs nothing, and `data` bounds its bytes and items | A skip past the budget costs no run |
-| Who judges it | Its entries stay judged by `check_decisions` (record 1427) and by the merge group's mutant run (record 0182) | Those read data; `untested` reads code |
+| What is read | A file at the top of `tools/mutants_of/`, named as `check_decisions` reads one, that its `data` reads as data at the head, is never read. Each hunk is counted apart, `data_file`. `data_file` in `tools/untested.py` holds the form | Records 1605 and 1608: such a file is data, and the runner imports none |
+| No code reads it | A file outside `tests/` that imports the folder, or cannot be parsed to tell, makes every file there code | No check stops code importing `tools/mutants_of/common.py`; the scan of the head stands in |
+| Fail closed | A file `data` refuses, one below the folder or not so named, a package file binding a name, and a file needing the head's `tools/mutants_of/common.py` when that is not data, are code | Decision 0023: the base's tool judges what is data |
+| The tests run first | None for a file of data: it is never UNCHECKED "no test reaches it" | No test reaches a file no code imports |
+| The budget | Skipped whatever the budget: reading it runs nothing, and `data` bounds it | A skip past the budget costs no run |
+| Who judges it | `check_decisions` (record 1427) and the merge group's mutant run (record 0182) | They read data; `untested` reads code |
 
-Limits: a change of an entry that names the wrong text or test is caught by the mutant run, not here.
+Limits: an entry that names the wrong text or test is the mutant run's to catch. A dynamic import of the folder is not seen.
 
 ## Why
 
@@ -25,5 +26,12 @@ Limits: a change of an entry that names the wrong text or test is caught by the 
 | A file of mutants that is data is never read, and its hunks are counted apart | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is data is read" |
 | A file of mutants is skipped as data past the budget too | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants is skipped as data only within the budget" |
 | A file of mutants that is not data is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is not data is skipped" |
-| A file below the folder of mutants is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file below the folder of mutants is skipped as data" |
+| A file below the folder, or not named as a module, is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants not named as a module is skipped as data" |
 | A file of mutants is read with the head's `tools/mutants_of/common.py`, and is code when that is not data | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants is read with the base's common.py" |
+| A package file that binds a name is code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a package file of mutants that binds a name is data" |
+| Code that imports the folder makes every file there code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants is skipped as data though code imports the folder" |
+| An import of the folder is found in any form | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "an import of the folder of mutants in code is passed over" |
+| A file that cannot be parsed is taken to import the folder | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file that cannot be read is taken to import no file of mutants" |
+| A test module's import of the folder leaves it data | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a test module's import of the folder of mutants keeps it from being data" |
+| A file outside the folder, though its path holds a like name, is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file outside the folder of mutants is skipped as data" |
+| A trailer may name a hunk of a file of data | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a hunk of a file of mutants is no hunk a trailer may name" |

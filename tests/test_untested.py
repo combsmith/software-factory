@@ -394,26 +394,45 @@ class Reverts(unittest.TestCase):
         common = '"""Shared."""\nKILLS = ("tests.test_calc.Calc.test_the_bigger_is_given",)\n'
         area = ('"""Mutants."""\nfrom tools.mutants_of.common import KILLS\n\nTARGETS = ("pkg/calc.py",)\nMUTANTS = [\n'
                 '    ("a", "pkg/calc.py", "a > b", "a >= b", KILLS),\n]\n')
-        code = area + "\n\ndef f():\n    return 1\n"
-        base = {"tools/__init__.py": "", "tools/mutants_of/__init__.py": '"""Data."""\n', "tools/mutants_of/common.py": common,
-                "tools/mutants_of/area.py": area, "tools/mutants_of/deep/area.py": area, "tools/mutants_of/code.py": code}
+        alone = area.replace("from tools.mutants_of.common import KILLS\n", "").replace("KILLS)", common[22:-1] + ")")
+        folder = "tools/mutants_of/"
+        base = {"tools/__init__.py": "", folder + "__init__.py": '"""Data."""\n', folder + "common.py": common,
+                folder + "area.py": area, folder + "deep/area.py": area,
+                folder + "code.py": area + "\n\ndef f():\n    return 1\n",
+                folder + "Limits.py": 'MAX = 5\n', "tests/test_x.py": "from tools.mutants_of.common import KILLS\n",
+                "web/mutants_of_x/area.py": alone}   # data, in a folder as long as the folder of mutants, read after it
         head = {rel: base[rel].replace("pkg/calc.py\",)", "pkg/calc.py\", \"pkg/other.py\")")
-                for rel in ("tools/mutants_of/area.py", "tools/mutants_of/deep/area.py", "tools/mutants_of/code.py")}
-        head["tools/mutants_of/common.py"] = common.replace(",)", ", \"tests.test_calc\")")
+                for rel in (folder + "deep/area.py", folder + "code.py")}
+        # The head's area.py needs a name the head's common.py alone binds.
+        head.update({folder + "area.py": area.replace("import KILLS", "import KILLS, MORE").replace("KILLS),", "MORE),"),
+                     folder + "common.py": common + 'MORE = ("tests.test_calc",)\n', folder + "Limits.py": 'MAX = 6\n',
+                     "web/mutants_of_x/area.py": alone.replace("calc.py\",)", "calc.py\", \"pkg/other.py\")"),
+                     folder + "__init__.py": '"""Data of mutants."""\n'})
+        code = sorted([folder + "Limits.py", folder + "code.py", folder + "deep/area.py", "web/mutants_of_x/area.py"])
+        every = sorted(code + [folder + "area.py", folder + "common.py"])     # __init__.py's docstring changes nothing
+        paths = lambda found: sorted({h["path"] for h in found["hunks"]})
         for deadline in (float("inf"), float("-inf")):     # the budget spent or not
-            found = checked(base, head, deadline=deadline)
-            self.assertEqual(sorted(h["path"] for h in found["hunks"]),
-                             ["tools/mutants_of/code.py", "tools/mutants_of/deep/area.py"], deadline)
-            self.assertEqual(found["skipped"]["data_file"], 2, deadline)
-            self.assertEqual(untested.counts(found, 0)["data_file"], 2)
-        # With common.py at the head no longer data, a file that imports it is read as code.
-        found = checked(base, dict(head, **{"tools/mutants_of/common.py": common + "\n\ndef g():\n    return 2\n"}))
-        self.assertEqual(sorted(h["path"] for h in found["hunks"]),
-                         ["tools/mutants_of/area.py", "tools/mutants_of/code.py", "tools/mutants_of/common.py",
-                          "tools/mutants_of/deep/area.py"])
-        self.assertEqual(found["skipped"]["data_file"], 0)
+            found = checked(base, head, "the change\n\nBehaviour-preserving: tools/mutants_of/area.py:2-2\n", deadline)
+            self.assertEqual(paths(found), code, deadline)
+            self.assertEqual((found["problems"], found["trailers"]), ([], 1))   # a trailer may name a hunk never read
+            self.assertEqual(found["skipped"]["data_file"], 4, deadline)
+            self.assertEqual(untested.counts(found, 0)["data_file"], 4)
+        # With common.py at the head no longer data, a file that imports it is read as code; __init__.py needs none.
+        unread = head[folder + "common.py"] + "\n\ndef g():\n    return 2\n"
+        found = checked(base, dict(head, **{folder + "common.py": unread}))
+        self.assertEqual(paths(found), sorted(code + [folder + "area.py", folder + "common.py"]))
+        # A package file that binds a name is code, as check_decisions holds it to its docstring.
+        found = checked(base, dict(head, **{folder + "__init__.py": '"""Data."""\nX = 1\n'}))
+        self.assertEqual(paths(found), sorted(code + [folder + "__init__.py"]))
+        # Code outside tests/ that imports the folder, in any form, or cannot be read to tell, makes it all code.
+        for rel, text in (("pkg/uses.py", "from tools.mutants_of.common import KILLS\n"),
+                          ("tools/uses.py", "from . import mutants_of\n"), ("pkg/broken.py", "def (\n")):
+            found = checked(dict(base, **{rel: text}), head)
+            self.assertEqual(paths(found), every, rel)
+            self.assertEqual(found["skipped"]["data_file"], 0, rel)
         root = pathlib.Path(__file__).resolve().parent.parent
-        self.assertTrue(untested.data_file(root, "tools/mutants_of/tools_untested.py"))     # this repo's are data
+        # This repo's files of mutants are data.
+        self.assertTrue(untested.data_file(root, folder + "tools_untested.py", *untested.data_files(root)))
 
     def test_a_call_in_the_mutant_lists_is_data_only_of_the_modules_own_helpers(self):
         # Muse's read of #634: a call of a builtin or of another module's function may read the world, so the entry
