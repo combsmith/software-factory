@@ -16,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from unittest import mock
 
@@ -1602,21 +1601,27 @@ class Advise(unittest.TestCase):
 
     def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
         env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]
-        slow, clock = threading.Event(), Clock()
+        waiting, clock = threading.Event(), Clock()
+
+        class Told(threading.Event):
+            """A reader's end, telling when a fallback's turn waits on it, so no test need sleep."""
+            def wait(self, timeout=None):
+                waiting.set()
+                return super().wait(timeout)
 
         def by(request: dict):
             if request["act"] not in ("create", "chat"):
                 return response()
             model = request["body"]["model"]
             if model == "kimi-bedrock":
-                slow.wait(5)     # the first's lane ends after the fallback's turn has begun
-                time.sleep(0.3)
+                waiting.wait(5)     # the first's lane ends once the fallback's turn waits on it
                 raise advise.azure.Unreached("x")
-            if model == astra:
-                slow.set()
             return response() if model == astra else completion()
         # Lanes at once: the fallback waits for the first's Result, then is asked.
-        results, azure_, _ = advised(by, env=env, readers=FELL)
+        class Threads:
+            Thread, Lock, Event = threading.Thread, threading.Lock, Told
+        with mock.patch.object(advise, "threading", Threads):
+            results, azure_, _ = advised(by, env=env, readers=FELL)
         self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("failed", "transport"),
                                                                                      ("completed", None, 0, 1)))
         # A first with no Result by the fallback's turn's end leaves it out of time, unasked.
