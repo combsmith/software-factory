@@ -153,7 +153,7 @@ def records(transport, repo: str, branch: str, poller: str, own: int):
             continue
         try:
             record = json.loads(held.decode("utf-8"))
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         # The artifact is read by run, not attempt: a record made before its run's latest attempt started is an
         # earlier attempt's, never the newest.
@@ -333,7 +333,7 @@ def find(transport, repo: str, branch: str, poller: str, pass_id: str):
             raise Unanswered("a pass's record cannot be read")
         try:
             record = json.loads(held.decode("utf-8")) if held is not None else None
-        except ValueError:
+        except (ValueError, RecursionError):
             raise Unanswered("a pass's record is not JSON") from None
         if isinstance(record, dict) and record.get("pass") == pass_id:
             return record
