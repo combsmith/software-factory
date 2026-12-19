@@ -167,6 +167,21 @@
               }
             }
           }
+        },
+        {
+          "$comment": "A pull request is given only to an implementing Run (issue 2259)",
+          "if": {
+            "required": [
+              "pull_request"
+            ]
+          },
+          "then": {
+            "properties": {
+              "intent": {
+                "const": "implement"
+              }
+            }
+          }
         }
       ],
       "properties": {

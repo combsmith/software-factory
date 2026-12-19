@@ -2439,6 +2439,10 @@ class Job(unittest.TestCase):
             if not order:
                 self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
                                  ("superseded", "opening_branch_elsewhere", []), case)
+        # An implementing admit at no branch head is refused as the Task is built, before any mint (issue 2259).
+        record["issues"][0]["decision"]["admit"].update(intent="implement", branch_head=None)
+        with self.assertRaises(task_.Refused):
+            apply.admitted(record, "r_01JA7W", role, [])
 
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
