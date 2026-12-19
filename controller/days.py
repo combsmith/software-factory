@@ -15,6 +15,8 @@ MARGIN = datetime.timedelta(hours=6)
 # The days after a date, in `ready`'s measure, past which its Runs' records may have expired (design section 8.7): such a
 # date is not walked, and its caller tells it by PAST_RETENTION (issue 2025).
 HORIZON, PAST_RETENTION = 89, "past_retention"
+# The day, in the same measure, from which a date past the walk's bound calls a person before the horizon (decision 2033).
+EXPIRING = 76
 
 
 def _day(text):
@@ -36,6 +38,13 @@ def ready(stage: str, date: str, now: str) -> bool:
 def _past(date: str, now: str) -> bool:
     """Whether a date `ready` holds due at `now` is past the horizon."""
     return ((moment(now) - MARGIN).date() - _day(date)).days > HORIZON
+
+
+def expiring(date: str, now: str) -> bool:
+    """Whether `date` is on its day EXPIRING or later at `now` and not past the horizon; never for what is no date or
+    time."""
+    day, at = _day(date), moment(now)
+    return day is not None and at is not None and EXPIRING <= ((at - MARGIN).date() - day).days <= HORIZON
 
 
 def _range(stage: str, now: str, first: str, last: str) -> list:

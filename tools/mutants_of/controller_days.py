@@ -3,6 +3,7 @@
 TARGETS = ("controller/days.py",)
 # Issue 2025.
 HORIZON = ("tests.test_days.Due.test_a_date_past_the_horizon_is_not_walked_and_is_named_past_retention",)
+EXPIRING = ("tests.test_outcome_job.OutcomeJob.test_a_date_past_the_bound_calls_a_person_from_its_seventy_sixth_day",)
 MUTANTS = [
     # Design section 8.7 and decision 1687: a date's file, written once (issue 1676).
     ("a close file is due on its own date", 'controller/days.py',
@@ -141,4 +142,13 @@ MUTANTS = [
     ("a whole day with no item has no file", 'controller/days.py',
      '        if text is not None:\n            found[path', '        if text:\n            found[path',
      ("tests.test_days.File.test_a_whole_day_with_no_item_is_an_empty_file",)),
+    # Decision 2033: a date past the walk's bound calls a person in its last days before the horizon (issue 2004).
+    ("a date past the bound calls a person from its seventy-fifth day", "controller/days.py", "EXPIRING = 76",
+     "EXPIRING = 75", EXPIRING),
+    ("a date past the horizon calls a person", "controller/days.py",
+     "EXPIRING <= ((at - MARGIN).date() - day).days <= HORIZON",
+     "EXPIRING <= ((at - MARGIN).date() - day).days <= HORIZON + 1", EXPIRING),
+    ("a day is counted from its end, not from six hours after", "controller/days.py",
+     "EXPIRING <= ((at - MARGIN).date() - day).days <= HORIZON", "EXPIRING <= (at.date() - day).days <= HORIZON",
+     EXPIRING),
 ]
