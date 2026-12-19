@@ -884,6 +884,13 @@ MUTANTS = [
      '        openers = None\n', '        openers = [maintainer]\n', ('tests.test_release_workflow.Shape.test_the_dispatchers_id_is_the_opener_the_hooks_list_names',)),
     ("the Maintainer's login is not compared with the hooks'", 'tools/check_workflows.py',
      '                   if one.get("login") == login]\n', '                   ]\n', ('tests.test_release_workflow.Shape.test_the_dispatchers_id_is_the_opener_the_hooks_list_names',)),
+    # Issue 2297: a login that is no text, or is empty, names no opener.
+    ("a login that is no text or is empty may name an opener", 'tools/check_workflows.py',
+     '        if type(login) is not str or not login:\n', '        if False:\n',
+     ('tests.test_release_workflow.Shape.test_a_login_that_is_no_text_or_is_empty_names_no_opener',)),
+    ("a login that is no text may name an opener", 'tools/check_workflows.py',
+     '        if type(login) is not str or not login:\n', '        if not login:\n',
+     ('tests.test_release_workflow.Shape.test_a_login_that_is_no_text_or_is_empty_names_no_opener',)),
     ('a run cancelling another passes', 'tools/check_workflows.py',
      '    if held != RELEASE_CONCURRENCY:',
      '    if False:', ('tests.test_release_workflow.Shape.test_each_counter_example_is_refused_for_its_one_fault',)),
