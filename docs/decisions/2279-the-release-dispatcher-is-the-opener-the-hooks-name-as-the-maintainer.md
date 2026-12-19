@@ -1,4 +1,4 @@
-# 9174. The release dispatcher is the opener the hooks name as the Maintainer
+# 2279. The release dispatcher is the opener the hooks name as the Maintainer
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2174. Extends decisions 2113 and 0102, which stand as they are.
 
