@@ -363,9 +363,7 @@ class ProtectedChecks(unittest.TestCase):
         for body, checks in ((protection(("verify", 15368), ("ci/outside", 7)), (("verify", 15368), ("ci/outside", 7))),
                              # Any App, or any status, may meet a check of app_id -1 or null: it is pinned to none.
                              (protection(("ci", -1), ("lint", None)), (("ci", None), ("lint", None))),
-                             (protection(), ()), ({"required_status_checks": None}, ()), ({}, ()),
-                             ({"required_status_checks": {"checks": [{"context": "ci", "app_id": 9}]}}, (("ci", 9),)),
-                             ({"required_status_checks": {"contexts": []}}, ())):
+                             (protection(), ()), ({"required_status_checks": None}, ()), ({}, ())):
             asked = Answers(body=body, path=PROTECTION)
             self.assertEqual(settings.protected_checks(asked, REPO, "main"), (checks, None), body)
             self.assertEqual(asked.asked, [("GET", PROTECTION)])
@@ -380,11 +378,14 @@ class ProtectedChecks(unittest.TestCase):
 
     def test_classic_protection_not_read_whole_is_unreadable(self):
         def required(*checks, **more):
-            return {"required_status_checks": dict({"checks": list(checks)}, **more)}
+            return {"required_status_checks": dict({"checks": list(checks), "contexts": []}, **more)}
         for status, body in ((403, {"message": "Resource not accessible by integration"}), (404, {"message": "Not Found"}),
                              (404, {"message": Word("Branch not protected")}), (404, {"message": "branch not protected"}),
                              (404, None), (206, {}), (200, None), (200, []), (200, {"required_status_checks": []}),
                              (200, required(checks=None)), (200, {"required_status_checks": {"checks": {}}}),
+                             # Each of the two lists is GitHub's to give: one missing is not read as empty.
+                             (200, {"required_status_checks": {"checks": [{"context": "ci", "app_id": 9}]}}),
+                             (200, {"required_status_checks": {"contexts": []}}), (200, {"required_status_checks": {"strict": True}}),
                              (200, required(contexts={})), (200, required("ci")), (200, required({})),
                              (200, required({"context": "ci"})), (200, required({"context": "", "app_id": 7})),
                              (200, required({"context": 7, "app_id": 7})), (200, required({"context": Word("ci"), "app_id": 7})),
@@ -407,6 +408,61 @@ class ProtectedChecks(unittest.TestCase):
                              (REPO, ".."), (REPO, "a/../b"), (REPO, "/main"), (REPO, "main.lock"), (REPO, Word("main"))):
             asked = Answers(body={}, path=PROTECTION)
             self.assertEqual(settings.protected_checks(asked, repo, branch), (None, "branch_protection_unreadable"), branch)
+            self.assertEqual(asked.asked, [])
+
+
+PATTERNS = "/graphql"
+
+
+def rules(*nodes, more=False):
+    """A GraphQL answer of classic protection's rules, each node `(pattern, checks)` with checks `(context, app id)`."""
+    listed = [{"pattern": pattern, "requiredStatusChecks": None if checks is None else
+               [{"context": c, "app": None if a is None else {"databaseId": a}} for c, a in checks]} for pattern, checks in nodes]
+    return {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": more}, "nodes": listed}}}}
+
+
+class PatternChecks(unittest.TestCase):
+    """The checks of each classic rule whose pattern may match a branch not made yet (record 2231)."""
+
+    def test_each_pattern_that_may_match_the_branch_brings_its_checks(self):
+        for body, checks in ((rules(), ()), (rules(("main", (("ci", 7),))), ()),
+                             (rules(("factory/x", (("ci", 7),))), (("ci", 7),)), (rules(("Factory/X", (("ci", 7),))), (("ci", 7),)),
+                             (rules(("factory/*", (("ci", 7),)), ("main", (("x", 9),))), (("ci", 7),)),
+                             # Any pattern of more than a branch's characters may match: GitHub's matching is not redone.
+                             (rules(("release/*", (("a", None),)), ("**", (("b", 15368),)), ("f?ctory/x", ())), (("a", None), ("b", 15368))),
+                             (rules(("[f]actory/x", None)), ())):
+            asked = Answers(body=body, path=PATTERNS)
+            self.assertEqual(settings.pattern_checks(asked, REPO, "factory/x"), (checks, None), body)
+            self.assertEqual(asked.asked, [("POST", PATTERNS)])
+
+    def test_rules_not_read_whole_are_unreadable(self):
+        whole = rules(("factory/*", (("ci", 7),)))
+        node = whole["data"]["repository"]["branchProtectionRules"]["nodes"][0]
+        for status, body in ((403, whole), (200, None), (200, dict(whole, errors=[{}])), (200, {"data": None}),
+                             (200, {"data": {"repository": None}}), (200, {"data": {"repository": {}}}),
+                             (200, rules(("factory/*", ()), more=True)), (200, rules(*[("p%d" % n, ()) for n in range(100)])),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"nodes": []}}}}),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": None}, "nodes": []}}}}),
+                             (200, {"data": {"repository": {"branchProtectionRules": {"pageInfo": {"hasNextPage": False}}}}}),
+                             (200, rules(("", ()))), (200, rules((None, ()))), (200, rules((Word("main"), ()))),
+                             (200, rules(("main", (("", 7),)))), (200, rules(("main", ((None, 7),)))),
+                             (200, rules(("main", (("ci", 0),)))), (200, rules(("main", (("ci", True),)))),
+                             (200, rules(("main", (("ci", "7"),))))):
+            got = settings.pattern_checks(Answers(status, body, PATTERNS), REPO, "factory/x")
+            self.assertEqual(got, (None, "branch_protection_unreadable"), (status, body))
+        for broken in ({"pattern": "main"}, {"pattern": "main", "requiredStatusChecks": {}}, None,
+                       {"pattern": "main", "requiredStatusChecks": [None]},
+                       {"pattern": "main", "requiredStatusChecks": [{"context": "ci", "app": {}}]},
+                       {"pattern": "main", "requiredStatusChecks": [{"context": "ci"}]}):
+            body = copy.deepcopy(whole)
+            body["data"]["repository"]["branchProtectionRules"]["nodes"] = [node, broken]
+            got = settings.pattern_checks(Answers(200, body, PATTERNS), REPO, "factory/x")
+            self.assertEqual(got, (None, "branch_protection_unreadable"), broken)
+        asked = Answers(path="/elsewhere")
+        self.assertEqual(settings.pattern_checks(asked, REPO, "factory/x"), (None, "branch_protection_unreadable"))
+        for repo, branch in ((None, "x"), ("owner", "x"), (REPO, ".."), (REPO, None), (REPO, "a*")):
+            asked = Answers(body=whole, path=PATTERNS)
+            self.assertEqual(settings.pattern_checks(asked, repo, branch), (None, "branch_protection_unreadable"), branch)
             self.assertEqual(asked.asked, [])
 
 

@@ -8,6 +8,7 @@ TREES = ('tests.test_harness.PushLoop.test_a_trees_answer_is_the_ports_listing_o
 ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped',)
 GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
 JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
+PATTERNED = ('tests.test_harness.PushLoop.test_a_work_branch_not_made_yet_is_judged_by_the_classic_patterns_that_may_match_it',)
 OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
 LOOP_PY = 'harness/push_loop.py'
 
@@ -225,9 +226,11 @@ MUTANTS = [
      'checks, why = settings.protected_checks(reader, repo, branch)', 'checks, why = (), None', GRANT),
     ("classic protection's checks are judged as none", LOOP_PY,
      'grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)', 'grant.refusal(rules, scan, ACTIONS)', GRANT),
-    ("a missing base is taken as unprotected", LOOP_PY,
-     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '((), None)', GRANT),
+    ("a missing base is taken as a branch not made yet", LOOP_PY,
+     'if branch == work \\\n                    else (None, settings.PROTECTION_UNREADABLE)', '', GRANT),
     ("a work branch not made yet refuses the grant", LOOP_PY,
-     '((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)', '(None, settings.PROTECTION_UNREADABLE)',
-     GRANT),
+     'settings.pattern_checks(reader, repo, work) if branch == work', '(None, settings.PROTECTION_UNREADABLE) if branch == work',
+     PATTERNED),
+    ("a work branch not made yet has no classic checks", LOOP_PY,
+     'settings.pattern_checks(reader, repo, work) if branch == work', '((), None) if branch == work', PATTERNED),
 ]

@@ -3124,9 +3124,7 @@ class PushLoop(unittest.TestCase):
                 (lambda name, at: ((("ci", 15368),), None) if name == "protected_checks" else None, None, None),
                 (lambda name, at: (None, settings.PROTECTION_UNREADABLE) if (name, at) == ("protected_checks", "work")
                  else None, settings.PROTECTION_UNREADABLE, 5),
-                # A work branch not made yet has no classic checks; a missing base is unread.
-                (lambda name, at: (None, settings.BRANCH_MISSING) if (name, at) == ("protected_checks", "work") else None,
-                 None, None),
+                # A missing base is unread.
                 (lambda name, at: (None, settings.BRANCH_MISSING) if (name, at) == ("protected_checks", "main") else None,
                  settings.PROTECTION_UNREADABLE, 3),
                 # A required check pinned to Actions is a workflow's; one pinned to another App is an outside CI's.
@@ -3146,6 +3144,21 @@ class PushLoop(unittest.TestCase):
             with granting(asked, said):
                 self.assertEqual(push_loop.granted("t", repo, "main", "work", (a, b)), code)
             self.assertEqual(asked, grant_reads("t", repo, ("main", "work"), (a, b))[:reads])
+
+    def test_a_work_branch_not_made_yet_is_judged_by_the_classic_patterns_that_may_match_it(self):
+        from adapters import settings
+        from guards import grant
+        from harness import push_loop
+        a, repo = "a" * 40, "o/r"
+        reads = grant_reads("t", repo, ("main", "work"), (a,))
+        for patterned, code in ((((), None), None), (((("ci", 15368),), None), None), (((("ci", 57789),), None), grant.OUTSIDE),
+                                (((("ci", None),), None), grant.UNPINNED),
+                                ((None, settings.PROTECTION_UNREADABLE), settings.PROTECTION_UNREADABLE)):
+            asked = []
+            said = {("protected_checks", "work"): (None, settings.BRANCH_MISSING), ("pattern_checks", "work"): patterned}
+            with granting(asked, lambda name, at: said.get((name, at))):
+                self.assertEqual(push_loop.granted("t", repo, "main", "work", (a,)), code, patterned)
+            self.assertEqual(asked, (reads[:5] + [("pattern_checks", "t", repo, "work")] + reads[5:])[:None if code is None else 6])
 
     def test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing(self):
         from guards import grant
@@ -3660,6 +3673,7 @@ def granting(asked: list, said=None):
     answered by `said(read, at)` where it gives an answer, else as a repo only the workflows report on."""
     from adapters import settings
     plain = {"scan_setup": ("not-configured", None), "branch_rules": ((), None), "protected_checks": ((), None),
+             "pattern_checks": ((), None),
              "check_suites": (((15368, 3),), None), "status_count": (0, None), "deployers": ((), None)}
 
     def read(name):
