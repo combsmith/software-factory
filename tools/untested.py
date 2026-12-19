@@ -471,16 +471,19 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                     if isinstance(base, tuple) and base[0] == name and base[1] not in own:
                         own.add(base[1])
                         climb.append(base)
-            own |= {_chain(base).split(".")[0] for top in tree.body if isinstance(top, ast.ClassDef) and top.name in own
-                    for base in top.bases if _chain(base)}    # an imported base too (#2218's codeant read)
+            # An imported base too, by its name or its module's (#2244).
+            chains = {_chain(base) for top in tree.body if isinstance(top, ast.ClassDef) and top.name in own
+                      for base in top.bases} - {""}
+            own |= {chain.split(".")[0] for chain in chains}
+            apart = {m for m in modules if not any((chain + ".").startswith(m + ".") for chain in chains)}
             near, grown = set(imported.get(name, ())) - own, True
             while grown:
                 more = {top.name for top in tree.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
-                        and top.name not in near | own and _reaches(top, near, modules)}
+                        and top.name not in near | own and _reaches(top, near, apart)}
                 grown, near = bool(more), near | more
             chosen.extend([whole + "." + method.name for method in node.body
                            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
-                           and method.name.startswith("test") and _reaches(method, near, modules)]
+                           and method.name.startswith("test") and _reaches(method, near, apart)]
                           or [whole])
     return tuple(chosen)
 
