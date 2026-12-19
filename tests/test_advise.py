@@ -34,8 +34,8 @@ FOUND = {"severity": "major", "category": "functional", "criterion": "PR-3", "fi
 
 
 def config() -> dict:
-    """The live configuration with both readers in one Azure lane, as these tests were written (issue 2285), and
-    Kimi's deployment apart from its model's name, so a test tells which it is asked by."""
+    """The live configuration with Kimi moved to Astra's Azure host, as these tests expect (the live file asks Bedrock,
+    issue 2285), under a deployment apart from its model's name, so a test tells which it is asked by."""
     harness = json.loads((ROOT / "config" / "harness.json").read_text())
     harness["readers"]["kimi"].update(host=harness["readers"]["astra"]["host"], deployment="kimi-deployment")
     return harness
