@@ -277,7 +277,7 @@ MUTANTS = [
     ('found says every Run was read', 'controller/outcomes.py',
      'every_run_read = all(run["applied"] is not None for run in read["runs"])',
      'every_run_read = True', ('tests.test_controller.OutcomesFound.test_an_unread_run_of_any_lens_leaves_raised_elsewhere_unknown',)),
-    # Decision 9999: a thread a person opened that no Run records gives one unscored line on its opening content.
+    # Decision 2240: a thread a person opened that no Run records gives one unscored line on its opening content.
     ("a Run's own thread gives a person's line too", 'controller/outcomes.py',
      'if key in own or place["opened_by"] != {"kind": HUMAN}:',
      'if place["opened_by"] != {"kind": HUMAN}:', ('tests.test_controller.OutcomesFound.test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content',)),

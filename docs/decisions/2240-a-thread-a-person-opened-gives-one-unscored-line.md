@@ -1,4 +1,4 @@
-# 9999. A thread a person opened gives one unscored line
+# 2240. A thread a person opened gives one unscored line
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2062. Extends decisions 2208 and 2189, and cites 1994, 2013 and 0005.
 

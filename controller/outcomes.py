@@ -86,7 +86,7 @@ def found(read: dict):
 
 
 def _people(places, opened, own) -> list:
-    """A person's Finding for each thread a person opened that no Run records, on its opening content (decision 9999)."""
+    """A person's Finding for each thread a person opened that no Run records, on its opening content (decision 2240)."""
     people = []
     for key, place in (places or {}).items():
         if key in own or place["opened_by"] != {"kind": HUMAN}:
@@ -110,7 +110,7 @@ def _outcome(finding: dict, fid: str, final, overridden, runs: list, adopting: l
     Role records yet, so none is given."""
     kind, surface = finding["kind"], finding["surface"]["type"]
     if kind == HUMAN and finding["content_id"] is None:
-        return "unreadable"     # decision 9999
+        return "unreadable"     # decision 2240
     if kind in (HUMAN, "tool"):
         return "not_scored"
     if surface == "annotation":

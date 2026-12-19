@@ -5516,7 +5516,7 @@ class OutcomesFound(unittest.TestCase):
         self.assertEqual([f["lens"] for f in findings], ["pr-review"])
 
     def test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content(self):
-        # decision 9999: by its opener and opening commit alone; a Run's own, a Lens's or no opener kept gives none.
+        # decision 2240: by its opener and opening commit alone; a Run's own, a Lens's or no opener kept gives none.
         from controller import outcomes
         from harness.apply import finding_id
         person, head, early, gone = {"kind": "human"}, "c" * 40, "e" * 40, "d" * 40
@@ -5549,7 +5549,7 @@ class OutcomesFound(unittest.TestCase):
         # No place read: no person's line.
         self.assertEqual(len(self.found(dict(self.read([]), places=None, opened=None))[0]), 0)
 
-    def test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable(self):  # decision 9999
+    def test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable(self):  # decision 2240
         from controller import outcomes
         line = OutcomesAtClose().line([OutcomesAtClose.seen("human", "human", ("thread", "PRRT_h"), content_id=None)])
         self.assertEqual(([f["outcome"] for f in line["findings"]], line["findings"][0]["content_id"]),

@@ -148,7 +148,7 @@
           "pattern": "^[A-Z]+-[0-9]+$"
         },
         "content_id": {
-          "description": "The content it was raised on; null only for a person's thread whose opening content was not read, whose outcome is then unreadable (decision 9999)",
+          "description": "The content it was raised on; null only for a person's thread whose opening content was not read, whose outcome is then unreadable (decision 2240)",
           "type": [
             "string",
             "null"
