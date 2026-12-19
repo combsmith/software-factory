@@ -26,8 +26,8 @@ from tools.jsonschema_lite import validate
 
 FAILED = ("unparsed", "not_the_model", "no_key", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
-# which asks no reader (the Solution Architect, 2026-11-28).
-UNASKED = ("too_large", "budget", "no_key", "timed_out", "transport", "rate_limited", "rerun")
+# which asks no reader (the Solution Architect, 2026-11-28); `not_called` a fallback's not asked (record 2294).
+UNASKED = ("too_large", "budget", "no_key", "not_called", "timed_out", "transport", "rate_limited", "rerun")
 REASONS = FAILED + UNASKED + ("cut_short", "refused")      # advice/1's reasons: a check run's title shows no other
 # An answer wrapped in one fence, which a model asked for JSON alone still writes: the object inside is the answer.
 FENCED = re.compile(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n[ \t]*```", re.S)
@@ -156,7 +156,7 @@ def _result(told: dict, reason, findings: list, texts: list, off: int, usage: di
 
 def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undeleted: int = 0) -> dict:
     """The Result of a read that has no answer: over the day's ceiling, too large to ask, no key, out of time, Azure
-    not reached, or a re-run's, which asks nobody."""
+    not reached, or a re-run's or an uncalled fallback's, which ask nobody."""
     if reason not in UNASKED:
         raise ValueError("no answer in hand is one of %s" % ", ".join(UNASKED))
     return _result(told, reason, [], [], 0, _usage(told, None, (None, None), asks, seconds, undeleted), schemas)

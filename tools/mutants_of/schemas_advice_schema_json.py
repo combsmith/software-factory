@@ -20,6 +20,9 @@ MUTANTS = [
     ('advice/1 holds a reason the design does not list', 'schemas/advice.schema.json',
      '"rerun"\n',
      '"rerun",\n        "turns_spent"\n', ADVICE_RESULT),
+    # Record 2294: a fallback not called says so.
+    ('advice/1 holds no reason for a fallback not called', 'schemas/advice.schema.json',
+     '"no_key",\n        "not_called",\n', '"no_key",\n', ADVICE_RESULT),
     ('a reader may be asked a third time', 'schemas/advice.schema.json',
      '"maximum": 2\n        },\n        "input_tokens"',
      '"maximum": 3\n        },\n        "input_tokens"', ADVICE_RESULT),
