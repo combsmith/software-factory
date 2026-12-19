@@ -15,24 +15,72 @@ F931_PORT = ("tests.test_adapters.Issues.test_the_controllers_tracking_issue_is_
 PORT_HANDS = ("tests.test_adapters.Branches.test_the_issues_port_hands_the_work_branchs_head_and_whether_it_was_told",)  # issue 1059
 HM_ISSUES = ("tests.test_adapters.Branches.test_a_work_branch_head_the_factory_never_pushed_is_not_its_own",)
 
+# Record 2197: the port's test, the pass's and the act's, each with an issue that moved once.
+STOOD_AGAIN = ("tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone",
+               "tests.test_controller.Entry.test_each_pull_request_opened_for_an_issue_is_told_how_its_issue_stands",
+               "tests.test_steps.Reread.test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act")
+
+STOOD_PORT = ("tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone",)
+
 TARGETS = ("adapters/issues.py",)
 MUTANTS = [
+    # Record 2197: an issue that moved while read for how it stands is read once more, whole, and only after a move.
+    ('an issue that moved once while read for how it stands is not read again', 'adapters/issues.py',
+     '    except facts.Moved as moved:\n        return _stood(transport, repo, number, accounts, moved.seen, moved.told)\n',
+     '    except facts.Moved as moved:\n        raise\n', STOOD_AGAIN),
+    ('an issue that moved twice while read for how it stands is read a third time', 'adapters/issues.py',
+     '    except facts.Moved as moved:\n        return _stood(transport, repo, number, accounts, moved.seen, moved.told)\n',
+     '    except facts.Moved as moved:\n        try:\n            return _stood(transport, repo, number, accounts, moved.seen, moved.told)\n'
+     '        except facts.Moved as again:\n            return _stood(transport, repo, number, accounts, again.seen)\n', STOOD_PORT),
+    ('an issue not answered for how it stands is read again', 'adapters/issues.py',
+     '    except facts.Moved as moved:\n        return _stood(transport, repo, number, accounts, moved.seen, moved.told)\n',
+     '    except Unanswered as moved:\n        return _stood(transport, repo, number, accounts, getattr(moved, "seen", None))\n', STOOD_PORT),
+    ('an issue read again is not held to the time it was seen', 'adapters/issues.py',
+     'accounts, moved.seen, moved.told)\n', 'accounts, None, moved.told)\n', STOOD_PORT),
+    ('an issue read again whose timeline lost a label event is told', 'adapters/issues.py',
+     '    if labels[:len(told)] != list(told):\n', '    if False:\n', STOOD_PORT),
+    ('an issue read again whose timeline lost a later label event is told', 'adapters/issues.py',
+     'labels[:len(told)] != list(told)', 'labels[:1] != list(told)[:1]', STOOD_PORT),
+    ('a time GitHub cannot have given is read for how an issue stands', 'adapters/issues.py',
+     '    at = timeline._time(_field(issue, "updated_at"))\n', '    at = _field(issue, "updated_at")\n', STOOD_PORT),
+    ('a closed issue read again is told without its time held to the time it was seen', 'adapters/issues.py',
+     '    if seen is None and _field(', '    if _field(', STOOD_PORT),
+    ('a closed issue is refused for a time or labels it need not give', 'adapters/issues.py',
+     '    if seen is None and _field(issue, "state") == "closed":\n', '    if False:\n', STOOD_PORT),
+    ('an issue read again older than it was seen is told', 'adapters/issues.py',
+     '    if seen is not None and (first[0] < seen[0] or first[0] == seen[0] and first != seen):\n',
+     '    if False:\n', STOOD_PORT),
+    ('an issue read again in the second it was seen is told however it reads', 'adapters/issues.py',
+     ' or first[0] == seen[0] and first != seen):\n', '):\n', STOOD_PORT),
+    ('an issue read again at the very time it was seen is refused', 'adapters/issues.py',
+     '(first[0] < seen[0] or', '(first[0] <= seen[0] or', STOOD_PORT),
+    ('an issue that moved backwards while read is held to its older read', 'adapters/issues.py',
+     '        moved.seen = first if first[0] > again[0] else again', '        moved.seen = again', STOOD_PORT),
+    ('an issue that read two ways in one second is told as its later read', 'adapters/issues.py',
+     ' else again if again[0] > first[0] else (again[0],)\n', ' else again\n', STOOD_PORT),
+    ("a closed issue's labels are read for how it stands", 'adapters/issues.py',
+     ', "name") if state == "open" else ()', ', "name")', STOOD_PORT),
+    ("a closed issue read again has its timeline read for how it stands", 'adapters/issues.py',
+     '    if state == "closed":\n        return {"state": state, "label_events": [], "complete": {"timeline": False}}\n',
+     '', STOOD_PORT),
+    ('a time GitHub does not give is read for how an issue stands', 'adapters/issues.py',
+     '    if type(at) is not str or not TIME.fullmatch(at):\n', '    if False:\n', STOOD_PORT),
+    ('labels GitHub does not give are read for how an issue stands', 'adapters/issues.py',
+     ', state, _names(_field(issue, "labels"), "name") if', ', state, _field(issue, "labels") if', STOOD_PORT),
     # Decision 0232: a pull request the Factory opened stands with its issue, held while a person holds or has closed it.
     ('an issue that moved while read for how it stands is read', 'adapters/issues.py',
-     '            or _names(_field(again, "labels"), "name") != _names(_field(issue, "labels"), "name"):\n        raise facts.Moved(',
-     '            or _names(_field(again, "labels"), "name") != _names(_field(issue, "labels"), "name"):\n        pass\n    if False:\n        raise facts.Moved(', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    if again != first:\n        moved = facts.Moved(', '    if False:\n        moved = facts.Moved(', STOOD_PORT),
     ('an issue closed in the second it was read for how it stands is read as unmoved', 'adapters/issues.py',
-     '    if [_field(again, k) for k in ("updated_at", "state")] != [_field(issue, k) for k in ("updated_at", "state")] \\',
-     '    if [_field(again, k) for k in ("updated_at",)] != [_field(issue, k) for k in ("updated_at",)] \\', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    if again != first:\n', '    if (again[0], again[2] or first[2]) != (first[0], first[2]):\n', STOOD_PORT),
     ('an issue labelled in the second it was read for how it stands is read as unmoved', 'adapters/issues.py',
-     '            or _names(_field(again, "labels"), "name") != _names(_field(issue, "labels"), "name"):\n',
-     '            or False:\n', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    if again != first:\n', '    if again[:2] != first[:2]:\n', STOOD_PORT),
     ('a state GitHub does not give is read for how an issue stands', 'adapters/issues.py',
-     '    if state not in STATES:\n        raise Unanswered("the issue\'s state cannot be read")\n    if state == "closed":\n',
-     '    if state == "closed":\n', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    if state not in STATES:\n        raise Unanswered("the issue\'s state cannot be read")\n    at = timeline._time(',
+     '    at = timeline._time(', STOOD_PORT),
     ("a closed issue's timeline is read for how it stands", 'adapters/issues.py',
-     '    if state == "closed":\n        return {"state": state, "label_events": [], "complete": {"timeline": False}}\n',
-     '', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    if seen is None and _field(issue, "state") == "closed":\n        return',
+     '    if seen is None and _field(issue, "state") == "closed":\n'
+     '        timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n        return', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
     ('a timeline read short is handed on as whole for how an issue stands', 'adapters/issues.py',
      '"complete": {"timeline": whole}}',
      '"complete": {"timeline": True}}', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
@@ -41,8 +89,8 @@ MUTANTS = [
      '    events, whole, _cut = timeline.bounded(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels',
      '    events, whole = timeline.events(transport, {"number": number, "base": {"repo": {"full_name": repo}}})\n    labels', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
     ("an issue's labels are not told by the account reader it is handed", 'adapters/issues.py',
-     '    labels = timeline.label_events(events, accounts)\n    again = own(',
-     '    labels = timeline.label_events(events, timeline.Accounts(transport, repo, (0, "User"), {}))\n    again = own(', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
+     '    labels = timeline.label_events(events, accounts)\n    if labels[',
+     '    labels = timeline.label_events(events, timeline.Accounts(transport, repo, (0, "User"), {}))\n    if labels[', ('tests.test_adapters.Issues.test_how_an_issue_stands_is_read_from_its_state_and_its_own_label_events_alone',)),
     # S3: the open issues are listed from `issues.served_from` and each read by the issues port, whose facts reach the
     # Kernel through the pass; an App is named by the id the configuration holds (the Factory Builder's ruling A).
     ("an App's comment on an issue is kept by the login it shows", 'adapters/issues.py',
