@@ -19913,7 +19913,7 @@ class MutantSelection(unittest.TestCase):
         lines = (reached.hunks.touched(header + "@@ -6 +6 @@\n-        x = 1\n+        pass\n"), {"tests/test_m.py": {6}})
         self.assertEqual(reached._spared(root, "tests/test_m.py", lines, BASE_SHA, git_says(base=head)), {"B"})
         asked = []
-        for sha in ("HEAD", BASE_SHA[:39], BASE_SHA.upper(), "-" + BASE_SHA[1:]):
+        for sha in ("HEAD", BASE_SHA[:39], BASE_SHA + "0", BASE_SHA + "\n", BASE_SHA.upper(), "-" + BASE_SHA[1:]):
             self.assertEqual(reached._spared(root, "tests/test_m.py", lines, sha, git_says(base=head, calls=asked)),
                              frozenset(), sha)
         self.assertEqual(reached._spared(root, "tests/test_m.py\0x", lines, BASE_SHA, git_says(base=head, calls=asked)),

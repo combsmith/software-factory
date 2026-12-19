@@ -348,6 +348,8 @@ MUTANTS = [
      BASED),
     ("a base sha not git's is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
      '    if "\\0" in path:\n', BASED),
+    ("a base sha with more after it is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
+     '    if "\\0" in path or not SHA.match(base):\n', BASED),
     ("a path with a NUL is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
      "    if not SHA.fullmatch(base):\n", BASED),
     ("the base is read at the head", "tools/reached.py", '"%s:%s" % (base, path)', '"HEAD:%s" % (path,)', BASED),
