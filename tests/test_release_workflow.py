@@ -206,8 +206,10 @@ class Shape(unittest.TestCase):
         # names the Maintainer's login at that id too; an App the list adds beside him changes nothing (decision 0102).
         mine = ACCOUNTS["maintainer"]["id"]
         app = {"login": "an-app[bot]", "id": mine + 5, "is": "an App"}
-        login = dict(hooks(mine + 1), openers=[dict(hooks(mine + 1)["openers"][0], login="another")])
-        twice = dict(hooks(mine + 1), openers=hooks(mine + 1)["openers"] * 2)
+        his = [one for one in hooks(mine + 1)["openers"] if one["login"] == ACCOUNTS["maintainer"]["login"]]
+        login = dict(hooks(mine + 1), openers=[dict(one, login="another") if one in his else one
+                                               for one in hooks(mine + 1)["openers"]])
+        twice = dict(hooks(mine + 1), openers=hooks(mine + 1)["openers"] + his)
         for listed, said in ((hooks(mine + 1), None), (dict(hooks(mine + 1), openers=hooks(mine + 1)["openers"] + [app]), None),
                              (hooks(mine), "names no opener"), (login, "names no opener"), (twice, "names no opener"),
                              ("{", "names no opener"), ({}, "names no opener"), (None, "names no opener")):

@@ -14,7 +14,7 @@ Status: accepted. 2026-12-19, the Solution Architect; issue 2174. Extends decisi
 
 Record 2113 holds the dispatcher to the configured id, and nothing held that id to the Maintainer. The list of openers is the copy GitHub proves: the commits job reads each pull request's opener against it, so a wrong id there fails every pull request he opens. `config/hooks.json` is a model Lens's input, so moving the id now needs a person's approval (decision 0052).
 
-Limits: nothing in a repo proves the id is the person. A change that also edits `tools/check_workflows.py` to drop the pin is judged by the model Lens alone, as decision 0240 accepts. A hand merge as the machine user (decision 0198) meets no person's wait.
+Limits: nothing in a repo proves the id is the person. A person's change that also edits `tools/check_workflows.py` to drop the pin needs no second person's approval: the check is protected (decision 0240) but no model Lens's input. A hand merge as the machine user (decision 0198) meets no person's wait.
 
 ## Boundaries
 
