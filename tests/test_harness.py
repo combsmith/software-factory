@@ -25,7 +25,7 @@ import unittest
 import unittest.mock
 import zlib
 
-from harness import engine, head, passes, run, shared, structure, task
+from harness import engine, head, passes, reach, run, shared, structure, task
 from tests import support
 from tools import walk
 
@@ -4861,6 +4861,118 @@ class StructureCost(unittest.TestCase):
                       % (structure.FILES, structure.BYTES), shown)
         self.assertEqual((len(asked), max(asked), len(kept)), (41, 50000, 5))
         self.assertLessEqual(sum(kept), 200000)
+
+
+# A head the reach selector reads: a module, the tests, mutants and check that name it, and some that must not be read.
+MOD = "LIMIT = 3\n\n\ndef chosen(x):\n    return x + 1\n\n\ndef other(x):\n    return x\n"
+TESTS = ('import unittest\n\nfrom pkg import mod\n\n\nclass Path(unittest.TestCase):\n    PLACE = "pkg/mod.py"\n\n\n'
+         'class Name(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(mod.chosen(1), 2)\n\n\n'
+         'class Other(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(mod.other(1), 1)\n\n\n'
+         'class Named(unittest.TestCase):\n    pass\n')
+REACHED = {
+    "pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_mod.py": TESTS,
+    "tests/test_far.py": "class Far:\n    def test_it(self):\n        chosen(1)\n",
+    "tests/helper.py": 'PLACE = "pkg/mod.py"\n',
+    "tools/mutants.py": 'ISSUE = [("three", "pkg/mod.py", "a", "b")]\n',
+    "tools/mutants_of/common.py": 'NAMED = ("tests.test_mod.Named.test_none",)\n',
+    "tools/mutants_of/pkg_mod.py": ('from tools.mutants_of.common import NAMED\n\nMOD = "pkg/" + "mod.py"\n'
+                                    'EXTRA = [[("zero", MOD, "x", "y")]]\nMUTANTS = [\n    ("one", MOD, "x", "y", NAMED),\n'
+                                    '    ("two", "pkg/other.py", "x", "y"),\n]\n'),
+    "tools/check_mod.py": 'HELD = ("pkg/mod.py",)\n\n\ndef run():\n    return []\n',
+}
+CHANGE = ("diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n@@ -4,2 +4,2 @@\n def chosen(x):\n"
+          "-    return x\n+    return x + 1\n")
+POINTERS = ["tests/test_mod.py:6-7 test pkg/mod.py\n", "tests/test_mod.py:10-12 test chosen\n",
+            "tests/test_mod.py:20-21 test pkg/mod.py\n", "tools/mutants.py:1-1 mutant pkg/mod.py\n",
+            "tools/mutants_of/pkg_mod.py:4-4 mutant pkg/mod.py\n", "tools/mutants_of/pkg_mod.py:6-6 mutant pkg/mod.py\n",
+            "tools/check_mod.py:1-1 check pkg/mod.py\n"]
+
+
+class Reach(unittest.TestCase):
+    """The selector of what of the head a change reaches (issue 2310), with no caller yet."""
+
+    def planted(self, files: dict, order=sorted) -> str:
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for name in order(files):
+            path = pathlib.Path(folder, "head", name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(files[name])
+        return os.path.join(folder, "head")
+
+    def test_the_tests_mutants_and_checks_naming_a_changed_path_or_name_are_selected_in_a_fixed_order(self):
+        for order in (sorted, lambda names: sorted(names, reverse=True)):
+            kept, dropped = reach.select(self.planted(REACHED, order), CHANGE, 10 ** 6)
+            self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS, []))
+            self.assertTrue(all("body" not in entry for entry in kept))
+        removed = CHANGE.replace("@@ -4,2 +4,2 @@", "@@ -4,3 +4,2 @@").replace("-    return x\n", "-    x = x\n") \
+            .replace("+    return x + 1\n", "     return x + 1\n")
+        self.assertEqual(reach.touched(removed), {"pkg/mod.py": frozenset({5})})
+        self.assertIn(POINTERS[1], [reach.pointer(entry) for entry in reach.select(self.planted(REACHED), removed, 10 ** 6)[0]])
+
+    def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
+        added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
+        gone = "diff --git a/g.py b/g.py\ndeleted file mode 100644\n--- a/g.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
+        quoted = 'diff --git "a/q\\tq.py" "b/q\\tq.py"\n--- "a/q\\tq.py"\n+++ "b/q\\tq.py"\n@@ -1 +1 @@\n-a\n+b\n'
+        lone = "diff --git a/r.py b/r.py\r\n--- a/r.py\r\n+++ b/r.py\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
+        self.assertEqual(reach.touched(CHANGE + added + gone + quoted + lone),
+                         {"pkg/mod.py": frozenset({5}), "n.py": frozenset({1, 2}), "g.py": frozenset({0})})
+        self.assertEqual(reach.select(self.planted(REACHED), "", 10 ** 6), ([], []))
+
+    def test_the_head_is_parsed_never_imported_or_run(self):
+        mark = pathlib.Path(tempfile.mkdtemp(), "ran")
+        self.addCleanup(shutil.rmtree, str(mark.parent))
+        ran = "open(%r, 'w').close()\n" % str(mark)
+        files = dict(REACHED, **{name: ran + REACHED[name] for name in
+                                 ("pkg/mod.py", "tests/test_mod.py", "tools/mutants_of/pkg_mod.py", "tools/check_mod.py")})
+        modules = set(sys.modules)
+        kept, _ = reach.select(self.planted(files), CHANGE.replace("-4,2 +4,2", "-4,2 +5,2"), 10 ** 6)
+        self.assertEqual((mark.exists(), set(sys.modules) - modules), (False, set()))
+        self.assertEqual(len(kept), len(POINTERS))
+
+    def test_a_link_or_a_file_outside_the_head_is_never_read(self):
+        head_ = self.planted({"pkg/mod.py": MOD, "tests/test_mod.py": "", "tools/mutants.py": ""})
+        outside = pathlib.Path(head_).parent / "outside"
+        (outside / "mutants_of").mkdir(parents=True)
+        (outside / "test_out.py").write_text(TESTS)
+        (outside / "mutants_of" / "pkg_mod.py").write_text(REACHED["tools/mutants_of/pkg_mod.py"])
+        (outside / "check_mod.py").write_text(REACHED["tools/check_mod.py"])
+        os.symlink(str(outside / "test_out.py"), os.path.join(head_, "tests", "test_out.py"))
+        os.symlink(str(outside / "mutants_of"), os.path.join(head_, "tools", "mutants_of"))
+        os.symlink(str(outside / "check_mod.py"), os.path.join(head_, "tools", "check_mod.py"))
+        self.assertEqual(reach.select(head_, CHANGE, 10 ** 6), ([], []))
+        root = os.open(head_, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, root)
+        self.assertEqual((reach._read(root, "pkg/mod.py"), reach._read(root, "../outside/check_mod.py")), (MOD, None))
+
+    def test_an_entry_over_the_room_is_dropped_whole_and_named(self):
+        whole, _ = reach.select(self.planted(REACHED), CHANGE, 10 ** 6, bodies=True)
+        sizes = [task.carried(reach.shown(entry)) for entry in whole]
+        self.assertEqual(reach.shown(whole[0]), POINTERS[0] + '6|class Path(unittest.TestCase):\n7|    PLACE = "pkg/mod.py"\n')
+        for room, chosen in ((sizes[0] + sizes[1], (0, 1)), (sizes[0] + sizes[1] - 1, (0, 2))):
+            kept, dropped = reach.select(self.planted(REACHED), CHANGE, room, bodies=True)
+            self.assertEqual([reach.shown(entry) for entry in kept], [reach.shown(whole[at]) for at in chosen])
+            self.assertEqual([reach.pointer(entry) for entry in dropped],
+                             [pointer for at, pointer in enumerate(POINTERS) if at not in chosen])
+            self.assertTrue(all("body" not in entry for entry in dropped))
+        said = reach.text(kept, dropped, CONTENT, "someone")
+        self.assertEqual({key: said[key] for key in ("id", "trust", "source")},
+                         {"id": "reach:" + CONTENT.split(":")[1], "trust": "outside", "source": "someone"})
+        self.assertEqual(said["body"], reach.shown(whole[0]) + reach.shown(whole[2])
+                         + "".join("dropped " + pointer for pointer in POINTERS[1:2] + POINTERS[3:]))
+
+    def test_a_file_is_read_only_within_its_bounds(self):
+        files = dict(REACHED, **{"tools/mutants_of/pkg_mod.py": 'MUTANTS = [("one", "pkg/" + "mod.py", "x", "y")]\n',
+                                 "tools/mutants_of/pkg_far.py": 'A = "a" + "b"\nMOD = "pkg/" + "mod.py"\nMUTANTS = [("one", MOD, "x", "y")]\n'})
+        with unittest.mock.patch.object(reach, "BUILT", len("pkg/mod.py")):
+            kept, _ = reach.select(self.planted(files), CHANGE, 10 ** 6)
+        self.assertEqual([e["path"] for e in kept if e["kind"] == "mutant"], ["tools/mutants.py", "tools/mutants_of/pkg_mod.py"])
+        with unittest.mock.patch.object(reach, "SOURCE", len(TESTS) - 1):
+            kept, _ = reach.select(self.planted(REACHED), CHANGE, 10 ** 6)
+        self.assertEqual({e["path"] for e in kept if e["kind"] == "test"}, set())
+        with unittest.mock.patch.object(reach, "SOURCE", len(TESTS) + 1 << 16):
+            kept, _ = reach.select(self.planted(REACHED), CHANGE, 10 ** 6)
+        self.assertEqual(len(kept), len(POINTERS))
 
 
 if __name__ == "__main__":
