@@ -233,7 +233,7 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     if not counted:
         return (None, None)
     status = row.get("status")
-    status = "queued" if status in NOT_STARTED else status
+    status = "queued" if isinstance(status, str) and status in NOT_STARTED else status
     if status not in ("queued", "in_progress", "completed"):
         return None
     parts = named(row.get("name"))
@@ -249,7 +249,7 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     conclusion = row.get("conclusion")
     attempt = row.get("run_attempt")
     if status == "completed":
-        if conclusion not in CONCLUSIONS:
+        if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
             return None
         # The shim's `if:` runs a first attempt alone, and the list shows only the latest attempt (P-27): a row `skipped`
         # on any other may be a Run that ran and died, so it is an attempt, its outcome read as any failed Run's. Read as

@@ -2738,7 +2738,9 @@ class Records(unittest.TestCase):
         done = {"name": NAME, "status": "completed"}
         for change in (dict(done, conclusion="neutral"), dict(done, conclusion=None), {"name": NAME, "status": "odd"},
                        {"name": NAME, "conclusion": "success"}, {"name": NAME, "run_started_at": "soon",
-                                                                 "created_at": None}, {"id": True}):
+                                                                 "created_at": None}, {"id": True},
+                       {"name": NAME, "status": ["queued"]}, {"name": NAME, "status": {"queued": 1}},     # issue 2262
+                       dict(done, conclusion=["success"]), dict(done, conclusion={"success": 1})):
             got, _ = self.read(listing("P-17", 3, rows=change))
             self.assertEqual((got["runs"], got["complete"]), ([], False), change)
 
