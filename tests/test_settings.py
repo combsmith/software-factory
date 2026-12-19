@@ -103,7 +103,7 @@ class Pages:
         change = self.change.get(at, {})
         if at is None or change is None:
             raise github.Unanswered("not this path")
-        rows = [run(path=".github/workflows/%d.yml" % n) for n in range((at - 1) * 100, min(at * 100, self.total))]
+        rows = [run(path=".github/workflows/%d.yml" % n, ident=n + 1) for n in range((at - 1) * 100, min(at * 100, self.total))]
         body = {"total_count": self.total, "workflow_runs": rows}
         if callable(change):
             change(body)
@@ -178,9 +178,12 @@ def deployment(app=None, sha=SHA) -> dict:
             "performed_via_github_app": None if app is None else {"id": app, "slug": "an-app"}}
 
 
-def run(event="push", path=".github/workflows/ci.yml", sha=SHA) -> dict:
+IDS = iter(range(1, 10 ** 9))   # each run's own id
+
+
+def run(event="push", path=".github/workflows/ci.yml", sha=SHA, ident=None) -> dict:
     """An Actions run as GitHub lists one, with the fields P-35 kept."""
-    return {"id": 9, "name": "ci", "path": path, "event": event, "head_sha": sha, "status": "completed",
+    return {"id": next(IDS) if ident is None else ident, "name": "ci", "path": path, "event": event, "head_sha": sha, "status": "completed",
             "conclusion": "success", "check_suite_id": 8}
 
 
@@ -636,7 +639,7 @@ class WorkflowRuns(unittest.TestCase):
 
     def test_a_commits_actions_runs_are_read_on_every_page_while_one_count_stands(self):
         # Issue 2257: each page is read, to GitHub's thousand.
-        for total in (101, 250, 999):
+        for total in (101, 200, 250, 999):
             pages = Pages(total)
             got = settings.workflow_runs(pages, REPO, SHA)
             self.assertEqual(got, (tuple(("push", ".github/workflows/%d.yml" % at) for at in range(total)), None), total)
@@ -656,7 +659,9 @@ class WorkflowRuns(unittest.TestCase):
                 (250, {2: lambda body: body.update(workflow_runs=None)}, 2),
                 (250, {2: None}, 2), (250, {3: 403}, 3),
                 # The last page names a page after it.
-                (250, {3: "next"}, 3)):
+                (250, {3: "next"}, 3), (200, {2: "next"}, 2),
+                # Pages that shift between reads name a run twice: page 2 repeats page 1's last.
+                (250, {2: lambda body: body["workflow_runs"][0].update(id=100)}, 3)):
             pages = Pages(total, change)
             self.assertEqual(settings.workflow_runs(pages, REPO, SHA), (None, "workflow_runs_unreadable"), (total, change))
             self.assertEqual(len(pages.asked), asked, (total, change))
@@ -673,7 +678,9 @@ class WorkflowRuns(unittest.TestCase):
                              (200, runs(run(event=Equal()))), (200, runs(run(sha=OTHER_SHA))), (200, runs(run(sha=SHA.upper()))),
                              (200, runs(run(sha=None))), (200, runs(run(sha=Word(SHA)))), (200, runs(run(sha=Equal()))),
                              (200, runs(run(event=Word("push")))), (200, runs(Row(run()))),
-                             (200, runs(run(), dict(run(sha=OTHER_SHA), id=10)))):
+                             (200, runs(run(), dict(run(sha=OTHER_SHA), id=10))), (200, runs(run(ident=3), run(ident=3))),
+                             (200, runs(run(ident=0))), (200, runs(run(ident=True))), (200, runs(run(ident="9"))),
+                             (200, runs(dict(run(), id=None)))):
             got = settings.workflow_runs(Answers(status, body, RUNS), REPO, SHA)
             self.assertEqual(got, (None, "workflow_runs_unreadable"), (status, body))
         for removed in ("event", "path", "head_sha"):
