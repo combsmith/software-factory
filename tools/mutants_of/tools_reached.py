@@ -227,7 +227,7 @@ MUTANTS = [
     ("a change to the reader of a diff's lines reaches only the mutants it reaches", "tools/reached.py",
      '"Makefile", "tools/hunks.py"))', '"Makefile"))', ALL),
     ("a changed test module reaches no mutant naming a class it does not reach", "tools/reached.py",
-     "    return frozenset(node.name for node in classes) - names\n", "    return frozenset()\n", NARROWED + LINES),
+     "    return frozenset(node.name for node in classes) - names\n", "    return frozenset()\n", NARROWED),
     ("a test module that reaches a mutant otherwise too is read by its classes alone", "tools/reached.py",
      "    if not hit.issubset(spared) or mutant[1] in FOLLOWED", "    if not hit or mutant[1] in FOLLOWED", NARROWED),
     ("a mutant of the gate, the brakes or coverage is reached by a test module's classes alone", "tools/reached.py",
