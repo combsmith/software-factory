@@ -2440,13 +2440,17 @@ class Job(unittest.TestCase):
                 self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
                                  ("superseded", "opening_branch_elsewhere", []), case)
         # An implementing admit at no branch head, and an opening that carries a pull request, are refused as the
-        # Task is built (issue 2259).
-        admit = record["issues"][0]["decision"]["admit"]
-        for over in ({"intent": "implement", "branch_head": None}, {"intent": "open-pull-request", "branch_head": d}):
-            admit.update(over)
+        # Task is built, by the schema alone (issue 2259).
+        record = json.loads((ROOT / "examples" / "pass.json").read_text())
+        record["issues"][0].update(run="r_01JA7W", decision=json.loads(
+            (ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text()))
+        self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], "implement")
+        for over in ({"branch_head": None}, {"intent": "open-pull-request"}):
+            wrong = copy.deepcopy(record)
+            wrong["issues"][0]["decision"]["admit"].update(over)
             unread = "^the pass record, the manifest or the findings cannot be read$"   # the schema's refusal
             with self.assertRaisesRegex(task_.Refused, unread, msg=over):
-                apply.admitted(record, "r_01JA7W", role, [])
+                apply.admitted(wrong, "r_01JA7W", role, [])
 
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
