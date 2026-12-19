@@ -1,4 +1,4 @@
-# 9221. No App holds statuses at write, nor a need at write that is read-only
+# 2250. No App holds statuses at write, nor a need at write that is read-only
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2221. Extends decision 2187, which stands as it is.
 
