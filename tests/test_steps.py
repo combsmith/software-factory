@@ -1492,6 +1492,7 @@ class Apply(unittest.TestCase):
             # An act hands only its applied upload (issue 2276): alone it is still read, and nothing handed is no fault.
             self.assertEqual(said("fine", {"APPLIED_UPLOAD": "failure"}), ((1, "upload_failed\n"), failed))
             self.assertEqual(said("fine", {}), ((0, "outcome none\n"), fine))
+            self.assertEqual(said("fine", {"APPLIED_UPLOAD": "success"}), ((0, "outcome none\n"), fine))
 
 
 class Approve(unittest.TestCase):
