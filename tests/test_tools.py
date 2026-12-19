@@ -19932,8 +19932,8 @@ class MutantSelection(unittest.TestCase):
             return "import unittest\n" + "".join(shape % (name, name.lower(), body) for name, body in zip("ABC", (a, "", c)))
         base = module("        x = 1\n" * 10, "        global X\n")
         diff = header + "@@ -6,10 +5,0 @@\n" + "-        x = 1\n" * 10 + "@@ -26 +15,0 @@\n-        global X\n"
-        lines = (reached.hunks.touched(diff), reached.hunks.removed(diff))
         three = tree({"tests/test_m.py": module()})
+        lines = reached.lines(good, three, git_says(hunks=diff))[0]
         self.assertEqual(reached._spared(three, "tests/test_m.py", lines, BASE_SHA, git_says(base=base)), frozenset())
         added = []
         hunk = header + "@@ -6,0 +7 @@\n+        pass\n"
