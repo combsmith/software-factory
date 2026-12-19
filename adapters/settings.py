@@ -8,10 +8,10 @@
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
   `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
-A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
-no trial recorded are GitHub's documented ones; a full page, or one naming a next, is unreadable;
-rulesets' rules and an App that builds the branches are not read; a plan lacking classic protection is
-unreadable; an unposted report is not seen."""
+A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: unrecorded
+shapes (paged runs: issue 2281) are GitHub's documented ones; a full page, or one naming a next, is unreadable,
+runs aside; rulesets' rules and an App building the branches are not read; a plan lacking classic protection is
+unreadable; unposted reports are unseen."""
 from __future__ import annotations
 
 import re
@@ -38,6 +38,7 @@ REQUIRED = "required_status_checks"
 SCANNING = "code_scanning"
 PARAMETERED = ("pull_request", "merge_queue", SCANNING, REQUIRED)   # GitHub gives each its parameters, so none is unread
 PAGE = 100          # the items asked for at once; a page that holds as many may have been cut
+RUNS_PAGES = 10     # the pages of a commit's runs read at most: GitHub lists no more than 1,000 (issue 2257)
 BRANCH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 SHA = re.compile(r"[0-9a-f]{40}")
 # A link header names a next page by `next` in its relation, quoted or not and among others (issue 2099), never by a
@@ -342,20 +343,35 @@ def deployers(transport, repo, sha) -> tuple:
 
 
 def workflow_runs(transport, repo, sha) -> tuple:
-    """`(runs, None)`, each Actions run on commit `sha` as `(event, path)`; or `(None, code)`."""
+    """`(runs, None)`, each Actions run on commit `sha` as `(event, path)`, read on each page while one count stands;
+    or `(None, code)`."""
     if not _commit(repo, sha):
         return None, RUNS_UNREADABLE
-    try:
-        got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))
-    except Unanswered:
+    listed, count = [], None
+    for page in range(1, RUNS_PAGES + 1):
+        try:
+            got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)
+                                         + ("&page=%d" % page if page > 1 else "")))
+        except Unanswered:
+            return None, RUNS_UNREADABLE
+        body = got["body"] if got["status"] == 200 and type(got["body"]) is dict else {}
+        rows, total = body.get("workflow_runs"), body.get("total_count")
+        # Each page full but the last, and one count on every page, so a run made or gone between pages is unread.
+        if not (type(rows) is list and type(total) is int and total < PAGE * RUNS_PAGES and (count is None or total == count)
+                and len(rows) == min(PAGE, total - len(listed))):
+            return None, RUNS_UNREADABLE
+        listed, count = listed + rows, total
+        if len(listed) == total:
+            break
+    if _more(got):   # a next page past the count, however short this one
         return None, RUNS_UNREADABLE
-    listed = _listed(got["body"], "workflow_runs") if got["status"] == 200 and not _more(got) else None
-    if listed is None:
-        return None, RUNS_UNREADABLE
-    runs = []
+    runs, ids = [], set()
     for run in listed:
         pair = (run.get("event"), run.get("path")) if type(run) is dict else ()
-        if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)):
+        # Each run once by its id: pages that shift between reads name one twice and miss another (issue 2257).
+        if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)
+                and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):
             return None, RUNS_UNREADABLE
+        ids.add(run["id"])
         runs.append(pair)
     return tuple(runs), None
