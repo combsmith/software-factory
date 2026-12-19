@@ -116,6 +116,17 @@
       "description": "The content every recording under `advisory` was read of. A case that carries `advisory` without it is unreadable, `not_this_set`; one whose content is not the facts' hands each recording as unread, `advice_not_the_content`. The eval path checks both, since this validator has no `dependentRequired` (decision 0224, issue 2081).",
       "$ref": "facts.schema.json#/$defs/content_id"
     },
+    "opening": {
+      "description": "The next opening's branch, as an issue's facts tell it (issue-facts/1's branch_head, branch_pushed and base_head): its Task is admitted at that head as the Kernel admits a live opening Run (issue 2170). A case of the opening Intent without it, or with a branch the Kernel would defer or hold, is not asked, not_this_set; so is a case of another Intent with it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch_head"],
+      "properties": {
+        "branch_head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+        "branch_pushed": { "type": ["boolean", "null"] },
+        "base_head": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+      }
+    },
     "issue": {
       "description": "The issue the change serves, as a live Run's Task holds it (decision 0110): optional, so a case without one is reviewed on its diff alone.",
       "type": "object",

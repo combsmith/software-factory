@@ -276,6 +276,10 @@ MUTANTS = [
     ("an opening admitted at a commit is permitted a push", 'harness/task.py',
      '        return [kind for kind in kinds if kind != PUSH]\n',
      '        return kinds\n', ('tests.test_harness.Task.test_an_opening_admitted_at_a_commit_is_permitted_no_push',)),
+    # Issue 2170: the push is taken out alone; every other Effect is kept.
+    ("an opening admitted at a commit is permitted its opening alone", 'harness/task.py',
+     '        return [kind for kind in kinds if kind != PUSH]\n',
+     '        return [kind for kind in kinds if kind == "open_pull_request"]\n', ('tests.test_harness.Task.test_an_opening_admitted_at_a_commit_is_permitted_no_push',)),
     ("an opening admitted with no branch head told is permitted a push", 'harness/task.py',
      ' and ("branch_head" not in admit or admit["branch_head"] is not None):\n',
      ' and admit.get("branch_head") is not None:\n', ('tests.test_harness.Task.test_an_opening_admitted_at_a_commit_is_permitted_no_push',)),

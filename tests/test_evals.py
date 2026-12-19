@@ -3035,6 +3035,59 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(job.case_fault(spaced), "issue_unreadable")
         self.assertIsNone(job.case_fault(held))
 
+    def test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is(self):  # issue 2170
+        # Through `assess`, so that each case is one the schemas pass. The test stops at the admit: `from_admission` is
+        # where it is read, and nothing is asked of a model.
+        import tempfile
+        from harness import eval as job, task
+        from harness.eval import run as step
+        case, live = self.reviewed()
+        intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
+        named = ("role", "intent", "content_id")
+        place = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, place, True)
+        (place / "cases").mkdir()
+        seen = []
+
+        def building(admit, *given):
+            seen.append(admit)
+            raise task.Refused("seen")
+
+        def assessed(opening, of=task.OPENING, item="issue"):
+            made = dict(case, intent=of, facts=dict(case["facts"], item=dict(case["facts"]["item"], type=item)))
+            if opening is not None:
+                made["opening"] = opening
+            (place / "cases" / (case["id"] + ".json")).write_text(json.dumps(made))
+            found = {"role": case["role"], "intent": of, "cases": [{"id": case["id"]}]}
+            del seen[:]
+            with mock.patch.object(step.tasks, "from_admission", building):
+                verdict = job.assess(found, {case["id"]: None}, place,
+                                     reviewed(dict(live.JOB), "factory/v0.1.0", 0, live.CLI(), live.Clock(0.0)))
+            self.assertEqual(verdict, {case["id"]: ("unreadable", ["not_this_set"])}, opening)
+            return list(seen)
+        # The Kernel's admit at a commit an earlier opening pushed, and at the first opening, with no branch yet.
+        for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
+            kernel = json.loads((ROOT / "examples" / example).read_text())["admit"]
+            told = {"branch_head": kernel["branch_head"]}
+            told.update({"branch_pushed": True} if kernel["branch_head"] else {"base_head": kernel["base_head"]})
+            admit, = assessed(told)
+            self.assertEqual({k: v for k, v in admit.items() if k not in named},
+                             {k: v for k, v in kernel.items() if k not in named}, example)
+            self.assertEqual(task.permitted(admit, intent), task.permitted(kernel, intent), example)
+        # A branch none states, or one the Kernel defers or holds, or the schema refuses, is no case: no admit is built.
+        commit, base = "a" * 40, "b" * 40
+        for told in (None, {"branch_head": None}, {"branch_head": commit}, {"branch_head": commit, "branch_pushed": False},
+                     {"branch_head": None, "branch_pushed": True, "base_head": base}, {"branch_head": "main"},
+                     {"branch_head": None, "base_head": "main"}):
+            self.assertEqual(assessed(told), [], told)
+        self.assertEqual(len(assessed({"branch_head": None, "branch_pushed": None, "base_head": base})), 1)
+        # The Kernel admits an opening of an issue alone: one of a pull request is no case.
+        self.assertEqual(assessed({"branch_head": None, "base_head": base}, item="pull_request"), [])
+        # Another Intent's admit is told no head, and its case states no branch.
+        admit, = assessed(None, case["intent"], "pull_request")
+        self.assertEqual(sorted(admit), sorted(named))
+        self.assertEqual(assessed({"branch_head": None, "base_head": base}, case["intent"], "pull_request"), [])
+
     def test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate(self):  # decision 0121
         from harness import eval as job
         from harness.eval import run as step
