@@ -3,16 +3,16 @@
 "A changed line of Python that no test notices fails verify, unless the change says it keeps behaviour" (issue 589). The
 `untested` job runs this from a checkout of the base, never the head, as `commits` runs the base's tool: a change cannot
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
-`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but those of DATA in the mutants' files. A hunk whose
-module reads the same to Python with the hunk reverted, its docstrings and its annotations aside, changes nothing and
-is never run.
+`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
+tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
+its annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's own `attempt`,
-which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07: revert
-first, on every hunk). An edit that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE,
-and one killed only by an exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's
-every hunk together, and then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines;
-a hunk no edit of which runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
+which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07). An edit
+that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE, and one killed only by an
+exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's every hunk together, and
+then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines; a hunk no edit of which
+runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
 module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a
 survivor (#2277).
 
@@ -38,7 +38,7 @@ import sys
 import tempfile
 import time
 
-from tools import mutants, walk
+from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
 from tools.verify import SLOW
 
@@ -173,6 +173,19 @@ def holds_data(rel: str) -> tuple:
     plain = rel[len(DATA_FOLDER[0]):] not in ("common.py", "__init__.py") and re.fullmatch(
         r"[a-z_][a-z0-9_]*\.py", rel[len(DATA_FOLDER[0]):]) is not None
     return DATA[1] if rel == DATA[0] else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()
+
+
+def data_file(tree: pathlib.Path, rel: str) -> bool:
+    """Whether `rel`, directly in tools/mutants_of/, is data in `tree`, the head, as the base's check_decisions reads it."""
+    if not rel.startswith(DATA_FOLDER[0]) or "/" in rel[len(DATA_FOLDER[0]):]:
+        return False
+    try:
+        common = None if rel == DATA_FOLDER[0] + "common.py" else check_decisions.data(
+            check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
+        check_decisions.data(check_decisions._bytes(tree / rel), common)
+    except check_decisions.NotData:
+        return False
+    return True
 
 
 def data_lines(text: str, names: tuple = DATA[1]) -> set:
@@ -733,8 +746,8 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
     run = run or bounded(deadline)
     workers = workers or min(os.cpu_count() or 1, mutants.WORKERS)
     since = git(root, "merge-base", base, head).strip()
-    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "unparsed_head": 0,
-                                 "undecodable": 0}
+    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "data_file": 0,
+                                 "unparsed_head": 0, "undecodable": 0}
     with tempfile.TemporaryDirectory() as made:
         tree = pathlib.Path(made) / "head"
         tree.mkdir()
@@ -760,6 +773,11 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
             except ValueError:
                 base_text = ""     # a file the change adds
             diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
+            if data_file(tree, rel):
+                listed = hunks(diff, rel)
+                read += listed
+                skipped["data_file"] += len(listed)
+                continue
             names = holds_data(rel)
             data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
             texts[rel] = (head_text, base_text)

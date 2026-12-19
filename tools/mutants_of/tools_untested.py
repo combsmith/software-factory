@@ -14,6 +14,7 @@ UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchec
 WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",
           "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
+DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -417,4 +418,18 @@ MUTANTS = [
      "_reaches(top, near, modules, apart)", "_reaches(top, near, modules)", SLOW_HELD),
     ("a base's whole module is cut out of a slow class's reach", "tools/untested.py",
      '(_chain(inner) + ".").startswith(cut + ".")', '(_chain(inner) + ".").startswith(cut.split(".")[0] + ".")', SLOW_HELD),
+    ("a file of mutants that is data is read", "tools/untested.py",
+     "            if data_file(tree, rel):\n", "            if False:\n", DATA_FILE),
+    ("a file of mutants is skipped as data only within the budget", "tools/untested.py",
+     "            if data_file(tree, rel):\n", "            if time.monotonic() <= deadline and data_file(tree, rel):\n",
+     DATA_FILE),
+    ("a file of mutants that is not data is skipped", "tools/untested.py",
+     "    except check_decisions.NotData:\n        return False\n", "    except check_decisions.NotData:\n        return True\n",
+     DATA_FILE),
+    ("a file below the folder of mutants is skipped as data", "tools/untested.py",
+     '    if not rel.startswith(DATA_FOLDER[0]) or "/" in rel[len(DATA_FOLDER[0]):]:\n',
+     "    if not rel.startswith(DATA_FOLDER[0]):\n", DATA_FILE),
+    ("a file of mutants is read with the base's common.py", "tools/untested.py",
+     'check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py")', 'check_decisions._bytes(ROOT / DATA_FOLDER[0] / "common.py")',
+     DATA_FILE),
 ]
