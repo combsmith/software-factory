@@ -524,12 +524,16 @@ def unreadable_threads(facts: dict, config: dict) -> list:
     """The ids of threads that cannot be read whole (unreadable_thread).
 
     Whether a required Lens's thread gates is read from its category and severity, and a security Finding gates at any
-    severity, so one that is missing, null, or a word the Kernel does not know could hide a gate: nothing may converge
-    on it (I-13). A Lens that is not required gates nothing, and may write both only as prose. A person's thread gates
-    whatever it says. A model Lens's thread is read whatever the class, as it gates whatever the class (gating_threads).
+    severity, so one missing, null or unknown could hide a gate: nothing may converge on it (I-13). A Lens that is not
+    required gates nothing, and may write both only as prose. A person's thread gates whatever it says. A model Lens's
+    thread is read whatever the class, as it gates whatever the class (gating_threads). Derive has checked each id.
     """
     lenses = config["required_lenses"]["model"]
-    return [th["id"] for th in facts["threads"] if unreadable_thread(th, lenses, facts, config)]
+    # A gate finds its thread by id, so a shared id could hide a gate (issue 2150). Each is named once.
+    ids = [th["id"] for th in facts["threads"]]
+    found = [gid for gid, th in zip(ids, facts["threads"])
+             if ids.count(gid) > 1 or unreadable_thread(th, lenses, facts, config)]
+    return [gid for place, gid in enumerate(found) if gid not in found[:place]]
 
 
 def is_leap(year: int) -> bool:
@@ -1357,6 +1361,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if not isinstance(characters, int) or isinstance(characters, bool) \
             or not 0 <= characters <= config["limits"]["max_diff_characters"]:
         return {"state": t.HELD, "reason": "too_large", "evidence": []}
+    # A gate finds its thread by id, so a thread with no string id could hide one: it is named by none (issue 2150).
+    if any(type(th.get("id") if isinstance(th, dict) else None) is not str for th in facts["threads"]):
+        return {"state": None, "reason": "thread_unreadable", "evidence": []}
     # A review that cannot be read could be a writer's request for changes. It is read before anything
     # admits a Run or converges: an unreadable fact never yields an action (I-13), only a stop.
     if unreadable_reviews(facts, config):
@@ -1474,20 +1481,22 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
         lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
         stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
                  and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
-        turns = {g["id"]: whose_turn(g, mine, config) for g in open_gates
-                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)}
-        for_author = [gid for gid, who in turns.items() if who == "author"]
-        for_owner = [gid for gid, who in turns.items() if who == "owner"]
+        # Each gate keeps its own turn: a request gates under its person's login, which a thread's id may be (2150).
+        turns = [(g, whose_turn(g, mine, config)) for g in open_gates
+                 if not (g["by"]["kind"] == "lens" and g["id"] in stuck)]
+        for_author = [g["id"] for g, who in turns if who == "author"]
+        for_owner = [g["id"] for g, who in turns if who == "owner"]
+        waiting = sorted(g["id"] for g, who in turns)
         if for_author:
-            if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):
+            if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):
                 return {"state": t.ADDRESSING, "reason": "human_finding", "evidence": for_author}
             return {"state": t.ADDRESSING, "reason": "findings_open", "evidence": for_author}
         if for_owner:
             return {"state": t.ADJUDICATING, "reason": "proposals_await_owner", "evidence": for_owner}
         if stuck:
             return {"state": t.ADDRESSING, "reason": "security_thread_needs_person",
-                    "evidence": sorted(stuck) + sorted(turns)}
-        return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": sorted(turns)}
+                    "evidence": sorted(stuck) + waiting}
+        return {"state": t.ADDRESSING, "reason": "awaiting_human", "evidence": waiting}
 
     # Then the acceptance contract's evidence, where the item has one: every criterion has passing evidence on this
     # content (I-31). The contract itself was read above. No reading is a wait a queued item is read past: the

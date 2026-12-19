@@ -575,6 +575,21 @@ class HumanControl(unittest.TestCase):
         d = go(f, ANSWERED)
         self.assertEqual((d["reason"], d["evidence"]), ("awaiting_human", ["T1", "don-petry"]))
 
+    def test_a_lens_thread_whose_id_is_a_persons_login_keeps_its_own_turn(self):  # issue 2150
+        # A request gates under its person's login, so a Lens's thread with that id is another gate, with its own turn.
+        asked = review(state="changes_requested", **MAINTAINER)
+        f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry")])
+        d = go(f, ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"]), ("proposals_await_owner", ["don-petry"]))
+        # A thread opened after the answer is the author's again, and a Lens's: no person's Finding is told.
+        f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry", at="2026-10-11T12:25:00Z")])
+        d = go(f, ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"]), ("findings_open", ["don-petry"]))
+        # A request made after the answer is the author's, and a person's, while the Lens's thread awaits its owner.
+        f = facts(**AGENT, reviews=[dict(asked, submitted_at="2026-10-11T12:25:00Z")], threads=[thread(tid="don-petry")])
+        d = go(f, ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"]), ("human_finding", ["don-petry"]))
+
     def test_an_unreadable_review_never_converges(self):  # I-13
         # A fact read from outside is never given a default. A review whose author, write access, state or time
         # cannot be read defers: it is never counted as cleared, nor as a stranger's.
@@ -1289,6 +1304,35 @@ class OnlyAPersonEnds(unittest.TestCase):
                 self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), th)
         self.assertEqual(go(facts(threads=[dict(resolved, ruling=None)]), REVIEWED)["reason"], "findings_open")
 
+    def test_two_threads_with_one_id_defer_as_unreadable(self):  # issue 2150
+        # A gate is matched to its thread by id, so a second thread of that id could hide it: neither is read.
+        stuck = thread(tid="T3", category="security", resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
+        for threads in ([stuck, thread(tid="T3")], [thread(tid="T3"), thread(tid="T3", severity="minor")],
+                        [thread(tid="T3"), thread(tid="T2"), thread(tid="T3", resolved=True)], [thread(tid="T3")] * 3):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=threads), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d.get("action")),
+                                 (None, "thread_unreadable", ["T3"], "dequeue" if queue else None), threads)
+        # Each id is named once, in the order its first thread comes.
+        unread = dict(thread(tid="T1"), ruling="approved")
+        for threads in ([thread(tid="T3"), unread, thread(tid="T3"), dict(unread)],
+                        [thread(tid="T3"), unread, dict(unread), thread(tid="T3")]):
+            d = go(facts(threads=threads), REVIEWED)
+            self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", ["T3", "T1"]), threads)
+        # A thread whose id is no string, or that has none, or that is no object, defers too, and is named by none.
+        nameless = {k: v for k, v in thread(tid="T2").items() if k != "id"}
+        for threads in ([dict(thread(), id=7)], [dict(thread(), id=None), thread(tid="T3"), thread(tid="T3")],
+                        [dict(thread(), id={"a": 1}), dict(thread(), id={"a": 1})],
+                        [dict(thread(), id=["T3"]), thread(tid="T3")],
+                        [nameless], [thread(tid="T3"), nameless], [None], ["T3", thread(tid="T3")]):
+            for queue in (False, True):
+                d = go(facts(queue=queue, reviews=APPROVED, threads=threads), REVIEWED)
+                self.assertEqual((d["state"], d["reason"], d["evidence"], d.get("action")),
+                                 (None, "thread_unreadable", [], "dequeue" if queue else None), threads)
+        # The other side: threads of different ids are read, each its own gate.
+        d = go(facts(reviews=APPROVED, threads=[thread(tid="T3"), thread(tid="T2")]), REVIEWED)
+        self.assertEqual((d["state"], d["reason"], d["evidence"]), ("addressing", "findings_open", ["T3", "T2"]))
+
     def test_a_thread_its_lens_accepted_is_resolved_by_the_kernels_act(self):  # issue 389
         # The Lens judges; the Kernel resolves, as an act the queue App carries out, every Lens thread whose Lens accepted
         # it that GitHub shows open, before the author is sent back. The act names the threads.
@@ -1513,11 +1557,16 @@ class OnlyAPersonEnds(unittest.TestCase):
             self.assertEqual(d["reason"], "findings_open", marks)
             d = go(facts(threads=[dict(gone, **marks)]), [old, fresh])
             self.assertEqual(d["reason"], "thread_unreadable", marks)
-        d = go(dict(expired, threads=[gone, dict(rejected, id="T7")]), [old, fresh])
-        self.assertEqual(d["reason"], "resolve_due")
-        d = go(dict(expired, threads=[dict(gone, resolved=True, resolved_by=dict(QUEUE_APP)), dict(rejected, id="T7")]),
-               [old, fresh])
-        self.assertEqual(d["reason"], "findings_open")
+        # A thread that shares an expired one's id is no longer read beside it at all: the id is read as unreadable
+        # (issue 2150).
+        for first in (gone, dict(gone, resolved=True, resolved_by=dict(QUEUE_APP))):
+            d = go(dict(expired, threads=[first, dict(rejected, id="T7")]), [old, fresh])
+            self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", ["T7"]), first)
+            # Nor does an id that is no string make the reading of marks raise: beside an expired thread, it defers as it
+            # does alone.
+            for odd in (["T7"], {"a": 1}):
+                d = go(dict(expired, threads=[first, dict(rejected, id=odd)]), [old, fresh])
+                self.assertEqual((d["reason"], d["evidence"]), ("thread_unreadable", []), odd)
         # What the Kernel was given is not changed by its reading.
         before = repr(expired)
         go(expired, [old, fresh])
