@@ -1,4 +1,4 @@
-# 9000. A change to a test module is read on its base side too
+# 2303. A change to a test module is read on its base side too
 
 Status: accepted. 2026-12-19, the Factory Builder, on the Solution Architect's ruling of that day; issue 2246, part of issue 1583. Extends record 2243.
 
