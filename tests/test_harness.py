@@ -3082,8 +3082,11 @@ class PushLoop(unittest.TestCase):
         self.assertNotIn(57789, push_loop.own())
         # A configuration not read whole admits no App, so the guard refuses the grant as unreadable.
         from guards import grant
+        # So is an id that is no whole number from 1, one App's among the others' (issue 2164).
+        ids = [('{"apps": {"a": {"app_id": %s}, "b": {"app_id": %s}}}' % pair) for said in ("null", '"7"', "true", "0", "-1",
+               "7.5", "7.0") for pair in (("7", said), (said, "7"))]
         for text in ("{", "{}", '{"apps": []}', '{"apps": {"a": 7}}', '{"apps": {"a": {}}}',
-                     '{"apps": {"a": {"app_id": 7}, "b": {}}}', None):
+                     '{"apps": {"a": {"app_id": 7}, "b": {}}}', None, *ids):
             with tempfile.TemporaryDirectory() as root:
                 (pathlib.Path(root) / "config").mkdir()
                 if text is not None:
@@ -3091,6 +3094,12 @@ class PushLoop(unittest.TestCase):
                 with unittest.mock.patch.object(push_loop, "ROOT", pathlib.Path(root)), granting([]):
                     self.assertEqual(push_loop.own(), (), text)
                     self.assertEqual(push_loop.granted("t", "o/r", "main", "work", ("a" * 40,)), grant.UNREADABLE, text)
+        # The other side: an id of 1 is an App's.
+        with tempfile.TemporaryDirectory() as root:
+            (pathlib.Path(root) / "config").mkdir()
+            (pathlib.Path(root) / "config" / "apps.json").write_text('{"apps": {"a": {"app_id": 1}}}')
+            with unittest.mock.patch.object(push_loop, "ROOT", pathlib.Path(root)):
+                self.assertEqual(push_loop.own(), (15368, 1))
 
     def test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins(self):
         from adapters import settings

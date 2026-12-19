@@ -111,6 +111,8 @@ def own() -> tuple:
     Empty where not read whole, which the guard refuses."""
     try:
         apps = json.loads((ROOT / "config" / "apps.json").read_text())["apps"]
+        if not all(type(app["app_id"]) is int and app["app_id"] >= 1 for app in apps.values()):
+            return ()       # an id that is no whole number from 1 names no App (issue 2164)
         return tuple(dict.fromkeys((ACTIONS,) + tuple(app["app_id"] for app in apps.values())))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return ()
