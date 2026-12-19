@@ -263,8 +263,7 @@ def _cases(parsed: dict) -> tuple:
                 found[key].append("" if chain == "object" else (None, chain))
                 continue
             if first in (tops[rel] if rel in tops else tops.setdefault(rel, _rebinds(parsed[rel]))):
-                found[key].append((None, chain))
-                continue
+                found[key].append((None, chain))    # and what it was imported as too: a rebinding may keep it
             # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
             # BINDINGS, it is unknown but for at most BINDINGS modules of the tree, or ANY.
             each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else held.get((rel, first))
