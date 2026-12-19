@@ -4,6 +4,22 @@ TARGETS = ("schemas/issue-decision.schema.json",)
 MUTANTS = [
     # Issue 2168: the Kernel admits an opening at its branch's head, or at none where the branch does not exist yet.
     ("an opening may be admitted with no branch head", 'schemas/issue-decision.schema.json',
-     '        "required": [\n          "branch_head"\n        ]\n', '        "required": []\n',
+     '"const": "open-pull-request"\n', '"const": "no-intent"\n',
      ("tests.test_tools.Examples.test_an_opening_is_admitted_only_with_its_branch_head",)),
+    # Issue 2192: an implementing Run at its draft's commit, and a base head exactly where the branch does not exist yet.
+    ("an implementing Run may be admitted with no branch head", 'schemas/issue-decision.schema.json',
+     '"branch_head",\n              "pull_request"\n', '"pull_request"\n',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("an implementing Run may be admitted with no pull request", 'schemas/issue-decision.schema.json',
+     '"branch_head",\n              "pull_request"\n            ]', '"branch_head"\n            ]',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("an implementing Run may be admitted at no branch head", 'schemas/issue-decision.schema.json',
+     '                "type": "string"\n', '                "type": ["string", "null"]\n',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("a first opening may be admitted with no base head", 'schemas/issue-decision.schema.json',
+     '"then": {\n            "required": [\n              "base_head"\n', '"then": {\n            "required": [\n',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
+    ("a base head may stand beside a commit", 'schemas/issue-decision.schema.json',
+     '"if": {\n            "required": [\n              "base_head"\n', '"if": {\n            "required": [\n              "no_field"\n',
+     ("tests.test_tools.Examples.test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them",)),
 ]

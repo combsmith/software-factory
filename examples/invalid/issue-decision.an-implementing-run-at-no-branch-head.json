@@ -1,0 +1,23 @@
+{
+  "schema": "issue-decision/1",
+  "item": {
+    "repo": "combsmith/software-factory",
+    "type": "issue",
+    "number": 42
+  },
+  "state": "in_progress",
+  "reason": "linked_draft",
+  "evidence": [
+    "11"
+  ],
+  "attention": "ready",
+  "outcome": "admit",
+  "admit": {
+    "role": "dev-lead",
+    "intent": "implement",
+    "content_id": "sha256:42c1",
+    "pull_request": 11,
+    "branch_head": null,
+    "base_head": "b45e0f1d2c3a49586777a6b5c4d3e2f1a0b9c8d7"
+  }
+}

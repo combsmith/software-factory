@@ -437,4 +437,15 @@ MUTANTS = [
      '    if (kind, id(schema), path == "$", condition) in seen:\n',
      '    if (kind, id(schema), path == "$") in {key[:3] for key in seen}:\n',
      ('tests.test_tools.Examples.test_text_under_a_condition_is_caught_in_what_a_run_carries',)),
+    # Issue 2192: each pair of an allOf is walked as if it stood beside the shape that holds it.
+    ("an allOf's then is never read for an open object", 'tools/check_examples.py',
+     '            if key == "allOf" and not names and isinstance(value, list):\n', '            if False:\n',
+     ("tests.test_tools.Examples.test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape",)),
+    ("an allOf's pairs are never read for a keyword", 'tools/check_examples.py',
+     '        out += _unread(member, "%s.allOf[%d]" % (path, i), active)\n', '        out += []\n',
+     ("tests.test_tools.Examples.test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape",)),
+    ("an allOf's pairs are never swept for text", 'tools/check_examples.py',
+     '        out += _free(member, schemas, root, kind, "%s.allOf[%d]" % (path, i), seen, active, owner, True)\n',
+     '        out += []\n',
+     ("tests.test_tools.Examples.test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape",)),
 ]
