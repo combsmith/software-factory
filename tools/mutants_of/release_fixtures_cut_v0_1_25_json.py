@@ -12,7 +12,7 @@ MUTANTS = [
      NEXT_CUT_FIXTURE),
     ('the twenty-sixth cut passed an eval that ended after it', 'release/fixtures/cut.v0-1-25.json',
      '\n              "updated_at": "2026-12-19T12:13:22Z"',
-     '\n              "updated_at": "2026-12-19T12:13:52Z"',
+     '\n              "updated_at": "2026-12-19T12:14:22Z"',
      NEXT_CUT_FIXTURE),
     ('the twenty-fifth Release moved with the twenty-sixth cut', 'release/fixtures/cut.v0-1-25.json',
      '"ref": "refs/tags/factory/v0.1.24",\n              "object": {\n                "sha": "3a905cb03eb0c91296c792d02300e95bff9c4854"',
