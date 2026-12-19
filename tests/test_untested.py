@@ -354,11 +354,18 @@ class Reverts(unittest.TestCase):
         self.assertEqual(found["skipped"]["unsafe_path"], 1)
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
 
-    def test_a_deleted_or_undecodable_file_is_skipped_and_a_blob_git_cannot_give_is_an_error(self):
+    def test_a_deleted_or_undecodable_file_is_skipped(self):
         found = checked({"pkg/gone.py": "x = 1\n", "pkg/plain.py": "x = 1\n"},
                         {"pkg/gone.py": None, "pkg/latin.py": b"x = '\xe9'\n", "pkg/plain.py": "x = 2\n"})
         self.assertEqual((found["skipped"]["deleted"], found["skipped"]["undecodable"]), (1, 1))
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
+
+    def test_a_file_the_head_makes_a_folder_is_read_as_deleted(self):
+        found = checked({"pkg/thing.py": "x = 1\n"}, {"pkg/thing.py": None, "pkg/thing.py/inner.py": "x = 1\n"})
+        self.assertEqual(found["skipped"]["deleted"], 1)
+        self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/thing.py/inner.py"])
+
+    def test_a_blob_git_names_and_cannot_give_is_an_error(self):
         made, root, base, head = change({"pkg/plain.py": "x = 1\n"}, {"pkg/plain.py": "x = 2\n"})
         with made:
             held = git(root, "rev-parse", "%s:pkg/plain.py" % head).strip()

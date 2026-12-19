@@ -110,10 +110,12 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
 def blob(root: pathlib.Path, head: str, rel: str):
     """The bytes git holds for `rel` at `head`, read with no file of the head written; None where it holds no file.
     A blob git names and cannot give is an error, never a file the change deletes."""
-    if not git(root, "ls-tree", "-z", head, "--", rel):
+    meta, _, path = git(root, "--literal-pathspecs", "ls-tree", "-z", head, "--", rel).split("\0")[0].partition("\t")
+    fields = meta.split()       # <mode> <type> <sha>, of `rel` alone; a folder or a submodule there holds no file
+    if path != rel or len(fields) != 3 or fields[1] != "blob":
         return None
     try:
-        done = subprocess.run(["git", "cat-file", "blob", "%s:%s" % (head, rel)], cwd=str(root), capture_output=True,
+        done = subprocess.run(["git", "cat-file", "blob", fields[2]], cwd=str(root), capture_output=True,
                               timeout=SECONDS)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise ValueError("git cat-file could not run: %s" % err) from None
