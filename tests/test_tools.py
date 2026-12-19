@@ -483,6 +483,11 @@ class Examples(unittest.TestCase):
         self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'",
                                                    "$.admit.intent: 'judge-readiness' is not one of "
                                                    "['open-pull-request', 'implement']"])
+        wrong = json.loads((ROOT / "examples" / "invalid" / "issue-decision.a-branch-head-beside-another-intent.json")
+                           .read_text())
+        wrong["admit"]["branch_head"] = "a" * 40     # a commit beside another intent, as well as no branch
+        self.assertEqual(validate(wrong, schema),
+                         ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])
 
     def test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape(self):  # issue 2192
         shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},
