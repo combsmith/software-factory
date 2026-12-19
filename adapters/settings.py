@@ -1,10 +1,10 @@
-"""The settings and reports decision 0239's push grant rests on, read with its caller's token (issue 1901); a guard
-judges them.
+"""A repo's settings and a commit's reports that decision 0239's push grant rests on, read with its caller's token
+(issue 1901). A guard judges them.
 
 - `token_default(transport, repo)`: `read` or `write`.
 - `scan_setup(transport, repo)`: default setup as P-36 recorded it, `configured` or `not-configured`.
 - `branch_rules(transport, repo, branch)`: each active rule in order as `(type, checks, keys, tools)`.
-- `protected_checks`, `pattern_checks(transport, repo, branch)`: classic required checks, then by pattern.
+- `protected_checks(transport, repo, branch)`: classic protection's required checks.
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
   `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
@@ -44,8 +44,6 @@ SHA = re.compile(r"[0-9a-f]{40}")
 # target `<...>`, which may name a branch `next`; a target holds no quote, so spans no parameter.
 TARGET = re.compile(r'<[^<>"]*>')
 NEXT = "next"
-PATTERNS = ("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){branchProtectionRules(first:100)"
-            "{pageInfo{hasNextPage} nodes{pattern requiredStatusChecks{context app{databaseId}}}}}}")
 
 
 def _field(transport, path: str, key: str, words: tuple):
@@ -85,10 +83,6 @@ def _named(branch) -> bool:
     """Whether `branch` may name a branch: no empty, dot or `.lock` part, no `..`, no other character."""
     return type(branch) is str and len(branch) <= 255 and BRANCH.fullmatch(branch) is not None and ".." not in branch \
         and "." not in branch.split("/") and not any(part.endswith(".lock") for part in branch.split("/"))
-
-
-def _escaped(branch: str) -> str:
-    return branch.replace("/", "%2F")
 
 
 def _checks(rule: dict):
@@ -137,7 +131,7 @@ def branch_rules(transport, repo, branch) -> tuple:
     if not (_askable(repo) and _named(branch)):
         return None, RULES_UNREADABLE
     try:
-        answer = transport.send(request("GET", "/repos/%s/rules/branches/%s?per_page=%d" % (repo, _escaped(branch), PAGE)))
+        answer = transport.send(request("GET", "/repos/%s/rules/branches/%s?per_page=%d" % (repo, branch.replace("/", "%2F"), PAGE)))
     except Unanswered:
         return None, RULES_UNREADABLE
     body = answer["body"]
@@ -182,7 +176,7 @@ def protected_checks(transport, repo, branch) -> tuple:
     if not _named(branch) or not _askable(repo):
         return None, PROTECTION_UNREADABLE
     try:
-        answer = transport.send(request("GET", "/repos/%s/branches/%s/protection" % (repo, _escaped(branch))))
+        answer = transport.send(request("GET", "/repos/%s/branches/%s/protection" % (repo, "%2F".join(branch.split("/")))))
     except Unanswered:
         return None, PROTECTION_UNREADABLE
     body = answer["body"]
@@ -191,48 +185,6 @@ def protected_checks(transport, repo, branch) -> tuple:
         return ((), None) if said == UNPROTECTED else (None, BRANCH_MISSING)
     checks = _classic(body.get("required_status_checks")) if answer["status"] == 200 and type(body) is dict else None
     return (checks, None) if checks is not None else (None, PROTECTION_UNREADABLE)
-
-
-def _pinned(listed):
-    """A classic rule's required checks, or None if malformed."""
-    if listed is None:
-        return ()
-    found = []
-    for check in listed if type(listed) is list else [None]:
-        context, app = (check.get("context"), check.get("app", 0)) if type(check) is dict else (None, 0)
-        pinned = app.get("databaseId") if type(app) is dict else 0
-        if type(context) is not str or len(context) == 0 or not (app is None or type(pinned) is int and pinned > 0):
-            return None
-        found.append((context, None if app is None else pinned))
-    return tuple(found)
-
-
-def pattern_checks(transport, repo, branch) -> tuple:
-    """`(checks, None)`, the required checks of the classic rules that may match `branch`; else `(None, code)` (record
-    2231)."""
-    if not (_named(branch) and _askable(repo)):
-        return None, PROTECTION_UNREADABLE
-    owner, name = repo.split("/")
-    try:
-        answer = transport.send(request("POST", "/graphql", body={"query": PATTERNS, "variables": {"owner": owner, "name": name}}))
-    except Unanswered:
-        return None, PROTECTION_UNREADABLE
-    body = answer["body"]
-    data = body.get("data") if answer["status"] == 200 and type(body) is dict and "errors" not in body else None
-    found = data.get("repository") if type(data) is dict else None
-    found = found.get("branchProtectionRules") if type(found) is dict else None
-    page, nodes = (found.get("pageInfo"), found.get("nodes")) if type(found) is dict else (None, None)
-    if type(page) is not dict or page.get("hasNextPage") is not False or type(nodes) is not list or len(nodes) >= PAGE:
-        return None, PROTECTION_UNREADABLE
-    checks = []
-    for node in nodes:
-        pattern = node.get("pattern") if type(node) is dict else None
-        listed = _pinned(node.get("requiredStatusChecks", 0)) if type(pattern) is str and pattern else None
-        if listed is None:
-            return None, PROTECTION_UNREADABLE
-        if pattern.lower() == branch.lower() or BRANCH.fullmatch(pattern) is None:
-            checks.extend(listed)
-    return tuple(checks), None
 
 
 def rulesets(transport, repo) -> tuple:

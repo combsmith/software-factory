@@ -136,12 +136,11 @@ def granted(reader, repo, base, work, heads):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)
         if why is None:
-            # A work branch not made yet takes the checks of each classic pattern that may match it; a missing base is
-            # unread (record 2231).
+            # A work branch not made yet reads no classic rule by pattern yet (issue 2233); a missing base is unread
+            # (record 2231).
             checks, why = settings.protected_checks(reader, repo, branch)
             if why == settings.BRANCH_MISSING:
-                checks, why = settings.pattern_checks(reader, repo, work) if branch == work \
-                    else (None, settings.PROTECTION_UNREADABLE)
+                checks, why = ((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)
             why = why or grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)
         if why is not None:
             return why
