@@ -3178,8 +3178,10 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(held["statement"], "No test the head holds, in or outside the diff, fails because of the change: "
                                             "a test that reads what the change alters still holds of it.")
         prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
-        self.assertIn("falls under the criterion on logic, even where a test the head holds fails because of it: one fault, "
-                      "one Finding", prompt)
+        self.assertIn("A logic error, or new behaviour with no test, that the diff shows in Python falls under the criterion "
+                      "on logic, even where a test the head holds fails because of it: one fault, one Finding, and the criterion "
+                      "on tests the head already holds is then `met`, the fault being counted under the criterion on logic.",
+                      prompt)
         self.assertIn("A test the head holds that the change leaves failing any other way, whatever file the change is in, "
                       "falls under the criterion on tests the head already holds: a fixture,", prompt)
 
