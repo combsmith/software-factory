@@ -231,6 +231,25 @@ class Shape(unittest.TestCase):
                     else:
                         self.assertTrue(caught(found, said), found)
 
+    def test_a_login_that_is_no_text_or_is_empty_names_no_opener(self):  # issue 2297
+        # A null login would equal an opener with none, and an empty one an opener's empty login, at the Maintainer's id.
+        mine = ACCOUNTS["maintainer"]["id"]
+        for login in (None, ""):
+            for opener in ({"id": mine + 1}, {"login": login, "id": mine + 1}):
+                with self.subTest(login=login, opener=opener):
+                    with tempfile.TemporaryDirectory() as d:
+                        root = pathlib.Path(d)
+                        (root / "config").mkdir()
+                        (root / ".github" / "workflows").mkdir(parents=True)
+                        named = LIVE.replace(DISPATCHER, "github.actor_id == '%s'" % (mine + 1))
+                        (root / ".github" / "workflows" / "release.yml").write_text(named)
+                        held = json.loads((ROOT / "config" / "controller.json").read_text())
+                        held["accounts"]["maintainer"].update(id=mine + 1, login=login)
+                        (root / "config" / "controller.json").write_text(json.dumps(held))
+                        (root / "config" / "hooks.json").write_text(json.dumps(dict(hooks(mine), openers=[opener])))
+                        found = [p for p in check_workflows.run(root) if p.startswith(".github/workflows/release.yml: ")]
+                        self.assertTrue(caught(found, "names no opener"), found)
+
     def test_only_release_yml_names_the_release_jobs_environment_key_token_or_step(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
