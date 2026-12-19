@@ -7,7 +7,7 @@ Status: accepted. The Solution Architect's ruling of 2026-12-18 on issue 2199, "
 | What | Decided | Because |
 |---|---|---|
 | The check | `adapters/issues.py`'s `_stood` holds each of `factory:hold` and `factory:hands-off` on the issue just where its timeline's last event for it applied it, in a timeline read whole | Two reads of the issue that agree do not show its timeline is fresh: a stale last page could drop a Hold both reads show |
-| On a disagreement | Read once more as a move by record 2197's second read, held to the first read's time and label events; a disagreement then, or a Hold seen before with no event, gives null and defers | The issue reads are never trusted over the timeline, nor the timeline over them |
+| On a disagreement | Read once more as a move by record 2197's second read, held to the first read's time and label events; a disagreement then, or a Hold or hands-off seen before with no event, gives null and defers | The issue reads are never trusted over the timeline, nor the timeline over them |
 | Which labels | Only those `kernel/issue.py`'s `stands` reads | A rename or a delete of another label leaves no event, so asking it would defer for nothing; one of these two renamed or deleted defers, which fails safe until a person labels again |
 | Where | In the port alone, no Kernel change | Decision 0214's pattern; 0232 lets the Controller ask no other new Kernel function |
 

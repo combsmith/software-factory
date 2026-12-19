@@ -369,8 +369,8 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
 
 
 def _agree(names, labels: list, seen=()) -> bool:
-    """Whether the Hold and hands-off are on the issue just where their last events applied them, with one if seen
-    (record 2226)."""
+    """Whether the Hold and hands-off are on the issue just where their last events applied them, and each seen on
+    the issue before has an event (record 2226)."""
     for name in (terms.LABEL_HOLD, terms.LABEL_HANDS_OFF):
         told = [event["action"] == "labeled" for event in labels if event["label"] == name]
         if (name in names) != (told[-1:] == [True]) or name in seen and not told:

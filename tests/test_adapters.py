@@ -8917,7 +8917,7 @@ class Issues(unittest.TestCase):
         reheld = held + unheld + [issue_event("labeled", 3, label={"name": "factory:hold"})]
         for odd in (hold, {"labels": [{"name": "factory:hands-off"}]}, {"events": held, "labels": []},
                     {"events": off, "labels": []}, {"events": held + unheld, "labels": hold["labels"]},
-                    {"events": off, "labels": hold["labels"]}, {"events": reheld, "labels": []}):
+                    {"events": off, "labels": hold["labels"] + [{"name": "factory:hands-off"}]}, {"events": reheld, "labels": []}):
             with self.assertRaises(facts.Moved, msg=odd):
                 reads((odd, odd), (odd, odd))
             self.assertEqual(len(left[0]._left), 0, odd)
