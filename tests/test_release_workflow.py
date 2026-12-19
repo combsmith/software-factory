@@ -232,9 +232,9 @@ class Shape(unittest.TestCase):
                         self.assertTrue(caught(found, said), found)
 
     def test_a_login_that_is_no_text_or_is_empty_names_no_opener(self):  # issue 2297
-        # A null login would equal an opener with none, and an empty one an opener's empty login, at the Maintainer's id.
+        # A null login would equal an opener with none, an empty one an empty login, and a number the same number.
         mine = ACCOUNTS["maintainer"]["id"]
-        for login in (None, ""):
+        for login in (None, "", 5):
             for opener in ({"id": mine + 1}, {"login": login, "id": mine + 1}):
                 with self.subTest(login=login, opener=opener):
                     with tempfile.TemporaryDirectory() as d:
