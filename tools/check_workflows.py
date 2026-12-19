@@ -631,7 +631,8 @@ jobs:
           APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
         timeout-minutes: 4
         run: python3 -m harness.approve_step
-      - if: always()
+      - id: applied
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 1
         with:
@@ -642,6 +643,7 @@ jobs:
         if: always()
         env:
           NAME: ${{ inputs.name }}
+          APPLIED_UPLOAD: ${{ steps.applied.outcome }}
         timeout-minutes: 2
         run: python3 -m harness.outcome
       - if: always()
@@ -708,7 +710,8 @@ jobs:
           FACTORY_PAUSED: ${{ vars.FACTORY_PAUSED }}
         timeout-minutes: 4
         run: python3 -m harness.queue_step
-      - if: always()
+      - id: applied
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 1
         with:
@@ -719,6 +722,7 @@ jobs:
         if: always()
         env:
           NAME: ${{ inputs.name }}
+          APPLIED_UPLOAD: ${{ steps.applied.outcome }}
         timeout-minutes: 2
         run: python3 -m harness.outcome
       - if: always()
