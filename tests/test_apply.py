@@ -2404,8 +2404,9 @@ class Job(unittest.TestCase):
 
     def test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint(self):  # issue 2169
         record = json.loads((ROOT / "examples" / "pass.json").read_text())
-        role = dict(ROLE, name="dev-lead", intents=[dict(ROLE["intents"][0], name="open-pull-request",
-                                                          permitted_effects=["push_commits", "open_pull_request"])])
+        role = dict(ROLE, name="dev-lead", intents=[
+            dict(ROLE["intents"][0], name="open-pull-request", permitted_effects=["push_commits", "open_pull_request"]),
+            dict(ROLE["intents"][0], name="implement", permitted_effects=["push_commits"])])
         record["issues"][0].update(run="r_01JA7W", decision=json.loads(
             (ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text()))
         data = a_bundle(changed("docs/a.md"))
@@ -2417,13 +2418,16 @@ class Job(unittest.TestCase):
                 ("open-pull-request", "d" * 40, "e" * 40, []), ("implement", "d" * 40, "d" * 40, ["push"]),
                 ("implement", "d" * 40, "e" * 40, [])):
             admit = record["issues"][0]["decision"]["admit"]
-            admit.update(branch_head=admitted_at)
+            admit.update(intent=intent, branch_head=admitted_at,
+                         **({"pull_request": Opening.ISSUE["number"]} if intent == "implement" else {}))
             # The Task carries the head what apply holds a Result to carries, as admitted from the pass record.
             bound = {k: v for k, v in apply.admitted(record, "r_01JA7W", role, []).items() if k == "branch_head"}
             effects = dict(result()["effects"], push_commits=[push_effect(data)],
                            **({"open_pull_request": [Opening().opening()]} if intent == "open-pull-request" else {}))
+            # The Task keeps the Intent the support facts admit again: the binding reads the head alone, not the Intent.
             task = dict(the_task(item=Opening.ISSUE, permitted_effects=[
                 "push_commits", "open_pull_request", "submit_review", "create_check_run"]), **bound)
+            self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], intent)
             with Dispatch() as sent:
                 _, ended, calls = self.go(result(effects=effects), task=task, config=self.granting(),
                                           held=lambda effects: None, work=dict(a_work(data), branch_head=read_at))
