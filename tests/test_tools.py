@@ -19705,14 +19705,18 @@ class MutantSelection(unittest.TestCase):
                           ("REG = {}\nREG[0] = A\n", "an item bound to it"), ("REG = []\nREG.append(A)\n", "a call taking it"),
                           ("for T in (A,):\n    pass\n", "a loop bound to it"),
                           ("if True:\n    def f():\n        return A\n", "a def in an if"),
-                          ("try:\n    def f():\n        return A\nexcept OSError:\n    pass\n", "a def in a try"),
                           ("def f():\n    global X\n    return A\n", "a global in a def naming it"),
                           ("class S(A):\n    def g(self):\n        setattr(B, 'x', 1)\n", "a setattr"),
-                          ("class S(A):\n    def g(self):\n        delattr(B, 'x')\n", "a delattr"),
-                          ("class S(A):\n    def g(self):\n        A.x = 1\n", "a store to its attribute"),
-                          ("class S(A):\n    def g(self):\n        A[0] = 1\n", "a store to its item")):
+                          ("class S(A):\n    def g(self):\n        B.x = 1\n", "a store to a class's attribute"),
+                          ("class S(A):\n    def g(self):\n        del B.x\n", "a deletion of a class's attribute"),
+                          ("import unittest\nclass S(A):\n    def g(self):\n        unittest.TestCase.x = 1\n",
+                           "a store through an import"),
+                          ("SHARED = {}\nclass S(A):\n    def g(self):\n        SHARED['k'] = 1\n", "a module's dict"),
+                          ("class S(A):\n    def g(self):\n        if (n := 1):\n            pass\n", "a walrus")):
             self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}),
                              frozenset(), why)
+        self.assertEqual(reached.spares("class A:\n    def g(self, fake):\n        self.x = fake.y = 1\n\n\nclass B:\n    pass\n",
+                                        "t.py", {2}), {"B"}, "a store to its own or a local name's attribute")
         self.assertEqual(reached.spares("class A:\n    pass\r# x\n\n\nclass B:\n    pass\n", "t.py", {2}), frozenset(),
                          "a lone carriage return, a line end to Python alone")
 

@@ -1,7 +1,7 @@
 """Which mutants a merge group's change reaches (issue 1583): each shard runs those it holds, and every one on a fault.
 
 A mutant is reached by a change to its target, its target's package or imports, a test module it names (its imports only
-for FOLLOWED; by touched classes, record 2243), or its own file of mutants and its imports. Every mutant is reached by a
+for FOLLOWED; by touched classes, record 2243), or its own file of mutants and that file's imports. Every mutant is reached by a
 change that cannot be read or touches the runner, by a Python file the head lacks, by a file that is not Python but in
 NARROW or one under tools/ a mutant targets, and while a file outside tests/ loads modules by name that BY_NAME does not
 name (the Solution Architect, 2026-12-05). Code a list naming sys.executable runs by "-c" is read, a load by name unless
@@ -216,17 +216,35 @@ def spares(source: str, path: str, lines: set) -> frozenset:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 return frozenset()
             names.add(node.name)
-    if any(_writes(sub, names) for node in tree.body if getattr(node, "name", None) in names for sub in ast.walk(node)):
+    bound = _bound(tree)
+    if any(_writes(sub, bound) for node in tree.body if getattr(node, "name", None) in names for sub in ast.walk(node)):
         return frozenset()
     return frozenset(node.name for node in classes) - names
 
 
-def _writes(node, names: set) -> bool:
-    """Whether `node` binds outside its own scope: a global, a nonlocal, a setattr or delattr, or a store to an
-    attribute or item of a name in `names`."""
-    return isinstance(node, (ast.Global, ast.Nonlocal)) or isinstance(node, ast.Call) and getattr(
-        node.func, "id", None) in ("setattr", "delattr") or isinstance(node, (ast.Attribute, ast.Subscript)) \
-        and not isinstance(node.ctx, ast.Load) and getattr(node.value, "id", None) in names
+def _bound(tree) -> set:
+    """The names the top level of the module `tree` binds: its defs, classes and imports, and each name it stores."""
+    bound = set()
+    for node in tree.body:
+        for sub in [node] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else ast.walk(node):
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                bound.add(sub.name)
+            elif isinstance(sub, ast.Name) and not isinstance(sub.ctx, ast.Load):
+                bound.add(sub.id)
+            elif isinstance(sub, ast.alias):
+                bound.add((sub.asname or sub.name).split(".")[0])
+    return bound
+
+
+def _writes(node, bound: set) -> bool:
+    """Whether `node` binds outside its own scope: a global, a nonlocal, a walrus, a setattr or delattr, or a store,
+    deletion or augmented store to an attribute or item of a name in `bound` (no alias: record 0215)."""
+    if isinstance(node, (ast.Attribute, ast.Subscript)) and not isinstance(node.ctx, ast.Load):
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        return getattr(node, "id", None) in bound
+    return isinstance(node, (ast.Global, ast.Nonlocal, ast.NamedExpr)) or isinstance(node, ast.Call) and getattr(
+        node.func, "id", None) in ("setattr", "delattr")
 
 
 def git(root: pathlib.Path, *args: str) -> tuple:
