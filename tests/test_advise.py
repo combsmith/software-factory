@@ -34,7 +34,11 @@ FOUND = {"severity": "major", "category": "functional", "criterion": "PR-3", "fi
 
 
 def config() -> dict:
-    return json.loads((ROOT / "config" / "harness.json").read_text())
+    """The live configuration with Kimi moved to Astra's Azure host, as these tests expect (the live file asks Bedrock,
+    issue 2285), under a deployment apart from its model's name, so a test tells which it is asked by."""
+    harness = json.loads((ROOT / "config" / "harness.json").read_text())
+    harness["readers"]["kimi"].update(host=harness["readers"]["astra"]["host"], deployment="kimi-deployment")
+    return harness
 
 
 WRITTEN_FOR = ("astra", "kimi")     # the readers these tests answer for, whatever else the configuration adds
@@ -356,7 +360,7 @@ class Advise(unittest.TestCase):
 
     def test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling(self):
         astra, kimi = (advise.worst_of(config()["readers"][lens]) for lens in ("astra", "kimi"))
-        self.assertEqual((astra, kimi), (4.78, 1.173))      # each prompt's bound at a token a byte, and its output cap
+        self.assertEqual((astra, kimi), (4.78, 2.04))      # each prompt's bound at a token a byte, and its output cap
 
         def ceiling(figure, order=("coderabbit", "astra", "kimi")):
             def changed(harness: dict) -> None:
@@ -368,9 +372,9 @@ class Advise(unittest.TestCase):
             return changed
         refused = ("incomplete", "budget", 0, 0)
         # Both together exactly at the ceiling are asked; a millionth under it, the second is refused and never counted.
-        results, azure_, _ = advised([response(), completion()], readers=ceiling(5.953), mid=True)
+        results, azure_, _ = advised([response(), completion()], readers=ceiling(6.82), mid=True)
         self.assertEqual(codes(results), BOTH)
-        results, azure_, _ = advised([response()], readers=ceiling(5.952999), mid=True)
+        results, azure_, _ = advised([response()], readers=ceiling(6.819999), mid=True)
         self.assertEqual((codes(results)["astra"][0], codes(results)["kimi"]), ("completed", refused))
         self.assertEqual(([sent["act"] for sent in azure_.sent], [seen["asks"] for seen in azure_.seen]), (["create"], [2]))
         self.assertEqual(spent(azure_), (1, results["astra"]["usage"]["cost_usd"]))
@@ -388,7 +392,7 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response()], readers=keyless)
         self.assertEqual((codes(results)["kimi"], codes(results)["astra"][0]), (("failed", "no_key", 0, 0), "completed"))
         def first_keyless(harness: dict) -> None:
-            ceiling(1.173)(harness)
+            ceiling(2.04)(harness)
             harness["readers"]["astra"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
         results, _, _ = advised([completion()], readers=first_keyless)
         self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
@@ -1295,7 +1299,7 @@ class Advise(unittest.TestCase):
             record = {"status": "completed", "advisory_attempt": azure_.cost["attempt"], "advisory_asks": azure_.cost["asks"],
                       "advisory_cost_usd": azure_.cost["cost_usd"]}
             self.assertEqual(advisory.counted(record, worst), (attempt - 1) * worst, said)
-            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), attempt * worst)
+            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), worst + (attempt - 1) * worst)
         # A re-run is a re-run's though the pass told it no; and with no first step's file it still writes its nought.
         results, azure_, _ = advised([], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"), ask=False)
         self.assertEqual((codes(results), azure_.cost, azure_.sent), (rerun, dict(nought, attempt=2), []))
