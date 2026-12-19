@@ -471,7 +471,9 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                     if isinstance(base, tuple) and base[0] == name and base[1] not in own:
                         own.add(base[1])
                         climb.append(base)
-            near, grown = set(imported.get(name, ())), True
+            own |= {_chain(base).split(".")[0] for top in tree.body if isinstance(top, ast.ClassDef) and top.name in own
+                    for base in top.bases if _chain(base)}    # an imported base too (#2218's codeant read)
+            near, grown = set(imported.get(name, ())) - own, True
             while grown:
                 more = {top.name for top in tree.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
                         and top.name not in near | own and _reaches(top, near, modules)}

@@ -384,4 +384,8 @@ MUTANTS = [
      SLOW_HELD),
     ("a method of a slow class reaches the change through one helper at most", "tools/untested.py",
      "grown, near = bool(more), near | more", "grown, near = False, near | more", SLOW_HELD),
+    ("an imported base of a slow class reaches the change for its methods", "tools/untested.py",
+     "near, grown = set(imported.get(name, ())) - own, True", "near, grown = set(imported.get(name, ())), True", SLOW_HELD),
+    ("a base read through its module is not left out of a slow class's reach", "tools/untested.py",
+     'own |= {_chain(base).split(".")[0] for', "own |= {_chain(base) for", SLOW_HELD),
 ]
