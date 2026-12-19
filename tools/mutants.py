@@ -452,11 +452,12 @@ STAMPS = iter(range(1, 2 ** 31))     # next() on it is one step, whichever worke
 def attempt(mutant: tuple, root: pathlib.Path, run, trees: Trees = None, alone: bool = False) -> tuple:
     """Break one rule in a worker's copy of `root` and run the tests there: (outcome, why).
 
-    A failure kills the mutant only once `confirm` shows it is the mutant's. One that is not runs the suite once more
-    on the mutant: a pass is SURVIVED, and a second failure that is not the mutant's is FLAKY. However the runs end,
-    the file's bytes are written back and read again before the copy is lent to another mutant. `alone`, as the
-    mutant run gives it, holds a mutant to the tests it names: a pass of them is an ERROR, NOT_KILLED, and the whole
-    suite never runs after them, nor after an edit's in tools/untested.py (decision 2298); a mutant naming none runs it.
+    A failure kills the mutant only once `confirm` shows it is the mutant's. One that is not runs its tests again: a
+    pass is SURVIVED, and a second failure not the mutant's is FLAKY. The file's bytes are written back and read
+    again before the copy is lent on. `alone`, the mutant run's, holds a mutant to the tests it names: a pass of them
+    is an ERROR, NOT_KILLED, and the whole suite never runs after them; a mutant naming none runs it.
+    tools/untested.py's edits never run it: a pass of an edit's tests is SURVIVED, and an edit with none is not run
+    (decision 2298).
     """
     if trees is None:
         with tempfile.TemporaryDirectory() as where:
