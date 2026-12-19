@@ -470,15 +470,24 @@ class Examples(unittest.TestCase):
                              ("an-implementing-run-at-no-branch-head", ["$.admit.branch_head: expected string"]),
                              ("a-first-opening-with-no-base-head", ["$.admit: missing base_head"]),
                              ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"]),
-                             ("an-opening-with-a-pull-request", ["$.admit.intent: must be 'implement'"])):
+                             ("an-opening-with-a-pull-request", ["$.admit.intent: must be 'implement'"]),
+                             ("a-branch-head-beside-another-intent",       # issue 2228
+                              ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])):
             wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
             self.assertEqual(validate(wrong, schema), errors, name)
         named = json.loads((ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text())
         named["admit"]["branch_head"] = "main"      # a string, but no commit
         self.assertEqual(validate(named, schema), ["$.admit.branch_head: does not match ^[0-9a-f]{40}$"])
         first = json.loads((ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text())
-        first["admit"]["intent"] = "judge-readiness"     # a base head is an opening's alone
-        self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'"])
+        first["admit"]["intent"] = "judge-readiness"     # a base head, and a branch head, are an opening's alone
+        self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'",
+                                                   "$.admit.intent: 'judge-readiness' is not one of "
+                                                   "['open-pull-request', 'implement']"])
+        wrong = json.loads((ROOT / "examples" / "invalid" / "issue-decision.a-branch-head-beside-another-intent.json")
+                           .read_text())
+        wrong["admit"]["branch_head"] = "a" * 40     # a commit beside another intent, as well as no branch
+        self.assertEqual(validate(wrong, schema),
+                         ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])
 
     def test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape(self):  # issue 2192
         shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},

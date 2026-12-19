@@ -182,6 +182,24 @@
               }
             }
           }
+        },
+        {
+          "$comment": "A branch head is given only to an opening or an implementing Run (issue 2228)",
+          "if": {
+            "required": [
+              "branch_head"
+            ]
+          },
+          "then": {
+            "properties": {
+              "intent": {
+                "enum": [
+                  "open-pull-request",
+                  "implement"
+                ]
+              }
+            }
+          }
         }
       ],
       "properties": {
