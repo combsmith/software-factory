@@ -4,6 +4,10 @@ from tools.mutants_of.common import OPENER_TESTS, PERSON_KERNEL
 
 TARGETS = ("config/hooks.json",)
 MUTANTS = [
+    # Issue 838: qa-lead's App opens pull requests here beside the Maintainer (decisions 0102 and 0238).
+    ("qa-lead's App opens no pull request here", "config/hooks.json",
+     '(decision 0102)"},\n    {"login": "combsmith-sf-qa-lead[bot]", "id": 367646837, "is": "qa-lead\'s App, whose opening'
+     ' Run opens an issue\'s draft (decisions 0219 and 0238)"}\n', '(decision 0102)"}\n', OPENER_TESTS),
     # Issue 696: an eval set's manifest asks before it is edited, as a rubric does.
     ("an eval set's manifest is not protected", "config/hooks.json",
      '    {"path": "evals/*/cases.json", "is": "an eval set\'s manifest: its gate, bars, floors and natural marks"},\n',

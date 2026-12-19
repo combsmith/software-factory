@@ -6,7 +6,8 @@
     "email": "36422719+don-petry@users.noreply.github.com"
   },
   "openers": [
-    {"login": "don-petry", "id": 36422719, "is": "the Maintainer, the one account that opens a pull request here until a record adds the Factory's App (decision 0102)"}
+    {"login": "don-petry", "id": 36422719, "is": "the Maintainer (decision 0102)"},
+    {"login": "combsmith-sf-qa-lead[bot]", "id": 367646837, "is": "qa-lead's App, whose opening Run opens an issue's draft (decisions 0219 and 0238)"}
   ],
   "protected": [
     {"path": "lifecycle/", "is": "the Lifecycle"},
