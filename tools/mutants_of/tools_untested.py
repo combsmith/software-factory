@@ -17,9 +17,58 @@ UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreach
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
+WHOLE = ("tests.test_untested.Halves.test_an_artifact_is_read_whole_or_left_unread",)
+FOLDER = ("tests.test_untested.Halves.test_a_folder_is_read_only_as_one_file_the_pattern_names",)
+NOT_BACK = ("tests.test_untested.Halves.test_a_hunk_whose_outcome_does_not_come_back_is_unchecked",)
+CODED = ("tests.test_untested.Halves.test_each_why_comes_back_as_a_code_and_is_said_from_it",)
+MODES = ("tests.test_untested.Job.test_each_half_reads_the_event_first_and_only_the_verdict_writes_a_summary",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("the verdict takes the outcomes of another base or head", "tools/untested.py",
+     '    if (value["base"], value["head"]) != (base, head):\n', '    if False:\n', WHOLE),
+    ("the verdict takes an outcome of a hunk it did not read to run", "tools/untested.py",
+     "        if key not in keys:\n", "        if False:\n", WHOLE),
+    ("the verdict takes one of a hunk's two outcomes", "tools/untested.py", "        if key in found:\n", "        if False:\n",
+     WHOLE),
+    ("the verdict reads an artifact past its size", "tools/untested.py", "    if len(data) > OUTCOMES_MOST:\n",
+     "    if False:\n", WHOLE),
+    ("the verdict reads an artifact its schema refuses", "tools/untested.py", "    if wrong:\n",
+     "    if False:\n", WHOLE),
+    ("the verdict reads a key written twice", "tools/untested.py", "    if len({key for key, _ in pairs}) != len(pairs):\n",
+     "    if False:\n", WHOLE),
+    ("the verdict reads an artifact that holds another file", "tools/untested.py",
+     "    if sorted(item.name for item in place.iterdir()) != [OUTCOMES_FILE]:\n", "    if False:\n", FOLDER),
+    ("the verdict reads a folder through a link", "tools/untested.py",
+     "    if place.is_symlink() or not place.is_dir():\n", "    if not place.is_dir():\n", FOLDER),
+    ("the verdict reads a folder the pattern does not name", "tools/untested.py",
+     "        if not ARTIFACT.fullmatch(place.name):\n", "        if False:\n", FOLDER),
+    ("the verdict takes a hunk two artifacts give from one of them", "tools/untested.py",
+     "        if twice & set(found):\n", "        if False:\n",
+     ("tests.test_untested.Halves.test_two_artifacts_that_give_one_hunk_are_both_left_unread",)),
+    ("a hunk whose outcome did not come back is killed", "tools/untested.py",
+     '            hunk.update(outcome="UNCHECKED", why=NOT_BACK, not_back=True)\n',
+     '            hunk.update(outcome="killed", why=NOT_BACK, not_back=True)\n', NOT_BACK),
+    ("a hunk whose outcome did not come back is not counted", "tools/untested.py",
+     '            "not_back": len([h for h in every if h.get("not_back")]),\n', '            "not_back": 0,\n', NOT_BACK),
+    ("a why the run gave in words comes back as none", "tools/untested.py",
+     '"run_failed" if why else "none"', '"none"', CODED),
+    ("an unchecked edit's sentence does not say which edit it was", "tools/untested.py",
+     '    if entry["outcome"] == "UNCHECKED" and code in ("unparsable", "unimportable", "crashed"):\n', "    if False:\n",
+     CODED),
+    ("a value nested too deep for the schema's checker throws the verdict out", "tools/untested.py",
+     "    except (ValueError, RecursionError):    # a value nested", "    except ValueError:    # a value nested", WHOLE),
+    ("an artifact may say mutants ran and not how many", "tools/untested.py",
+     '        if entry["why"] == "mutants_ran" and not', '        if False and not', WHOLE),
+    ("a path longer than the outcomes' schema lets one be is run", "tools/untested.py",
+     'SAFE = re.compile(r"^[\\w./-]{1,297}\\.py$")', 'SAFE = re.compile(r"^[\\w./-]+\\.py$")',
+     ("tests.test_untested.Halves.test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe",)),
+    ("the bare run reads its own outcomes from another folder", "tools/untested.py",
+     "                found = verdict(root, base, head, pathlib.Path(made))",
+     "                found = verdict(root, base, head, place)",
+     ("tests.test_untested.Halves.test_a_bare_run_says_what_one_run_finds",)),
+    ("the verdict half runs the head's tests", "tools/untested.py", '        if mode == "verdict":\n', "        if False:\n",
+     MODES),
     ("a class read as a case carries the module to no caller", "tools/untested.py",
      "                    and node.name not in helpers and _reaches(node, names | helpers, modules)}",
      "                    and (name, node.name) not in cases\n"

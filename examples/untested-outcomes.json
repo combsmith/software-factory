@@ -1,0 +1,53 @@
+{
+  "schema": "untested-outcomes/1",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "outcomes": [
+    {
+      "path": "tools/calc.py",
+      "old": 6,
+      "old_n": 1,
+      "new": 6,
+      "new_n": 1,
+      "outcome": "killed",
+      "why": "none",
+      "by": "revert"
+    },
+    {
+      "path": "tools/calc.py",
+      "old": 12,
+      "old_n": 1,
+      "new": 12,
+      "new_n": 1,
+      "outcome": "SURVIVED",
+      "why": "none",
+      "by": "revert"
+    },
+    {
+      "path": "kernel/rule.py",
+      "old": 30,
+      "old_n": 0,
+      "new": 31,
+      "new_n": 44,
+      "outcome": "killed",
+      "why": "mutants_ran",
+      "by": "mutants",
+      "tried": [
+        "file",
+        "mutants"
+      ],
+      "mutants": 6,
+      "ran": 5
+    },
+    {
+      "path": "kernel/rule.py",
+      "old": 90,
+      "old_n": 2,
+      "new": 135,
+      "new_n": 3,
+      "outcome": "UNCHECKED",
+      "why": "over_budget",
+      "by": "revert"
+    }
+  ]
+}

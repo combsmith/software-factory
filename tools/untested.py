@@ -5,7 +5,7 @@
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
 `git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
 tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
-its annotations aside, changes nothing and is never run.
+annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's own `attempt`,
 which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07). An edit
@@ -22,8 +22,8 @@ names no changed line, or a path the change does not touch, or that cannot be re
 
 For its first month it is advisory (ruling 2): it reads a pull request and no merge group, it says what it found in the
 job's log and summary and as a warning on each survivor's lines, and it exits 0 whatever it finds, or fails to find. Its
-last line, `untested/1` and its counts, is what the weekly list in issue 589 is made from. Run with
-`python3 -m tools.untested`, given BASE_SHA, HEAD_SHA and EVENT.
+last line, `untested/1` and its counts, is what the weekly list in issue 589 is made from. Given BASE_SHA, HEAD_SHA
+and EVENT, it runs whole or as MODES' halves.
 """
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ import tempfile
 import time
 
 from tools import check_decisions, mutants, walk
+from tools.jsonschema_lite import validate
 from tools.reach_run import ANY, _cases
 from tools.verify import SLOW
 
@@ -59,7 +60,7 @@ DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 TRAILER = "Behaviour-preserving"
 # A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
-SAFE = re.compile(r"^[\w./-]+\.py$")
+SAFE = re.compile(r"^[\w./-]{1,297}\.py$")    # as long as the outcomes' schema lets a path be
 SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
 HUNK = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
 # The kind of the failure unittest prints under its rule: an assertion that failed, or an exception the test raised.
@@ -70,6 +71,25 @@ UNREACHED = "no test reaches it"
 UNEXPORTED = "git archive writes it other than as its blob"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
+# What the half that runs the head's tests hands the verdict: one file of codes, in a folder of its own (issue 2278).
+OUTCOMES = "untested-outcomes"
+OUTCOMES_FILE = "outcomes.json"
+ARTIFACT = re.compile(r"untested-outcomes-[a-z0-9-]{1,40}")
+OUTCOMES_MOST = 2 * 1024 * 1024
+KEY = ("path", "old", "old_n", "new", "new_n")
+# Each code an outcome's `why` comes back as, and what the verdict prints for it; no text of the head's reaches it.
+WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
+       "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
+       "timed_out": "a run took longer than its limit", "run_failed": "the run of its edit failed and no one test was shown to fail",
+       "flaky": "a test failed on it and the failure was not confirmed", "stale": "the code it mutates has changed",
+       "mutants_ran": "%d of %d mutants of its added lines ran"}
+# The start of each `why` the run gives, as its code; an UNCHECKED one says first which edit could not run.
+STARTS = (("unparsable", ("UNPARSABLE:", "the edit does not parse")),
+          ("unimportable", ("UNIMPORTABLE:", "the edited module does not import")),
+          ("crashed", ("CRASHED:", "the one test that noticed it raised", "a test module would not import")),
+          ("timed_out", ("the run took longer than",)), ("stale", ("the code it mutates has changed",)))
+RAN = re.compile(r"([0-9]+) of ([0-9]+) mutants of its added lines ran")
+NOT_BACK = "its outcome did not come back"
 
 
 class OverBudget(Exception):
@@ -941,12 +961,151 @@ def counts(found: dict, seconds: float) -> dict:
             "survived_removing": len([h for h in by("SURVIVED") if h["removes"]]),
             "unchecked": len(by("UNCHECKED")), "over_budget": len([h for h in by("UNCHECKED") if h["why"] == "over budget"]),
             "unreached": len([h for h in by("UNCHECKED") if h["why"] == UNREACHED]),
+            "not_back": len([h for h in every if h.get("not_back")]),
             "flaky": len(by("FLAKY")), "error": len(by("ERROR")),
             # Each fallback tried, whatever edit gave the outcome: the month counts how often they run.
             "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),
             "fallback_mutants": len([h for h in every if "mutants" in h.get("tried", ())]),
             "covered": len([h for h in every if h["covered"]]), "trailers": found["trailers"],
             "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
+
+
+def coded(hunk: dict) -> dict:
+    """The outcome of a hunk the head's tests ran, as the verdict is handed it: its key, and codes for the rest."""
+    why = hunk["why"]
+    entry = {name: hunk[name] for name in KEY}
+    entry.update(outcome=hunk["outcome"], by=hunk["by"])
+    entry.update({name: hunk[name] for name in ("tried", "mutants") if name in hunk})
+    ran = RAN.fullmatch(why)
+    if ran:
+        entry.update(why="mutants_ran", ran=int(ran.group(1)), mutants=int(ran.group(2)))
+    elif why == WHY["over_budget"]:
+        entry["why"] = "over_budget"
+    elif hunk["outcome"] == "FLAKY":
+        entry["why"] = "flaky"
+    else:
+        entry["why"] = next((code for code, starts in STARTS if why.startswith(starts)), "run_failed" if why else "none")
+    return entry
+
+
+def said(entry: dict) -> str:
+    """What the verdict prints for an outcome's `why`, from its code alone."""
+    code = entry["why"]
+    if code == "mutants_ran":
+        return WHY[code] % (entry.get("ran", 0), entry.get("mutants", 0))
+    if entry["outcome"] == "UNCHECKED" and code in ("unparsable", "unimportable", "crashed"):
+        return "%s: %s" % (code.upper(), WHY[code])
+    return WHY[code]
+
+
+def written(found: dict, base: str, head: str, out: pathlib.Path) -> None:
+    """Write each outcome of the head's tests in `found` to `out`/OUTCOMES_FILE."""
+    document = {"schema": OUTCOMES + "/1", "base": base, "head": head,
+                "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
+    (out / OUTCOMES_FILE).write_text(json.dumps(document, sort_keys=True) + "\n")
+
+
+def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, out: pathlib.Path) -> dict:
+    """Run the head's tests on the change as `check` does, and write each outcome they gave to `out`/OUTCOMES_FILE."""
+    found = check(root, base, head, deadline)
+    written(found, base, head, out)
+    return found
+
+
+def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict) -> tuple:
+    """(what is wrong with the artifact at `place`, or "", {key: outcome} it gives for `keys`)."""
+    if place.is_symlink() or not place.is_dir():
+        return "it is not a folder", {}
+    if sorted(item.name for item in place.iterdir()) != [OUTCOMES_FILE]:
+        return "it holds a file besides %s" % OUTCOMES_FILE, {}
+    path = place / OUTCOMES_FILE
+    if path.is_symlink() or not path.is_file():
+        return "its %s is not a file" % OUTCOMES_FILE, {}
+    with open(str(path), "rb") as held:
+        data = held.read(OUTCOMES_MOST + 1)
+    if len(data) > OUTCOMES_MOST:
+        return "it is larger than %d bytes" % OUTCOMES_MOST, {}
+    try:
+        value = json.loads(data.decode(), object_pairs_hook=_once)
+    except (ValueError, RecursionError):
+        return "it is not JSON, or names a key twice", {}
+    try:
+        wrong = validate(value, schema)
+    except (ValueError, RecursionError):    # a value nested deeper than the checker's frames
+        wrong = ["too deep"]
+    if wrong:
+        return "it does not hold to %s/1" % OUTCOMES, {}
+    if (value["base"], value["head"]) != (base, head):
+        return "it is of another base or head", {}
+    found = {}
+    for entry in value["outcomes"]:
+        key = tuple(entry[name] for name in KEY)
+        if key not in keys:
+            return "it gives an outcome of a hunk the verdict did not read to run", {}
+        if key in found:
+            return "it gives one hunk two outcomes", {}
+        if entry["why"] == "mutants_ran" and not {"ran", "mutants"} <= set(entry):
+            return "it says mutants ran and not how many", {}
+        found[key] = entry
+    return "", found
+
+
+def _once(pairs: list) -> dict:
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("a key is written twice")
+    return dict(pairs)
+
+
+def returned(folder: pathlib.Path, base: str, head: str, keys: set) -> tuple:
+    """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
+    Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
+    if not folder.is_dir():
+        return {}, []
+    schema = json.loads((ROOT / "schemas" / (OUTCOMES + ".schema.json")).read_text())
+    given, unread = {}, []
+    for place in sorted(folder.iterdir()):
+        if not ARTIFACT.fullmatch(place.name):
+            continue
+        try:
+            problem, found = _artifact(place, base, head, keys, schema)
+        except OSError:
+            problem, found = "it could not be read", {}
+        if problem:
+            unread.append("the outcomes in %s were left unread: %s" % (place.name, problem))
+        else:
+            given[place.name] = found
+    twice = {key for name, found in given.items() for key in found
+             if any(key in other for other_name, other in given.items() if other_name != name)}
+    back = {}
+    for name, found in sorted(given.items()):
+        if twice & set(found):
+            unread.append("the outcomes in %s were left unread: another artifact gives a hunk it gives" % name)
+        else:
+            back.update(found)
+    return back, unread
+
+
+def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path) -> dict:
+    """What the change holds that no test notices, read by git and ast alone, with the outcome of each hunk to run taken
+    from the head's tests' artifacts in `folder`: a hunk none of them gives is UNCHECKED, NOT_BACK."""
+    change = changed(root, base, head)
+    waiting = {tuple(hunk[name] for name in KEY): hunk for hunk in change["every"] if "outcome" not in hunk}
+    back, unread = returned(folder, base, head, set(waiting))
+    missing = 0
+    for key, hunk in waiting.items():
+        entry = back.get(key)
+        if entry is None:
+            missing += 1
+            hunk.update(outcome="UNCHECKED", why=NOT_BACK, not_back=True)
+            continue
+        hunk.update(outcome=entry["outcome"], why=said(entry), by=entry["by"])
+        hunk.update({name: entry[name] for name in ("tried", "mutants") if name in entry})
+    found = finish(root, head, change)
+    if missing:
+        unread.append("the outcomes of %d hunk%s did not come back from the head's tests"
+                      % (missing, "" if missing == 1 else "s"))
+    found["unread"] = unread
+    return found
 
 
 def _flat(text: str) -> str:
@@ -972,6 +1131,7 @@ def report(found: dict, seconds: float) -> tuple:
                        "say so in the head commit: %s: %s" % (hunk["path"], first, first + max(hunk["new_n"], 1) - 1,
                                                                TRAILER, span if hunk["new_n"] else "%s:%d-%d" % (hunk["path"], first, first)))
     log += ["PROBLEM    %s" % _flat(problem) for problem in found["problems"]]
+    log += ["UNREAD     %s" % _flat(said) for said in found.get("unread", ())]
     total = counts(found, seconds)
     log.append("%s %s" % (SUMMARY, json.dumps(total, sort_keys=True)))
     summary = ["## untested (advisory)", "",
@@ -980,12 +1140,21 @@ def report(found: dict, seconds: float) -> tuple:
                "%(flaky)d flaky, %(error)d in error, in %(seconds)d s." % total, ""]
     if rows:
         summary += ["| Outcome | Lines | Notes |", "|---|---|---|"] + rows + [""]
-    summary += ["- %s" % _flat(problem) for problem in found["problems"]]
+    summary += ["- %s" % _flat(problem) for problem in found["problems"] + list(found.get("unread", ()))]
     return log, "\n".join(summary) + "\n"
 
 
-def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
+# `tests OUT` runs the head's tests and writes their outcomes, as codes, to OUT; `verdict FOLDER` runs no code of the
+# head's and reads each artifact ARTIFACT names there, whole or not at all. Bare, it runs both.
+MODES = ("tests", "verdict")
+
+
+def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int:
     started = time.monotonic()
+    mode = argv[0] if argv else ""
+    if argv and (mode not in MODES or len(argv) != 2):
+        print("usage: python3 -m tools.untested [tests OUT | verdict FOLDER]")
+        return 2
     event, base, head = (environ.get(name) for name in ("EVENT", "BASE_SHA", "HEAD_SHA"))
     if event != "pull_request":
         print("untested is advisory in its first month and reads a pull request alone; on %s it does not run"
@@ -999,7 +1168,19 @@ def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
         if not base or not head:
             raise ValueError("BASE_SHA and HEAD_SHA must be set from the event")
         git(root, "fetch", "--no-tags", "origin", head)
-        found = check(root, base, head, started + BUDGET)
+        if mode == "tests":
+            found = head_tests(root, base, head, started + BUDGET, pathlib.Path(argv[1]))
+            print("untested: the outcomes of %d hunks are written" % len([h for h in found["hunks"] if "by" in h]))
+            return 0
+        if mode == "verdict":
+            found = verdict(root, base, head, pathlib.Path(argv[1]))
+        else:
+            tested = check(root, base, head, started + BUDGET)
+            with tempfile.TemporaryDirectory() as made:     # made after the head's tests ran, so none of them reaches it
+                place = pathlib.Path(made) / (OUTCOMES + "-bare")
+                place.mkdir()
+                written(tested, base, head, place)
+                found = verdict(root, base, head, pathlib.Path(made))
     except Exception as err:    # advisory: whatever fails is said, and the job stays green
         print("untested could not run: %s: %s" % (type(err).__name__, _flat(err)[:300]))
         print("%s %s" % (SUMMARY, json.dumps({"error": type(err).__name__}, sort_keys=True)))
@@ -1017,4 +1198,4 @@ def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))

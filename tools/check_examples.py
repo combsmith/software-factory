@@ -43,7 +43,8 @@ ENVELOPE = {"task": ("document", "run"), "result": ("document", "run"), "applied
             "config": "data", "hooks": "data", "lifecycle": "data", "authority": "data", "apps": "data", "rubric": "data", "checklist": "data",
             "acceptance": "data", "trial": "data", "role": "data", "feed": "data", "eval-case": "data",
             "eval-set": "data", "context-eval": "data", "controller": "data", "harness": "data", "rulesets": "data", "credential-ages": "data", "machine-user": "data",
-            "rings": "data", "consumer": "data", "release-fixture": "data", "release-exchanges": "record", "decision-points": "data"}
+            "rings": "data", "consumer": "data", "release-fixture": "data", "release-exchanges": "record", "decision-points": "data",
+            "untested-outcomes": "record"}
 RELEASE = "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 # What one Run carries, and what is written from it, holds codes, never text: a string in these schemas is held by an
 # enum, a const or a pattern anchored at both ends, unless it is a property named `body`, or sits under one named
@@ -52,6 +53,7 @@ RELEASE = "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 # a record RECORDS names, held by that kind's own rules, so the existing records are not swept.
 CODES_ONLY = ("task", "result", "effect", "disposition", "run-name", "coverage", "run-record",
               "scorecard", "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "health", "role", "feed", "outcome-handoff",
+              "untested-outcomes",
               "eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost", "finding-outcome")
 # The references out of CODES_ONLY into a record, each by the kind that makes it and the record whole, as they stand: the
 # pass record keeps facts and decisions as the ports and the Kernel made them, and the applied artifact keeps each
