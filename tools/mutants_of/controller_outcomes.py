@@ -302,4 +302,7 @@ MUTANTS = [
     ("a Lens's Finding may be given no content", 'controller/outcomes.py',
      'if finding["content_id"] is None and not person:',
      'if False:', ('tests.test_controller.OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable',)),
+    ("no content read fails a person's line", 'controller/outcomes.py',
+     '"content_id": (opened or {}).get(place["opened_on"]), "location": None,',
+     '"content_id": opened.get(place["opened_on"]), "location": None,', ('tests.test_controller.OutcomesFound.test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content',)),
 ]

@@ -13,7 +13,7 @@ Status: accepted. 2026-12-19, the Solution Architect; issue 2062. Extends decisi
 | No line | A thread a read Run records is that Run's line alone; a thread a Lens opened that no Run recorded, or one of no opener, gives none. |
 | No credit | A person's line never makes another Finding's `raised_elsewhere` true. |
 
-`controller/outcomes.py` `found` holds the form. This closes decision 2208's limit waiting on issue 2062 and decides what decision 2189's none writes. Limits: no place read gives no person's line. With a Run unread, a Lens's thread whose opening comment was deleted may read as a person's (P-108); it is counted, never credited. No line holds a login, as no place does (decision 0005). A third party's Finding is still waiting on issue 2062.
+`controller/outcomes.py` `found` holds the form. This closes decision 2208's limit waiting on issue 2062 and decides what decision 2189's none writes. Limits: no place read gives no person's line; past decision 2189's bound, every person's line is unreadable. With a Run unread, a Lens's thread whose opening comment was deleted may read as a person's (P-108); it is counted, never credited. No line holds a login, as no place does (decision 0005). A third party's Finding is still waiting on issue 2062.
 
 ## Why
 
@@ -32,3 +32,4 @@ A person's thread is the work a Lens missed or a person added; counting it, unsc
 | A null content under any other outcome is refused | `tests/test_controller.py::OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable`, `controller/outcomes.py`; mutant: "a Finding of no content may be given an outcome" |
 | A person's line makes no raised_elsewhere true | `tests/test_controller.py::OutcomesAtClose.test_raised_elsewhere_is_another_lens_at_overlapping_lines_on_one_content`, `controller/outcomes.py`; mutant: "a person is another Lens" |
 | A Lens's Finding of null content is refused | `tests/test_controller.py::OutcomesFound.test_a_finding_of_no_content_is_refused_any_outcome_but_unreadable`, `controller/outcomes.py`; mutant: "a Lens's Finding may be given no content" |
+| No content read makes every person's line unreadable | `tests/test_controller.py::OutcomesFound.test_a_thread_a_person_opened_that_no_run_records_gives_one_unscored_line_on_its_opening_content`, `controller/outcomes.py`; mutant: "no content read fails a person's line" |

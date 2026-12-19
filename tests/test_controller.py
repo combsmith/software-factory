@@ -5546,6 +5546,9 @@ class OutcomesFound(unittest.TestCase):
                            f["raised_elsewhere"], f["later"]) for f in people},
                          {("human", "human", "human", None, None, None, None, None)})
         self.assertNotIn('"a"', json.dumps(line))     # no line holds a login: the Run's actor is "a"
+        # Past the bound of opening commits, contents are none: every person's line is unreadable (decision 2240).
+        past = self.found(dict(self.read([self.ran("r_01JA61", self.report())], places=places), opened=None))[0]
+        self.assertEqual([f["content_id"] for f in past if f["kind"] == "human"], [None] * 4)
         # No place read: no person's line.
         self.assertEqual(len(self.found(dict(self.read([]), places=None, opened=None))[0]), 0)
 
