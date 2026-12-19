@@ -297,7 +297,8 @@ def _record(transport, repo: str, row: dict):
         return None
     if held is None:
         # Past retention or failed, it may have recorded: unread. Cancelled or stepless, the next pass reads past it.
-        return passes.PASSED_OVER if row.get("conclusion") in passes.PASSED_OVER and not told else None
+        said = row.get("conclusion")
+        return passes.PASSED_OVER if isinstance(said, str) and said in passes.PASSED_OVER and not told else None
     try:
         record = json.loads(held.decode("utf-8"))
         return None if validate(record, artifacts.SCHEMAS["pass"], schemas=artifacts.SCHEMAS) else record

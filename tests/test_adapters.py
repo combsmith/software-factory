@@ -12603,6 +12603,8 @@ class Closed(unittest.TestCase):
         self.assertIs(self.override([rows[0], cancelled, rows[2]], pass_stored(25, None), last,
                                     pass_stored(30, pass_zip(named))), True)
         for row, found in ((dict(cancelled, conclusion="failure"), pass_stored(25, None)),
+                           (dict(cancelled, conclusion=["cancelled"]), pass_stored(25, None)),     # issue 2156
+                           (dict(cancelled, conclusion={"cancelled": 1}), pass_stored(25, None)),
                            (dict(cancelled, run_attempt=2), pass_stored(25, None)),
                            (dict(cancelled, run_attempt=2), pass_stored(25, pass_zip(self.record("2026-10-11T12:49:10Z")))),
                            (cancelled, pass_stored(25, pass_zip(None))),
