@@ -42,4 +42,4 @@ A thread no Lens Run applied needs its opening content (design 8.7). The counts 
 | An opening commit's blobs are its one compare list's, read with no other | `tests/test_adapters.py::Contents.test_the_blobs_are_the_one_compare_read`, `adapters/closed.py`; mutant: "an opening commit's blobs are read from a compare of their own" |
 | A zero blob names no file but a removed row's | `tests/test_adapters.py::Contents.test_a_zero_blob_is_none_but_a_removed_rows`, `adapters/closed.py`; mutant: "a zero blob names a binary file" |
 | 300 files moved between two reads skips the date | `tests/test_adapters.py::Contents.test_300_files_read_twice_alike_is_none`, `adapters/closed.py`; mutant: "a none of 300 files rests on one compare read" |
-| A second compare read that fails skips the date | `tests/test_adapters.py::Contents.test_300_files_read_twice_alike_is_none`, `adapters/closed.py`; mutant: "a compare that answers no 200 is read for its files" |
+| A second read of 300 files or more that fails skips the date | `tests/test_adapters.py::Contents.test_300_files_read_twice_alike_is_none`, `adapters/closed.py`; mutant: "a compare that answers no 200 is read for its files" |
