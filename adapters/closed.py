@@ -649,23 +649,27 @@ def _opened(transport, repo: str, runs: dict, against: str, commit: str):
 
     def settle(binary: bool):
         """Unanswered unless the compare a none rests on reads alike twice (decision 2147), each row by a blob."""
-        # A removed row's sha may be all zeros, unverified by any trial; a binary file's none never rests on it.
-        if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(
-                isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) and (f[5] == "removed" or set(f[3]) != {"0"})
-                for f in files):
+        if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(_blobbed(f) for f in files):
             raise Unanswered("the compare of %s moved between reads, or names a file by no blob" % commit)
     if len(files) >= FILES:
         settle(False)
         return None
     shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": repo}}, "changed_files": len(files),
               "additions": sum(f[1] for f in files), "deletions": sum(f[2] for f in files)}
-    # The blobs a binary file's id is made whole from: this one list's, as `pull.blobs` keeps them (issue 2195).
-    blobs = tuple((f[4] if isinstance(f[4], str) else f[0], f[0], f[3]) for f in files
-                  if isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) and set(f[3]) != {"0"})
+    # The blobs a binary file's id is made whole from: this one list's, as `pull.named` keeps them, but a removed row's,
+    # which names no content after (issue 2195).
+    blobs = tuple((f[4] if isinstance(f[4], str) else f[0], f[0], f[3]) for f in files if f[5] != "removed")
     try:
         return _content(transport, shaped, against, settle, blobs)
     except Answered as answered:
         raise Unanswered("the diff of %s answered %d, though its compare was read" % (commit, answered.status)) from None
+
+
+def _blobbed(f) -> bool:
+    """Whether a compare's row names its file by a blob: a whole id, all zeros only where removed, unverified by any
+    trial, and a rename or a copy by the path it had (issue 2195)."""
+    return isinstance(f[3], str) and pull.BLOB.fullmatch(f[3]) is not None and (f[5] == "removed" or set(f[3]) != {"0"}) \
+        and (f[5] not in ("renamed", "copied") or isinstance(f[4], str) and f[4] != "")
 
 
 def _rows(answer: dict, commit: str) -> list:

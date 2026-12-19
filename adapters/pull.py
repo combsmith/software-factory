@@ -293,10 +293,16 @@ def blobs(transport, path: str, text: str, strict: bool = False) -> tuple:
         if strict:
             raise Unanswered("the compare's files cannot be read")
         return ()
-    return tuple((row["previous_filename"] if isinstance(row.get("previous_filename"), str) else row["filename"],
-                  row["filename"], row["sha"]) for row in rows if isinstance(row, dict)
-                 and isinstance(row.get("filename"), str) and isinstance(row.get("sha"), str) and BLOB.fullmatch(row["sha"])
-                 and set(row["sha"]) != {"0"})
+    return named((row["previous_filename"] if isinstance(row.get("previous_filename"), str) else row["filename"],
+                  row["filename"], row.get("sha")) for row in rows if isinstance(row, dict)
+                 and isinstance(row.get("filename"), str))
+
+
+def named(rows) -> tuple:
+    """Of `(path it had, path, sha)` rows, those whose sha is a blob's whole id and not all zeros: `blobs`' rows."""
+    return tuple((before, name, sha) for before, name, sha in rows
+                 if isinstance(sha, str) and BLOB.fullmatch(sha)
+                 and set(sha) != {"0"})
 
 
 def _empty(part: str) -> bool:
@@ -353,8 +359,8 @@ def diff(transport, pull: dict, base_head: str, strict: bool = False, rows=None)
     text = _ok(answer, "the diff")
     if not isinstance(text, str):
         raise Unanswered("the diff is not text")
-    # `rows`, where given, are the caller's `blobs`, of the compare it read (issue 2195).
-    text = canonical(text, blobs(transport, path, text, strict) if rows is None else rows)
+    # `rows`, where given, are `blobs`' rows of a compare the caller read; no compare is read for them (issue 2195).
+    text = canonical(text, blobs(transport, path, text, strict) if rows is None else named(rows))
     whole = _counts(text) == (files, added, deleted)
     uncut = {"uncut": _uncut(text)} if strict else {}
     # Counted as harness/task.py counts the Task's diff, numbered (decision 0137) and escaped as JSON, so the Kernel's

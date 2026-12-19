@@ -13321,35 +13321,52 @@ class Contents(unittest.TestCase):
             self.contents(found + found[:1])
 
     def test_the_blobs_are_the_one_compare_read(self):
-        binary = {"body": self.DIFF + EndedOn.BINARY}
-        whole = "7baa604" + "0" * 33
-        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)] \
-            + [{"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0, "sha": whole}]
-        shaped = {"head": {"sha": self.COMMIT}, "base": {"repo": {"full_name": canary()}}, "changed_files": 3,
+        other = "diff --git a/p102/c.png b/p102/c.png\nnew file mode 100644\nindex 0000000..1234567\n" \
+                "Binary files /dev/null and b/p102/c.png differ\n"
+        binary = {"body": self.DIFF + EndedOn.BINARY + other}
+        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)] + [
+            {"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0, "sha": "7baa604" + "2" * 33},
+            {"filename": "p102/c.png", "status": "added", "additions": 0, "deletions": 0, "sha": "1234567" + "1" * 33}]
+        shaped = {"head": {"sha": self.COMMIT}, "base": {"repo": {"full_name": canary()}}, "changed_files": 4,
                   "additions": 3, "deletions": 2}
         listed, shown = self.reads(self.COMMIT, rows, binary)     # as `pull.diff` reads them on its own
         read = pull.diff(github.Replay([shown, listed]), shaped, self.AGAINST, strict=True)
         self.assertTrue(read["complete"] and not read["uncut"])
         self.assertEqual(self.contents(self.reads(self.COMMIT, rows, binary)[:2]), {self.COMMIT: read["content_id"]})
+        for sha in ("7baa604" + "z" * 33, "7baa604" + "2" * 33 + "\n", "7baa604"):     # no whole blob id: not taken
+            short = self.reads(self.COMMIT, rows[:2] + [dict(rows[2], sha=sha)] + rows[3:], binary)
+            with self.assertRaises(github.Unanswered, msg=sha):
+                self.contents(short + short[:1])
+        removed = self.reads(self.COMMIT, rows[:2] + [dict(rows[2], status="removed")] + rows[3:], binary)
+        self.assertEqual(self.contents(removed + removed[:1]), {self.COMMIT: None})     # no content after: not taken
         moved = {"body": self.DIFF + "diff --git a/p102/a.png b/p102/b.png\nsimilarity index 50%\nrename from p102/a.png\n"
                  "rename to p102/b.png\nindex 1234567..7baa604 100644\nBinary files a/p102/a.png and b/p102/b.png differ\n"}
         renamed = rows[:2] + [dict(rows[2], status="renamed", previous_filename="p102/a.png")]
         self.assertIsNotNone(self.contents(self.reads(self.COMMIT, renamed, moved)[:2])[self.COMMIT])     # by its old path
-        gone = [dict(row, status="removed", sha="0" * 40) for row in rows]     # no blob given: none read again
-        found = self.reads(self.COMMIT, gone, binary)
+        unread = self.reads(self.COMMIT, rows[:2] + [dict(rows[2], status="renamed")], moved)
+        with self.assertRaises(github.Unanswered):     # the path it had not read
+            self.contents(unread + unread[:1])
+        gone = [dict(row, status="removed", sha="0" * 40) for row in rows[:3]]     # no blob given: none read again
+        found = self.reads(self.COMMIT, gone, {"body": self.DIFF + EndedOn.BINARY})
         self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
 
     def test_a_zero_blob_is_none_but_a_removed_rows(self):
-        binary = {"body": self.DIFF + EndedOn.BINARY}
-        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)]
+        binary = {"body": self.DIFF + EndedOn.BINARY}     # at odds with the row below, and its binary file unnamed
+        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)] \
+            + [{"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0, "sha": "f" * 40}]
         for status, settled in (("removed", True), ("modified", False)):
-            zero = rows + [{"filename": "p102/b.png", "status": status, "additions": 0, "deletions": 0, "sha": "0" * 40}]
-            found = self.reads(self.COMMIT, zero, binary)
+            zero = rows + [{"filename": "p89/c.md", "status": status, "additions": 0, "deletions": 0, "sha": "0" * 40}]
+            found = self.reads(self.COMMIT, zero, binary, binary)
             if settled:
                 self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
             else:
                 with self.assertRaises(github.Unanswered):
                     self.contents(found + found[:1])
+        kept = rows + [{"filename": "p89/c.md", "status": "removed", "additions": 0, "deletions": 0, "sha": "%040x" % 9}]
+        for change in ({"status": "modified"}, {"previous_filename": "p89/d.md"}):     # moved in its kind alone
+            again = self.reads(self.COMMIT, kept[:-1] + [dict(kept[-1], **change)])[:1]
+            with self.assertRaises(github.Unanswered, msg=change):
+                self.contents(self.reads(self.COMMIT, kept, binary, binary) + again)
 
     def test_a_bad_compare_or_end_skips(self):
         row = self.ROWS[0]
