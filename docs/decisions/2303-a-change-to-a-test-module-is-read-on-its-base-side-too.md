@@ -10,6 +10,7 @@ This lifts record 2243's Limit on a construct removed from inside a class, such 
 
 Limits:
 - A base not in UTF-8 is read as unparseable, so the module is reached whole.
+- A construct made inert without removing its line, such as one quoted into a string, is read on the head side only.
 
 ## Why
 

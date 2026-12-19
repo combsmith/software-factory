@@ -19693,6 +19693,7 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.changed(good, root, git_says(diff_status=128)), (None, "diff_unreadable"))
         with self.assertRaises(ValueError):
             reached.git(root, "status")
+        self.assertNotEqual(reached.git(root, "cat-file", "blob", BASE_SHA + ":k/a.py")[0], 0)
         groups = [("tools/mutants_of/k.py", [("m", "k.py", "x", "y", ())])]
         self.assertEqual(reached.selection(good, tree({"k.py": "def (\n"}), groups, git_says("k.py\0")),
                          (None, "tree_unreadable:SyntaxError"))
@@ -19924,6 +19925,21 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached._spared(root, "tests/test_m.py", lines, BASE_SHA, git_says(base=head, calls=asked)),
                          frozenset(), "a path the header quotes")
         self.assertEqual(asked, [])
+        # The base's numbers differ from the head's: C's removed global is at the base's line 26, the head's 15 and 16,
+        # which on the base fall in A.
+        def module(a="", c=""):
+            shape = "\n\nclass %s(unittest.TestCase):\n    def test_%s(self):\n%s        pass\n"
+            return "import unittest\n" + "".join(shape % (name, name.lower(), body) for name, body in zip("ABC", (a, "", c)))
+        base = module("        x = 1\n" * 10, "        global X\n")
+        diff = header + "@@ -6,10 +5,0 @@\n" + "-        x = 1\n" * 10 + "@@ -26 +15,0 @@\n-        global X\n"
+        lines = (reached.hunks.touched(diff), reached.hunks.removed(diff))
+        three = tree({"tests/test_m.py": module()})
+        self.assertEqual(reached._spared(three, "tests/test_m.py", lines, BASE_SHA, git_says(base=base)), frozenset())
+        added = []
+        hunk = header + "@@ -6,0 +7 @@\n+        pass\n"
+        self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=added)),
+                         (groups[0][1][:1], "reached"), "a hunk that only adds")
+        self.assertNotIn("cat-file", [args[0] for args in added])
 
 
 class ContextEval(unittest.TestCase):
