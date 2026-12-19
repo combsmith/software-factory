@@ -253,7 +253,7 @@ def _on_import(node, bound: set) -> bool:
     if isinstance(node, ast.AugAssign):
         return getattr(node.target, "id", None) in bound
     # Only a class keyword's value is read: one with no name at its root reaches the module whole. A base's
-    # __init_subclass__ and an inherited metaclass are record 2243's Limits.
+    # __init_subclass__ and an inherited metaclass are not read.
     words = [_root(getattr(word.value, "func", word.value)) for word in getattr(node, "keywords", ())]
     if None in words:
         return True
