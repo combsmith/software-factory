@@ -738,5 +738,5 @@ MUTANTS = [
      'room -= sum(len(row["keyword_spans"]) for row in out[-1].get("spans", ()))',
      'room -= SPANS_PULLS * SPANS_EACH if "spans" in out[-1] else 0', CARRY_BOUND),
     ("the hour is shorter than the pass's job", 'controller/pass_.py',
-     'UNLISTED_SECONDS = 3600', 'UNLISTED_SECONDS = 1259', PASS_HOUR),
+     'UNLISTED_SECONDS = 3600', 'UNLISTED_SECONDS = 1319', PASS_HOUR),
 ]
