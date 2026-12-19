@@ -2732,11 +2732,14 @@ class EvalJob(unittest.TestCase):
                 reviewed(env, "factory/v0.1.0", 0, cli, live.Clock(0.0, 1.0, 2.0))(one)
             asked, = cli.asked()
             return json.loads(asked["args"][2].split(engine.TASK, 1)[1]), json.dumps(asked["args"])
+        # Each reader the configuration names past these two has no recording here, so is missing, in its order.
+        shipped = json.loads((ROOT / "config" / "harness.json").read_text())
+        lenses = [lens for lens in shipped["advisory"] if lens in shipped["readers"]]
+        self.assertEqual(lenses[:2], ["astra", "kimi"])
+        unrecorded = [{"lens": lens, "status": "unread", "reason": "advice_missing"} for lens in lenses[2:]]
         given, args = asked_with(replayed)
-        self.assertEqual(given["advisory"][:2], [{"lens": "astra", "status": "completed", "reason": None},
-                                                 {"lens": "kimi", "status": "completed", "reason": None}])
-        # Each reader the configuration adds past these two has no recorded read here, so is unread.
-        self.assertEqual({(x["status"], x["reason"]) for x in given["advisory"][2:]} - {("unread", "advice_missing")}, set())
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
+                                             {"lens": "kimi", "status": "completed", "reason": None}] + unrecorded)
         self.assertEqual(sorted(t["source"] for t in given["texts"] if t["trust"] == "advisory"), ["astra", "kimi"])
         self.assertIn(json.dumps(handed)[1:-1], args)
         # A case with none, an empty map, or only Lenses no reader is configured for, is a plain case.
@@ -2772,25 +2775,25 @@ class EvalJob(unittest.TestCase):
             dict(recorded_for("kimi"), status="incomplete", reason="cut_short", findings=[], texts=[], off_change=0)
         reads = {"astra": empty, "kimi": cut}
         given, args = asked_with(dict(case, advisory=reads, **tie))
-        self.assertEqual(given["advisory"][:2], [{"lens": "astra", "status": "completed", "reason": None},
-                                                 {"lens": "kimi", "status": "incomplete", "reason": "cut_short"}])
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "completed", "reason": None},
+                                             {"lens": "kimi", "status": "incomplete", "reason": "cut_short"}] + unrecorded)
         ours = case["facts"]["content_id"]
         near = ours[:-1] + ("1" if ours[-1] == "0" else "0")
         given, args = asked_with(dict(case, advisory=reads, advisory_content_id=near))
-        self.assertEqual(given["advisory"][:2], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
-                                                 for lens in ("astra", "kimi")])
+        self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
+                                             for lens in ("astra", "kimi")] + unrecorded)
         self.assertIn(json.dumps(handed)[1:-1], args)
         # Only a Lens with a recording is refused; one with none is missing, as it would be in any case.
         given, _ = asked_with(dict(case, advisory={"astra": empty}, advisory_content_id=near))
-        self.assertEqual(given["advisory"][:2], [{"lens": "astra", "status": "unread", "reason": "advice_not_the_content"},
-                                                 {"lens": "kimi", "status": "unread", "reason": "advice_missing"}])
+        self.assertEqual(given["advisory"], [{"lens": "astra", "status": "unread", "reason": "advice_not_the_content"},
+                                             {"lens": "kimi", "status": "unread", "reason": "advice_missing"}] + unrecorded)
         # The Task tells a refused Lens by the code alone, whatever string it is handed.
         self.assertEqual(task.advisory_of({"astra": "advice_missing"}, ["astra"], {"content_id": ours}, "r_00000000000000A1",
                                           "factory/v0.1.0"),
                          ([], [{"lens": "astra", "status": "unread", "reason": "advice_not_the_content"}]))
         given, args = asked_with(dict(replayed, advisory_content_id="sha256:" + "0" * 64))
-        self.assertEqual(given["advisory"][:2], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
-                                                 for lens in ("astra", "kimi")])
+        self.assertEqual(given["advisory"], [{"lens": lens, "status": "unread", "reason": "advice_not_the_content"}
+                                             for lens in ("astra", "kimi")] + unrecorded)
         self.assertEqual([t for t in given["texts"] if t["trust"] == "advisory"], [])
         self.assertIn(json.dumps(handed)[1:-1], args)
         # A case that carries reads, an empty map included, and names no content they are of is not of this set.
