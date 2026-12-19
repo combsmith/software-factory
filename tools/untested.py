@@ -12,8 +12,9 @@ which confirms a kill by two runs of the one test that failed (the Factory Build
 first, on every hunk). An edit that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE,
 and one killed only by an exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's
 every hunk together, and then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines;
-a hunk no edit of which runs is UNCHECKED, and says why. The tests run first are those that import the changed module,
-or a module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), never a module whole.
+a hunk no edit of which runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
+module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a
+survivor (#2277).
 
 A survivor, or a hunk UNCHECKED, is covered by a trailer of the head commit, `Behaviour-preserving: <path>:<start>-<end>`
 in the head's lines, holding each line the hunk added, or for a hunk that only removes, the line after. A trailer that
@@ -65,12 +66,17 @@ HUNK = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
+UNREACHED = "no test reaches it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
 
 
 class OverBudget(Exception):
     """The budget ran out before this run of the tests began."""
+
+
+class Unreached(Exception):
+    """No test reaches the edit."""
 
 
 class Unimportable(Exception):
@@ -415,7 +421,7 @@ def _reaches(node: ast.AST, names: set, modules: set, apart: set = frozenset()) 
 def first_tests(root: pathlib.Path, rel: str) -> tuple:
     """The tests to run first on an edit of `rel`: each test module that imports its module or one that imports it, or,
     for a file in tools/ or a module holding a class WHOLE_TOO_LONG names, each class of it that reaches one, and each
-    method of such a class that does. The slow modules are left to the whole suite, as a mutant leaves them."""
+    method of such a class that does. The slow modules that reach it come last, whole."""
     modules = reached(root, rel)
     parsed = {}
     for path in walk.files(root, "tests"):
@@ -451,14 +457,17 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             if key not in reaching:
                 reaching.add(key)
                 todo.append(key)
-    chosen = []
+    chosen, late = [], []
     for name, tree in parsed.items():
         dotted = module_of(name)
-        if not pathlib.PurePosixPath(name).name.startswith("test") or dotted.rsplit(".", 1)[-1] in SLOW:
+        if not pathlib.PurePosixPath(name).name.startswith("test"):
             continue
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
         held = [node for node in classes if (name, node.name) in cases and (name, node.name) in reaching]
         if name not in known and not held:
+            continue
+        if _slow(dotted):
+            late.append(dotted)
             continue
         slow = {dotted + "." + node.name for node in classes} & set(mutants.WHOLE_TOO_LONG)
         if not rel.startswith("tools/") and not slow:
@@ -489,7 +498,12 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
                            and method.name.startswith("test") and _reaches(method, near, modules, apart)]
                           or [whole])
-    return tuple(chosen)
+    return tuple(chosen + late)
+
+
+def _slow(test: str) -> bool:
+    """Whether `test` is a module SLOW names."""
+    return test.rsplit(".", 1)[-1] in SLOW
 
 
 def crashed(output: str) -> str:
@@ -524,17 +538,15 @@ def bounded(deadline: float):
             return mutants._unittest(cwd, left(timeout), args)
         if only:
             return mutants._unittest(cwd, left(timeout), ["-q", "-f", *((only,) if isinstance(only, str) else only)])
-        if first:
-            status, output = one(["-q", "-f", *first])
-            if status != 0:
-                return status, output
+        if not first:
+            raise Unreached()
+        # The slow modules last; a pass of both parts is a survivor (#2277).
         status, output = 0, ""
-        if time.monotonic() > deadline:     # reading the suite imports every test module, under a TIMEOUT of its own
-            raise OverBudget()
-        for part in mutants.whole_suite(cwd):
-            status, output = one(["-q", "-f", *part])
-            if status != 0:
-                break
+        for part in ([test for test in first if not _slow(test)], [test for test in first if _slow(test)]):
+            if part:
+                status, output = one(["-q", "-f", *part])
+                if status != 0:
+                    break
         return status, output
     return run
 
@@ -558,6 +570,8 @@ def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root:
         walk.parse(new_text, rel)
     except (SyntaxError, ValueError) as err:
         return "UNPARSABLE", "the edit does not parse: %s" % type(err).__name__
+    if not tests:
+        return "UNCHECKED", UNREACHED
     seen, checked = [], []
 
     def recording(work: pathlib.Path, **given) -> tuple:
@@ -575,6 +589,8 @@ def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root:
         outcome, why = mutants.attempt(mutant, root, recording, trees)
     except OverBudget:
         return "UNCHECKED", "over budget"
+    except Unreached:
+        return "UNCHECKED", UNREACHED
     except Unimportable:
         return "UNIMPORTABLE", "the edited module does not import"
     except Exception as err:    # a failed copy, read or run; never a kill
@@ -830,6 +846,7 @@ def counts(found: dict, seconds: float) -> dict:
             "killed_by_file": len([h for h in by("killed") if h.get("by") == "file"]), "survived": len(by("SURVIVED")),
             "survived_removing": len([h for h in by("SURVIVED") if h["removes"]]),
             "unchecked": len(by("UNCHECKED")), "over_budget": len([h for h in by("UNCHECKED") if h["why"] == "over budget"]),
+            "unreached": len([h for h in by("UNCHECKED") if h["why"] == UNREACHED]),
             "flaky": len(by("FLAKY")), "error": len(by("ERROR")),
             # Each fallback tried, whatever edit gave the outcome: the month counts how often they run.
             "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),

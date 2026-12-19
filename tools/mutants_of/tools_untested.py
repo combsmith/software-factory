@@ -8,6 +8,9 @@ PAST_TOP = ("tests.test_untested.FirstTests.test_a_relative_import_past_the_top_
 INHERITED = ("tests.test_untested.FirstTests.test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not",)
 SLOW_HELD = ("tests.test_untested.FirstTests.test_a_slow_class_that_reaches_only_through_a_base_is_named_whole",)
 PAST_READ = ("tests.test_untested.FirstTests.test_a_class_whose_base_is_named_past_the_modules_read_is_named",)
+STAGES = ("tests.test_untested.Reverts.test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget",)
+SURVIVES = ("tests.test_untested.Reverts.test_a_pass_of_the_tests_that_reach_an_edit_is_a_survivor_and_the_whole_suite_never_runs",)
+UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -53,7 +56,7 @@ MUTANTS = [
      ("tests.test_untested.Reverts.test_a_mutant_is_made_of_an_added_line_and_never_of_a_quiet_one",)),
     ("a run of the tests begins past the budget", "tools/untested.py",
      "            if time.monotonic() > deadline:\n", "            if False:\n",
-     ("tests.test_untested.Reverts.test_no_run_lasts_past_one_timeout_after_the_budget",)),
+     ("tests.test_untested.Reverts.test_no_run_lasts_past_one_timeout_after_the_budget",) + STAGES),
     ("an edit's import is probed past the budget", "tools/untested.py",
      "            if time.monotonic() > deadline:     # an import that hangs", "            if False:     # an import that hangs",
      ("tests.test_untested.Reverts.test_no_import_of_an_edit_is_probed_past_the_budget",)),
@@ -64,9 +67,18 @@ MUTANTS = [
     ("a mutant Python reads as the head is run", "tools/untested.py",
      "            if not same:    # a mutant", "            if True:    # a mutant",
      ("tests.test_untested.Reverts.test_a_mutant_is_made_of_an_added_line_and_never_of_a_quiet_one",)),
-    ("the suite is read past the budget", "tools/untested.py",
-     "        if time.monotonic() > deadline:     # reading the suite", "        if False:     # reading the suite",
-     ("tests.test_untested.Reverts.test_the_suite_is_not_read_past_the_budget",)),
+    ("a slow module runs among the rest", "tools/untested.py",
+     "[test for test in first if not _slow(test)], [test for test in first if _slow(test)]", "list(first), []", STAGES),
+    ("the slow modules run after the rest fail", "tools/untested.py",
+     "                if status != 0:\n                    break\n        return status, output\n",
+     "        return status, output\n", STAGES),
+    ("no module is slow", "tools/untested.py", '    return test.rsplit(".", 1)[-1] in SLOW\n', "    return False\n", STAGES),
+    ("an edit no test reaches runs the tests", "tools/untested.py",
+     "    if not tests:\n        return \"UNCHECKED\", UNREACHED\n", "", UNREACHED),
+    ("an edit given no tests passes", "tools/untested.py", "            raise Unreached()\n", '            return 0, ""\n',
+     SURVIVES),
+    ("an edit no test reaches is not counted apart", "tools/untested.py",
+     'if h["why"] == UNREACHED]),', "if False]),", UNREACHED),
     ("a file's line endings are read as the newline", "tools/untested.py",
      "                head_text = target.read_bytes().decode()", "                head_text = target.read_text()",
      ("tests.test_untested.Reverts.test_a_revert_no_test_notices_survives_and_one_a_test_notices_is_killed",)),
@@ -227,8 +239,10 @@ MUTANTS = [
     ("a slow class is named whole", "tools/untested.py",
      "            if whole not in slow:\n", "            if True:\n",
      ("tests.test_untested.FirstTests.test_a_hunk_in_tools_names_the_classes_that_reach_it_and_a_slow_class_its_methods",)),
-    ("a slow module is run first", "tools/untested.py",
-     ' or dotted.rsplit(".", 1)[-1] in SLOW:\n            continue\n', ':\n            continue\n',
+    ("a slow module is left out", "tools/untested.py",
+     "            late.append(dotted)\n            continue\n", "            continue\n",
+     ("tests.test_untested.FirstTests.test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones",)),
+    ("a slow module is run first", "tools/untested.py", "    return tuple(chosen + late)\n", "    return tuple(late + chosen)\n",
      ("tests.test_untested.FirstTests.test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones",)),
     ("a module that reaches the change through another is not run first", "tools/untested.py",
      "            todo.extend(importers.get(name, ()))\n", "            pass\n",

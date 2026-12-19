@@ -18388,8 +18388,8 @@ class Mutants(unittest.TestCase):
         with mock.patch.object(mutants, "unnamed", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as said:
             self.assertEqual(mutants.main([missed], root, run, workers=1), 1)
         self.assertIn("ERROR     missed (named_test_does_not_kill", said.getvalue())
-        # tools/untested.py's edits, through attempt with no `alone`, still run the whole suite after their tests, which
-        # here fails on it.
+        # Without `alone`, as tools/untested.py's edits call it, a pass of the named tests is not an ERROR: the `run` given
+        # decides what runs after them, here the whole suite, which fails on it.
         del calls[:]
         self.assertEqual(mutants.attempt(missed, root, run), ("killed", ""))
         self.assertEqual(calls[0], {"first": ("t.missed",)})
