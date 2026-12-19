@@ -210,7 +210,7 @@ class Reverts(unittest.TestCase):
             self.assertRaises(SyntaxError, untested.shape, deep)
             self.assertEqual(untested.data_lines(deep), set())
             self.assertEqual(untested.candidates(deep, {"new": 1, "new_n": 1}), [])
-            self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, (), None, None, None, False)[0], "UNPARSABLE")
+            self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, ("tests.test_a",), None, None, None, False)[0], "UNPARSABLE")
 
     def test_a_hunk_of_more_than_forty_added_lines_alone_falls_back_to_mutants(self):
         made = lambda n: "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(n - 2))
@@ -271,18 +271,81 @@ class Reverts(unittest.TestCase):
         def run(work, **given):
             raise AssertionError("no run of the tests past the budget")
         with mock.patch.object(untested, "importable", lambda work, module: probed.append(module) or True):
-            said = untested.edit("an edit", "pkg/a.py", "A = 1\n", "A = 2\n", (), root, run,
+            said = untested.edit("an edit", "pkg/a.py", "A = 1\n", "A = 2\n", ("tests.test_a",), root, run,
                                  untested.mutants.Trees(root, made.name), True, float("-inf"))
         self.assertEqual((said, probed), (("UNCHECKED", "over budget"), []))
 
-    def test_the_suite_is_not_read_past_the_budget(self):
-        read = []
+    def test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget(self):  # issue 2277
+        ran = []
+        first = ("tests.test_simulator", "tests.test_x.T", "tests.test_reasons", "tests.test_y")
         with mock.patch.object(untested.time, "monotonic", side_effect=[998.0, 998.0, 1000.0]), \
-                mock.patch.object(untested.mutants, "_unittest", lambda cwd, timeout, args: (0, "")), \
-                mock.patch.object(untested.mutants, "whole_suite", lambda cwd: read.append(cwd) or []):
+                mock.patch.object(untested.mutants, "_unittest", lambda cwd, timeout, args: ran.append(args) or (0, "")):
             with self.assertRaises(untested.OverBudget):
-                untested.bounded(999.0)(pathlib.Path("."), first=("tests.test_x",))
-        self.assertEqual(read, [])
+                untested.bounded(999.0)(pathlib.Path("."), first=first)
+        self.assertEqual(ran, [["-q", "-f", "tests.test_x.T", "tests.test_y"]])
+        # Inside the budget the slow ones run, as a part of their own, once the rest have passed; never after a failure.
+        for fails, runs in ((False, [["-q", "-f", "tests.test_x.T", "tests.test_y"],
+                                     ["-q", "-f", "tests.test_simulator", "tests.test_reasons"]]),
+                            (True, [["-q", "-f", "tests.test_x.T", "tests.test_y"]])):
+            del ran[:]
+            with mock.patch.object(untested.mutants, "_unittest",
+                                   lambda cwd, timeout, args: ran.append(args) or ((1, "FAILED") if fails else (0, ""))):
+                self.assertEqual(untested.bounded(float("inf"))(pathlib.Path("."), first=first)[0], 1 if fails else 0)
+            self.assertEqual(ran, runs)
+        del ran[:]
+        with mock.patch.object(untested.mutants, "_unittest", lambda cwd, timeout, args: ran.append(args) or (0, "")):
+            self.assertEqual(untested.bounded(float("inf"))(pathlib.Path("."), first=("tests.test_issue_simulator",)),
+                             (0, ""))
+        self.assertEqual(ran, [["-q", "-f", "tests.test_issue_simulator"]])
+
+    def test_a_pass_of_the_tests_that_reach_an_edit_is_a_survivor_and_the_whole_suite_never_runs(self):  # issue 2277
+        def whole(cwd):
+            raise AssertionError("the whole suite never runs on an edit")
+        with mock.patch.object(untested.mutants, "whole_suite", whole):
+            found = checked({"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST},
+                            {"pkg/calc.py": CALC + "\n\ndef spare():\n    return 1\n"})
+        self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]], [("SURVIVED", "")])
+        with mock.patch.object(untested.mutants, "_unittest", lambda cwd, timeout, args: (0, "")), \
+                self.assertRaises(untested.Unreached):
+            untested.bounded(float("inf"))(pathlib.Path("."))
+
+    def test_an_edit_no_test_reaches_is_unchecked_and_never_run(self):  # issue 2277
+        def run(work, **given):
+            raise AssertionError("no run of the tests for an edit no test reaches")
+        made_at, root, first, last = change({"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST, "pkg/lone.py": "A = 1\n"},
+                                            {"pkg/lone.py": "A = 2\n"})
+        probed = []
+        with made_at, mock.patch.object(untested, "importable", lambda work, module: probed.append(module) or True):
+            found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+        self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]], [("UNCHECKED", "no test reaches it")])
+        self.assertEqual(probed, ["pkg.lone"])      # the head's import alone; no edit of it is probed
+        self.assertEqual({k: untested.counts(found, 0)[k] for k in ("unchecked", "over_budget", "unreached")},
+                         {"unchecked": 1, "over_budget": 0, "unreached": 1})
+
+    def test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of(self):  # issue 2277
+        def run(work, **given):
+            raise AssertionError("no run of the tests for an edit no test reaches")
+        head = "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(39))
+        made_at, root, first, last = change({"pkg/big.py": "z = 0\n"}, {"pkg/big.py": head})
+        with made_at:
+            found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+        self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
+                         [("UNCHECKED", "no test reaches it", "revert")])
+        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        log, _ = untested.report(found, 0)
+        self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
+
+    def test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed(self):  # issue 2277
+        def run(work, **given):
+            raise AssertionError("no run of the tests for an edit no test reaches")
+        made_at, root, first, last = change({"pkg/small.py": "def (\n"}, {"pkg/small.py": "def f(x):\n    return x\n"})
+        with made_at:
+            found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+        self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
+                         [("UNCHECKED", "no test reaches it", "revert")])
+        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        log, _ = untested.report(found, 0)
+        self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/small.py,line=1,endLine=2::")]), 1)
 
     def test_a_path_a_pull_request_names_is_read_only_in_plain_characters(self):
         found = checked({}, {"pkg/odd name.py": "x = 1\n", "pkg/plain.py": "x = 1\n"})
@@ -568,8 +631,9 @@ class FirstTests(unittest.TestCase):
                           "tests.test_tools.Trials", "tests.test_tools.Verify.test_l",
                           "tests.test_tools.Helper"))
 
-    def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
-        self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
+    def test_a_hunk_elsewhere_names_each_module_that_reaches_it_the_slow_ones_last(self):
+        # The slow ones come last, for `bounded` to run once the rest have passed (issue 2277).
+        self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide", "tests.test_simulator"))
 
     def test_a_relative_import_in_an_init_reaches_the_package_and_its_importers(self):  # issue 1688
         tree(self.root, {"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .mod import f\n",
@@ -595,7 +659,7 @@ class FirstTests(unittest.TestCase):
         tree(self.root, {"kernel/deep.py": importer, "tests/test_deep.py": test})
         with support.unparsed(importer, test):
             self.assertEqual(untested.reached(self.root, "kernel/rule.py"), {"kernel.rule", "kernel.decide"})
-            self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))
+            self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide", "tests.test_simulator"))
 
 
 class Job(unittest.TestCase):
