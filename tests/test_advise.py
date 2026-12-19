@@ -1537,7 +1537,7 @@ class Advise(unittest.TestCase):
         # written and not answered, or a fault in a 200's body. The fallback asks nothing.
         for first in ([completion()], [billed], [response("incomplete", "")], [DOWN], [dict(DOWN, status=400)],
                       [TimeoutError()], [LIMITED, billed], [LIMITED, faulted], [LIMITED, TimeoutError()]):
-            found, sent, _ = first_bedrock({"kimi-bedrock": first, "kimi-azure": [completion()]})
+            found, sent, _ = first_bedrock({"kimi-bedrock": list(first), "kimi-azure": [completion()]})
             self.assertEqual((found["kimiazure"], "kimi-azure" in sent), (("incomplete", "not_called", 0, 0), False), first)
         found, _, _ = first_bedrock({"kimi-bedrock": [completion()]})
         self.assertEqual(found["kimi"], ("completed", None, 0, 1))
@@ -1573,22 +1573,24 @@ class Advise(unittest.TestCase):
         # With both to be asked, the before-file counts two asks for each of the three.
         _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, mid=True)
         self.assertEqual(stand_in.seen[0]["asks"], 6)
-        # The first's turn leaves its fallback's share: it waits no longer than the rest.
-        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]},
-                                       readers=lambda changed: FELL(changed) or changed["readers"]["kimi"].update(seconds=1400))
-        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK],
-                         [advise.WHOLE - kimi["share"]])
+        # The first's turn leaves its fallback's share, set apart from its own: it waits no longer than the rest.
+        def smaller(changed: dict) -> None:
+            FELL(changed)
+            changed["readers"]["kimi"].update(seconds=1400)
+            changed["readers"]["kimiazure"].update(share=300)
+        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, readers=smaller)
+        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK], [advise.WHOLE - 300])
 
         # So does a turn before it in its lane: the first is never left less than its own share (record 2304).
         def ahead(changed: dict) -> None:
-            FELL(changed)
+            smaller(changed)
             changed["readers"]["ahead"] = dict(changed["readers"]["kimi"], deployment="ahead", seconds=1400)
             changed["advisory"].insert(0, "ahead")
             changed["advisory_ceiling_usd_per_run"] = 100
         _, _, stand_in = first_bedrock({"ahead": [completion()], "kimi-bedrock": [completion()]}, readers=ahead,
                                        apart=lambda lanes, _: [lane() for lane in lanes])     # Bedrock's lane first
         self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK][0],
-                         advise.WHOLE - 2 * kimi["share"])
+                         advise.WHOLE - kimi["share"] - 300)
         nothing = ["chat", advise.UNBILLED, "chat", advise.UNBILLED]
         self.assertTrue(advise.calls({"reason": "rate_limited", "usage": {"asks": 2}}, nothing))
         self.assertFalse(advise.calls({"reason": "rate_limited", "usage": {"asks": 1}}, nothing[:2]))
@@ -1596,6 +1598,7 @@ class Advise(unittest.TestCase):
             None, "no_key", "budget", "rerun", "too_large", "refused", "cut_short", "unparsed", "not_the_model")))
         self.assertTrue(advise.calls({"reason": "timed_out", "usage": {"asks": 0}}, []))
         self.assertFalse(advise.calls({"reason": "transport", "usage": {"asks": 2}}, nothing[:3]))
+        self.assertTrue(advise.calls({"reason": "transport", "usage": {"asks": 1}}, ["create", advise.UNREACHED]))
 
     def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
         env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]
