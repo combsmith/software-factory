@@ -681,7 +681,10 @@ class Grant(unittest.TestCase):
         held = {"type": "file", "path": ".github/workflows/ci.yml", "size": len(text), "encoding": "base64",
                 "content": base64.b64encode(text.encode()).decode()}
         work = RULES.replace("/main?", "/work?")
-        reports = [SCAN, RULES, PROTECTION, work, PROTECTION.replace("/main/", "/work/"), SUITES, STATUSES, DEPLOYMENTS]
+        # Each branch's classic patterns are read after its protection (record 2255).
+        reports = [("GET", path) for path in (SCAN, RULES, PROTECTION)] + [("POST", PATTERNS)] \
+            + [("GET", path) for path in (work, PROTECTION.replace("/main/", "/work/"))] + [("POST", PATTERNS)] \
+            + [("GET", path) for path in (SUITES, STATUSES, DEPLOYMENTS)]
         for ran, listed, code, asked in (
                 (runs(run()), listing, None, [RUNS, folder, ci]),
                 (runs(run(path=".github/workflows/made.yml")), listing, grant.RUN, [RUNS, folder, ci]),
@@ -695,13 +698,13 @@ class Grant(unittest.TestCase):
                              PROTECTION: (404, {"message": "Branch not protected"}),
                              PROTECTION.replace("/main/", "/work/"): (404, {"message": "Branch not found"}),
                              SUITES: (200, suites(suite())),
-                             STATUSES: (200, statuses()), DEPLOYMENTS: (200, []), ci: (200, held)})
+                             STATUSES: (200, statuses()), DEPLOYMENTS: (200, []), ci: (200, held), PATTERNS: (200, rules())})
             if ran is not None:
                 answers.answers[RUNS] = (200, ran)
             if listed is not None:
                 answers.answers[folder] = (200, listed)
             self.assertEqual(push_loop.granted(answers, REPO, "main", "work", (SHA,)), code, ran)
-            self.assertEqual(answers.asked, [("GET", path) for path in reports + asked], ran)
+            self.assertEqual(answers.asked, reports + [("GET", path) for path in asked], ran)
 
 
 class Waiting(unittest.TestCase):
