@@ -212,6 +212,19 @@ def _defines(node) -> set:
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
 
 
+def _names(tree, names: tuple) -> bool:
+    """Whether the module `tree` holds any of `names` anywhere, as an identifier, an attribute, an import or a
+    string: as a package may bind a name over its module's."""
+    return tree is not None and any(value in names for node in ast.walk(tree) for _, value in ast.iter_fields(node))
+
+
+def _stored(parsed: dict) -> set:
+    """The names any module of `parsed` sets as an attribute: one may make a module of the tree something else where
+    a class takes it as a base."""
+    return {node.attr for tree in parsed.values() for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)}
+
+
 def _cases(parsed: dict) -> tuple:
     """The (path, name) of each top class of `parsed` ({path: its tree}) unittest runs, and {(path, name): its bases
     found}, ANY among them. A name defined twice is its last class. tools/untested.py shares it."""
@@ -219,7 +232,11 @@ def _cases(parsed: dict) -> tuple:
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
     known, read, found, held = {}, {}, {}, {}
+    late = {}    # what _stored() finds, read at the first base that needs it
     under = {p for module in paths for p in _prefixes(module)}    # the tree's modules and their packages
+
+    def stored() -> set:
+        return late["set"] if "set" in late else late.setdefault("set", _stored(parsed))
 
     def bases(key) -> list:
         if key in found:
@@ -253,6 +270,11 @@ def _cases(parsed: dict) -> tuple:
                     found[key].append("unittest" if name.endswith("TestCase") else "")
                 elif named.split(".")[0] in STDLIB:    # as abc.ABC: unittest would run a mixin of tests on it alone
                     found[key].append("")
+                elif not rest and named in under and not (
+                        _names(parsed.get(paths.get(module)), (name, "__getattr__", "*"))
+                        or _names(parsed.get(paths.get(named)), ("__getattr__", "__mro_entries__", "*"))
+                        or {name, "__class__", "__getattr__", "__mro_entries__"} & stored()):
+                    found[key].append("")    # a module of the tree bound alone is no class either (issue 2139)
                 else:
                     found[key].append((paths.get(module), name))
         return found[key]
