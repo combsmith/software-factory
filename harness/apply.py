@@ -278,7 +278,8 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
     item = admit["item"]
     if not _given(work, item):
         return None, ("environment", NOT_GIVEN)
-    # Work read at another head than the one the Run was admitted at is superseded, before any mint (issue 2169).
+    # An opening's or an implementing Run's work read at another head than the one it was admitted at is superseded as
+    # opening_branch_elsewhere, before any mint (issue 2169).
     if "branch_head" in admit and work["branch_head"] != admit["branch_head"]:
         return None, _owned(ELSEWHERE)
     told, branch, paths = {}, work["branch"], None
