@@ -2720,17 +2720,17 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
         trial = json.loads((ROOT / "trials" / "P-24.json").read_text())
         found = []
 
-        def walk(node):
+        def visit(node):
             if isinstance(node, dict):
                 if node.get("slug") == "github-actions" and node.get("name") == "GitHub Actions":
                     found.append(node.get("permissions"))
                 for value in node.values():
-                    walk(value)
+                    visit(value)
             elif isinstance(node, list):
                 for value in node:
-                    walk(value)
+                    visit(value)
 
-        walk(trial)
+        visit(trial)
         self.assertTrue(found and all(isinstance(p, dict) and p for p in found), "P-24 records no Actions App grant")
         for permissions in found:
             for name in sorted(permissions):
