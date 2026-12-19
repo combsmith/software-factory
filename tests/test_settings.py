@@ -450,7 +450,7 @@ class PatternChecks(unittest.TestCase):
                              (rules(("factory/*", (("ci", 7),)), ("main", (("x", 9),))), (("ci", 7),)),
                              # Any pattern of more than a branch's characters may match: GitHub's matching is not redone.
                              (rules(("release/*", (("a", None),)), ("**", (("b", 15368),)), ("f?ctory/x", ())), (("a", None), ("b", 15368))),
-                             (rules(("[f]actory/x", None)), ()),
+                             (rules(("[f]actory/x", None, False)), ()),
                              # A rule whose required checks are turned off brings none, though its list is kept.
                              (rules(("factory/*", (("ci", 7),), False), ("factory/x", (("cd", 9),))), (("cd", 9),))):
             asked = Answers(body=body, path=PATTERNS)
@@ -477,10 +477,12 @@ class PatternChecks(unittest.TestCase):
                              (200, rules(("main", (("ci", 0),)))), (200, rules(("main", (("ci", True),)))),
                              (200, rules(("main", (("ci", "7"),)))), (200, rules(("main", (), None))),
                              (200, rules(("main", (), 1))), (200, rules(("main", (), "true"))),
-                             (200, rules(("main", (), True, None))), (200, rules(("main", (), True, 0)))):
+                             (200, rules(("main", (), True, None))), (200, rules(("main", (), True, 0))),
+                             # A rule that requires checks but gives no list of them may require any (record 2255).
+                             (200, rules(("factory/*", None))), (200, rules(("main", None, None)))):
             got = settings.pattern_checks(Answers(status, body, PATTERNS), REPO, "factory/x")
             self.assertEqual(got, (None, "branch_protection_unreadable"), (status, body))
-        for broken in ({}, {"requiredStatusChecks": {}}, None, {"requiredStatusChecks": [None]},
+        for broken in ({}, {"requiresStatusChecks": False}, {"requiredStatusChecks": {}}, None, {"requiredStatusChecks": [None]},
                        {"requiredStatusChecks": [{"context": "ci", "app": {}}]}, {"requiredStatusChecks": [{"context": "ci"}]},
                        {"requiresStatusChecks": None, "requiredStatusChecks": []}, {"requiresDeployments": None}):
             body = copy.deepcopy(whole)

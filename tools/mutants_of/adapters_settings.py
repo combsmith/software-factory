@@ -360,6 +360,10 @@ MUTANTS = [
      '            deploys = deploys or deploying\n', '        deploys = deploys or deploying\n', PATTERN),
     ("a switch for required deployments that is no bool is read", 'adapters/settings.py',
      ' or type(deploying) is not bool:', ':', PATTERN_READ),
+    ("a rule that requires checks and lists none is read as requiring none", 'adapters/settings.py',
+     'return () if required is False else None', 'return ()', PATTERN_READ),
+    ("a rule whose required checks are turned off and lists none is unreadable", 'adapters/settings.py',
+     'return () if required is False else None', 'return None', PATTERN),
     ("a branch that names none is asked for its patterns", 'adapters/settings.py',
      '    if not (_named(branch) and _askable(repo)):\n        return None, PROTECTION_UNREADABLE\n', '', PATTERN_READ),
 ]

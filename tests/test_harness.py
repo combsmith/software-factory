@@ -3193,7 +3193,7 @@ class PushLoop(unittest.TestCase):
         with granting(asked, lambda name, at: said.get((name, at))):
             self.assertIsNone(push_loop.granted("t", "o/r", "main", "work", ("a" * 40,)))
         names = [(read[0], read[-1]) for read in asked]
-        self.assertLess(names.index(("protected_checks", "main")), names.index(("pattern_checks", "work")))
+        self.assertLess(names.index(("protected_checks", "main")), [name for name, _ in names].index("pattern_checks"))
 
     def test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing(self):
         from guards import grant

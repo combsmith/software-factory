@@ -194,10 +194,10 @@ def protected_checks(transport, repo, branch) -> tuple:
     return (checks, None) if checks is not None else (None, PROTECTION_UNREADABLE)
 
 
-def _pinned(listed):
-    """A classic rule's required checks, or None if malformed."""
+def _pinned(listed, required):
+    """A classic rule's required checks, or None if malformed: a rule that requires checks gives a list."""
     if listed is None:
-        return ()
+        return () if required is False else None
     found = []
     for check in listed if type(listed) is list else [None]:
         context, app = (check.get("context"), check.get("app", 0)) if type(check) is dict else (None, 0)
@@ -229,7 +229,7 @@ def pattern_checks(transport, repo, branch) -> tuple:
     for node in nodes:
         node = node if type(node) is dict else {}
         pattern, required, deploying = node.get("pattern"), node.get("requiresStatusChecks"), node.get("requiresDeployments")
-        listed = _pinned(node.get("requiredStatusChecks", 0)) if type(pattern) is str and pattern else None
+        listed = _pinned(node.get("requiredStatusChecks", 0), required) if type(pattern) is str and pattern else None
         if listed is None or type(required) is not bool or type(deploying) is not bool:
             return None, PROTECTION_UNREADABLE
         if pattern.lower() == branch.lower() or BRANCH.fullmatch(pattern) is None:
