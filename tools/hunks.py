@@ -1,5 +1,5 @@
 """The lines a `-U0` diff touches, on its head's side (issue 1883): read by tools/reach_run.py for the tests it runs
-first and by tools/reached.py for the mutants a changed test module reaches (issue 1583).
+first, and moved out of it for the mutant selection to read too (issue 1583).
 
 Pure: it reads no file and runs nothing.
 """
