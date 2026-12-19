@@ -364,7 +364,7 @@ class Reverts(unittest.TestCase):
             held = git(root, "rev-parse", "%s:pkg/plain.py" % head).strip()
             (root / ".git" / "objects" / held[:2] / held[2:]).unlink()      # named by the head's tree, and gone
             with self.assertRaises(ValueError):
-                untested.changed(root, base, head)
+                untested.blob(root, head, "pkg/plain.py")
 
     def test_no_run_of_the_tests_begins_past_the_budget(self):
         base = {"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST}
