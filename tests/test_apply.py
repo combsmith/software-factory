@@ -1819,7 +1819,7 @@ class Dispatch:
 
         def recovered(reader, told, runs, role):
             self.recovered.append((reader, told, runs, role, list(self.order)))
-            return (None, self.recovers) if self.recovers else (dict(told, paths=["docs/a.md"], previous=[]), None)
+            return (None, self.recovers) if self.recovers is not None else (dict(told, paths=["docs/a.md"], previous=[]), None)
         self.patches = [unittest.mock.patch.object(apply.pushing, "push", push),
                         unittest.mock.patch.object(apply.open_draft, "open_draft", open_draft),
                         unittest.mock.patch.object(apply.open_draft, "recovered", recovered),
@@ -2472,6 +2472,18 @@ class Job(unittest.TestCase):
                                                 ("open_pull_request", [Opening().opening()]), work=a_work(data))
         self.assertEqual((sent.order, ended["outcome"], ended["reason"], [e["reason"] for e in record["effects"]][:2]),
                          (["push"], "environment", "refusal_unowned", ["push_unowned", "push_not_applied"]))
+        # A push's reason that is not a code was not read back: a failed Effect, never a refusal (issue 2140).
+        # A reason beside a commit that landed is still not read back.
+        for landed, why in [(landed, why) for landed in (None, (PUSHED, WORK)) for why in (
+                "", "Not a code", "push protected", "push-protected", "Push_protected", 1, ("push_protected",),
+                ["push_protected"])]:
+            with Dispatch(landed=landed, why=why) as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
+                                                    ("open_pull_request", [Opening().opening()]), work=a_work(data))
+            self.assertEqual((sent.order, ended["outcome"], ended["reason"],
+                              [(e["state"], e["reason"]) for e in record["effects"]][:2]),
+                             (["push"], "environment", "effect_failed",
+                              [("failed", "not_read_back"), ("refused", "push_not_applied")]), (landed, why))
 
     def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
         data = a_bundle(changed("docs/a.md"))
@@ -2614,6 +2626,14 @@ class Job(unittest.TestCase):
                 record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order, record["effects"][0]["reason"]),
                              ((fault, why if why != "opening_unowned" else "refusal_unowned"), [], [], why), why)
+        # A recovery's reason that is not a code was not read back, and is recorded so (issue 2140).
+        for why in ("", "Not a code", "opening not pushed", "opening.not_pushed", "Opening_not_pushed", 1,
+                    ("opening_not_pushed",), ["opening_not_pushed"]):
+            with Dispatch(recovers=why) as sent:
+                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+            self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order,
+                              (record["effects"][0]["state"], record["effects"][0]["reason"])),
+                             (("environment", "refusal_unowned"), [], [], ("refused", "not_read_back")), why)
         # With no work branch, nothing was pushed: the Role's attempt, and no recovery is asked (decision 2079).
         with Dispatch() as sent:
             record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]),
