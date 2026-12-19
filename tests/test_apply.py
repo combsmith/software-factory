@@ -2439,10 +2439,14 @@ class Job(unittest.TestCase):
             if not order:
                 self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
                                  ("superseded", "opening_branch_elsewhere", []), case)
-        # An implementing admit at no branch head is refused as the Task is built, before any mint (issue 2259).
-        record["issues"][0]["decision"]["admit"].update(intent="implement", branch_head=None)
-        with self.assertRaises(task_.Refused):
-            apply.admitted(record, "r_01JA7W", role, [])
+        # An implementing admit at no branch head, and an opening that carries a pull request, are refused as the
+        # Task is built (issue 2259).
+        admit = record["issues"][0]["decision"]["admit"]
+        for over in ({"intent": "implement", "branch_head": None}, {"intent": "open-pull-request", "branch_head": d}):
+            admit.update(over)
+            unread = "^the pass record, the manifest or the findings cannot be read$"   # the schema's refusal
+            with self.assertRaisesRegex(task_.Refused, unread, msg=over):
+                apply.admitted(record, "r_01JA7W", role, [])
 
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
