@@ -100,6 +100,11 @@ RAW = {
     "adapters.settings._field": {"administration": R}, "adapters.settings.branch_rules": {"metadata": R},
     "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
     "adapters.settings.workflow_runs": {"actions": R},               # a commit's Actions runs (issue 1930)
+    # The outcome job's reads of a closed item (issue 2004).
+    "adapters.closed._closed_page": {"pull_requests": R}, "adapters.closed._commit": {"checks": R},
+    "adapters.closed._final": {"contents": R}, "adapters.closed._opened": {"contents": R},
+    "adapters.closed.override": {"actions": R}, "adapters.closed.places": {"pull_requests": R},
+    "adapters.closed.pushed": {"contents": R},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -108,6 +113,13 @@ SITES = {
     "adapters.artifacts._listed": 1,
     "adapters.artifacts.read": 1,
     "adapters.branches._opened": 1,
+    "adapters.closed._closed_page": 1,
+    "adapters.closed._commit": 1,
+    "adapters.closed._final": 1,
+    "adapters.closed._opened": 3,
+    "adapters.closed.override": 1,
+    "adapters.closed.places": 1,
+    "adapters.closed.pushed": 2,
     "adapters.branches.work_head": 1,
     "adapters.checks._read": 2,       # its two queries, the second with each suite's branch: the same reads
     "adapters.edits.last_edited_at": 1,
@@ -375,8 +387,8 @@ STEPS = {
                  lambda: pass_main.wanted({"app": APPS["apps"]["controller"], "needs": APPS["needs"]}), {}),
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
-    # The view's dated files, at their join: no App mints their write yet, so it is owed (issue 1686).
-    "the view's files": (("controller.publish", "publish"), lambda: {}, {}),
+    # The view's dated files, read and written: no App mints either yet, so both are owed (issue 1686).
+    "the view's files": ((("controller.outcome_job", "derived"), ("controller.publish", "publish")), lambda: {}, {}),
 }
 # The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.
 APPROVING_OWED = {
@@ -392,7 +404,7 @@ REACH_OWED = "all"
 # yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
 OWED = {"an issue's apply": {"actions", "actions_variables", "administration", "checks", "contents", "deployments",
                              "issues", "metadata", "pull_requests", "statuses"},
-        "the view's files": {"contents"}}
+        "the view's files": {"actions", "checks", "contents", "pull_requests"}}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -509,6 +521,9 @@ class TokenNeeds(unittest.TestCase):
         self.assertTrue({"adapters.pause._value", "adapters.effects.open_issues", "adapters.effects.write_status"}
                         <= reached("adapters.effects", "main"))
         self.assertEqual(reached("controller.publish", "publish"), {"adapters.view.create"})
+        self.assertEqual(reached("controller.outcome_job", "handed"), set())
+        self.assertTrue({"adapters.closed._closed_page", "adapters.closed.places", "adapters.closed.override"}
+                        <= reached("controller.outcome_job", "derived"))
 
     def test_the_approving_act_mints_no_token(self):
         # Its reads and its one write go through the machine user's token, which the workflow gives it: no App's token is
