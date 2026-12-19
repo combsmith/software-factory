@@ -8,7 +8,7 @@ Status: accepted. 2026-12-18, the Solution Architect; 2026-12-19, the Factory Bu
 
 Limits: a run is matched by its path, not the text that ran. Another repo's required workflow whose run gives a path seen here passes; an active `workflows` rule's refusal holds it. A pull request's merge ref runs the base's workflow files only where the base's list holds `.github/workflows/`. The need `read:grant.runs` grants no App anything: the opening Role's App holding `actions: read` is the Maintainer's, and stays owed.
 
-A dynamic run on the default head, a Pages deployment or a Dependabot update among them, refuses every grant until main moves, and for good where Pages builds from that branch, as decision 0239's first Decision row holds; issue 2256 asks whether one builds no work branch. The runs are read on one page, so a head with 100 runs or more refuses until it moves, the default head until main moves (issue 2257). The runs are matched against the Actions suites only as no run beside a suite that ran; their counts are not compared (issue 2258).
+A dynamic run on the default head, a Pages deployment or a Dependabot update among them, refuses every grant until main moves, and again at each scheduled update that finds main unmoved; for good where Pages builds from the default branch, as decision 0239's first Decision row holds; issue 2256 asks whether one builds no work branch. The runs are read on one page, so a head with 100 runs or more refuses until it moves, the default head until main moves (issue 2257). The runs are matched against the Actions suites only as no run beside a suite that ran; their counts are not compared (issue 2258).
 
 ## Why
 
