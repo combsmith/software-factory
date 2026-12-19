@@ -390,9 +390,15 @@ def _chain(node) -> str:
     return ".".join([node.id] + parts[::-1]) if isinstance(node, ast.Name) else ""
 
 
-def _reaches(node: ast.AST, names: set, modules: set) -> bool:
-    """Whether `node` uses a name in `names`, a dotted chain into `modules`, or a string naming one of `modules`."""
-    for inner in ast.walk(node):
+def _reaches(node: ast.AST, names: set, modules: set, apart: set = frozenset()) -> bool:
+    """Whether `node` uses a name in `names`, a dotted chain into `modules`, or a string naming one of `modules`,
+    outside a name or chain that `apart` holds or one of its attributes."""
+    todo = [node]
+    while todo:
+        inner = todo.pop()
+        if apart and any((_chain(inner) + ".").startswith(cut + ".") for cut in apart if _chain(inner)):
+            continue
+        todo.extend(ast.iter_child_nodes(inner))
         if isinstance(inner, ast.Name) and inner.id in names:
             return True
         chain = _chain(inner) if isinstance(inner, ast.Attribute) else ""
@@ -471,14 +477,17 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                     if isinstance(base, tuple) and base[0] == name and base[1] not in own:
                         own.add(base[1])
                         climb.append(base)
+            # Nor through an imported base, read by its name or through its module (#2244).
+            apart = {_chain(base) for top in tree.body if isinstance(top, ast.ClassDef) and top.name in own
+                     for base in top.bases} - {""}
             near, grown = set(imported.get(name, ())), True
             while grown:
                 more = {top.name for top in tree.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
-                        and top.name not in near | own and _reaches(top, near, modules)}
+                        and top.name not in near | own and _reaches(top, near, modules, apart)}
                 grown, near = bool(more), near | more
             chosen.extend([whole + "." + method.name for method in node.body
                            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
-                           and method.name.startswith("test") and _reaches(method, near, modules)]
+                           and method.name.startswith("test") and _reaches(method, near, modules, apart)]
                           or [whole])
     return tuple(chosen)
 

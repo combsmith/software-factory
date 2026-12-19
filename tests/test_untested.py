@@ -541,18 +541,31 @@ class FirstTests(unittest.TestCase):
                          ("tests.test_sub.Sub", "tests.test_sub.Deeper"))    # none other reaches; Sub carries it on
 
     def test_a_slow_class_that_reaches_only_through_a_base_is_named_whole(self):  # issue 1896
-        tree(self.root, {"tests/test_tools.py": "import unittest\nfrom tools import check_x\n\n\nclass Base(unittest.TestCase):\n"
-                                                "    def test_a(self):\n        check_x.run()\n\n\nclass Mid(Base):\n    pass\n\n\n"
-                                                "class Workflows(Mid):\n"
+        # Apps, Trials and Verify call their bases, imported from a module that reaches it, as Workflows calls Base;
+        # Verify.test_l reaches it through that module, not the base (#2244).
+        tree(self.root, {"tools/uses_x.py": "import unittest\nfrom tools import check_x\n\n\ndef go():\n    check_x.run()\n\n\n"
+                                            "class Held(unittest.TestCase):\n"
+                                            "    def test_a(self):\n        check_x.run()\n",
+                         "tests/test_tools.py": "import unittest\nimport tools.uses_x\nfrom tools import check_x, uses_x\nfrom tools.uses_x import Held\n\n\n"
+                                                "class Base(unittest.TestCase):\n"
+                                                "    def test_a(self):\n        check_x.run()\n\n\nclass Low(Base):\n    pass\n\n\n"
+                                                "class Mid(Low):\n    pass\n\n\nclass Workflows(Mid):\n"
                                                 "    def test_b(self):\n        pass\n\n    async def test_c(self):\n"
                                                 "        check_x.run()\n\n    def test_d(self):\n        Base.test_a(self)\n\n"
                                                 "    def test_e(self):\n        again(self)\n\n    def test_f(self):\n"
-                                                "        via()\n\n\nclass Apps(Base):\n    pass\n\n\ndef again(self):\n    Base.test_a(self)\n\n\n"
+                                                "        via()\n\n\nclass Apps(Held):\n    def test_g(self):\n        Held.test_a(self)\n\n\n"
+                                                "class Trials(uses_x.Held):\n    def test_h(self):\n        uses_x.Held.test_a(self)\n\n\n"
+                                                "class Verify(tools.uses_x.Held):\n    def test_i(self):\n        through(self)\n\n"
+                                                "    def test_j(self):\n        tools.uses_x.Held.test_a(self)\n\n    def test_l(self):\n"
+                                                "        tools.uses_x.go()\n\n\n"
+                                                "def through(self):\n    tools.uses_x.Held.test_a(self)\n\n\n"
+                                                "def again(self):\n    Base.test_a(self)\n\n\n"
                                                 "def via():\n    Helper().test_v()\n\n\nclass Helper(unittest.TestCase):\n"
                                                 "    def test_v(self):\n        check_x.run()\n"})
         self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),    # through its bases alone, none reaches
-                         ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Mid",
+                         ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Low", "tests.test_tools.Mid",
                           "tests.test_tools.Workflows.test_c", "tests.test_tools.Workflows.test_f", "tests.test_tools.Apps",
+                          "tests.test_tools.Trials", "tests.test_tools.Verify.test_l",
                           "tests.test_tools.Helper"))
 
     def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
