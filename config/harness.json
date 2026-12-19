@@ -29,7 +29,7 @@
     "astra",
     "kimi"
   ],
-  "advisory_ceiling_usd_per_day": 30,
+  "advisory_ceiling_usd_per_day": 50,
   "advisory_ceiling_usd_per_run": 9,
   "readers": {
     "astra": {
