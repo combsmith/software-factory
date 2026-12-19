@@ -219,7 +219,8 @@ def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict
     again = decide(facts, others, context, kernel, now)
     if again["outcome"] != t.ADMIT or again["admit"] != {"role": task["role"], "intent": task["intent"],
                                                           "content_id": task["content_id"]}:
-        return "not_admitted"
+        code = again["reason"]
+        return ("not_admitted", code) if isinstance(code, str) and CODE.fullmatch(code) else "not_admitted"
     return None
 
 
@@ -537,7 +538,7 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
     # `adoptable`: each advisory Lens's Finding ids of its Result held in this Run, none where not given (issue 1931).
     moved = _superseded(task, facts, runs, context, kernel, now, github_run)
     if moved:
-        return "superseded", moved
+        return ("superseded", moved) if isinstance(moved, str) else ("superseded",) + moved
     if (result["run"], result["release"]) != (task["run"], task["release"]):
         return "item", "result_not_the_runs"
     # A reason is one its status may give: the model's with `incomplete` or `refused`, the Harness's with `failed`, and
@@ -730,6 +731,9 @@ def _job(admit: dict, result: dict, seen: tuple, write, mint, role: dict, config
     why = refusal(admit, result, facts, runs, context, config["kernel"], now, role, config["rubric"],
                   config["authority"], config["advisory"], config["github_run"], lines=False,
                   adoptable=config.get("adoptable"))
+    if why is not None and len(why) > 2:
+        record = dict(applied(admit, result, [], role, refused=why[1]), reasked=why[2])
+        return record, outcome(admit, record, why[:2])
     if why is not None:
         record = applied(admit, result, [], role, refused=why[1])
         return record, outcome(admit, record, why)

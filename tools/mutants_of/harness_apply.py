@@ -725,4 +725,16 @@ MUTANTS = [
      'record, ended = _job(admit, result, seen, write,', 'record, ended = _job(admit, result, read(), write,', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a Result unread reads the item', 'harness/apply.py',
      '    if result is None:\n        record = {"schema": "applied/1"', '    if result is None:\n        read()\n        record = {"schema": "applied/1"', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    # Issue 2316: a not_admitted carries the reason the Kernel gave again, into the record.
+    ("a not_admitted drops the Kernel's reason", 'harness/apply.py',
+     'return ("not_admitted", code) if isinstance(code, str) and CODE.fullmatch(code) else "not_admitted"',
+     'return "not_admitted"',
+     ('tests.test_apply.Apply.test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave',)),
+    ("a reason of the Kernel's that is no code reaches the record", 'harness/apply.py',
+     'isinstance(code, str) and CODE.fullmatch(code) else "not_admitted"', 'isinstance(code, str) else "not_admitted"',
+     ('tests.test_apply.Apply.test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave',)),
+    ("a refused record leaves out the Kernel's reason", 'harness/apply.py',
+     'record = dict(applied(admit, result, [], role, refused=why[1]), reasked=why[2])',
+     'record = applied(admit, result, [], role, refused=why[1])',
+     ('tests.test_apply.Job.test_a_run_the_kernel_no_longer_admits_records_the_reason_it_gave',)),
 ]

@@ -358,25 +358,39 @@ class Apply(unittest.TestCase):
                            ({"records": runs() + [other]}, "not_admitted"),
                            ({"task": the_task(intent="adjudicate-findings")}, "not_admitted"),
                            ({"task": the_task(role="dev-lead")}, "not_admitted")):
-            self.assertEqual(refused(**over), ("superseded", code), code)
+            self.assertEqual(refused(**over)[:2], ("superseded", code), code)
         # A Run listed before its name defers, but this one's own, by its GITHUB_RUN_ID (decision 0036).
         listed = lambda *ids: support.context(active_runs=1, unidentified_runs=[
             {"run": i, "created_at": "2026-10-11T12:58:00Z", "status": "in_progress"} for i in ids])
         self.assertIsNone(refused(context=listed("4242")))
-        self.assertEqual(refused(context=listed("4242", "4243")), ("superseded", "not_admitted"))
-        self.assertEqual(refused(context=listed("4242"), github_run=4243), ("superseded", "not_admitted"))
+        self.assertEqual(refused(context=listed("4242", "4243"))[:2], ("superseded", "not_admitted"))
+        self.assertEqual(refused(context=listed("4242"), github_run=4243)[:2], ("superseded", "not_admitted"))
         # The records port gives the id as digits, and the job may be given its own as a number: the same id either way.
         self.assertIsNone(refused(context=listed("4242"), github_run=4242))
-        self.assertEqual(refused(context=listed("4242"), github_run=None), ("superseded", "not_admitted"))
+        self.assertEqual(refused(context=listed("4242"), github_run=None)[:2], ("superseded", "not_admitted"))
         # A count of active Runs that cannot be this Run's is left as read, and the Kernel defers on it (Argon's read).
         for count in (True, -1, None):
-            self.assertEqual(refused(context=support.context(active_runs=count)), ("superseded", "not_admitted"), count)
+            self.assertEqual(refused(context=support.context(active_runs=count))[:2], ("superseded", "not_admitted"), count)
         self.assertIsNone(refused(context=support.context(active_runs=0)))
         # This Run, in progress, is left out of the Runs and of those counted active, or the Kernel admits nothing.
         self.assertIsNone(refused(context=support.context(active_runs=1)))
         full = support.context(active_runs=support.CONFIG["limits"]["org_max_active_runs"])
         self.assertIsNone(refused(context=full))
-        self.assertEqual(refused(context=full, records=runs("completed")), ("superseded", "not_admitted"))
+        self.assertEqual(refused(context=full, records=runs("completed"))[:2], ("superseded", "not_admitted"))
+
+    def test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave(self):  # issue 2316
+        other = support.run(name="r_01JA7Z", status="in_progress", at="2026-10-11T12:59:00Z")
+        full = support.context(active_runs=support.CONFIG["limits"]["org_max_active_runs"])
+        for over, code in (({"records": runs() + [other]}, "awaiting_review"),
+                           ({"context": support.context(active_runs=True)}, "capacity_unreadable"),
+                           ({"context": full, "records": runs("completed")}, "concurrency")):
+            self.assertEqual(refused(**over), ("superseded", "not_admitted", code), code)
+        # A reason that is no code is left out: no text reaches the record.
+        for said in ("Mergeable Unreadable", "mergeable unreadable", "", None):
+            with unittest.mock.patch.object(apply, "decide", lambda *a: {"outcome": "defer", "reason": said}):
+                self.assertEqual(refused(), ("superseded", "not_admitted"), said)
+        # Every other change under the Run is its code alone.
+        self.assertEqual(refused(facts=the_facts(state="closed")), ("superseded", "item_closed"))
 
     def test_a_result_not_the_runs_or_not_completed_writes_nothing(self):  # ruling 5
         for over, want in (({"run": "r_01JA7Z"}, ("item", "result_not_the_runs")),
@@ -559,7 +573,7 @@ class Apply(unittest.TestCase):
         short = result(coverage=result()["coverage"][1:])
         self.assertEqual(refused(res=short), ("item", "uncovered"))
         self.assertEqual(refused(rubric={"criteria": []}), ("environment", "coverage_unreadable"))
-        self.assertEqual(refused(facts=the_facts(changed_paths=None)), ("superseded", "not_admitted"))
+        self.assertEqual(refused(facts=the_facts(changed_paths=None)), ("superseded", "not_admitted", "paths_unreadable"))
         self.assertIsNone(refused(res=short, rubric=None))      # an Intent that does not review has no rubric
         # A Finding that cites a criterion has the rubric's severity (section 3.14, issue 373). n1 cites PR-3, `major`
         # in the rubric: graded `minor` and posted as an annotation, it would pass the gate as a success. Refused.
@@ -2220,6 +2234,16 @@ class Job(unittest.TestCase):
         self.assertEqual(shared.errors(record, "applied"), [])
         self.assertEqual(shared.errors(ended, "outcome"), [])
         return record, ended, calls
+
+    def test_a_run_the_kernel_no_longer_admits_records_the_reason_it_gave(self):  # issue 2316
+        other = support.run(name="r_01JA7Z", status="in_progress", at="2026-10-11T12:59:00Z")
+        record, ended, calls = self.go(result(), records=runs() + [other])
+        self.assertEqual((record["reasked"], ended["reason"], calls["mint"]), ("awaiting_review", "not_admitted", []))
+        self.assertEqual({e["reason"] for e in record["effects"]}, {"not_admitted"})
+        # A record of any other refusal, or of a Result written, holds no reason of the Kernel's.
+        for over in ({"refusing": True}, {}):
+            record, ended, calls = self.go(result(), **over)
+            self.assertNotIn("reasked", record, over)
 
     def test_a_record_keeps_the_head_read_only_on_the_content_admitted(self):  # issue 2064, decision 2201
         # The commit apply read is kept where its read found the content admitted, written or refused.

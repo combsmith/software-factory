@@ -27,6 +27,11 @@
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
     },
+    "reasked": {
+      "description": "The reason code the Kernel gave when apply asked it again before an act and it did not admit the Run, whose Effects are refused not_admitted (issue 2316). A code, never text; a record of any other kind has none",
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
     "effects": {
       "type": "array",
       "items": {

@@ -267,4 +267,8 @@ MUTANTS = [
      '    data = steps.bounded(base, found, "result.json"',
      '    data = steps.bounded(base, os.path.relpath(steps.inside(base, found), os.path.realpath(str(base))), "result.json"',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
+    # Issue 2316: apply's line prints the reason the Kernel gave again.
+    ("apply's line leaves out the Kernel's reason", 'harness/apply_step.py',
+     'if "reasked" in done else ""', 'if False else ""',
+     ('tests.test_steps.Apply.test_apply_prints_the_reason_the_kernel_gave_when_it_no_longer_admits_the_run',)),
 ]
