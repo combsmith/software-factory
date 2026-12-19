@@ -80,8 +80,8 @@ def earlier(previous, now: str):
 # dispatched the pass, whose job began 5 and 6 seconds after: the margin was a few seconds, and nothing held it.
 SUCCESSOR_WAIT = 30
 
-# How long a review told yes for its advisory readers counts while no record lists its Run (issue 932). GitHub lists a
-# dispatched Run within seconds; one still unlisted an hour on was not dispatched, or is past the job's own limit.
+# How long a review told yes for its advisory readers counts, from the `now` of the pass that told it, while no record
+# lists its Run (issue 932). That pass's job dispatches it within its limit; GitHub lists it in seconds.
 UNLISTED_SECONDS = 3600
 UNLISTED_MOST = 1000        # the yeses a pass record carries at most, as pass/1 holds them
 # How long the alert for an advisory token not confirmed revoked stands after a pass first read it: an installation

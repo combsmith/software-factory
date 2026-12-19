@@ -17,6 +17,7 @@ CARRY_BOUND = ("tests.test_controller.Record.test_carried_keyword_spans_are_boun
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
 GITHUB_WAIT = ("tests.test_controller.Context.test_a_github_limit_defers_a_pushing_roles_runs_in_its_installation_until_its_reset",)
 RERUN = ("tests.test_controller.Chain.test_a_pass_reads_no_sooner_than_three_minutes_after_the_last_pass_began_to_read",)
+PASS_HOUR = ("tests.test_tools.Workflows.test_the_hour_an_unlisted_yes_counts_is_no_shorter_than_the_pass_job",)
 TARGETS = ("controller/pass_.py",)
 MUTANTS = [
     # A pass that is its own re-run reads the records before it as unread (issue 1750).
@@ -736,4 +737,6 @@ MUTANTS = [
     ("each entry that carries is charged the most it may", 'controller/pass_.py',
      'room -= sum(len(row["keyword_spans"]) for row in out[-1].get("spans", ()))',
      'room -= SPANS_PULLS * SPANS_EACH if "spans" in out[-1] else 0', CARRY_BOUND),
+    ("the hour is shorter than the pass's job", 'controller/pass_.py',
+     'UNLISTED_SECONDS = 3600', 'UNLISTED_SECONDS = 1319', PASS_HOUR),
 ]
