@@ -372,6 +372,27 @@ class Select(unittest.TestCase):
             with self.subTest(setter=setter, module=module):
                 self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
                                  {("tests/test_mixin.py", "Mixin")})
+        # Nor a module, of the tree or not, whose name the importing module rebinds at its top (issue 2227); two
+        # classes read the names found once.
+        for module, rebind in (("tests.helpers", "Base = unittest.TestCase\n"), ("abc", "Base: type = unittest.TestCase\n")):
+            files = dict(plain, **{"tests/test_mixin.py": "import unittest\nimport %s as Base\n%s\n\nclass Mixin(Base):\n"
+                                   "    def test_it(self):\n        pass\n\n\nclass Other(Base):\n    def test_it(self):\n"
+                                   "        pass\n" % (module, rebind)})
+            with self.subTest(module=module, rebind=rebind):
+                self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0],
+                                 {("tests/test_mixin.py", "Mixin"), ("tests/test_mixin.py", "Other")})
+        # A class so rebound keeps what it was imported as: Child inherits its test (#2248, Codex).
+        for rebind in ("Base: type\n", "Base = Base\n"):
+            files = dict(plain, **{"tests/base.py": "import unittest\n\n\nclass Base(unittest.TestCase):\n"
+                                   "    def test_it(self):\n        pass\n", "tests/test_child.py":
+                                   "from tests.base import Base\n%s\n\nclass Child(Base):\n    PATH = 1\n" % rebind})
+            with self.subTest(rebind=rebind):
+                self.assertIn(("tests/test_child.py", "Child"),
+                              reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0])
+        # An attribute set on it rebinds no name: the module stays no class.
+        files = dict(plain, **{"tests/test_mixin.py": "import tests.helpers as Base\nBase.other = 1\n\n\nclass Mixin(Base):\n"
+                               "    def test_it(self):\n        pass\n"})
+        self.assertEqual(reach_run._cases({rel: ast.parse(text) for rel, text in files.items()})[0], set())
         # A name read through the module is not the module: it may be a TestCase, bound in a way no tree shows.
         for helpers in ("from unittest import TestCase as Case\n", "import unittest\nexec('Case = unittest.TestCase')\n"):
             files = dict(plain, **{"tests/helpers.py": helpers, "tests/test_mixin.py":
