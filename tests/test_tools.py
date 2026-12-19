@@ -6746,6 +6746,7 @@ class Workflows(unittest.TestCase):
                                                       "      - name: Leave the Run's outcome\n"),
             "no wake": act[:act.index("  wake:\n")],
             "the queue act's outcome step is handed nothing of its applied upload": act.replace("          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n", ""),
+            "the queue act's applied upload unnamed": act.replace("      - id: applied\n        if:", "      - if:"),
             **self.unlimited_uploads(act),
         }
         for why, text in broken.items():
@@ -7212,6 +7213,7 @@ class Workflows(unittest.TestCase):
                           "no outcome step": good.replace("        run: python3 -m harness.outcome\n", ""),
                           "the approving act's outcome step is handed nothing of its applied upload":
                               good.replace("          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n", ""),
+                          "the approving act's applied upload unnamed": good.replace("      - id: applied\n        if:", "      - if:"),
                           "an outcome a failure skips": good.replace("      - if: always()\n        uses: actions/upload-artifact@"
                                                                      "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
                                                                      "        timeout-minutes: 1\n        with:\n          name: outcome",

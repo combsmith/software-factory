@@ -14,4 +14,7 @@ MUTANTS = [
     ("the approving act's outcome step is handed nothing of its applied upload", '.github/workflows/approve-job.yml',
      '          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n', '',
      ('tests.test_tools.Workflows.test_the_approving_act_holds_the_approvers_token_alone',)),
+    ("the approving act's applied upload unnamed", '.github/workflows/approve-job.yml',
+     '      - id: applied\n        if: always()\n', '      - if: always()\n',
+     ('tests.test_tools.Workflows.test_the_approving_act_holds_the_approvers_token_alone',)),
 ]

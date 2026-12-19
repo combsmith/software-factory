@@ -10,4 +10,7 @@ MUTANTS = [
     ("the queue act's outcome step is handed nothing of its applied upload", '.github/workflows/queue-job.yml',
      '          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n', '',
      ('tests.test_tools.Workflows.test_the_queue_acts_job_holds_its_key_the_jobs_reads_and_the_pause_word_for_word',)),
+    ("the queue act's applied upload unnamed", '.github/workflows/queue-job.yml',
+     '      - id: applied\n        if: always()\n', '      - if: always()\n',
+     ('tests.test_tools.Workflows.test_the_queue_acts_job_holds_its_key_the_jobs_reads_and_the_pause_word_for_word',)),
 ]
