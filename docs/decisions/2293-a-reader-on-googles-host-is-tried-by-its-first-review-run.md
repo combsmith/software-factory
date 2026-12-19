@@ -12,14 +12,14 @@ The reader `carbon` is configured on Google's host before any trial of its answe
 | Effort | `high` in both slots: the model takes no `xhigh`, and `max` is sent as `xhigh` (decision 1893) |
 | Caps | 64,000 output tokens, Google's default; 190,000 prompt bytes; 900 seconds; a share of 1,200 |
 | Price | $4 input, $20 output a million tokens, thinking as output: Standard tier, https://aistudio.google.com/docs/pricing, 2026-12-19 |
-| Worst case | In millionths: Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 2.3 + 64,000 × 11.5 = $1.173; `carbon` 190,000 × 4 + 64,000 × 20 = $2.04. Sum $7.993, under the Run's $9 |
+| Worst case | Astra 190,000 × 10 + 72,000 × 40 = $4.78; Kimi 190,000 × 2.3 + 64,000 × 11.5 = $1.173; `carbon` 190,000 × 4 + 64,000 × 20 = $2.04, each over a million. Sum $7.993, under the Run's $9 |
 | The trial's record | No fixture: a later record cites the Run's Result, its `answering_model`, counts and cost |
 
 Limits:
 - A `not_the_model` with no `answering_model`, or a completed read with no counts, owes a trial of the raw answer by its own workflow.
 - A wrong model code costs a change and a Release (trial P-75).
 - No check holds that a reader on another of Google's models names neither `xhigh` nor `max`.
-- The closing record checks the output count holds the thinking tokens; with neither nor a total, a read is priced low.
+- The closing record checks the output count: if the output count excludes the thinking tokens and no total is given, a read is priced low.
 - The day's $50 now admits six Runs of unknown cost, not eight.
 
 ## Why
