@@ -71,11 +71,11 @@ MUTANTS = [
     ('an outcome off outcome/1 is read', 'adapters/artifacts.py',
      ' or validate(record, SCHEMA)',
      '', ('tests.test_adapters',)),
-    # Issue 2237: a failed Run's outcome that names no fault is whole, no outcome and an attempt (decision 0049).
-    ("a failed Run's file that names no fault is not whole", 'adapters/artifacts.py',
+    # Issue 2237: a Run's outcome that names no fault is whole, none written (decision 0049).
+    ("a Run's file that names no fault is not whole", 'adapters/artifacts.py',
      ' or record["run"] != run:\n        return None, False\n    if started',
      ' or record["run"] != run or record["outcome"] is None:\n        return None, False\n    if started',
-     ('tests.test_adapters.Artifacts.test_a_failed_runs_outcome_that_names_no_fault_is_read_as_none_written',)),
+     ('tests.test_adapters.Artifacts.test_a_runs_outcome_that_names_no_fault_is_read_as_none_written',)),
     ('an artifact list of another count is whole', 'adapters/artifacts.py',
      ' or total != len(listed):',
      ':', ('tests.test_adapters',)),
