@@ -365,6 +365,27 @@ class Reverts(unittest.TestCase):
         self.assertEqual(found["skipped"]["deleted"], 1)
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/thing.py/inner.py"])
 
+    def test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run(self):
+        def run(work, **given):
+            raise AssertionError("no run of the tests for a file the export changes")
+        for attributes in ("pkg/calc.py export-ignore\n", "pkg/calc.py text eol=crlf\n"):
+            made, root, first, last = change({"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST},
+                                             {"pkg/calc.py": CALC.replace("x * 2", "x * 3"), ".gitattributes": attributes})
+            with made, self.subTest(attributes):
+                found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+                self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]],
+                                 [("UNCHECKED", untested.UNEXPORTED)])
+
+    def test_a_file_the_head_makes_a_link_is_read_as_deleted(self):
+        made, root, first, _ = change({"pkg/thing.py": "x = 1\n", "pkg/other.py": "y = 1\n"}, {"pkg/thing.py": None})
+        with made:
+            (root / "pkg" / "thing.py").symlink_to("other.py")
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "a link")
+            change_read = untested.changed(root, first, git(root, "rev-parse", "HEAD").strip())
+        self.assertEqual(change_read["skipped"]["deleted"], 1)
+        self.assertEqual(change_read["read"], [])
+
     def test_a_blob_git_names_and_cannot_give_is_an_error(self):
         made, root, base, head = change({"pkg/plain.py": "x = 1\n"}, {"pkg/plain.py": "x = 2\n"})
         with made:

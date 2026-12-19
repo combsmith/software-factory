@@ -14,6 +14,7 @@ UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchec
 WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",
           "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
+UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -64,8 +65,8 @@ MUTANTS = [
      "            if time.monotonic() > deadline:     # an import that hangs", "            if False:     # an import that hangs",
      ("tests.test_untested.Reverts.test_no_import_of_an_edit_is_probed_past_the_budget",)),
     ("the head's imports are probed past the budget", "tools/untested.py",
-     "        guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in texts}\n",
-     "        guard = {rel: importable(tree, module_of(rel)) for rel in texts}\n",
+     "        guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in tests}\n",
+     "        guard = {rel: importable(tree, module_of(rel)) for rel in tests}\n",
      ("tests.test_untested.Reverts.test_no_run_of_the_tests_begins_past_the_budget",)),
     ("a mutant Python reads as the head is run", "tools/untested.py",
      "            if not same:    # a mutant", "            if True:    # a mutant",
@@ -111,10 +112,19 @@ MUTANTS = [
     ("a blob git names and cannot give is read as empty", "tools/untested.py", "    if done.returncode != 0:\n        raise",
      "    if False:\n        raise", ("tests.test_untested.Reverts.test_a_blob_git_names_and_cannot_give_is_an_error",)),
     ("a file the head's tree does not hold is read", "tools/untested.py",
-     '    if path != rel or len(fields) != 3 or fields[1] != "blob":\n', '    if fields[1] != "blob":\n',
+     '    if path != rel or len(fields) != 3 or fields[0] not in ("100644", "100755"):\n',
+     '    if fields[0] not in ("100644", "100755"):\n',
      ("tests.test_untested.Reverts.test_a_deleted_or_undecodable_file_is_skipped",)),
+    ("a file the export writes other than as its blob is run", "tools/untested.py",
+     "        apart = {rel for rel in texts if not exported(tree / rel, texts[rel][0])}\n", "        apart = set()\n",
+     UNEXPORTED),
+    ("a file the export writes in other bytes than its blob's is run", "tools/untested.py",
+     "and path.read_bytes() == text.encode()\n", "\n", UNEXPORTED),
+    ("a link where the base had a file is read as a file", "tools/untested.py",
+     '"100644", "100755"):\n', '"100644", "100755", "120000"):\n',
+     ("tests.test_untested.Reverts.test_a_file_the_head_makes_a_link_is_read_as_deleted",)),
     ("a folder or a submodule where the base had a file is read as a file", "tools/untested.py",
-     '    if path != rel or len(fields) != 3 or fields[1] != "blob":\n', '    if path != rel or len(fields) != 3:\n',
+     '"100644", "100755"):\n', '"100644", "100755", "040000"):\n',
      ("tests.test_untested.Reverts.test_a_file_the_head_makes_a_folder_is_read_as_deleted",)),
     ("a path a pull request names is read whatever its characters", "tools/untested.py",
      "        if not SAFE.match(rel):\n", "        if False:\n",
