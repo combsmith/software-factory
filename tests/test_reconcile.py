@@ -120,7 +120,7 @@ class Matching(unittest.TestCase):
         # alone recorded, alarms, and so does any Role's.
         accounts = QUEUED
         act = applied(("resolve_thread", "PRRT_t", "applied"))
-        for done in (act, applied(("resolve_thread", "PRRT_u", "failed"), ("resolve_thread", "PRRT_t", "already_applied"))):
+        for done in (act, applied(("resolve_thread", "PRRT_u", "failed"), ("resolve_thread", "PRRT_t", "applied"))):
             found = check(seen(wrote("queue", "resolution", "PRRT_t")), recorded([done]), accounts=accounts)
             self.assertEqual((found["unmatched"], found["short"]), ([], False), done)
         for other in (recorded(), recorded([applied(("resolve_thread", "PRRT_u", "applied"))]),
@@ -143,6 +143,27 @@ class Matching(unittest.TestCase):
         self.assertEqual(((5000002, "Bot") in found, known), (False, False))
         self.assertEqual(reconcile._identities(KNOWN)[0].get("queue"), None)
         self.assertEqual(reconcile._identities(accounts), (dict(reconcile._identities(KNOWN)[0], queue="queue"), True))
+
+    def test_a_resolution_found_done_credits_no_thread_and_another_write_found_done_its_key(self):  # issue 1981
+        # A Run finds a thread resolved whoever resolved it, so that record names no write of the queue App's: only one
+        # written credits its thread. Each thread a Run resolved is credited, with no cap of one a Run.
+        resolutions = seen(wrote("queue", "resolution", "PRRT_t"), wrote("queue", "resolution", "PRRT_u"))
+        for done, left in ((applied(("resolve_thread", "PRRT_t", "applied"), ("resolve_thread", "PRRT_u", "applied")), []),
+                           (applied(("resolve_thread", "PRRT_t", "already_applied"), ("resolve_thread", "PRRT_u", "applied")),
+                            ["PRRT_t"]),
+                           (applied(("resolve_thread", "PRRT_t", "already_applied"), ("resolve_thread", None, "applied")),
+                            ["PRRT_t", "PRRT_u"])):
+            found = check(resolutions, recorded([done]), accounts=QUEUED)
+            self.assertEqual([u["key"] for u in found["unmatched"]], left, done)
+        # A write whose key is its own id, read back by its identity's login, is credited found done as written.
+        rows = [(wrote("approver", "approval", "PRR_a"), applied(("approve", "PRR_a", "already_applied"))),
+                (wrote("pr-review", "review", "PRR_r"), applied(("submit_review", "PRR_r", "already_applied"))),
+                (wrote("pr-review", "check_run", "CR_c"), applied(("create_check_run", "CR_c", "already_applied"))),
+                (wrote("controller", "check_run", "CR_s"),
+                 recorded(written_=[written(("status_on_item", ITEM, None, "CR_s", "already_applied"))]))]
+        for write, done in rows:
+            found = check(seen(write), done if "applied" in done else recorded([done]), accounts=QUEUED)
+            self.assertEqual((found["unmatched"], found["short"]), ([], False), write)
 
     def test_the_controllers_writes_are_matched_to_what_the_pass_recorded(self):  # decision 0051
         status = written(("status_on_item", ITEM, None, "CR_s", "applied"))

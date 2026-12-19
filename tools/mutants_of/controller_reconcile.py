@@ -8,6 +8,7 @@ F901_TRACKED = ("tests.test_reconcile.Tracking.test_the_tracking_issues_number_i
 QUEUE_THREAD = ('tests.test_reconcile.Matching.test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded',)
 QUEUE_HOUR = ("tests.test_tools.Workflows.test_the_hour_an_item_credit_is_kept_is_no_shorter_than_the_queue_acts_job",)
 ITEM_HOUR = ("tests.test_reconcile.Carried.test_an_item_credit_is_spent_only_by_a_write_in_the_hour_from_when_its_run_began",)
+FOUND_DONE = ('tests.test_reconcile.Matching.test_a_resolution_found_done_credits_no_thread_and_another_write_found_done_its_key',)
 QUEUE_ITEM = ('tests.test_reconcile.Matching.test_an_enqueue_or_a_dequeue_is_the_queue_apps_matched_by_its_item_to_what_its_run_recorded',)
 HAND_NON = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_non_hand_pr_never_passes_as_information',)
 HAND_INFO = ('tests.test_reconcile.HandApproval.test_a_hand_approval_of_a_hand_pr_at_the_head_its_pass_read_is_information',)
@@ -201,8 +202,13 @@ MUTANTS = [
      'landed = where is not None and w["key"] is not None and w["key"] in keys.get(where, set())',
      'landed = where is not None and bool(keys.get(where))', ("tests.test_reconcile",)),
     ('an Effect that did not land matches', 'controller/reconcile.py',
-     '            elif e["state"] in LANDED and e["key"] is not None:',
+     '            elif e["key"] is not None and e["state"] in (("applied",) if e["type"] in BY_TARGET else LANDED):',
      '            elif e["key"] is not None:', ("tests.test_reconcile",)),
+    # Issue 1981: a resolution found done names its thread, not a write; a write found done by its own id credits it.
+    ('a resolution found done credits its thread', 'controller/reconcile.py',
+     'e["state"] in (("applied",) if e["type"] in BY_TARGET else LANDED)', 'e["state"] in LANDED', FOUND_DONE),
+    ('a write found done by its own id credits nothing', 'controller/reconcile.py',
+     'e["state"] in (("applied",) if e["type"] in BY_TARGET else LANDED)', 'e["state"] == "applied"', FOUND_DONE),
     ('a written write that did not land matches', 'controller/reconcile.py',
      '            if w["state"] not in LANDED and (w["type"], w["reason"]) != ("tracking_issue", "assignee_dropped"):\n                continue\n',
      '', ("tests.test_reconcile",)),
