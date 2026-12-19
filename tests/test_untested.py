@@ -210,7 +210,7 @@ class Reverts(unittest.TestCase):
             self.assertRaises(SyntaxError, untested.shape, deep)
             self.assertEqual(untested.data_lines(deep), set())
             self.assertEqual(untested.candidates(deep, {"new": 1, "new_n": 1}), [])
-            self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, (), None, None, None, False)[0], "UNPARSABLE")
+            self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, ("tests.test_a",), None, None, None, False)[0], "UNPARSABLE")
 
     def test_a_hunk_of_more_than_forty_added_lines_alone_falls_back_to_mutants(self):
         made = lambda n: "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(n - 2))
@@ -326,14 +326,26 @@ class Reverts(unittest.TestCase):
         def run(work, **given):
             raise AssertionError("no run of the tests for an edit no test reaches")
         head = "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(39))
-        made_at, root, first, last = change({"pkg/big.py": "def (\n"}, {"pkg/big.py": head})
+        made_at, root, first, last = change({"pkg/big.py": "z = 0\n"}, {"pkg/big.py": head})
         with made_at:
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
-                         [("UNCHECKED", "no test reaches it", "mutants")])
+                         [("UNCHECKED", "no test reaches it", "revert")])
         self.assertEqual(untested.counts(found, 0)["unreached"], 1)
         log, _ = untested.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
+
+    def test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed(self):  # issue 2277
+        def run(work, **given):
+            raise AssertionError("no run of the tests for an edit no test reaches")
+        made_at, root, first, last = change({"pkg/small.py": "def (\n"}, {"pkg/small.py": "def f(x):\n    return x\n"})
+        with made_at:
+            found = untested.check(root, first, last, float("inf"), run=run, workers=1)
+        self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
+                         [("UNCHECKED", "no test reaches it", "revert")])
+        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        log, _ = untested.report(found, 0)
+        self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/small.py,line=1,endLine=2::")]), 1)
 
     def test_a_path_a_pull_request_names_is_read_only_in_plain_characters(self):
         found = checked({}, {"pkg/odd name.py": "x = 1\n", "pkg/plain.py": "x = 1\n"})

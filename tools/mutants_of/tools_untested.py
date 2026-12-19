@@ -11,7 +11,9 @@ PAST_READ = ("tests.test_untested.FirstTests.test_a_class_whose_base_is_named_pa
 STAGES = ("tests.test_untested.Reverts.test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget",)
 SURVIVES = ("tests.test_untested.Reverts.test_a_pass_of_the_tests_that_reach_an_edit_is_a_survivor_and_the_whole_suite_never_runs",)
 UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchecked_and_never_run",)
-LARGE_UNREACHED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",)
+WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",
+          "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
+UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -81,11 +83,13 @@ MUTANTS = [
     ("a pass of the tests that reach an edit runs the whole suite", "tools/untested.py",
      "        return status, output\n    return run\n",
      "        return mutants.suite(cwd, timeout) if status == 0 else (status, output)\n    return run\n", SURVIVES),
-    ("a large hunk no test reaches is over budget", "tools/untested.py",
-     'next((w for k, w in said if k == "UNCHECKED"), "over budget")', '"over budget"', LARGE_UNREACHED),
+    ("an edit no test reaches is parsed first", "tools/untested.py",
+     "    if not tests:\n        return \"UNCHECKED\", UNREACHED\n    try:\n        walk.parse(new_text, rel)\n",
+     "    try:\n        walk.parse(new_text, rel)\n        if not tests:\n            return \"UNCHECKED\", UNREACHED\n",
+     UNPARSED),
     ("an edit no test reaches is not warned of", "tools/untested.py",
      'if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and', 'if hunk["outcome"] == "SURVIVED" and',
-     LARGE_UNREACHED),
+     WARNED),
     ("an edit no test reaches is not counted apart", "tools/untested.py",
      'if h["why"] == UNREACHED]),', "if False]),", UNREACHED),
     ("a file's line endings are read as the newline", "tools/untested.py",

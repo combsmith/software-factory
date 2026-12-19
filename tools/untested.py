@@ -566,12 +566,12 @@ def importable(work: pathlib.Path, module: str) -> bool:
 def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root: pathlib.Path, run, trees,
          guard_import: bool, deadline: float = float("inf")) -> tuple:
     """(outcome, why) of one edit of `rel`, `head_text` made `new_text`, through tools/mutants.py's `attempt`."""
+    if not tests:
+        return "UNCHECKED", UNREACHED
     try:
         walk.parse(new_text, rel)
     except (SyntaxError, ValueError) as err:
         return "UNPARSABLE", "the edit does not parse: %s" % type(err).__name__
-    if not tests:
-        return "UNCHECKED", UNREACHED
     seen, checked = [], []
 
     def recording(work: pathlib.Path, **given) -> tuple:
@@ -824,7 +824,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
                            hunk["outcome"])
             hunk.setdefault("tried", []).append("mutants")
             hunk.update(by="mutants", mutants=len(said), outcome=outcome,
-                        why=next((w for k, w in said if k == "UNCHECKED"), "over budget") if outcome == "UNCHECKED" else
+                        why="over budget" if outcome == "UNCHECKED" else
                         "%d of %d mutants of its added lines ran" % (len(ran), len(said)) if ran else hunk["why"])
         for hunk in todo:
             if hunk["outcome"] in UNRUN:
