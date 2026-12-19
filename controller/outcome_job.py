@@ -59,5 +59,5 @@ def told(document: dict, sent: dict, refused: list) -> list:
     found.update(dict.fromkeys(refused, REFUSED))
     for path, (state, code) in sent.items():
         if state == view.FAILED:
-            found[path.rsplit("/", 1)[1][: -len(".jsonl")]] = code
+            found[path.rsplit("/", 1)[-1][: -len(".jsonl")]] = code
     return ["%s %s" % (date, found[date]) for date in sorted(found)]
