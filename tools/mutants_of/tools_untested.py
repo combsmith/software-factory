@@ -8,9 +8,14 @@ PAST_TOP = ("tests.test_untested.FirstTests.test_a_relative_import_past_the_top_
 INHERITED = ("tests.test_untested.FirstTests.test_a_class_that_inherits_its_tests_is_named_and_a_mixin_of_tests_alone_is_not",)
 SLOW_HELD = ("tests.test_untested.FirstTests.test_a_slow_class_that_reaches_only_through_a_base_is_named_whole",)
 PAST_READ = ("tests.test_untested.FirstTests.test_a_class_whose_base_is_named_past_the_modules_read_is_named",)
+HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("a class read as a case carries the module to no caller", "tools/untested.py",
+     "                    and node.name not in helpers and _reaches(node, names | helpers, modules)}",
+     "                    and (name, node.name) not in cases\n"
+     "                    and node.name not in helpers and _reaches(node, names | helpers, modules)}", HELPED),
     ("a revert a crash alone notices is a kill", "tools/untested.py",
      '    return name if name in CRASH else ""\n', '    return ""\n',
      ("tests.test_untested.Reverts.test_an_edit_a_crash_alone_notices_falls_back_to_its_files_revert",)),
@@ -361,11 +366,22 @@ MUTANTS = [
     ("a test module that reaches a change only through a base is skipped", "tools/untested.py",
      "        if name not in known and not held:\n", "        if name not in known:\n", INHERITED),
     ("a base that reaches a change carries it one step alone", "tools/untested.py",
-     "                todo.append(key)\n", "                pass\n", INHERITED),
+     "                todo.append(key)\n", "                pass\n", PAST_READ),
     ("a base outside the test modules is not read", "tools/untested.py",
      'if path.suffix == ".py":', 'if path.suffix == ".py" and path.name.startswith("test"):', INHERITED),
     ("a slow class that reaches a change only through a base is not run", "tools/untested.py",
      "                          or [whole])", "                          or [])", SLOW_HELD),
     ("an async test method of a slow class is not run", "tools/untested.py",
      "if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))", "if isinstance(method, ast.FunctionDef)", SLOW_HELD),
+    ("a method of a slow class that names its base reaches the change", "tools/untested.py",
+     "_reaches(method, near, modules)", "_reaches(method, known.get(name, set()), modules)", SLOW_HELD),
+    ("a helper of a slow class that reaches only through its base reaches the change", "tools/untested.py",
+     "                        own.add(base[1])\n", "                        pass\n", SLOW_HELD),
+    ("a slow class's bases are left out one step only", "tools/untested.py",
+     "                        climb.append(base)\n", "                        pass\n", SLOW_HELD),
+    ("a case at the top carries no change to a method of a slow class", "tools/untested.py",
+     "and top.name not in near | own and", "and top.name not in near | own | {key[1] for key in cases if key[0] == name} and",
+     SLOW_HELD),
+    ("a method of a slow class reaches the change through one helper at most", "tools/untested.py",
+     "grown, near = bool(more), near | more", "grown, near = False, near | more", SLOW_HELD),
 ]

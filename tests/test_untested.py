@@ -517,22 +517,43 @@ class FirstTests(unittest.TestCase):
                           "tests.test_base.Bound", "tests.test_far.Far", "tests.test_far.Near", "tests.test_far.Kept", "tests.test_other.Reads",
                           "tests.test_tools.Workflows.test_a", "tests.test_tools.Other"))
 
+    def test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it(self):  # issue 2217
+        # A function binds Parent to a TestCase, so Helper may be a case; it may be a helper only, and Real calls it.
+        # value() makes the module take a second round to reach Real.
+        tree(self.root, {"tools/parent.py": "class Parent:\n    pass\n", "tests/test_helped.py":
+                         "import unittest\n\nfrom tools import check_x\nfrom tools.parent import Parent\n\n\n"
+                         "def loaded():\n    from unittest import TestCase as Parent\n    return Parent\n\n\n"
+                         "def value():\n    return check_x.run()\n\n\nclass Helper(Parent):\n    def test_value(self):\n"
+                         "        return value()\n\n\nclass Real(unittest.TestCase):\n    def test_real(self):\n"
+                         "        self.assertEqual(Helper().test_value(), [])\n"})
+        self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
+                         ("tests.test_helped.Helper", "tests.test_helped.Real", "tests.test_other.Reads",
+                          "tests.test_tools.Workflows.test_a", "tests.test_tools.Other"))
+
     def test_a_class_whose_base_is_named_past_the_modules_read_is_named(self):  # issue 2107
         # Its base's name binds more modules of the tree than are read, so it may carry any test and reach any change.
         many = "".join("def f%d():\n    from tests.test_low import A%d as Low\n\n\n" % (n, n) for n in range(9))
         tree(self.root, {"tests/test_low.py": "import unittest\n\n\nclass Low(unittest.TestCase):\n    pass\n",
-                         "tests/test_sub.py": many + "class Sub(Low):\n    pass\n", "tools/check_y.py": "B = 1\n"})
+                         "tests/test_sub.py": many + "class Sub(Low):\n    pass\n\n\nclass Deeper(Sub):\n    pass\n",
+                         "tools/check_y.py": "B = 1\n"})
         self.assertIn("tests.test_sub.Sub", untested.first_tests(self.root, "tools/check_x.py"))
-        self.assertEqual(untested.first_tests(self.root, "tools/check_y.py"), ("tests.test_sub.Sub",))    # none other reaches
+        self.assertEqual(untested.first_tests(self.root, "tools/check_y.py"),
+                         ("tests.test_sub.Sub", "tests.test_sub.Deeper"))    # none other reaches; Sub carries it on
 
     def test_a_slow_class_that_reaches_only_through_a_base_is_named_whole(self):  # issue 1896
         tree(self.root, {"tests/test_tools.py": "import unittest\nfrom tools import check_x\n\n\nclass Base(unittest.TestCase):\n"
-                                                "    def test_a(self):\n        check_x.run()\n\n\nclass Workflows(Base):\n"
+                                                "    def test_a(self):\n        check_x.run()\n\n\nclass Mid(Base):\n    pass\n\n\n"
+                                                "class Workflows(Mid):\n"
                                                 "    def test_b(self):\n        pass\n\n    async def test_c(self):\n"
-                                                "        check_x.run()\n\n\nclass Apps(Base):\n    pass\n"})
-        self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),
-                         ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Workflows.test_c",
-                          "tests.test_tools.Apps"))
+                                                "        check_x.run()\n\n    def test_d(self):\n        Base.test_a(self)\n\n"
+                                                "    def test_e(self):\n        again(self)\n\n    def test_f(self):\n"
+                                                "        via()\n\n\nclass Apps(Base):\n    pass\n\n\ndef again(self):\n    Base.test_a(self)\n\n\n"
+                                                "def via():\n    Helper().test_v()\n\n\nclass Helper(unittest.TestCase):\n"
+                                                "    def test_v(self):\n        check_x.run()\n"})
+        self.assertEqual(untested.first_tests(self.root, "tools/check_x.py"),    # through its bases alone, none reaches
+                         ("tests.test_other.Reads", "tests.test_tools.Base", "tests.test_tools.Mid",
+                          "tests.test_tools.Workflows.test_c", "tests.test_tools.Workflows.test_f", "tests.test_tools.Apps",
+                          "tests.test_tools.Helper"))
 
     def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
         self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide",))

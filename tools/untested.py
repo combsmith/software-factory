@@ -419,20 +419,21 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             except (SyntaxError, ValueError, OSError):
                 continue
     cases, bases = _cases(parsed)
-    reaching, known = set(), {}
+    reaching, known, imported = set(), {}, {}
     for name, tree in parsed.items():
         names = {bound for bound, named in imports(tree, package_of(name)).items()
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
         if not names and not _reaches(tree, set(), modules):
             continue
-        # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it.
+        # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it. So
+        # does a class read as a case: it may be a helper only (issue 2217).
         helpers, grown = set(), True
         while grown:
             more = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                    and (name, node.name) not in cases and node.name not in helpers
-                    and _reaches(node, names | helpers, modules)}
+                    and node.name not in helpers and _reaches(node, names | helpers, modules)}
             grown, helpers = bool(more), helpers | more
         known[name] = names | helpers
+        imported[name] = names
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
                      and _reaches(node, known[name], modules)}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches the module carries it to its subclasses
@@ -462,10 +463,22 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             if whole not in slow:
                 chosen.append(whole)
                 continue
-            # A slow class that reaches the module only through a base runs whole: its own methods may not reach it.
+            # A slow class that reaches the module only through a base runs whole: its own methods may not reach it. A
+            # method reaches it through a helper at the top, a case too, not through the class or its bases.
+            own, climb = {node.name}, [(name, node.name)]
+            while climb:
+                for base in bases.get(climb.pop(), ()):
+                    if isinstance(base, tuple) and base[0] == name and base[1] not in own:
+                        own.add(base[1])
+                        climb.append(base)
+            near, grown = set(imported.get(name, ())), True
+            while grown:
+                more = {top.name for top in tree.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
+                        and top.name not in near | own and _reaches(top, near, modules)}
+                grown, near = bool(more), near | more
             chosen.extend([whole + "." + method.name for method in node.body
                            if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
-                           and method.name.startswith("test") and _reaches(method, known.get(name, set()), modules)]
+                           and method.name.startswith("test") and _reaches(method, near, modules)]
                           or [whole])
     return tuple(chosen)
 
