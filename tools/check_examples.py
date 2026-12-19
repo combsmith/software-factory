@@ -9,7 +9,7 @@ from kernel import decide, derive, issue
 from kernel import terms
 from kernel.coverage import covered
 from tools import walk
-from tools.jsonschema_lite import ANNOTATIONS, FILE, KEYWORDS, SchemaError, _resolve, validate
+from tools.jsonschema_lite import ANNOTATIONS, FILE, KEYWORDS, SchemaError, _pair, _resolve, validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Data files that are the real thing, not illustrations, and their schema.
@@ -107,7 +107,8 @@ def _load(path: pathlib.Path):
 
 def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -> list:
     """Where an object schema leaves unknown fields unchecked. `names`: a `properties` or `$defs` map. An `if` is no
-    shape, nor a `then` beside one; `additionalProperties` closes only where it types a field (issue 2168)."""
+    shape, nor a `then` or an `allOf`'s pair beside one (issues 2168, 2192); `additionalProperties` closes only where
+    it types a field."""
     out = []
     if isinstance(schema, dict):
         extra = schema.get("additionalProperties", True)
@@ -118,6 +119,11 @@ def _open(schema, path: str = "$", names: bool = False, narrows: bool = False) -
             out.append(path)
         for key, value in schema.items():
             if key == "if" and not names:
+                continue
+            if key == "allOf" and not names and isinstance(value, list):
+                for i, member in enumerate(value):
+                    if isinstance(member, dict):
+                        out += _open(member.get("then"), "%s.allOf[%d].then" % (path, i), False, shape)
                 continue
             out += _open(value, "%s.%s" % (path, key), not names and key in ("properties", "$defs"),
                          not names and key == "then" and shape)
@@ -132,6 +138,11 @@ def _unread(schema, path: str = "$", active: tuple = ()) -> list:
     out = ["%s: %s" % (path, sorted(set(schema) - KEYWORDS - ANNOTATIONS))] if set(schema) - KEYWORDS - ANNOTATIONS else []
     if ("if" in schema or "then" in schema) and not all(isinstance(schema.get(key), dict) for key in ("if", "then")):
         out.append("%s: an if without its then, or one not a schema" % path)
+    members = schema.get("allOf")
+    if "allOf" in schema and not (isinstance(members, list) and members and all(_pair(m) for m in members)):
+        out.append("%s: an allOf not a list of if and then pairs alone" % path)
+    for i, member in enumerate(members if isinstance(members, list) else ()):
+        out += _unread(member, "%s.allOf[%d]" % (path, i), active)
     for key in ("properties", "$defs"):
         if isinstance(schema.get(key), dict):
             for name, sub in schema[key].items():
@@ -327,6 +338,8 @@ def _free(schema, schemas: dict, root, kind: str, path: str, seen: set, active: 
     for key in ("if", "then"):      # read with the chain that reached them
         if isinstance(schema.get(key), dict):
             out += _free(schema[key], schemas, root, kind, "%s.%s" % (path, key), seen, active, owner, True)
+    for i, member in enumerate(schema["allOf"] if isinstance(schema.get("allOf"), list) else ()):
+        out += _free(member, schemas, root, kind, "%s.allOf[%d]" % (path, i), seen, active, owner, True)
     return out
 
 

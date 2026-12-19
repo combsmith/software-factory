@@ -12,7 +12,7 @@ ANNOTATIONS = {"$schema", "$id", "title", "description", "$defs", "$comment"}
 KEYWORDS = {
     "type", "properties", "required", "additionalProperties", "items", "enum", "const",
     "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems", "pattern", "$ref",
-    "if", "then",
+    "if", "then", "allOf",
 }
 TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool,
@@ -84,6 +84,15 @@ def _not_finite(value, path: str) -> list:
     return found
 
 
+# What may stand beside an allOf's if and then: notes alone, never a $defs or an $id that no reference reaches.
+NOTES = {"$comment", "title", "description"}
+
+
+def _pair(member) -> bool:
+    """Whether `member` of an allOf is an if and its then, with nothing beside them but notes."""
+    return isinstance(member, dict) and set(member) - NOTES == {"if", "then"}
+
+
 def validate(value, schema: dict, root: dict = None, path: str = "$", schemas: dict = None, chain: tuple = ()) -> list:
     """Return a list of error strings; empty means valid. `schemas` maps a kind to the schema a `$ref` by file names.
     `chain` is the references followed so far at this value, so that a reference that comes round to itself is refused."""
@@ -109,6 +118,13 @@ def validate(value, schema: dict, root: dict = None, path: str = "$", schemas: d
         said = validate(value, schema["if"], root, path, schemas, chain)
         then = validate(value, schema["then"], root, path, schemas, chain)
         errors += then if not said else []
+    if "allOf" in schema:
+        # A list of if and then pairs alone, each read whatever the value, and every pair's errors reported (issue 2192).
+        members = schema["allOf"]
+        if not (isinstance(members, list) and members and all(_pair(m) for m in members)):
+            raise SchemaError("an allOf is a list of if and then pairs alone, and at %s it is not" % path)
+        for member in members:
+            errors += validate(value, member, root, path, schemas, chain)
     if "type" in schema:
         names = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if not any(_is(value, n) for n in names):

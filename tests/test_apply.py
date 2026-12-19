@@ -2420,6 +2420,9 @@ class Job(unittest.TestCase):
                 (ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text()))
             record["issues"][0]["decision"]["admit"].update(
                 intent=intent, branch_head=admitted_at, **({"pull_request": Opening.ISSUE["number"]} if intent == "implement" else {}))
+            if admitted_at is not None:
+                # A base head stands beside a first opening's null head alone (issue 2192).
+                del record["issues"][0]["decision"]["admit"]["base_head"]
             # The Task's head is the one apply.admitted reads from the pass record.
             bound = {k: v for k, v in apply.admitted(record, "r_01JA7W", role, []).items() if k == "branch_head"}
             self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], intent)

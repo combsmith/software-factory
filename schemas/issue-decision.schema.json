@@ -89,20 +89,86 @@
         "intent",
         "content_id"
       ],
-      "if": {
-        "$comment": "A condition, not a shape: the admit itself refuses a field it does not name",
-        "properties": {
-          "intent": {
-            "const": "open-pull-request"
+      "allOf": [
+        {
+          "$comment": "An opening is admitted at the head of its branch, or at none where the branch does not exist yet (issue 2168)",
+          "if": {
+            "properties": {
+              "intent": {
+                "const": "open-pull-request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "branch_head"
+            ]
+          }
+        },
+        {
+          "$comment": "An implementing Run is admitted at the head of its linked draft, a commit (issue 2192)",
+          "if": {
+            "properties": {
+              "intent": {
+                "const": "implement"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "branch_head",
+              "pull_request"
+            ],
+            "properties": {
+              "branch_head": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "Where its branch does not exist yet, an opening is admitted at the default branch's head (issue 2192)",
+          "if": {
+            "required": [
+              "branch_head"
+            ],
+            "properties": {
+              "branch_head": {
+                "type": "null"
+              },
+              "intent": {
+                "const": "open-pull-request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "base_head"
+            ]
+          }
+        },
+        {
+          "$comment": "A base head is given only to an opening where the branch does not exist yet (issue 2192)",
+          "if": {
+            "required": [
+              "base_head"
+            ]
+          },
+          "then": {
+            "required": [
+              "branch_head"
+            ],
+            "properties": {
+              "intent": {
+                "const": "open-pull-request"
+              },
+              "branch_head": {
+                "type": "null"
+              }
+            }
           }
         }
-      },
-      "then": {
-        "$comment": "An opening is admitted at the head of its branch, or at none where the branch does not exist yet (issue 2168)",
-        "required": [
-          "branch_head"
-        ]
-      },
+      ],
       "properties": {
         "role": {
           "type": "string",

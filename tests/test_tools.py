@@ -287,6 +287,27 @@ class Validator(unittest.TestCase):
             shape[key] = {"$ref": "#/$defs/a"}
             with self.assertRaises(SchemaError, msg=key):
                 validate({}, {"$defs": {"a": shape}, "$ref": "#/$defs/a"})
+        with self.assertRaises(SchemaError):        # through a pair of an allOf too (issue 2192)
+            validate({}, {"$defs": {"a": {"allOf": [{"if": {}, "then": {"$ref": "#/$defs/a"}}]}}, "$ref": "#/$defs/a"})
+
+    def test_each_pair_of_an_allof_is_read_and_every_pairs_errors_reported(self):  # issue 2192
+        pairs = {"allOf": [{"if": {"required": ["a"]}, "then": {"required": ["b"]}},
+                           {"if": {"required": ["c"]}, "then": {"required": ["d"]}}]}
+        for value, errors in (({}, []), ({"a": 1}, ["$: missing b"]), ({"c": 1}, ["$: missing d"]),
+                              ({"a": 1, "c": 1}, ["$: missing b", "$: missing d"])):
+            self.assertEqual(validate(value, pairs), errors, value)
+        both = {"allOf": [{"if": {}, "then": {"required": ["b", "d"]}}]}
+        self.assertEqual(validate({}, both), ["$: missing b", "$: missing d"])
+
+    def test_an_allof_not_a_list_of_if_and_then_pairs_alone_is_refused(self):  # issue 2192, L-29
+        pair = {"if": {}, "then": {}}
+        for members in ([], pair, 1, [True], [pair, {"if": {}}], [dict(pair, required=["a"])], [dict(pair, type="object")],
+                        [pair, dict(pair, type="object")], [dict(pair, then={"not": {}})],
+                        [dict(pair, **{"$defs": {}})], [dict(pair, **{"$id": "urn:a"})]):
+            with self.assertRaises(SchemaError, msg=members):
+                validate({}, {"allOf": members})
+        self.assertEqual(validate({}, {"allOf": [dict(pair, **{"$comment": "a note", "title": "t", "description": "d"})]}),
+                         [])
 
     def test_a_boolean_is_not_an_integer(self):
         self.assertTrue(validate(True, {"type": "integer"}))
@@ -436,8 +457,51 @@ class Examples(unittest.TestCase):
         without = ROOT / "examples" / "invalid" / "issue-decision.an-opening-with-no-branch-head.json"
         wrong = json.loads(without.read_text())
         self.assertEqual(validate(wrong, schema), ["$.admit: missing branch_head"])
-        wrong["admit"]["base_head"] = "b45e0f1d2c3a49586777a6b5c4d3e2f1a0b9c8d7"
-        self.assertEqual(validate(wrong, schema), ["$.admit: missing branch_head"])
+        wrong["admit"]["base_head"] = "b45e0f1d2c3a49586777a6b5c4d3e2f1a0b9c8d7"     # and a base head asks for it too
+        self.assertEqual(validate(wrong, schema), ["$.admit: missing branch_head"] * 2)
+
+    def test_an_implementing_run_and_a_first_opening_are_admitted_only_as_the_kernel_admits_them(self):  # issue 2192
+        schema = json.loads((ROOT / "schemas" / "issue-decision.schema.json").read_text())
+        self.assertEqual(validate(json.loads((ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text()),
+                                  schema), [])
+        for name, errors in (("an-implementing-run-with-no-branch-head", ["$.admit: missing branch_head"]),
+                             ("an-implementing-run-with-no-pull-request", ["$.admit: missing pull_request"]),
+                             ("an-implementing-run-at-no-branch-head", ["$.admit.branch_head: expected string"]),
+                             ("a-first-opening-with-no-base-head", ["$.admit: missing base_head"]),
+                             ("a-base-head-beside-a-commit", ["$.admit.branch_head: expected null"])):
+            wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
+            self.assertEqual(validate(wrong, schema), errors, name)
+        named = json.loads((ROOT / "examples" / "issue-decision.an-implementing-run.json").read_text())
+        named["admit"]["branch_head"] = "main"      # a string, but no commit
+        self.assertEqual(validate(named, schema), ["$.admit.branch_head: does not match ^[0-9a-f]{40}$"])
+        first = json.loads((ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text())
+        first["admit"]["intent"] = "judge-readiness"     # a base head is an opening's alone
+        self.assertEqual(validate(first, schema), ["$.admit.intent: must be 'open-pull-request'"])
+
+    def test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape(self):  # issue 2192
+        shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},
+                "allOf": [{"if": {"properties": {"a": {"const": "x"}}}, "then": {"properties": {"b": {"type": "object"}}}}]}
+        self.assertEqual(check_examples._open(shut), ["$.allOf[0].then.properties.b"])
+        pair = {"if": {}, "then": {}}
+        later = dict(shut, allOf=[pair] + shut["allOf"])        # every pair is read, not the first alone
+        self.assertEqual(check_examples._open(later), ["$.allOf[1].then.properties.b"])
+        self.assertEqual(check_examples._open({"allOf": [{"if": {}, "then": {"type": "object"}}]}), ["$.allOf[0].then"])
+        unread = {"allOf": [pair, {"if": {}, "then": {"properties": {"a": {"not": {}}}}}]}
+        self.assertEqual(check_examples._unread(unread), ["$.allOf[1].then.properties.a: ['not']"])
+        for members in ([], [{"if": {}}], [{"if": {}, "then": {}, "type": "object"}], {"if": {}, "then": {}},
+                        [pair, dict(pair, type="object")], [dict(pair, **{"$defs": {}})]):
+            self.assertIn("$: an allOf not a list of if and then pairs alone", check_examples._unread({"allOf": members}),
+                          members)
+        for odd in (["xy"], "xy", [{"if": {}, "then": "xy"}], [["xy"]]):    # flagged, never raised or read as letters
+            schema = {"type": "object", "properties": {"a": {"const": "x"}}, "allOf": odd}
+            self.assertEqual(check_examples._open(schema), ["$"], odd)
+            self.assertEqual(len(check_examples._unread(schema)), 1, odd)
+            self.assertEqual(check_examples._free(schema, {}, schema, "task", "$", set()), [], odd)
+        free = {"type": "object", "allOf": [pair, {"if": {"required": ["a"]},
+                                                   "then": {"properties": {"a": {"type": "string"}}}}]}
+        self.assertEqual(check_examples._free(free, {}, free, "task", "$", set()),
+                         ["schema task admits text at $.allOf[1].then.a; a string a Run carries is a code, unless it is "
+                          "named body"])
 
     def test_a_condition_is_not_a_shape_and_annotations_alone_close_nothing(self):  # issue 2168
         shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},
