@@ -1,6 +1,8 @@
 # The approving act's job and its wake, called by approve.yml at the Release's channel, with the item's lane on the calling job (decision 0055; #196's ruling 2).
 # `approve`, on `factory-approve`, holds the machine user's token alone, and every request it makes goes through the effects port's `Approving`, held to its item. It checks out the Release, never the item's code; it leaves the Run's outcome whatever failed.
 # Each upload has a minute of its own, so one that hangs fails its step and the steps after it still run: a hung `applied` upload still leaves the outcome its own upload (issue 2211, as decision 2210 rules for the Run's); the job's 10 minutes hold its steps' 8 and two more.
+# A failed `applied` upload, where the act named no fault, is the environment's, `upload_failed` (issue 2276, decision
+# 2251): it counts no attempt, so an act that landed may run again, bounded by the Run ceiling and the automatic pause.
 name: sf-approve-job
 on:
   workflow_call:
@@ -36,7 +38,8 @@ jobs:
           APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
         timeout-minutes: 4
         run: python3 -m harness.approve_step
-      - if: always()
+      - id: applied
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         timeout-minutes: 1
         with:
@@ -47,6 +50,7 @@ jobs:
         if: always()
         env:
           NAME: ${{ inputs.name }}
+          APPLIED_UPLOAD: ${{ steps.applied.outcome }}
         timeout-minutes: 2
         run: python3 -m harness.outcome
       - if: always()

@@ -1489,6 +1489,10 @@ class Apply(unittest.TestCase):
                 self.assertEqual(said("fine", dict(uploads, ADVICE_DOWNLOAD="failure")),
                                  ((1, "download_failed\n"), dict(fine, outcome="environment", reason="download_failed")))
                 self.assertEqual(said("nothing", uploads)[0], (1, "apply_failed\n"))
+            # An act hands only its applied upload (issue 2276): alone it is still read, and nothing handed is no fault.
+            self.assertEqual(said("fine", {"APPLIED_UPLOAD": "failure"}), ((1, "upload_failed\n"), failed))
+            self.assertEqual(said("fine", {}), ((0, "outcome none\n"), fine))
+            self.assertEqual(said("fine", {"APPLIED_UPLOAD": "success"}), ((0, "outcome none\n"), fine))
 
 
 class Approve(unittest.TestCase):
