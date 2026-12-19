@@ -12,8 +12,8 @@ retention: that is a fact, and what it means is the Kernel's (decision 0049 and 
 listed just after its Run completed reads the same, until the next pass lists it: a failed Run then counts as an
 attempt for that pass, on the safe side. What cannot be read, two of the name,
 a zip of anything else, or a file that is not `outcome/1` of this Run, is not whole: the Kernel defers, and never reads
-it as no attempt. A failed Run's file that names no fault contradicts itself, and is not whole either. The zip's file is
-read only stored or deflated, the two ways whose output Python bounds as it reads.
+it as no attempt. One that names no fault is read whole, as none written (issue 2237). The zip's file is read only
+stored or deflated, the two ways whose output Python bounds as it reads.
 """
 from __future__ import annotations
 
@@ -167,7 +167,9 @@ def outcome(transport, repo: str, github_id: int, run: str, seen=None, started=N
     except (ValueError, RecursionError):
         # A body nested deeper than Python parses is no outcome, never an error that ends the pass.
         record = None
-    if not isinstance(record, dict) or validate(record, SCHEMA) or record["run"] != run or record["outcome"] is None:
+    # One that names no fault, from a Run that failed after its act, as at a hung upload, is whole: no outcome, an
+    # attempt (decisions 0049, 2210; issue 2237).
+    if not isinstance(record, dict) or validate(record, SCHEMA) or record["run"] != run:
         return None, False
     if started is not None and "engine_started" in record:
         started.append(record["engine_started"])

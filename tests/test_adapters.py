@@ -2933,6 +2933,23 @@ class Artifacts(unittest.TestCase):
             with self.subTest(name=name, want=want):
                 self.assertEqual(read(listing(name)), want)
 
+    def test_a_failed_runs_outcome_that_names_no_fault_is_read_as_none_written(self):  # decision 0049, issue 2237
+        # A Run whose act succeeded and whose next upload then failed concludes failure, though its outcome names no
+        # fault: it ran and left no outcome, an attempt, never a read that is not whole and so defers every item.
+        for reason in (None, "engine_failed"):
+            told = []
+            record = dict(outcome_of(self.RUN, None, reason), engine_started=True)
+            self.assertEqual(artifacts.outcome(github.Replay(stored("o/r", 7, outcome_zip(record))), "o/r", 7, self.RUN,
+                                               None, told), (None, True), reason)
+            self.assertEqual(told, [True], reason)
+        # Whole without the Engine's word, which an outcome may leave out; another Run's never, nor its start told.
+        for record, want in ((outcome_of(self.RUN, None, None), (None, True)),
+                             (dict(outcome_of("r_OTHER1", None, None), engine_started=True), (None, False))):
+            told = []
+            self.assertEqual(artifacts.outcome(github.Replay(stored("o/r", 7, outcome_zip(record))), "o/r", 7, self.RUN,
+                                               None, told), want, record["run"])
+            self.assertEqual(told, [], record["run"])
+
     def test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed(self):  # decision 0224
         # The same requests and the same bounds as an outcome's, with another name and another file inside: the list,
         # the download's redirect, the storage's answer. Only the artifact's name and its file differ from the shapes
@@ -3015,7 +3032,7 @@ class Artifacts(unittest.TestCase):
             self.assertEqual(artifacts.outcome(transport, "o/r", 7, self.RUN), (None, False), listed)
         for record in (outcome_zip(good, member="result.json"), outcome_zip(good, more=("other.json",)),
                        outcome_zip(" " * (artifacts.HELD + 1)), outcome_zip(b"\xff\xfe"), outcome_zip("[]"),
-                       outcome_zip(dict(good, run="r_OTHER1")), outcome_zip(dict(good, outcome=None)),
+                       outcome_zip(dict(good, run="r_OTHER1")),
                        outcome_zip(dict(good, reason="A sentence.")), b"PK\x03\x04 not a zip"):
             self.assertEqual(self.read(record), (None, False), record[:40])
         # A body nested past what the decoder parses raises RecursionError, never only a decoding error: it is no
