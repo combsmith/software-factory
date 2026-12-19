@@ -7,6 +7,9 @@ BASED = ("tests.test_tools.MutantSelection.test_a_construct_removed_from_a_class
 
 TARGETS = ("tools/hunks.py",)
 MUTANTS = [
+    ("a path the header quotes is read unquoted", "tools/hunks.py",
+     '(line[6:] if line.startswith("+++ b/") else None)',
+     '(line[6:] if line.startswith("+++ b/") else line[7:-1] if line.startswith(\'+++ "b/\') else None)', BASED),
     ("an added line that reads as a header ends the file's hunks", "tools/hunks.py",
      '        if header and line.startswith("+++ "):', '        if line.startswith("+++ "):', HUNKS),
     ("a removal touches no line", "tools/hunks.py",

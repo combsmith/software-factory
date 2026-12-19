@@ -19919,8 +19919,8 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached._spared(root, "tests/test_m.py\0x", lines, BASE_SHA, git_says(base=head, calls=asked)),
                          frozenset(), "a path with a NUL")
         quoted = '+++ "b/tests/test_m.py"'
-        lines = (reached.hunks.touched(header.replace("+++ b/tests/test_m.py", quoted) + "@@ -6 +6 @@\n-x\n+        pass\n"),
-                 reached.hunks.removed(header.replace("+++ b/tests/test_m.py", quoted) + "@@ -6 +6 @@\n-x\n+        pass\n"))
+        diff = header.replace("+++ b/tests/test_m.py", quoted) + "@@ -6 +6 @@\n-        x = 1\n+        pass\n"
+        lines = (reached.hunks.touched(diff), reached.hunks.removed(diff))
         self.assertEqual(reached._spared(root, "tests/test_m.py", lines, BASE_SHA, git_says(base=head, calls=asked)),
                          frozenset(), "a path the header quotes")
         self.assertEqual(asked, [])
