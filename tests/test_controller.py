@@ -5560,7 +5560,7 @@ class OutcomesFound(unittest.TestCase):
         for outcome in ("not_scored", "standing"):
             told = dict(line, findings=[dict(line["findings"][0], outcome=outcome)])
             self.assertIn("$.findings[0].content_id: a Finding of no content is given an outcome", outcomes.unsuited(told))
-        lens = dict(line["findings"][0], lens="pr-review", kind="role", category="correctness")     # a person's alone
+        lens = dict(line["findings"][0], lens="pr-review", kind="role", category="functional")     # a person's alone
         self.assertIn("$.findings[0].content_id: a Lens's Finding is given no content",
                       outcomes.unsuited(dict(line, findings=[lens])))
 
