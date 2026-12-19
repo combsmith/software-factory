@@ -619,7 +619,7 @@ class FirstTests(unittest.TestCase):
                           "tests.test_tools.Trials", "tests.test_tools.Verify.test_l",
                           "tests.test_tools.Helper"))
 
-    def test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones(self):
+    def test_a_hunk_elsewhere_names_each_module_that_reaches_it_the_slow_ones_last(self):
         # The slow ones come last, for `bounded` to run once the rest have passed (issue 2277).
         self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide", "tests.test_simulator"))
 

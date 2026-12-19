@@ -1,13 +1,13 @@
 # 2298. Untested calls a hunk survived when the tests that reach it pass
 
-Status: accepted. 2026-12-19, the Solution Architect. Issue 2277, its first part. Amends decision 0166's rows "The tests run first" and "The budget", which hold no longer as written there.
+Status: accepted. 2026-12-19, the Solution Architect. Issue 2277, its first part. Amends decision 0166's rows `The tests run first` and `The budget`, and its Boundary row `Elsewhere, each module that reaches the hunk at any remove runs first, but the slow ones`, for which this record's `A slow module that reaches the edit is named, last` holds.
 
 ## Decision
 
 | What | Decided | Because |
 |---|---|---|
 | The tests run first | Those 0166 names. When they pass, the edit is SURVIVED; the whole suite never runs after them | The suite outlasts `TIMEOUT`, so a miss ended as a 600 s ERROR, never SURVIVED: 67 times in week 4 |
-| The slow modules | One `SLOW` names that reaches the edit runs whole, after the rest have passed, never begun past the budget | 0166 left them to the whole suite |
+| The slow modules | Every reaching `SLOW` module runs together in one process under one `TIMEOUT`, after the rest have passed, never begun past the budget | 0166 left them to the whole suite |
 | No test reaches it | An edit no test reaches is UNCHECKED, "no test reaches it", never run, and counted apart as `unreached` | With no suite after them, an empty selection would pass and call it a survivor |
 | The budget | 20 minutes, as in 0166; no run begins past it but a kill's confirmation. The suite is never read | 0166's rule, the whole suite gone from it |
 | The shares | At the desk, on the 20 most budget-heavy of week 4's 81 failing pull requests: over budget or a 600 s ERROR on 252 of seven's 287 hunks before, 48 after; in 7 of the 20, from 20 | Issue 2277: the share is named. The table is on issue 589 |
@@ -28,7 +28,7 @@ A change should fail `untested` on a survivor, not on the budget, or it cannot b
 | The slow modules run after the rest and never begin past the budget | `tests/test_untested.py::test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget`, `tools/untested.py`; mutant: "a slow module runs among the rest" |
 | The slow modules do not run after the rest fail | `tests/test_untested.py::test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget`, `tools/untested.py`; mutant: "the slow modules run after the rest fail" |
 | A module `SLOW` names is slow | `tests/test_untested.py::test_the_slow_modules_run_after_the_rest_and_never_begin_past_the_budget`, `tools/untested.py`; mutant: "no module is slow" |
-| A slow module that reaches the edit is named, last | `tests/test_untested.py::test_a_hunk_elsewhere_names_each_module_that_reaches_it_but_the_slow_ones`, `tools/untested.py`; mutant: "a slow module is left out" |
+| A slow module that reaches the edit is named, last | `tests/test_untested.py::test_a_hunk_elsewhere_names_each_module_that_reaches_it_the_slow_ones_last`, `tools/untested.py`; mutant: "a slow module is left out" |
 | An edit no test reaches is UNCHECKED and never run | `tests/test_untested.py::test_an_edit_no_test_reaches_is_unchecked_and_never_run`, `tools/untested.py`; mutant: "an edit no test reaches runs the tests" |
 | An edit no test reaches is counted apart | `tests/test_untested.py::test_an_edit_no_test_reaches_is_unchecked_and_never_run`, `tools/untested.py`; mutant: "an edit no test reaches is not counted apart" |
 | A large hunk whose mutants no test reaches is UNCHECKED for that reason, not over budget | `tests/test_untested.py::test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of`, `tools/untested.py`; mutant: "a large hunk no test reaches is over budget" |

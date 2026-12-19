@@ -30,7 +30,8 @@ and the drift scripts are not. `make_corpus.py` writes under a directory git ign
 | A test kills a mutant only failing on it, again alone, and passing alone in an unbroken copy; else `FLAKY`, or `ERROR` on a hang: both fail a run | `tests/test_tools.py::test_a_failure_that_is_not_the_mutants_twice_is_flaky_and_fails_the_check` |
 | A `mutants.py` entry names text found once in its file (else `STALE`; update it) and tests that kill it, each existing, none in `WHOLE_TOO_LONG` nor its module | `mutants.py`, `tests/test_tools.py::test_every_mutant_names_a_test_that_exists` |
 | A mutant runs the tests it names alone; one they miss is an ERROR, `named_test_does_not_kill` | `tests/test_tools.py::test_a_mutant_its_named_tests_miss_is_an_error_and_never_runs_the_whole_suite` |
-| A whole suite runs in dealt parts, never for an `untested.py` edit; `mutants PATH...` breaks 40, 2 at once | `tests/test_tools.py::test_the_whole_suite_runs_in_dealt_parts_each_held_to_the_limit`, `tests/test_tools.py::test_a_filtered_run_is_capped` |
+| A whole suite runs in dealt parts; `mutants PATH...` breaks 40, 2 at once | `tests/test_tools.py::test_the_whole_suite_runs_in_dealt_parts_each_held_to_the_limit`, `tests/test_tools.py::test_a_filtered_run_is_capped` |
+| An `untested.py` edit, never | `tests/test_untested.py::test_a_pass_of_the_tests_that_reach_an_edit_is_a_survivor_and_the_whole_suite_never_runs` |
 
 A check collects every problem; its message says what is wrong and what to do, in one sentence, for an author with nothing else to go on.
 

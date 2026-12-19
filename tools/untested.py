@@ -584,7 +584,7 @@ def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root:
         said = run(work, **given)
         seen.append((given, said))
         return said
-    mutant = (name, rel, head_text, new_text, tests) if tests else (name, rel, head_text, new_text)
+    mutant = (name, rel, head_text, new_text, tests)
     try:
         outcome, why = mutants.attempt(mutant, root, recording, trees)
     except OverBudget:
