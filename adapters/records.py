@@ -481,8 +481,8 @@ def runs(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     read whole, and each read's date and age for the pass record. `dispatcher` is the pass job's own token's account,
     by its id and type, `(id, "Bot")`: only a run it dispatched is a Run.
 
-    `outcome` is the fault a completed Run that did not succeed names in its artifact, and null on every other record
-    and on one that left none. `kept` is what `known` read from the pass records before: an outcome held there is not
+    `outcome` is the fault a completed Run that did not succeed names in its artifact, null otherwise, as for one
+    that left or named none. `kept` is what `known` read from the pass records before: an outcome held there is not
     read again, for a row that names when its attempt started, and once in this list, whatever its status. Of the
     rest, `most`, the pass's `OUTCOMES`, are read, the newest by their start, the higher GitHub id first where two
     start at once, and a Run `kept` could never hold last; any older has a null outcome, no `outcome_read`, and leaves the list not whole, so a pass with no

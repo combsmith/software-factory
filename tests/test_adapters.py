@@ -2934,6 +2934,13 @@ class Artifacts(unittest.TestCase):
             self.assertEqual(artifacts.outcome(github.Replay(stored("o/r", 7, outcome_zip(record))), "o/r", 7, self.RUN,
                                                None, told), (None, True), reason)
             self.assertEqual(told, [True], reason)
+        # Whole without the Engine's word, which an outcome may leave out; another Run's never, nor its start told.
+        for record, want in ((outcome_of(self.RUN, None, None), (None, True)),
+                             (dict(outcome_of("r_OTHER1", None, None), engine_started=True), (None, False))):
+            told = []
+            self.assertEqual(artifacts.outcome(github.Replay(stored("o/r", 7, outcome_zip(record))), "o/r", 7, self.RUN,
+                                               None, told), want, record["run"])
+            self.assertEqual(told, [], record["run"])
 
     def test_a_review_runs_advisory_cost_is_read_as_an_outcome_is_and_never_guessed(self):  # decision 0224
         # The same requests and the same bounds as an outcome's, with another name and another file inside: the list,

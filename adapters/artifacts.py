@@ -12,8 +12,8 @@ retention: that is a fact, and what it means is the Kernel's (decision 0049 and 
 listed just after its Run completed reads the same, until the next pass lists it: a failed Run then counts as an
 attempt for that pass, on the safe side. What cannot be read, two of the name,
 a zip of anything else, or a file that is not `outcome/1` of this Run, is not whole: the Kernel defers, and never reads
-it as no attempt. A failed Run's file that names no fault contradicts itself, and is not whole either. The zip's file is
-read only stored or deflated, the two ways whose output Python bounds as it reads.
+it as no attempt. One that names no fault is read whole, as none written (issue 2237). The zip's file is read only
+stored or deflated, the two ways whose output Python bounds as it reads.
 """
 from __future__ import annotations
 
