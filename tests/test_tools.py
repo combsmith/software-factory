@@ -6745,6 +6745,7 @@ class Workflows(unittest.TestCase):
             "an outcome a failure skips": act.replace("      - name: Leave the Run's outcome\n        if: always()\n",
                                                       "      - name: Leave the Run's outcome\n"),
             "no wake": act[:act.index("  wake:\n")],
+            **self.unlimited_uploads(act),
         }
         for why, text in broken.items():
             self.assertNotEqual(text, act, why)
@@ -7210,12 +7211,26 @@ class Workflows(unittest.TestCase):
                           "no outcome step": good.replace("        run: python3 -m harness.outcome\n", ""),
                           "an outcome a failure skips": good.replace("      - if: always()\n        uses: actions/upload-artifact@"
                                                                      "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
-                                                                     "        with:\n          name: outcome",
+                                                                     "        timeout-minutes: 1\n        with:\n          name: outcome",
                                                                      "      - uses: actions/upload-artifact@"
                                                                      "cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
-                                                                     "        with:\n          name: outcome")}.items():
+                                                                     "        timeout-minutes: 1\n        with:\n          name: outcome"),
+                          **self.unlimited_uploads(good)}.items():
             self.assertNotEqual(text, good, why)
             self.assertTrue(caught(check_workflows.approve_job_problems(text), "the approving act's one job"), why)
+
+    def unlimited_uploads(self, act: str) -> dict:
+        """An act's job with each of its two uploads in turn left only its job's limit (issue 2211)."""
+        uploads = "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n"
+        upload = uploads + "        timeout-minutes: 1\n"
+        self.assertEqual(act.count(upload), 2)
+        first = act.index(upload)
+        second = act.index(upload, first + len(upload))
+        broken = {}
+        for n, at in enumerate((first, second)):
+            broken["upload %d with no limit of its own" % n] = act[:at] + uploads + act[at + len(upload):]
+            broken["upload %d with its job's limit" % n] = act[:at] + uploads + "        timeout-minutes: 10\n" + act[at + len(upload):]
+        return broken
 
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
         named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",

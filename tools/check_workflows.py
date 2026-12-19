@@ -633,6 +633,7 @@ jobs:
         run: python3 -m harness.approve_step
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: applied
           path: applied/applied.json
@@ -645,6 +646,7 @@ jobs:
         run: python3 -m harness.outcome
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: outcome
           path: outcome/outcome.json
@@ -708,6 +710,7 @@ jobs:
         run: python3 -m harness.queue_step
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: applied
           path: applied/applied.json
@@ -720,6 +723,7 @@ jobs:
         run: python3 -m harness.outcome
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
         with:
           name: outcome
           path: outcome/outcome.json
