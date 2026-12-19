@@ -1,4 +1,4 @@
-# 0000. Untested skips a file of mutants the checks read as data
+# 2307. Untested skips a file of mutants the checks read as data
 
 Status: accepted. 2026-12-19, the Solution Architect, issue 2291. Amends decision 0166's rows `What is read`, `The tests run first` and `The budget`.
 
