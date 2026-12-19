@@ -6620,7 +6620,7 @@ class Workflows(unittest.TestCase):
         advice = good[good.index("      - name: Upload each reader's Result"):good.index("      - name: Run the Engine\n")]
         engine = good[good.index("      - name: Run the Engine\n"):good.index("      - name: Upload the Result\n")]
         handed = good[good.index("      - name: Write the readers' cost as the run job handed"):
-                      good.index("      - if: always() && needs.run.outputs.artifact != ''")]
+                      good.index("      - id: result\n")]
         applying = good[good.index("      - name: Apply the Result\n"):good.index("      - if: always()\n        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        timeout-minutes: 1\n        with:\n          name: applied\n")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
@@ -6678,7 +6678,7 @@ class Workflows(unittest.TestCase):
             "the advise step past the model's": good.replace("        timeout-minutes: 28\n", "        timeout-minutes: 40\n"),
             "no digests handed on": good.replace("      advice_digests: ${{ steps.advise.outputs.digests }}\n", ""),
             "no digests handed to apply": good.replace("          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}\n", ""),
-            "advice taken where there is none": good.replace("      - if: always() && needs.run.outputs.advice != ''\n", "      - if: always()\n"),
+            "advice taken where there is none": good.replace("        if: always() && needs.run.outputs.advice != ''\n", "        if: always()\n"),
             "no first step saying none was asked": good.replace("        run: python3 -m harness.unasked\n", ""),
             "the first job with no tags": good.replace("          fetch-tags: true\n", "", 1),
             "a cost a failure leaves behind": good.replace("      - name: Upload what the readers cost, which the Controller's pass reads\n        if: always()\n",
@@ -6700,6 +6700,12 @@ class Workflows(unittest.TestCase):
             "apply's old limit": good.replace("    timeout-minutes: 15\n    environment: factory-apply\n", "    timeout-minutes: 13\n    environment: factory-apply\n"),
             "the job's old limit": good.replace("    timeout-minutes: 65\n    environment: factory-run\n",
                                                 "    timeout-minutes: 64\n    environment: factory-run\n"),
+            # Each download's outcome reaches the outcome step, which charges one that failed to GitHub (issue 1964).
+            "the outcome step is handed nothing of the advice's download": good.replace("          ADVICE_DOWNLOAD: ${{ steps.advice.outcome }}\n", ""),
+            "the outcome step is handed nothing of the Result's download": good.replace("          RESULT_DOWNLOAD: ${{ steps.result.outcome }}\n", ""),
+            "the outcome step is handed nothing of the reader's download": good.replace("          READER_DOWNLOAD: ${{ steps.reader.outcome }}\n", ""),
+            "the advice's download unnamed": good.replace("      - id: advice\n        if:", "      - if:"),
+            "one download's outcome handed for another": good.replace("steps.reader.outcome", "steps.result.outcome"),
         }
         # Each upload has a minute of its own, so one that hangs fails its step and apply still leaves the outcome
         # (issue 1958): with any one's limit gone, the jobs are not the Run's.
@@ -6805,7 +6811,8 @@ class Workflows(unittest.TestCase):
                 ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ADVISORY_GOOGLE_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
                            "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
-                           "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY", "COST"},
+                           "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY", "COST",
+                           "RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
                 "actions/upload-artifact": {"name", "path", "if-no-files-found", "overwrite"},
                 "actions/download-artifact": {"artifact-ids", "path"}}

@@ -1421,6 +1421,45 @@ class Apply(unittest.TestCase):
             self.assertEqual(ran(outcome.step, ["not a name", "applied", "o3"], {"RELEASE": RELEASE}, d),
                              (1, "run_unreadable\n"))
 
+    def test_a_failed_download_names_the_environment_where_apply_named_no_fault(self):
+        fine = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": None, "reason": None,
+                "engine_started": True}
+        item = dict(fine, outcome="item", reason="uncovered")
+        moved = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": "superseded", "reason": "release_moved"}
+        failed = dict(fine, outcome="environment", reason="download_failed")
+        # Named here, not read from outcome.DOWNLOADS, so that a name dropped there is caught.
+        words = ("RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD")
+        with tempfile.TemporaryDirectory() as d:
+            for folder, kept in (("fine", fine), ("item", item), ("unstarted", dict(fine, engine_started=False)),
+                                 ("moved", moved), ("another", dict(fine, run="r_000009Z")),
+                                 ("run_failed", dict(fine, outcome="environment", reason="run_failed"))):
+                os.mkdir(os.path.join(d, folder))
+                pathlib.Path(d, folder, "outcome.json").write_text(json.dumps(kept))
+            outs = iter(range(1000))
+
+            def said(folder, downloads, task=()):
+                out = "o%d" % next(outs)
+                code = ran(outcome.step, [NAME, folder, out, *task], dict(downloads, RELEASE=RELEASE), d)
+                return code, json.loads(pathlib.Path(d, out, "outcome.json").read_text())
+            for word in words:
+                # All three handed, as the workflow hands them, the one that failed wherever it falls.
+                downloads = {**{other: "success" for other in words}, "READER_DOWNLOAD": "skipped", word: "failure"}
+                # A failed download, where apply named no fault, is GitHub's, and whether the Engine started is kept.
+                self.assertEqual(said("fine", downloads), ((1, "download_failed\n"), failed))
+                self.assertEqual(said("unstarted", downloads),
+                                 ((1, "download_failed\n"), dict(failed, engine_started=False)))
+                # A download that succeeded, was skipped or cancelled, or says nothing, says nothing.
+                for value in ("success", "skipped", "cancelled", "", "Failure"):
+                    self.assertEqual(said("fine", dict(downloads, **{word: value})), ((0, "outcome none\n"), fine))
+                # A fault apply named stands, and so does the reader's superseded Run.
+                self.assertEqual(said("item", downloads), ((1, "uncovered\n"), item))
+                self.assertEqual(said("run_failed", downloads, ("moved",)), ((1, "release_moved\n"), moved))
+                # No outcome apply recorded, or another Run's, is still this Run's apply_failed.
+                apply_failed = {"schema": "outcome/1", "run": RUN, "release": RELEASE, "outcome": "environment",
+                                "reason": "apply_failed"}
+                for folder in ("nothing", "another"):
+                    self.assertEqual(said(folder, downloads), ((1, "apply_failed\n"), apply_failed))
+
 
 class Approve(unittest.TestCase):
     def test_the_approver_holds_to_its_item(self):
