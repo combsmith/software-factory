@@ -2228,14 +2228,16 @@ class Job(unittest.TestCase):
             self.assertEqual((record.get("head"), calls["read"]), (HEAD, 1), over)     # its one read's, never a later
         record, ended, calls = self.go(result(), head="0123456789" * 4)     # a commit of digits alone
         self.assertEqual(record.get("head"), "0123456789" * 4)
-        # Taken before any Effect: a write that moves the content its read found leaves the head kept.
+        # Taken before any Effect: a write that changes the facts its read gave leaves the head kept.
         facts = the_facts()
 
         def moving(kind, req):
             facts["content_id"] = "sha256:bbbb"
-            return {"state": "applied", "key": "PRR_kwDOA7", "surfaces": {c["finding"]: "PRRT_kw7" for c in req.get("comments", ())}}
+            surfaces = {c["finding"]: "PRRT_kw7" for c in req.get("comments", ())}
+            return {"state": "applied", "key": "PRR_kwDOA7", "surfaces": surfaces}
         record, ended, calls = self.go(result(), facts=facts, write=moving)
-        self.assertEqual((record.get("head"), facts["content_id"], len(calls["written"]) > 0), (HEAD, "sha256:bbbb", True))
+        self.assertEqual((record.get("head"), facts["content_id"], len(calls["written"]) > 0),
+                         (HEAD, "sha256:bbbb", True))
         # None on content that moved, by the facts or by the diff's bytes, or unread; none from a head no full commit.
         moved = the_facts(state="closed", content_id="sha256:bbbb")   # refused as closed, before its content is told
         for over in ({"facts": the_facts(content_id="sha256:bbbb")}, {"facts": the_facts(content_id=None)},

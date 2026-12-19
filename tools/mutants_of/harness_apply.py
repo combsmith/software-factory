@@ -724,5 +724,5 @@ MUTANTS = [
     ('the item is read twice for a Result read', 'harness/apply.py',
      'record, ended = _job(admit, result, seen, write,', 'record, ended = _job(admit, result, read(), write,', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a Result unread reads the item', 'harness/apply.py',
-     '    if result is None:\n        record = {"schema": "applied/1"', '    read()\n    if result is None:\n        record = {"schema": "applied/1"', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+     '    if result is None:\n        record = {"schema": "applied/1"', '    if result is None:\n        read()\n        record = {"schema": "applied/1"', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
 ]
