@@ -3,9 +3,9 @@
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
-No App holds what `_refused` refuses; the release App holds `workflows` (EXCEPT).
+No App holds, and no need maps to, what `_refused` refuses; the release App holds `workflows` (EXCEPT).
 No App holds at write what READ_ONLY names.
-A write serves a read too: GitHub's write includes read.
+A write serves a read too.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is
@@ -51,9 +51,13 @@ NEVER = ("workflows", "security_events",  # and, whatever the schema allows (iss
          "repository_advisories",  # drafts and publishes the repo's security advisories
          "vulnerability_alerts",   # reads and dismisses the repo's Dependabot alerts
          "merge_queues",        # changes what the merge queue holds and merges
-         "custom_properties")   # sets the properties a ruleset may target
+         "custom_properties",   # sets the properties a ruleset may target
+         "repository_custom_properties",  # the same, by GitHub's other name
+         "code_quality",        # might stand for a tool's verdict
+         "artifact_metadata")   # signs provenance, as attestations
 ORG = "organization_"                    # reaches past the repos an App is installed on
 SPACES = "codespaces"                    # runs a machine with the repo's secrets, or reads or sets them
+ENTERPRISE = "enterprise_"               # reaches past the org
 # The one App that holds one of them. A tag on a commit that touches .github/workflows/ needs `workflows` (ruling 4′ of
 # issue 197), and every Release is such a commit in time. Only release.yml names its key, whose every line
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
@@ -314,8 +318,8 @@ def fields(schema: dict) -> set:
 
 
 def _refused(name) -> bool:
-    """Whether no App may hold the permission, at any level, but as EXCEPT allows."""
-    return name in NEVER or name.startswith(ORG) or name.startswith(SPACES)
+    """Whether no App may hold the permission, at any level; each caller applies EXCEPT."""
+    return name in NEVER or name.startswith(ORG) or name.startswith(SPACES) or name.startswith(ENTERPRISE)
 
 
 def _table(needs: dict, facts: set) -> list:

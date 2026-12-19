@@ -2533,7 +2533,7 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
         self._refused_at_any_level("dependabot_secrets")
 
     def test_no_app_may_hold_a_codespaces_permission(self):
-        for name in ("codespaces", "codespaces_secrets", "codespaces_lifecycle_admin", "codespaces_metadata"):
+        for name in ("codespaces", "codespaces_secrets", "codespaces_lifecycle_admin", "codespaces_metadata", "codespaces_new"):
             self._refused_at_any_level(name)
         # The prefix's boundary: a name that does not start with it passes the prefix.
         self._refused_at_any_level("codespace", refused=False)
@@ -2569,16 +2569,31 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
 
     def test_no_app_may_hold_custom_properties(self):
         self._refused_at_any_level("custom_properties")
+        self._refused_at_any_level("repository_custom_properties")
+
+    def test_no_app_may_hold_code_quality(self):
+        self._refused_at_any_level("code_quality")
+
+    def test_no_app_may_hold_artifact_metadata(self):
+        self._refused_at_any_level("artifact_metadata")
+
+    def test_no_app_may_hold_an_enterprise_permission(self):
+        self._refused_at_any_level("enterprise_custom_properties")
+        self._refused_at_any_level("enterprise_new")
+        # The prefix's boundary, as the organization's.
+        self._refused_at_any_level("enterprisecustom_properties", refused=False)
+        self._refused_at_any_level("repo_enterprise_new", refused=False)
 
     def test_a_need_mapped_to_a_permission_no_app_may_hold_is_caught(self):
         # Even a read need no App holds (issue 2145); `workflows` is the release App's (EXCEPT), so a need may map to it.
-        for permission in ("security_events", "packages", "organization_hooks", "codespaces_metadata"):
-            for level in ("read", "write"):
-                with self.subTest(permission=permission, level=level):
-                    self.setUp()
-                    self.needs["read:grant.x"] = {"permission": permission, "level": level}
-                    said = "read:grant.x maps to %s, which no Factory App may hold" % permission
-                    self.assertTrue(caught(self.check(), said))
+        for permission in ("security_events", "packages", "organization_hooks", "codespaces_metadata", "enterprise_new"):
+            for code in ("read:grant.x", "write:x", "effect:x"):
+                for level in ("read", "write"):
+                    with self.subTest(permission=permission, code=code, level=level):
+                        self.setUp()
+                        self.needs[code] = {"permission": permission, "level": level}
+                        said = "%s maps to %s, which no Factory App may hold" % (code, permission)
+                        self.assertTrue(caught(self.check(), said))
         self.setUp()
         self.assertEqual(self.needs["write:workflow_commit_tag"]["permission"], "workflows")
         self.assertFalse(caught(self.check(), "which no Factory App may hold"))
