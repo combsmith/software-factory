@@ -224,9 +224,10 @@ def _record(row: dict, repo: str, branch: str, roles: set, dispatcher: tuple):
     if not isinstance(row, dict) or not isinstance(row.get("id"), int) or isinstance(row.get("id"), bool):
         return None
     path, _, ref = str(row.get("path", "")).partition("@")
-    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    home = row.get("repository") if isinstance(row.get("repository"), dict) else {}
-    head = row.get("head_repository") if isinstance(row.get("head_repository"), dict) else {}
+    # None is no one's and counts no run; any other value that is no object cannot be read (issue 2262).
+    actor, home, head = ({} if row.get(key) is None else row.get(key) for key in ("actor", "repository", "head_repository"))
+    if not (isinstance(actor, dict) and isinstance(home, dict) and isinstance(head, dict)):
+        return None
     counted = (path in roles and ref in ("", "refs/heads/" + branch) and row.get("event") == "workflow_dispatch"
                and row.get("head_branch") == branch
                and home.get("full_name") == repo

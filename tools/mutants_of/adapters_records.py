@@ -17,6 +17,8 @@ ONE_PAST = "tests.test_adapters.Records.test_a_list_one_past_what_github_serves_
 WALKED = "tests.test_adapters.Records.test_a_list_is_walked_on_from_each_slices_own_oldest_newest_first_and_each_page_stamped"
 STILL = "tests.test_adapters.Records.test_a_full_slice_that_does_not_move_below_its_bound_ends_the_read_not_whole"
 SHORT_OF_FIRST = "tests.test_adapters.Records.test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole"
+ODD = ("tests.test_adapters.Records.test_only_a_dispatch_of_a_role_workflow_from_the_default_branch_in_this_repo_counts",)
+NO_OBJECT = ("tests.test_adapters.Records.test_a_row_of_a_full_slice_that_is_no_object_ends_the_read_not_whole",)
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
     # Issue 1737, the Solution Architect's ruling of 2026-12-08: past what GitHub serves, a list is read on in slices.
@@ -305,17 +307,22 @@ MUTANTS = [
     ('a conclusion GitHub would not give is read', 'adapters/records.py',
      '        if not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:\n            return None\n',
      '        if False:\n            return None\n', ('tests.test_adapters',)),
-    # Issue 2262: a repository or a head repository that is no object counts no run, and a row that is no object in a
-    # full slice ends the read not whole; none stops the read.
-    ("a run's repository that is no object is read as one", 'adapters/records.py',
-     'home = row.get("repository") if isinstance(row.get("repository"), dict) else {}',
-     'home = row.get("repository") or {}', ('tests.test_adapters',)),
-    ("a run's head repository that is no object is read as one", 'adapters/records.py',
-     'head = row.get("head_repository") if isinstance(row.get("head_repository"), dict) else {}',
-     'head = row.get("head_repository") or {}', ('tests.test_adapters',)),
+    # Issue 2262: an actor, a repository or a head repository that is none counts no run, and any other that is no
+    # object, or a row of a full slice that is no object, leaves the read not whole; none stops the read.
+    ("a run's actor that is no object is read as none", 'adapters/records.py',
+     'if not (isinstance(actor, dict) and ', 'if not (', ODD),
+    ("a run's repository that is no object is read as none", 'adapters/records.py',
+     ' and isinstance(home, dict) and ', ' and ', ODD),
+    ("a run's head repository that is no object is read as none", 'adapters/records.py',
+     ' and isinstance(head, dict)):', '):', ODD),
+    ("a run whose actor or repository is none cannot be read", 'adapters/records.py',
+     '({} if row.get(key) is None else row.get(key) for key', '(row.get(key) for key', ODD),
+    ("a re-runner that is no object is read as one", 'adapters/records.py',
+     'again = row.get("triggering_actor") if isinstance(row.get("triggering_actor"), dict) else {}',
+     'again = row.get("triggering_actor") or {}', ("tests.test_adapters.Records.test_a_run_named_by_the_second_read_is_a_record",)),
     ("a row of a full slice that is no object is asked when it was created", 'adapters/records.py',
      'created = [row.get("created_at") if isinstance(row, dict) else None for row in got]',
-     'created = [row.get("created_at") for row in got]', (STILL,)),
+     'created = [row.get("created_at") for row in got]', NO_OBJECT),
     # Issue 2262: a status or a conclusion that is no text makes the row unread, and stops no read.
     ('a status that is no text is looked for among those not started', 'adapters/records.py',
      'if isinstance(status, str) and status in NOT_STARTED', 'if status in NOT_STARTED', ('tests.test_adapters',)),
