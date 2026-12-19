@@ -4151,7 +4151,7 @@ class Repo(unittest.TestCase):
 
     def test_a_fallback_stands_in_for_one_reader_before_it_of_another_family(self):  # record 2294
         # A reader's `fallback_of` names an advisory Lens before it, of another host family, that is no fallback and has
-        # no other; and the first's lane, with the fallback's share, fits in the step's whole.
+        # no other; it is its lane's last; and the first's lane, with the fallback's share, fits in the step's whole.
         schema = json.loads((ROOT / "schemas" / "harness.schema.json").read_text())
         loaded = json.loads((ROOT / "config" / "harness.json").read_text())
         block = json.loads((ROOT / "examples" / "invalid" / "harness.a-reader-that-is-no-advisory-lens.json").read_text())["readers"]["astra"]
@@ -4204,7 +4204,7 @@ class Repo(unittest.TestCase):
             lane = dict(good, other=dict(bedrock, share=other), kimi=dict(bedrock, share=600))
             self.assertEqual(not caught(found(lane, ["coderabbit", "astra", "other", "kimi", "kimiazure"]), "kimi's lane and its"),
                              held, other)
-        # The counter-example is refused for its fallback's family, which its schema alone would let pass.
+        # Each counter-example is refused for its own rule, which its schema alone would let pass.
         for counter, why in (("a-fallback-of-its-first-readers-family", "is of its first reader's host family"),
                              ("a-fallback-before-a-reader-of-its-lane", "has a reader of its own host family after it")):
             refused = json.loads((ROOT / "examples" / "invalid" / ("harness.%s.json" % counter)).read_text())
