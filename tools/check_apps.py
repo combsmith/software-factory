@@ -3,9 +3,9 @@
 A need is a code. `effect:` is an Effect a Result requests and `apply` makes; `write:` is a write
 the Controller makes that is not an Effect; `read:` is something read. The table in
 `config/apps.json` maps each need to one permission and level, or says what it waits on.
-No App holds what NEVER names or ORG prefixes; the release App holds `workflows` (EXCEPT).
+No App holds, and no need maps to, what `_refused` refuses; the release App holds `workflows` (EXCEPT).
 No App holds at write what READ_ONLY names.
-A write serves a read too: GitHub's write includes read.
+A write serves a read too.
 
 The data is held to what GitHub granted (decision 0035). Trial P-39's fixtures record each App's registration, the
 org's installations as GitHub listed them, and the repos each installation reaches. Each fixture's verdict is
@@ -42,11 +42,22 @@ NEVER = ("workflows", "security_events",  # and, whatever the schema allows (iss
          "repository_hooks",    # sends events anywhere
          "secret_scanning_alerts",  # at read, returns the secret values found
          "dependabot_secrets",  # the secrets Dependabot's runs read
-         "codespaces_secrets",  # the secrets a codespace reads
-         "codespaces",          # at write, runs a machine with the repo's secrets
          "members",             # team membership makes a code owner (decision 0108)
-         "team_discussions")    # an organization permission without the prefix
+         "team_discussions",    # an organization permission without the prefix
+         "packages",            # publishes or deletes the packages the repo's runs pull
+         "attestations",        # signs a build's provenance in the repo's name
+         "pages",               # builds and publishes the repo's site
+         "single_file",         # reads or writes a file by its path, whatever the App's contents
+         "repository_advisories",  # drafts and publishes the repo's security advisories
+         "vulnerability_alerts",   # reads and dismisses the repo's Dependabot alerts
+         "merge_queues",        # changes what the merge queue holds and merges
+         "custom_properties",   # sets the properties a ruleset may target
+         "repository_custom_properties",  # the same, by GitHub's other name
+         "code_quality",        # might stand for a tool's verdict
+         "artifact_metadata")   # signs provenance, as attestations
 ORG = "organization_"                    # reaches past the repos an App is installed on
+SPACES = "codespaces"                    # runs a machine with the repo's secrets, or reads or sets them
+ENTERPRISE = "enterprise_"               # reaches past the org
 # The one App that holds one of them. A tag on a commit that touches .github/workflows/ needs `workflows` (ruling 4′ of
 # issue 197), and every Release is such a commit in time. Only release.yml names its key, whose every line
 # tools/check_workflows.py holds; factory-release's deployment branches, main's alone, are a setting nothing here reads
@@ -306,6 +317,11 @@ def fields(schema: dict) -> set:
     return named
 
 
+def _refused(name) -> bool:
+    """Whether no App may hold the permission, at any level; each caller applies EXCEPT."""
+    return name in NEVER or name.startswith(ORG) or name.startswith(SPACES) or name.startswith(ENTERPRISE)
+
+
 def _table(needs: dict, facts: set) -> list:
     problems = []
     for code, entry in sorted(needs.items()):
@@ -317,6 +333,9 @@ def _table(needs: dict, facts: set) -> list:
             problems.append("%s maps to no permission and waits on nothing; map it or say what it waits on" % code)
         elif mapped and not ("permission" in entry and "level" in entry):
             problems.append("%s maps to a permission with no level, or a level with no permission; give both" % code)
+        permission = entry.get("permission")
+        if isinstance(permission, str) and _refused(permission) and permission not in EXCEPT:
+            problems.append("%s maps to %s, which no Factory App may hold; take the need out" % (code, permission))
         if code.startswith(FACT) and code[len(FACT):] not in facts:
             problems.append("%s reads a field facts/1 does not have; name a field in schemas/facts.schema.json, or a "
                             "property of one of its definitions as definition.property" % code)
@@ -425,7 +444,7 @@ def run(root: pathlib.Path = ROOT) -> list:
             problems.append("%s: no permissions can be read; give the App an object of permissions" % app)
             continue
         for name, grant in sorted(permissions.items()):
-            if (name in NEVER or name.startswith(ORG)) and EXCEPT.get(name) != app:
+            if _refused(name) and EXCEPT.get(name) != app:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
                                 % (app, name, "but the %s App " % EXCEPT[name] if name in EXCEPT else ""))
             if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":

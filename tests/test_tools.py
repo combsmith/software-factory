@@ -2620,11 +2620,12 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
     def test_no_app_may_hold_dependabot_secrets(self):
         self._refused_at_any_level("dependabot_secrets")
 
-    def test_no_app_may_hold_codespaces_secrets(self):
-        self._refused_at_any_level("codespaces_secrets")
-
-    def test_no_app_may_hold_codespaces(self):
-        self._refused_at_any_level("codespaces")
+    def test_no_app_may_hold_a_codespaces_permission(self):
+        for name in ("codespaces", "codespaces_secrets", "codespaces_lifecycle_admin", "codespaces_metadata", "codespaces_new"):
+            self._refused_at_any_level(name)
+        # The prefix's boundary: a name that does not start with it passes the prefix.
+        self._refused_at_any_level("codespace", refused=False)
+        self._refused_at_any_level("repo_codespaces", refused=False)
 
     def test_no_app_may_hold_members(self):
         # Team membership makes a code owner (decision 0108).
@@ -2632,6 +2633,58 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
 
     def test_no_app_may_hold_team_discussions(self):
         self._refused_at_any_level("team_discussions")
+
+    def test_no_app_may_hold_packages(self):
+        self._refused_at_any_level("packages")
+
+    def test_no_app_may_hold_attestations(self):
+        self._refused_at_any_level("attestations")
+
+    def test_no_app_may_hold_pages(self):
+        self._refused_at_any_level("pages")
+
+    def test_no_app_may_hold_single_file(self):
+        self._refused_at_any_level("single_file")
+
+    def test_no_app_may_hold_repository_advisories(self):
+        self._refused_at_any_level("repository_advisories")
+
+    def test_no_app_may_hold_vulnerability_alerts(self):
+        self._refused_at_any_level("vulnerability_alerts")
+
+    def test_no_app_may_hold_merge_queues(self):
+        self._refused_at_any_level("merge_queues")
+
+    def test_no_app_may_hold_custom_properties(self):
+        self._refused_at_any_level("custom_properties")
+        self._refused_at_any_level("repository_custom_properties")
+
+    def test_no_app_may_hold_code_quality(self):
+        self._refused_at_any_level("code_quality")
+
+    def test_no_app_may_hold_artifact_metadata(self):
+        self._refused_at_any_level("artifact_metadata")
+
+    def test_no_app_may_hold_an_enterprise_permission(self):
+        self._refused_at_any_level("enterprise_custom_properties")
+        self._refused_at_any_level("enterprise_new")
+        # The prefix's boundary, as the organization's.
+        self._refused_at_any_level("enterprisecustom_properties", refused=False)
+        self._refused_at_any_level("repo_enterprise_new", refused=False)
+
+    def test_a_need_mapped_to_a_permission_no_app_may_hold_is_caught(self):
+        # Even a read need no App holds (issue 2145); `workflows` is the release App's (EXCEPT), so a need may map to it.
+        for permission in ("security_events", "packages", "organization_hooks", "codespaces_metadata", "enterprise_new"):
+            for code in ("read:grant.x", "write:x", "effect:x"):
+                for level in ("read", "write"):
+                    with self.subTest(permission=permission, code=code, level=level):
+                        self.setUp()
+                        self.needs[code] = {"permission": permission, "level": level}
+                        said = "%s maps to %s, which no Factory App may hold" % (code, permission)
+                        self.assertTrue(caught(self.check(), said))
+        self.setUp()
+        self.assertEqual(self.needs["write:workflow_commit_tag"]["permission"], "workflows")
+        self.assertFalse(caught(self.check(), "which no Factory App may hold"))
 
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
