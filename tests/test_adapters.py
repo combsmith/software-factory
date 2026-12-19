@@ -8911,7 +8911,7 @@ class Issues(unittest.TestCase):
         self.assertEqual(len(reads(({"events": held}, later), (dict(latest, events=held + unheld), latest))["label_events"]), 2)
         with self.assertRaises(facts.Moved):
             reads(({}, later), (later, latest))
-        # A Hold or hands-off on the issue unlike its last event is read again, and refused if it stands (record 0000).
+        # A Hold or hands-off on the issue unlike its last event is read again, and refused if it stands (record 2226).
         off, hold = [issue_event("labeled", 1, label={"name": "factory:hands-off"})], {"labels": [{"name": "factory:hold"}]}
         for odd in (hold, {"labels": [{"name": "factory:hands-off"}]}, {"events": held, "labels": []},
                     {"events": off, "labels": []}, {"events": held + unheld, "labels": hold["labels"]}):

@@ -1,4 +1,4 @@
-# 0000. An issue's Hold or hands-off label agrees with its timeline, or the read defers
+# 2226. An issue's Hold or hands-off label agrees with its timeline, or defers
 
 Status: accepted. The Solution Architect's ruling of 2026-12-18 on issue 2199, "adapters: cross-check an issue's labels against its timeline's label events". It extends decision 0232's fourth Boundary row and record 2197's rows on the second read.
 

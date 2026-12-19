@@ -370,7 +370,7 @@ def _stood(transport, repo: str, number: int, accounts: timeline.Accounts, seen=
 
 def _agree(names, labels: list) -> bool:
     """Whether each label `stands` reads is on the issue just where its timeline's last event for it applied it
-    (record 0000). Other labels are not asked: a rename or a delete leaves no event."""
+    (record 2226). Other labels are not asked: a rename or a delete leaves no event."""
     for name in (terms.LABEL_HOLD, terms.LABEL_HANDS_OFF):
         applied = [event["action"] == "labeled" for event in labels if event["label"] == name][-1:] == [True]
         if (name in names) != applied:
