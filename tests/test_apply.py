@@ -2402,6 +2402,41 @@ class Job(unittest.TestCase):
             self.assertEqual((ended["reason"] == "effect_not_permitted", calls["mint"] == [], sent.order),
                              (not order, not order, order), example)
 
+    def test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint(self):  # issue 2169
+        role = dict(ROLE, name="dev-lead", intents=[
+            dict(ROLE["intents"][0], name="open-pull-request", permitted_effects=["push_commits", "open_pull_request"]),
+            dict(ROLE["intents"][0], name="implement", permitted_effects=["push_commits"])])
+        data = a_bundle(changed("docs/a.md"))
+        d, e = "d" * 40, "d" * 7 + "e" * 33        # two commits whose short names are one
+        # Heads: None where the branch did not exist yet, else a commit. An implementing Run is bound alike; an opening
+        # with nothing pushed is bound before its recovery read.
+        for intent, pushes, admitted_at, read_at, order in (
+                ("open-pull-request", True, None, None, ["push", "open"]), ("open-pull-request", True, d, d, ["push", "open"]),
+                ("open-pull-request", True, None, d, []), ("open-pull-request", True, d, None, []),
+                ("open-pull-request", True, d, e, []), ("open-pull-request", False, d, d, ["recover", "open"]),
+                ("open-pull-request", False, d, e, []), ("implement", True, d, d, ["push"]), ("implement", True, d, e, [])):
+            record = json.loads((ROOT / "examples" / "pass.json").read_text())
+            record["issues"][0].update(run="r_01JA7W", decision=json.loads(
+                (ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text()))
+            record["issues"][0]["decision"]["admit"].update(
+                intent=intent, branch_head=admitted_at, **({"pull_request": Opening.ISSUE["number"]} if intent == "implement" else {}))
+            # The Task's head is the one apply.admitted reads from the pass record.
+            bound = {k: v for k, v in apply.admitted(record, "r_01JA7W", role, []).items() if k == "branch_head"}
+            self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], intent)
+            effects = dict(result()["effects"], push_commits=[push_effect(data)] if pushes else [],
+                           **({"open_pull_request": [Opening().opening()]} if intent == "open-pull-request" else {}))
+            # The Task keeps the Intent the support facts admit again: the binding reads the head alone.
+            task = dict(the_task(item=Opening.ISSUE, permitted_effects=[
+                "push_commits", "open_pull_request", "submit_review", "create_check_run"]), **bound)
+            with Dispatch() as sent:
+                _, ended, calls = self.go(result(effects=effects), task=task, config=self.granting(),
+                                          held=lambda effects: None, work=dict(a_work(data), branch_head=read_at))
+            case = (intent, pushes, admitted_at, read_at, ended)
+            self.assertEqual(["recover"] * len(sent.recovered) + sent.order, order, case)
+            if not order:
+                self.assertEqual((ended["outcome"], ended["reason"], calls["mint"]),
+                                 ("superseded", "opening_branch_elsewhere", []), case)
+
     def granting(self) -> dict:
         """The configuration with the push and the opening grantable to the Role's App, as `config/apps.json` will."""
         app = copy.deepcopy(APPS["apps"]["pr-review"])

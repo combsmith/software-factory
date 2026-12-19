@@ -704,4 +704,11 @@ MUTANTS = [
      'record = dict(record, head=kept)', 'record = dict(record, head=read()[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps a head of letters past hex', 'harness/apply.py',
      'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-z]{40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    # Issue 2169: an opening's work is bound to the branch head its Run was admitted at, before any mint.
+    ('work read at another head than the admitted one is dispatched', 'harness/apply.py',
+     '    if "branch_head" in admit and work["branch_head"] != admit["branch_head"]:\n',
+     '    if False:\n', ('tests.test_apply.Job.test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint',)),
+    ("what a Result is held to leaves out the admitted branch head", 'harness/apply.py',
+     '"findings": list(findings),\n            **({"branch_head": admit["branch_head"]} if "branch_head" in admit else {})}',
+     '"findings": list(findings)}', ('tests.test_apply.Job.test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint',)),
 ]
