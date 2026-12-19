@@ -575,6 +575,7 @@ class WorkflowRuns(unittest.TestCase):
         self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml")))
         self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql"), got)
 
+
 class CommitReports(unittest.TestCase):
     def test_a_repo_or_commit_that_names_none_is_never_asked_for_its_reports(self):
         reads = ((settings.check_suites, "check_suites_unreadable"), (settings.status_count, "commit_statuses_unreadable"),
