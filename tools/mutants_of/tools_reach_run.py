@@ -2,6 +2,7 @@
 
 REACHED = ("tests.test_reach_run.Select.test_a_class_that_reaches_a_changed_module_at_any_remove_is_run_and_one_that_does_not_is_not",)
 THROUGH = ("tests.test_reach_run.Select.test_a_class_reached_through_a_helper_or_a_dotted_name_is_run",)
+HELPED = ("tests.test_reach_run.Select.test_a_class_read_as_a_case_carries_a_change_to_the_classes_that_call_it",)
 BOUND = ("tests.test_reach_run.Select.test_a_class_reached_through_a_name_assigned_at_the_top_or_a_dotted_import_is_run",)
 DATA = ("tests.test_reach_run.Select.test_a_class_naming_a_changed_file_of_data_is_run",)
 INHERITED = ("tests.test_reach_run.Select.test_a_class_that_inherits_its_tests_is_run_and_a_mixin_of_tests_alone_is_not",)
@@ -109,6 +110,10 @@ MUTANTS = [
      "        if rel in whole or tests[rel] is None:\n", REACHED),
     ("a helper does not carry a change to its callers", "tools/reach_run.py",
      "            grown, helpers = bool(more), helpers | more\n", "            grown, helpers = False, helpers\n", THROUGH),
+    ("a class read as a case carries no change to its callers", "tools/reach_run.py",
+     "            more = {name for node in parsed.body if _defines(node) - helpers\n",
+     "            more = {name for node in parsed.body if (rel, getattr(node, \"name\", \"\")) not in cases\n"
+     "                    and _defines(node) - helpers\n", HELPED),
     ("a dotted name into a changed module is not seen", "tools/reach_run.py",
      "        if chain and any(p in modules for p in _prefixes(chain)):\n",
      "        if False and any(p in modules for p in _prefixes(chain)):\n", THROUGH),
@@ -363,8 +368,8 @@ MUTANTS = [
      "_cases(dict(trees, **{rel: parsed", "_cases(dict(**{rel: parsed", INHERITED),
     ("a slow test module changed is run first", "tools/reach_run.py",
      "        if rel in changed and not slow:\n", "        if rel in changed:\n", REACHED),
-    ("an edited base does not carry its edit to its subclasses", "tools/reach_run.py",
-     "and (node.name in edits or _reaches(", "and (_reaches(", INHERITED),
+    ("an edited class does not carry its edit to its subclasses and callers", "tools/reach_run.py",
+     "        helpers, grown = set(edits), True\n", "        helpers, grown = set(), True\n", INHERITED + HELPED),
     ("a test method only a base defines is not seen", "tools/reach_run.py",
      "known[key][1] or known[base][1])", "known[key][1])", CLASSES),
     ("a class of test methods that is no TestCase is named", "tools/reach_run.py",

@@ -374,14 +374,15 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             continue
         bound = imports(parsed, rel, every=True)
         names = {name for name, named in bound.items() if any(p in modules for m in named for p in _prefixes(m))}
-        helpers, grown = set(), True
-        while grown:    # a helper at the top that reaches a change carries it to whatever calls it
-            more = {name for node in parsed.body if (rel, getattr(node, "name", "")) not in cases
-                    and _defines(node) - helpers
+        # A helper at the top that reaches a change, or an edited class, carries it to whatever names it. So does a class
+        # read as a case: it may be a helper only, or hold constants another reads (issue 2176).
+        helpers, grown = set(edits), True
+        while grown:
+            more = {name for node in parsed.body if _defines(node) - helpers
                     and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
         reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
-                     and (node.name in edits or _reaches(node, names | helpers, modules, data))}
+                     and _reaches(node, names | helpers, modules, data)}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches a change carries it to its subclasses
     for key, found in bases.items():
         for base in found:
