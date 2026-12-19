@@ -21,6 +21,7 @@ LINKED = ("tests.test_reach_run.Select.test_a_linked_module_is_not_read",)
 LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_class_runs_the_module_whole",)
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 FOLDED = ("tests.test_reach_run.Select.test_a_removal_between_two_classes_folded_into_an_edit_runs_the_module_whole",)
+SWALLOWED = ("tests.test_reach_run.Select.test_a_removed_class_header_or_top_level_line_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
@@ -179,6 +180,45 @@ MUTANTS = [
      HUNKS),
     ("a hunk that removes a line touches no line after it", "tools/reach_run.py",
      "range(start - sides, start + count + sides)", "range(start - sides, start + count)", HUNKS + FOLDED),
+    # Issue 2166: a removed line at the top level, as a class header, touches line 0, outside every class.
+    ("a removed line at the top level touches no line 0", "tools/reach_run.py",
+     "            found[rel].add(0)\n", "            pass\n", HUNKS + SWALLOWED),
+    ("a removed comment touches line 0", "tools/reach_run.py",
+     'code[:1] not in ("", "#")', 'code[:1] not in ("",)', HUNKS + SWALLOWED),
+    ("a removed indented line touches line 0", "tools/reach_run.py",
+     'text.lstrip(" \\t\\f")', 'text.lstrip("\\t\\f")', HUNKS + SWALLOWED),
+    ("a removed line indented by a tab touches line 0", "tools/reach_run.py",
+     'text.lstrip(" \\t\\f")', 'text.lstrip(" \\f")', HUNKS),
+    ("a removed blank line touches line 0", "tools/reach_run.py",
+     'code[:1] not in ("", "#")', 'code[:1] not in ("#",)', HUNKS),
+    ("a form feed in a removed line does not set its column back", "tools/reach_run.py",
+     'text.lstrip(" \\t\\f")', 'text.lstrip(" \\t")', SWALLOWED),
+    ("a form feed past a removed line's indent sets its column back", "tools/reach_run.py",
+     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]', 'text.rsplit("\\f", 1)[-1][:1] not in (" ", "\\t")',
+     SWALLOWED),
+    ("the first form feed in a removed line's indent sets its column back", "tools/reach_run.py",
+     'len(code)].rsplit("\\f", 1)[-1]', 'len(code)].split("\\f", 1)[-1]', SWALLOWED),
+    ("a removed line's last piece past a lone CR alone is read", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r")[-1:])', SWALLOWED),
+    ("a form feed in a removed line's indent does not set its column back", "tools/reach_run.py",
+     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]', 'not text[:len(text) - len(code)]', SWALLOWED),
+    ("a lone CR in a removed line ends no line", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', "for part in (line[1:],))", SWALLOWED),
+    ("a CR at a removed line's end ends a line", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r")[:1] + [line[1:].split("\\r")[-1] or "x"])', SWALLOWED),
+    ("a removed line's last piece past a lone CR is not read", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', 'for part in line[1:].rsplit("\\r", 1)[0].split("\\r"))', SWALLOWED),
+    ("a lone CR ends only the first line of a removed one", "tools/reach_run.py",
+     'for part in line[1:].split("\\r"))', 'for part in line[1:].split("\\r", 1))', SWALLOWED),
+    ("any form feed in a removed line's indent sets it at column 0", "tools/reach_run.py",
+     'not text[:len(text) - len(code)].rsplit("\\f", 1)[-1]',
+     '"\\f" in text[:len(text) - len(code)] or not text[:len(text) - len(code)]', SWALLOWED),
+    ("a form feed is code in a removed line", "tools/reach_run.py",
+     'return code[:1] not in ("", "#")', 'return text.lstrip(" \\t")[:1] not in ("", "#")', SWALLOWED),
+    ("a removed CRLF line is not read", "tools/reach_run.py",
+     'line[:1] == "-" and', 'line[:1] == "-" and not line.endswith("\\r") and', SWALLOWED),
+    ("an added line at the top level touches line 0", "tools/reach_run.py",
+     'line[:1] == "-" and', 'line[:1] in "-+" and', HUNKS),
     ("a removed file is read as touched", "tools/reach_run.py",
      '(line[6:] if line.startswith("+++ b/") else None), False', "line[6:], False", HUNKS),
     ("a module that binds a name in two scopes carries a change to only the later", "tools/reach_run.py",
