@@ -10,4 +10,8 @@ MUTANTS = [
     ("the approving act's upload of the outcome runs to its job's limit", '.github/workflows/approve-job.yml',
      "        timeout-minutes: 1\n        with:\n          name: outcome\n", "        with:\n          name: outcome\n",
      ('tests.test_tools.Workflows.test_the_approving_act_holds_the_approvers_token_alone',)),
+    # Issue 2276: a failed applied upload where the act named no fault is the environment's (decision 2251).
+    ("the approving act's outcome step is handed nothing of its applied upload", '.github/workflows/approve-job.yml',
+     '          APPLIED_UPLOAD: ${{ steps.applied.outcome }}\n', '',
+     ('tests.test_tools.Workflows.test_the_approving_act_holds_the_approvers_token_alone',)),
 ]
