@@ -326,7 +326,9 @@ def opened(transport, repo: str, runs, role) -> dict:
             continue
         keys = [e["key"] for e in (kept or {}).get("effects", ())
                 if e["type"] == OPENED and e["state"] in ("applied", "already_applied")]
-        if len(keys) > 1 or any(not isinstance(k, str) or not k.isdigit() or k.startswith("0") for k in keys):
+        # A key longer than a pull request number can be would stop int() and the pass (issue 2165).
+        if len(keys) > 1 or any(not isinstance(k, str) or not k.isdigit() or k.startswith("0") or len(k) > 19
+                                for k in keys):
             out["unreadable"].add(item["number"])
             continue
         for key in keys:

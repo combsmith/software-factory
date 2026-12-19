@@ -7,6 +7,8 @@ WIRE_RUNS = ("tests.test_adapters.EffectsRecorded.test_each_run_in_the_window_is
 # The head match (the Solution Architect, 2026-11-25).
 HEAD_MATCH = ("tests.test_adapters.Branches.test_a_work_branch_head_the_factory_never_pushed_is_not_its_own",)
 
+KEY_LENGTH = ("tests.test_adapters.Records.test_an_opening_run_made_before_its_pull_request_is_read_and_binds_it",)
+
 TARGETS = ("adapters/applied.py",)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
@@ -42,6 +44,11 @@ MUTANTS = [
     ("an opening Run naming two pull requests is read", 'adapters/applied.py',
      'if len(keys) > 1 or any(not isinstance(k, str)', 'if any(not isinstance(k, str)', ('tests.test_adapters',)),
     ("a pull request number with a leading zero is read", 'adapters/applied.py', ' or k.startswith("0")', '', ('tests.test_adapters',)),
+    ("a pull request number too long for int() is read", 'adapters/applied.py', ' or len(k) > 19\n', '\n', KEY_LENGTH),
+    ("a pull request number of 19 digits is unreadable", 'adapters/applied.py', ' or len(k) > 19\n', ' or len(k) > 18\n',
+     KEY_LENGTH),
+    ("a pull request number of 20 digits is read", 'adapters/applied.py', ' or len(k) > 19\n', ' or len(k) > 20\n',
+     KEY_LENGTH),
     ("opening Runs not read whole are whole", 'adapters/applied.py',
      '    out = {"named": {}, "unreadable": set(), "whole": listed_whole and isinstance(github_ids, dict)}',
      '    out = {"named": {}, "unreadable": set(), "whole": True}', ('tests.test_adapters',)),
