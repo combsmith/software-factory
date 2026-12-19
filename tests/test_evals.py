@@ -3045,6 +3045,7 @@ class EvalJob(unittest.TestCase):
         intent = {"permitted_effects": ["push_commits", "open_pull_request"]}
         named = ("role", "intent", "content_id")
         place = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, place, True)
         (place / "cases").mkdir()
         seen = []
 
@@ -3052,8 +3053,8 @@ class EvalJob(unittest.TestCase):
             seen.append(admit)
             raise task.Refused("seen")
 
-        def assessed(opening, of=task.OPENING):
-            made = dict(case, intent=of)
+        def assessed(opening, of=task.OPENING, item="issue"):
+            made = dict(case, intent=of, facts=dict(case["facts"], item=dict(case["facts"]["item"], type=item)))
             if opening is not None:
                 made["opening"] = opening
             (place / "cases" / (case["id"] + ".json")).write_text(json.dumps(made))
@@ -3080,10 +3081,12 @@ class EvalJob(unittest.TestCase):
                      {"branch_head": None, "base_head": "main"}):
             self.assertEqual(assessed(told), [], told)
         self.assertEqual(len(assessed({"branch_head": None, "branch_pushed": None, "base_head": base})), 1)
+        # The Kernel admits an opening of an issue alone: one of a pull request is no case.
+        self.assertEqual(assessed({"branch_head": None, "base_head": base}, item="pull_request"), [])
         # Another Intent's admit is told no head, and its case states no branch.
-        admit, = assessed(None, case["intent"])
+        admit, = assessed(None, case["intent"], "pull_request")
         self.assertEqual(sorted(admit), sorted(named))
-        self.assertEqual(assessed({"branch_head": None, "base_head": base}, case["intent"]), [])
+        self.assertEqual(assessed({"branch_head": None, "base_head": base}, case["intent"], "pull_request"), [])
 
     def test_a_cli_with_no_answer_is_the_engines_and_closes_the_gate(self):  # decision 0121
         from harness import eval as job

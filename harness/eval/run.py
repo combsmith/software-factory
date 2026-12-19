@@ -153,11 +153,12 @@ def reviewer(env: dict, release: str, began: int, call=None, clock=time.time, he
         calls.clear()
         facts = case["facts"]
         admit = {"role": case["role"], "intent": case["intent"], "content_id": facts.get("content_id")}
-        # An opening is admitted as the Kernel admits a live one, at a branch it would admit; another Intent at none
+        # An opening is admitted as the Kernel admits a live one, of an issue at a branch it would admit; another Intent at none
         # (issue 2170).
         branch = dict(case["opening"], complete={"branch": True}) if "opening" in case else None
         if case["intent"] == tasks.OPENING:
             if branch is None or not kernel_issue.readable_head(branch) or branch.get("branch_pushed") is False \
+                    or not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \
                     or branch["branch_head"] is None and not kernel_issue.readable_base(branch):
                 raise Stop("not_this_set")
             admit["branch_head"] = branch["branch_head"]

@@ -295,4 +295,6 @@ MUTANTS = [
      '                    or False:\n', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
     ("another Intent's case may state a branch", 'harness/eval/run.py',
      '        elif branch is not None:\n            raise Stop("not_this_set")\n', '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
+    ("an opening case of a pull request is admitted", 'harness/eval/run.py',
+     '                    or not isinstance(facts.get("item"), dict) or facts["item"].get("type") != "issue" \\\n', '', ('tests.test_evals.EvalJob.test_an_opening_case_is_admitted_at_its_branch_head_as_a_live_one_is',)),
 ]
