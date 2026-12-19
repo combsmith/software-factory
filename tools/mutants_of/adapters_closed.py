@@ -45,7 +45,7 @@ OPEN_HEAD = ("tests.test_adapters.Contents.test_the_head_takes_final_unread",)
 OPEN_NONE = ("tests.test_adapters.Contents.test_no_opener_or_commit_or_own_asks_nothing",)
 OPEN_ONCE = ("tests.test_adapters.Contents.test_a_commit_is_read_once",)
 OPEN_BASELESS = ("tests.test_adapters.Contents.test_no_base_gives_none",)
-OPEN_FILES = ("tests.test_adapters.Contents.test_300_files_is_none_unasked",)
+OPEN_FILES = ("tests.test_adapters.Contents.test_300_files_read_twice_alike_is_none",)
 OPEN_LARGE = ("tests.test_adapters.Contents.test_too_large_is_the_shas_content",)
 OPEN_GONE = ("tests.test_adapters.Contents.test_gone_from_both_reads_is_none",)
 OPEN_HALF = ("tests.test_adapters.Contents.test_gone_from_one_read_skips",)
@@ -965,6 +965,9 @@ MUTANTS = [
      OPEN_FILES),
     ("a none of 300 files rests on one compare read", F, '        settle(False)\n        return None', '        return None',
      OPEN_FILES),
+    ("a compare that answers no 200 is read for its files", F,
+     'answer["body"].get("files") if answer["status"] == 200 and isinstance(answer["body"], dict) else None',
+     'answer["body"].get("files") if isinstance(answer["body"], dict) else None', OPEN_FILES),
     ("a commit too large to serve is the base's sha hashed", F,
      'shaped = {"head": {"sha": commit}', 'shaped = {"head": {"sha": against}', OPEN_LARGE),
     ("a commit gone skips the date", F, '        return None     # gone, as both reads say',
