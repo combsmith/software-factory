@@ -1,0 +1,979 @@
+{
+  "schema": "trial/1",
+  "trial": "P-111",
+  "question": "In the canary, on one commit of a trial branch that three push workflows run on: how do the check suites of the Actions App that `GET /repos/{repo}/commits/{sha}/check-suites` lists map to the runs that `GET /repos/{repo}/actions/runs?head_sha={sha}` lists, before any re-run, after a re-run of all of one run's jobs, and after a re-run of another run's failed jobs alone? (issue 2258)",
+  "pass": "Stated before the run, from the Solution Architect's ruling of 2026-12-19 on issue 2258: the push grant compares a commit's Actions suites with its runs only by none against some, and a count check waits on this recording. Pass if, at each of the three reads, the commit's suites of the Actions App whose `latest_check_runs_count` is above zero number exactly the runs listed, and each run's `check_suite_id` is the id of one of them; then a count of the Actions suites that ran equals the count of runs, re-runs included. A fail means a re-run, a skipped job or another case sets the two counts apart, and the count check takes that case into account as the fixture records it. Recorded, deciding nothing: each run's `run_attempt` and `check_suite_id`; the `check_suite_id` of each re-run's first attempt, by `GET /repos/{repo}/actions/runs/{run_id}/attempts/1`; any Actions suite with no check run, such as one of a push workflow whose paths filter the commit does not match; and the runs and suites of the canary's default head, for issue 2256. Not asked: a self-hosted runner; 100 runs or more on one commit; a token other than the Maintainer's. Every read is through the Maintainer's login in the canary alone. The runs are of trial workflows on the branch `trial/p-111`, which hold no secret. The branch and its runs are deleted after the run.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-19T13:35:23Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/94c65f3af56abacf7bbfeacb707e5a8203175774/check-suites?per_page=100 (gh api, at 2026-12-19T13:39:32Z): the trial commit's check suites, once its three runs had completed, before any re-run (of each suite, its id, head_branch, head_sha, status, conclusion, latest_check_runs_count and its app's id and slug are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:39:32 GMT",
+          "x-github-request-id": "C79B:30C720:1F83002:5A4FED0:6B268914"
+        },
+        "body": {
+          "total_count": 11,
+          "check_suites": [
+            {
+              "id": 136453182214,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1236702,
+                "slug": "claude"
+              }
+            },
+            {
+              "id": 136453182597,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 347564,
+                "slug": "coderabbitai"
+              }
+            },
+            {
+              "id": 136453182979,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1082092,
+                "slug": "cubic-dev-ai"
+              }
+            },
+            {
+              "id": 136453183336,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 12526,
+                "slug": "sonarqubecloud"
+              }
+            },
+            {
+              "id": 136453183699,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364144,
+                "slug": "combsmith-sf-pr-review"
+              }
+            },
+            {
+              "id": 136453184034,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364130,
+                "slug": "combsmith-sf-controller"
+              }
+            },
+            {
+              "id": 136453184358,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 646884,
+                "slug": "codeant-ai"
+              }
+            },
+            {
+              "id": 136453184939,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 865529,
+                "slug": "google-cloud-developer-connect"
+              }
+            },
+            {
+              "id": 136453186707,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "skipped",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186743,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186789,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "failure",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?head_sha=94c65f3af56abacf7bbfeacb707e5a8203175774&per_page=100 (gh api, at 2026-12-19T13:39:33Z): the trial commit's runs, at the same point (of each run, its id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:39:33 GMT",
+          "x-github-request-id": "C79D:3F62BD:20DC927:5E551D7:6B268915"
+        },
+        "body": {
+          "total_count": 3,
+          "workflow_runs": [
+            {
+              "id": 50493810492,
+              "name": "p111-skipped",
+              "path": ".github/workflows/p111-skipped.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186707,
+              "status": "completed",
+              "conclusion": "skipped"
+            },
+            {
+              "id": 50493810524,
+              "name": "p111-fails-once",
+              "path": ".github/workflows/p111-fails-once.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186789,
+              "status": "completed",
+              "conclusion": "failure"
+            },
+            {
+              "id": 50493810498,
+              "name": "p111-two-jobs",
+              "path": ".github/workflows/p111-two-jobs.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186743,
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/94c65f3af56abacf7bbfeacb707e5a8203175774/check-suites?per_page=100 (gh api, at 2026-12-19T13:40:33Z): the check suites again, once the re-run of all of p111-two-jobs's jobs (POST /repos/combsmith/software-factory-canary/actions/runs/50493810498/rerun, 201 at 2026-12-19T13:39:43Z) had completed (of each suite, its id, head_branch, head_sha, status, conclusion, latest_check_runs_count and its app's id and slug are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:40:33 GMT",
+          "x-github-request-id": "C7EA:2CA2B3:4AFC0B:5B2224:6B268951"
+        },
+        "body": {
+          "total_count": 11,
+          "check_suites": [
+            {
+              "id": 136453182214,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1236702,
+                "slug": "claude"
+              }
+            },
+            {
+              "id": 136453182597,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 347564,
+                "slug": "coderabbitai"
+              }
+            },
+            {
+              "id": 136453182979,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1082092,
+                "slug": "cubic-dev-ai"
+              }
+            },
+            {
+              "id": 136453183336,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 12526,
+                "slug": "sonarqubecloud"
+              }
+            },
+            {
+              "id": 136453183699,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364144,
+                "slug": "combsmith-sf-pr-review"
+              }
+            },
+            {
+              "id": 136453184034,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364130,
+                "slug": "combsmith-sf-controller"
+              }
+            },
+            {
+              "id": 136453184358,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 646884,
+                "slug": "codeant-ai"
+              }
+            },
+            {
+              "id": 136453184939,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 865529,
+                "slug": "google-cloud-developer-connect"
+              }
+            },
+            {
+              "id": 136453186707,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "skipped",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186743,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186789,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "failure",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?head_sha=94c65f3af56abacf7bbfeacb707e5a8203175774&per_page=100 (gh api, at 2026-12-19T13:40:33Z): the runs again, at the same point (of each run, its id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:40:34 GMT",
+          "x-github-request-id": "C7EC:2FB390:3F1644:4F7A23:6B268952"
+        },
+        "body": {
+          "total_count": 3,
+          "workflow_runs": [
+            {
+              "id": 50493810492,
+              "name": "p111-skipped",
+              "path": ".github/workflows/p111-skipped.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186707,
+              "status": "completed",
+              "conclusion": "skipped"
+            },
+            {
+              "id": 50493810524,
+              "name": "p111-fails-once",
+              "path": ".github/workflows/p111-fails-once.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186789,
+              "status": "completed",
+              "conclusion": "failure"
+            },
+            {
+              "id": 50493810498,
+              "name": "p111-two-jobs",
+              "path": ".github/workflows/p111-two-jobs.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 2,
+              "check_suite_id": 136453186743,
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50493810498/attempts/1 (gh api, at 2026-12-19T13:40:34Z): p111-two-jobs's first attempt, after its re-run (the run's id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:40:34 GMT",
+          "x-github-request-id": "C7ED:2FAD0C:492B76:59604B:6B268952"
+        },
+        "body": {
+          "id": 50493810498,
+          "name": "p111-two-jobs",
+          "path": ".github/workflows/p111-two-jobs.yml",
+          "event": "push",
+          "head_branch": "trial/p-111",
+          "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+          "run_attempt": 1,
+          "check_suite_id": 136453186743,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/94c65f3af56abacf7bbfeacb707e5a8203175774/check-suites?per_page=100 (gh api, at 2026-12-19T13:41:26Z): the check suites again, once the re-run of p111-fails-once's failed jobs alone (POST /repos/combsmith/software-factory-canary/actions/runs/50493810524/rerun-failed-jobs, 201 at 2026-12-19T13:40:37Z) had completed (of each suite, its id, head_branch, head_sha, status, conclusion, latest_check_runs_count and its app's id and slug are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:41:26 GMT",
+          "x-github-request-id": "C80D:3B983E:D72A0F:266A48B:6B268986"
+        },
+        "body": {
+          "total_count": 11,
+          "check_suites": [
+            {
+              "id": 136453182214,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1236702,
+                "slug": "claude"
+              }
+            },
+            {
+              "id": 136453182597,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 347564,
+                "slug": "coderabbitai"
+              }
+            },
+            {
+              "id": 136453182979,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1082092,
+                "slug": "cubic-dev-ai"
+              }
+            },
+            {
+              "id": 136453183336,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 12526,
+                "slug": "sonarqubecloud"
+              }
+            },
+            {
+              "id": 136453183699,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364144,
+                "slug": "combsmith-sf-pr-review"
+              }
+            },
+            {
+              "id": 136453184034,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364130,
+                "slug": "combsmith-sf-controller"
+              }
+            },
+            {
+              "id": 136453184358,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 646884,
+                "slug": "codeant-ai"
+              }
+            },
+            {
+              "id": 136453184939,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 865529,
+                "slug": "google-cloud-developer-connect"
+              }
+            },
+            {
+              "id": 136453186707,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "skipped",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186743,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 136453186789,
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 2,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?head_sha=94c65f3af56abacf7bbfeacb707e5a8203175774&per_page=100 (gh api, at 2026-12-19T13:41:26Z): the runs again, at the same point (of each run, its id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:41:27 GMT",
+          "x-github-request-id": "C80E:16CDA5:CA5A41:2427B84:6B268986"
+        },
+        "body": {
+          "total_count": 3,
+          "workflow_runs": [
+            {
+              "id": 50493810492,
+              "name": "p111-skipped",
+              "path": ".github/workflows/p111-skipped.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 1,
+              "check_suite_id": 136453186707,
+              "status": "completed",
+              "conclusion": "skipped"
+            },
+            {
+              "id": 50493810498,
+              "name": "p111-two-jobs",
+              "path": ".github/workflows/p111-two-jobs.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 2,
+              "check_suite_id": 136453186743,
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 50493810524,
+              "name": "p111-fails-once",
+              "path": ".github/workflows/p111-fails-once.yml",
+              "event": "push",
+              "head_branch": "trial/p-111",
+              "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+              "run_attempt": 2,
+              "check_suite_id": 136453186789,
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs/50493810524/attempts/1 (gh api, at 2026-12-19T13:41:27Z): p111-fails-once's first attempt, after its re-run of the failed jobs (the run's id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:41:27 GMT",
+          "x-github-request-id": "C810:3AC85A:D49224:25E4979:6B268987"
+        },
+        "body": {
+          "id": 50493810524,
+          "name": "p111-fails-once",
+          "path": ".github/workflows/p111-fails-once.yml",
+          "event": "push",
+          "head_branch": "trial/p-111",
+          "head_sha": "94c65f3af56abacf7bbfeacb707e5a8203175774",
+          "run_attempt": 1,
+          "check_suite_id": 136453186789,
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a/check-suites?per_page=100 (gh api, at 2026-12-19T13:41:32Z): the check suites of the canary's default head, cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a, the trial commit's parent, for issue 2256 (of each suite, its id, head_branch, head_sha, status, conclusion, latest_check_runs_count and its app's id and slug are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:41:32 GMT",
+          "x-github-request-id": "C814:21D132:CA67EE:242D7AD:6B26898C"
+        },
+        "body": {
+          "total_count": 11,
+          "check_suites": [
+            {
+              "id": 135606223156,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1236702,
+                "slug": "claude"
+              }
+            },
+            {
+              "id": 135606223959,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 347564,
+                "slug": "coderabbitai"
+              }
+            },
+            {
+              "id": 135606224704,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 1082092,
+                "slug": "cubic-dev-ai"
+              }
+            },
+            {
+              "id": 135606225739,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 12526,
+                "slug": "sonarqubecloud"
+              }
+            },
+            {
+              "id": 135606226446,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364144,
+                "slug": "combsmith-sf-pr-review"
+              }
+            },
+            {
+              "id": 135606227149,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 5364130,
+                "slug": "combsmith-sf-controller"
+              }
+            },
+            {
+              "id": 135606227909,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 646884,
+                "slug": "codeant-ai"
+              }
+            },
+            {
+              "id": 135606228627,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "queued",
+              "conclusion": null,
+              "latest_check_runs_count": 0,
+              "app": {
+                "id": 865529,
+                "slug": "google-cloud-developer-connect"
+              }
+            },
+            {
+              "id": 135606232682,
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 135608709827,
+              "head_branch": "main",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            },
+            {
+              "id": 135717535673,
+              "head_branch": "main",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "status": "completed",
+              "conclusion": "success",
+              "latest_check_runs_count": 1,
+              "app": {
+                "id": 15368,
+                "slug": "github-actions"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?head_sha=cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a&per_page=100 (gh api, at 2026-12-19T13:41:33Z): the runs of the canary's default head, at the same point, for issue 2256 (of each run, its id, name, path, event, head_branch, head_sha, run_attempt, check_suite_id, status and conclusion are kept)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "cache-control": "no-cache"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sat, 19 Dec 2026 13:41:33 GMT",
+          "x-github-request-id": "C818:35FD42:E086FC:27F137E:6B26898D"
+        },
+        "body": {
+          "total_count": 3,
+          "workflow_runs": [
+            {
+              "id": 50216710457,
+              "name": "github_actions in /. - Update #1799931355",
+              "path": "dynamic/dependabot/dependabot-updates",
+              "event": "dynamic",
+              "head_branch": "main",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "run_attempt": 1,
+              "check_suite_id": 135717535673,
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 50174472714,
+              "name": "Push on main",
+              "path": "dynamic/github-code-scanning/codeql",
+              "event": "dynamic",
+              "head_branch": "main",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "run_attempt": 1,
+              "check_suite_id": 135608709827,
+              "status": "completed",
+              "conclusion": "success"
+            },
+            {
+              "id": 50173513423,
+              "name": "p2-queue",
+              "path": ".github/workflows/p2-queue.yml",
+              "event": "merge_group",
+              "head_branch": "gh-readonly-queue/main/pr-155-c11d6fe93afc7e62f9a1b5f34320edfc077565d2",
+              "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+              "run_attempt": 1,
+              "check_suite_id": 135606232682,
+              "status": "completed",
+              "conclusion": "success"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization"
+  ],
+  "verdict": "pass"
+}
