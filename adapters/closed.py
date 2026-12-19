@@ -644,13 +644,14 @@ def _opened(transport, repo: str, runs: dict, against: str, commit: str):
     if answer["status"] != 200:
         raise Answered(answer["status"], "the compare of %s" % commit)
     files = _rows(answer, commit)
-    if len(files) >= FILES:
-        return None
 
     def settle(binary: bool):
         """Unanswered unless the compare a none rests on reads alike twice (decision 2147), each row by a blob."""
         if _rows(transport.send(request("GET", path)), commit) != files or binary and not all(_blobbed(f) for f in files):
             raise Unanswered("the compare of %s moved between reads, or names a file by no blob" % commit)
+    if len(files) >= FILES:
+        settle(False)
+        return None
     shaped = {"head": {"sha": commit}, "base": {"repo": {"full_name": repo}}, "changed_files": len(files),
               "additions": sum(f[1] for f in files), "deletions": sum(f[2] for f in files)}
     # The blobs a binary file's id is made whole from: this one list's, as `pull.named` keeps them, but a removed row's,
