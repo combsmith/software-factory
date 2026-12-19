@@ -39,6 +39,7 @@ ORDER = ("consumer", "listed", "base", "workflows", "grant")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # GitHub Actions' App: a required check pinned to it is a workflow's, as `config/rulesets.json` pins this repo's.
 ACTIONS = 15368
+DEPLOYMENTS = "required_deployments"  # a classic rule's, which `guards/grant.py` names no inert type
 TREES = "/git/trees/"
 GET = "GET"
 CODE = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
@@ -136,12 +137,16 @@ def granted(reader, repo, base, work, heads):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)
         if why is None:
-            # A work branch not made yet reads no classic rule by pattern yet (issue 2233); a missing base is unread
-            # (record 2231).
+            # Each classic pattern that may match a branch brings its required deployments, and a work branch not made
+            # yet its checks; a missing base is unread. The base's REST read comes first (records 2231, 0000).
             checks, why = settings.protected_checks(reader, repo, branch)
-            if why == settings.BRANCH_MISSING:
-                checks, why = ((), None) if branch == work else (None, settings.PROTECTION_UNREADABLE)
-            why = why or grant.refusal(rules + ((grant.REQUIRED, checks, (), ()),), scan, ACTIONS)
+            missing = why == settings.BRANCH_MISSING and branch == work
+            why = None if missing else settings.PROTECTION_UNREADABLE if why == settings.BRANCH_MISSING else why
+            found, why = (None, why) if why is not None else settings.pattern_checks(reader, repo, branch)
+            if why is None:
+                checks = found[0] if missing else checks
+                rules += ((grant.REQUIRED, checks, (), ()),) + ((DEPLOYMENTS, (), (), ()),) * found[1]
+                why = grant.refusal(rules, scan, ACTIONS)
         if why is not None:
             return why
     apps = own()

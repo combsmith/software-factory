@@ -20,6 +20,8 @@ RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_nex
 CLASSIC = ('tests.test_settings.ProtectedChecks.test_classic_protections_required_checks_are_read_by_the_port',)
 CLASSIC_READ = ('tests.test_settings.ProtectedChecks.test_classic_protection_not_read_whole_is_unreadable',)
 CLASSIC_ASKED = ('tests.test_settings.ProtectedChecks.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_protection',)
+PATTERN = ('tests.test_settings.PatternChecks.test_each_pattern_that_may_match_the_branch_brings_its_checks',)
+PATTERN_READ = ('tests.test_settings.PatternChecks.test_rules_not_read_whole_are_unreadable',)
 
 TARGETS = ("adapters/settings.py",)
 MUTANTS = [
@@ -92,9 +94,9 @@ MUTANTS = [
     ("a required checks rule is read with no checks", 'adapters/settings.py',
      '(_checks(rule) if kind == REQUIRED else ())', '(() if kind == REQUIRED else ())', RULES),
     ("the rules of one branch alone are asked", 'adapters/settings.py',
-     '% (repo, branch.replace("/", "%2F"), PAGE)', '% (repo, "main", PAGE)', RULES),
+     '% (repo, _escaped(branch), PAGE)', '% (repo, "main", PAGE)', RULES),
     ("a branch's slash is sent as a path's", 'adapters/settings.py',
-     'branch.replace("/", "%2F")', 'branch', RULES),
+     'return branch.replace("/", "%2F")', 'return branch', RULES),
     ("a branch of a .lock part is asked", 'adapters/settings.py',
      ' and not any(part.endswith(".lock") for part in branch.split("/"))', '', ASKED),
     ("a page of more rules than were asked for is read", 'adapters/settings.py',
@@ -323,4 +325,41 @@ MUTANTS = [
     ("a missing list of checks is read as none", 'adapters/settings.py',
      '(required.get("checks"), required.get("contexts"))', '(required.get("checks", []), required.get("contexts", []))',
      CLASSIC_READ),
+    # Record 0000: the checks and deployments of each classic rule whose pattern may match a branch.
+    ("a pattern of a branch's characters is taken to match any branch", 'adapters/settings.py',
+     'if pattern.lower() == branch.lower() or BRANCH.fullmatch(pattern) is None:', 'if True:', PATTERN),
+    ("a pattern of more than a branch's characters is taken to match none", 'adapters/settings.py',
+     ' or BRANCH.fullmatch(pattern) is None:', ':', PATTERN),
+    ("a pattern in another case is taken to match none", 'adapters/settings.py',
+     'if pattern.lower() == branch.lower() or', 'if pattern == branch or', PATTERN),
+    ("a check of any App is taken as pinned", 'adapters/settings.py',
+     'found.append((context, None if app is None else pinned))', 'found.append((context, pinned))', PATTERN),
+    ("a page of rules that names a next is read", 'adapters/settings.py',
+     'page.get("hasNextPage") is not False or ', '', PATTERN_READ),
+    ("a full page of rules is read", 'adapters/settings.py', ' or len(nodes) >= PAGE:', ':', PATTERN_READ),
+    ("rules answered with errors are read", 'adapters/settings.py', ' and "errors" not in body else None', ' else None',
+     PATTERN_READ),
+    ("rules GitHub refused are read", 'adapters/settings.py',
+     'if answer["status"] == 200 and type(body) is dict and', 'if type(body) is dict and', PATTERN_READ),
+    ("a rule with no list of checks is read as none", 'adapters/settings.py',
+     'node.get("requiredStatusChecks", 0)', 'node.get("requiredStatusChecks")', PATTERN_READ),
+    ("a pattern that is no text is read", 'adapters/settings.py',
+     'if type(pattern) is str and pattern else None', 'if pattern else None', PATTERN_READ),
+    ("a pinned check of an empty context is read", 'adapters/settings.py', ' or len(context) == 0 or ', ' or ', PATTERN_READ),
+    ("an App id of 0 or below is read", 'adapters/settings.py', 'type(pinned) is int and pinned > 0', 'type(pinned) is int',
+     PATTERN_READ),
+    ("an App id that is a bool is read", 'adapters/settings.py', 'type(pinned) is int and pinned > 0',
+     'isinstance(pinned, int) and pinned > 0', PATTERN_READ),
+    ("a rule whose required checks are turned off brings its checks", 'adapters/settings.py',
+     'checks.extend(listed if required else ())', 'checks.extend(listed)', PATTERN),
+    ("a switch for required checks that is no bool is read", 'adapters/settings.py',
+     ' or type(required) is not bool or ', ' or ', PATTERN_READ),
+    ("a rule's required deployments are not told", 'adapters/settings.py', 'deploys = deploys or deploying',
+     'deploys = deploys', PATTERN),
+    ("required deployments are told of a rule that cannot match", 'adapters/settings.py',
+     '            deploys = deploys or deploying\n', '        deploys = deploys or deploying\n', PATTERN),
+    ("a switch for required deployments that is no bool is read", 'adapters/settings.py',
+     ' or type(deploying) is not bool:', ':', PATTERN_READ),
+    ("a branch that names none is asked for its patterns", 'adapters/settings.py',
+     '    if not (_named(branch) and _askable(repo)):\n        return None, PROTECTION_UNREADABLE\n', '', PATTERN_READ),
 ]
