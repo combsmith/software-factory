@@ -93,8 +93,7 @@ def _place(node, accounts) -> tuple:
     first = first[0] if isinstance(first, list) and len(first) == 1 else None
     if not isinstance(first, dict) or not all(k in first for k in ("replyTo", "author", "originalCommit")):
         return None
-    reply = first["replyTo"]
-    if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):
+    if first["replyTo"] is not None:     # never trialled: P-108 read null once the parent was deleted
         return None
     commit = first["originalCommit"]
     oid = commit.get("oid") if isinstance(commit, dict) else None
@@ -102,8 +101,7 @@ def _place(node, accounts) -> tuple:
         return None
     return ident, {"outdated": outdated, "path": path, "line": line, "start": start, "side": node["diffSide"],
                    "original_line": node["originalLine"], "original_start": node["originalStartLine"],
-                   "opened_on": oid if commit is not None and reply is None else None,
-                   "opened_by": None if reply is not None else _opener(first["author"], accounts)}
+                   "opened_on": oid, "opened_by": _opener(first["author"], accounts)}
 
 
 def _opener(author, accounts):
@@ -131,7 +129,7 @@ def _opener(author, accounts):
 
 
 def places(transport, repo: str, number: int, accounts):
-    """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 2159), the
+    """`{thread id: place}` of every review thread, with its opening lines, commit and opener (decision 2208), the
     opener read by `accounts`; None for more than are read."""
     if accounts.repo != repo:
         raise ValueError("an opener's write access is read on another repo")

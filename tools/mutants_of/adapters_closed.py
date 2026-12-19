@@ -93,12 +93,14 @@ NO_CHECK_RUN = ("tests.test_adapters.PushedLines.test_a_run_that_landed_no_check
 CHECK_RUN_SKIPS = ("tests.test_adapters.PushedLines.test_a_check_run_github_does_not_answer_whole_skips_the_date",)
 ANNOTATED = ("tests.test_adapters.PushedLines.test_an_annotated_runs_head_settled_as_none_skips_the_date",)
 LATER_NONE = ("tests.test_adapters.PushedLines.test_a_later_run_that_posted_no_check_run_maps_nothing",)
-# Issue 2062: where and on which commit a thread was opened, and who opened it (decision 2159).
+# Issue 2062: where and on which commit a thread was opened, and who opened it (decision 2208).
 OPENED_TRIAL = ("tests.test_adapters.Closed.test_a_thread_as_the_trial_recorded_reads_the_lines_and_commit_it_was_opened_on",)
 OPENED_HUMAN = ("tests.test_adapters.Closed.test_a_person_with_write_access_opens_as_human_and_one_without_as_none",)
 OPENED_LENS = ("tests.test_adapters.Closed.test_a_configured_lens_opens_as_its_name_by_id_and_type_alone",)
 OPENED_OTHER = ("tests.test_adapters.Closed.test_an_unconfigured_app_and_the_machine_user_open_as_none",)
-OPENED_GONE = ("tests.test_adapters.Closed.test_a_deleted_opener_or_a_reply_first_opens_as_none_and_the_date_is_written",)
+OPENED_GONE = ("tests.test_adapters.Closed.test_a_deleted_author_opens_as_none_and_the_date_is_written",)
+OPENED_REPLIES = ("tests.test_adapters.Closed.test_a_first_comment_that_replies_skips_the_date",)
+OPENED_LEFT = ("tests.test_adapters.Closed.test_a_reply_left_first_by_a_deleted_comment_reads_as_the_opener_as_the_trial_recorded",)
 OPENED_ASKED = ("tests.test_adapters.Closed.test_a_permission_read_that_fails_skips_the_date",)
 OPENED_COMMIT = ("tests.test_adapters.Closed.test_a_commit_not_known_reads_none_and_one_malformed_skips_the_date",)
 OPENED_WHOLE = ("tests.test_adapters.Closed.test_a_new_field_left_out_or_malformed_skips_the_date",)
@@ -108,7 +110,9 @@ OPENED_REPO = ("tests.test_adapters.Closed.test_an_opener_is_read_on_the_pull_re
 KEPT = ("tests.test_adapters.PushedLines.test_a_head_the_record_keeps_is_the_runs_head_and_no_check_run_is_read",)
 MUTANTS = [
     ("a thread's opening commit is not read", 'adapters/closed.py',
-     '"opened_on": oid if commit is not None and reply is None else None,', '"opened_on": None,', OPENED_TRIAL),
+     '"opened_on": oid,', '"opened_on": None,', OPENED_TRIAL),
+    ("a first comment that replies to none is read as no opener", 'adapters/closed.py',
+     '"opened_by": _opener(first["author"], accounts)}', '"opened_by": None}', OPENED_LEFT),
     ("a thread's opening line is read as its line on the head", 'adapters/closed.py',
      '"original_line": node["originalLine"],', '"original_line": line,', OPENED_TRIAL),
     ('a person with no write access opens as human', 'adapters/closed.py',
@@ -123,10 +127,10 @@ MUTANTS = [
      '    if kind not in ("User", "Bot"):\n        return None\n', '    if kind not in ("User", "Bot"):\n        raise Unanswered("x")\n', OPENED_OTHER),
     ('a deleted opener skips the date', 'adapters/closed.py',
      '    if author is None:\n        return None\n', '    if author is None:\n        raise Unanswered("x")\n', OPENED_GONE),
-    ('a reply first is read as the opener', 'adapters/closed.py',
-     '"opened_by": None if reply is not None else _opener(', '"opened_by": _opener(', OPENED_GONE),
-    ("a reply's commit is read as the thread's opening commit", 'adapters/closed.py',
-     '"opened_on": oid if commit is not None and reply is None else None,', '"opened_on": oid if commit is not None else None,', OPENED_GONE),
+    ('a first comment that replies is read', 'adapters/closed.py',
+     'if first["replyTo"] is not None:', 'if False:', OPENED_REPLIES),
+    ("a deleted author's reply is read", 'adapters/closed.py',
+     'if first["replyTo"] is not None:', 'if first["replyTo"] is not None and first["author"] is not None:', OPENED_REPLIES),
     ('a first comment page of two is read', 'adapters/closed.py',
      'first = first[0] if isinstance(first, list) and len(first) == 1 else None', 'first = first[0] if isinstance(first, list) and first else None', OPENED_WHOLE),
     ("an opener's id that is a boolean is read", 'adapters/closed.py',
@@ -145,8 +149,6 @@ MUTANTS = [
      '"original_start": node["originalStartLine"],', '"original_start": None,', OPENED_TRIAL),
     ("a thread's last comment is read as its first", 'adapters/closed.py',
      'comments(first: 1)', 'comments(last: 1)', OPENED_TRIAL),
-    ('a malformed reply is read as a reply', 'adapters/closed.py',
-     'if reply is not None and not (isinstance(reply, dict) and isinstance(reply.get("id"), str) and reply["id"]):', 'if False:', OPENED_WHOLE),
     ("an opener's login is not held to its id", 'adapters/closed.py',
      '    if accounts.typed(login, ident) != "User":\n        raise Unanswered(', '    if False:\n        raise Unanswered(', OPENED_ASKED),
     ("an opener's login answering as another type is read", 'adapters/closed.py',
