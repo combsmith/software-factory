@@ -247,12 +247,18 @@ def _bound(tree) -> set:
 
 def _on_import(node, bound: set) -> bool:
     """Whether `node`, run on import, may change a name in `bound` and so what every class sees: a call or a decorator,
-    bare or called, rooted at one, or an augmented store to one."""
+    bare or called, or a class's keyword, rooted at one, or an augmented store to one."""
     if isinstance(node, ast.Call):
         return _root(node.func) in bound
     if isinstance(node, ast.AugAssign):
         return getattr(node.target, "id", None) in bound
-    return any(_root(getattr(dec, "func", dec)) in bound for dec in getattr(node, "decorator_list", ()))
+    # Only a class keyword's value is read: one with no name at its root reaches the module whole. A base's
+    # __init_subclass__ and an inherited metaclass are not read.
+    words = [_root(getattr(word.value, "func", word.value)) for word in getattr(node, "keywords", ())]
+    if None in words:
+        return True
+    runs = getattr(node, "decorator_list", [])
+    return any(_root(getattr(dec, "func", dec)) in bound for dec in runs) or any(word in bound for word in words)
 
 
 def _eager(node):
