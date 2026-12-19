@@ -120,8 +120,8 @@ def own() -> tuple:
 
 def granted(reader, repo, base, work, heads):
     """None, or the first code, a failed read's first: default setup, each branch's rules and classic checks by
-    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` for `own()`'s Apps and runs by `_ran`. A branch
-    unnamed or named twice, or `heads` no tuple or empty, is `UNREADABLE`, unread."""
+    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` and runs by `_ran`. A branch unnamed, `work`
+    as `base`, or `heads` no tuple or empty, is `UNREADABLE`."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
         return grant.UNREADABLE
     if work == base:
