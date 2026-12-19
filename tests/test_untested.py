@@ -848,9 +848,20 @@ class Halves(unittest.TestCase):
                 (place / untested.OUTCOMES_FILE).unlink()
                 place.rmdir()
         counted_not = self.given()
-        counted_not["outcomes"][1].update(why="mutants_ran", mutants=6)
+        for given in ({"mutants": 6}, {"ran": 5}, {"ran": 7, "mutants": 6}):
+            with self.subTest(given):
+                counted_not["outcomes"][1] = dict(self.given()["outcomes"][1], why="mutants_ran", **given)
+                place = handed(self.folder, "untested-outcomes-pr", counted_not)
+                self.assertIn("it says mutants ran and not how many", self.verdict()["unread"][0])
+                (place / untested.OUTCOMES_FILE).unlink()
+                place.rmdir()
+        counted_not["outcomes"][1].update(ran=6, mutants=6)
         handed(self.folder, "untested-outcomes-pr", counted_not)
-        self.assertIn("it says mutants ran and not how many", self.verdict()["unread"][0])
+        self.assertEqual(self.verdict()["unread"], [])
+
+    def test_each_why_the_schema_holds_is_one_the_verdict_can_say(self):
+        held = untested.outcome_schema()["properties"]["outcomes"]["items"]["properties"]["why"]["enum"]
+        self.assertEqual(set(held), set(untested.WHY))
 
     def test_a_value_too_deep_for_the_schemas_checker_leaves_its_artifact_unread(self):
         handed(self.folder, "untested-outcomes-pr", self.given())
@@ -885,6 +896,15 @@ class Halves(unittest.TestCase):
             return lines[:-1], dict(last, seconds=0, not_back=0)
         self.assertEqual(plain(out.getvalue().splitlines()), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
+        order = []
+        schema = untested.outcome_schema()
+        with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
+                mock.patch.object(untested, "outcome_schema", lambda: order.append("schema") or schema), \
+                mock.patch.object(untested, "check", lambda *args: order.append("tests") or untested.changed(
+                    self.root, self.base, self.head) and {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            untested.main(environ, self.root)
+        self.assertEqual(order, ["schema", "tests"])       # the schema is read before the head's code runs
 
     def test_a_folder_is_read_only_as_one_file_the_pattern_names(self):
         place = handed(self.folder, "untested-outcomes-pr", self.given())

@@ -1044,7 +1044,7 @@ def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict
             return "it gives an outcome of a hunk the verdict did not read to run", {}
         if key in found:
             return "it gives one hunk two outcomes", {}
-        if entry["why"] == "mutants_ran" and not {"ran", "mutants"} <= set(entry):
+        if entry["why"] == "mutants_ran" and not 0 <= entry.get("ran", -1) <= entry.get("mutants", -1):
             return "it says mutants ran and not how many", {}
         found[key] = entry
     return "", found
@@ -1056,12 +1056,17 @@ def _once(pairs: list) -> dict:
     return dict(pairs)
 
 
-def returned(folder: pathlib.Path, base: str, head: str, keys: set) -> tuple:
+def outcome_schema() -> dict:
+    """The schema of what the head's tests hand back, read from this checkout before any of the head's code runs."""
+    return json.loads((ROOT / "schemas" / (OUTCOMES + ".schema.json")).read_text())
+
+
+def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict = None) -> tuple:
     """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
     Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
     if not folder.is_dir():
         return {}, []
-    schema = json.loads((ROOT / "schemas" / (OUTCOMES + ".schema.json")).read_text())
+    schema = outcome_schema() if schema is None else schema
     given, unread = {}, []
     for place in sorted(folder.iterdir()):
         if not ARTIFACT.fullmatch(place.name):
@@ -1085,12 +1090,12 @@ def returned(folder: pathlib.Path, base: str, head: str, keys: set) -> tuple:
     return back, unread
 
 
-def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path) -> dict:
+def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, schema: dict = None) -> dict:
     """What the change holds that no test notices, read by git and ast alone, with the outcome of each hunk to run taken
     from the head's tests' artifacts in `folder`: a hunk none of them gives is UNCHECKED, NOT_BACK."""
     change = changed(root, base, head)
     waiting = {tuple(hunk[name] for name in KEY): hunk for hunk in change["every"] if "outcome" not in hunk}
-    back, unread = returned(folder, base, head, set(waiting))
+    back, unread = returned(folder, base, head, set(waiting), schema)
     missing = 0
     for key, hunk in waiting.items():
         entry = back.get(key)
@@ -1167,20 +1172,21 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
     try:
         if not base or not head:
             raise ValueError("BASE_SHA and HEAD_SHA must be set from the event")
+        schema = outcome_schema()
         git(root, "fetch", "--no-tags", "origin", head)
         if mode == "tests":
             found = head_tests(root, base, head, started + BUDGET, pathlib.Path(argv[1]))
             print("untested: the outcomes of %d hunks are written" % len([h for h in found["hunks"] if "by" in h]))
             return 0
         if mode == "verdict":
-            found = verdict(root, base, head, pathlib.Path(argv[1]))
+            found = verdict(root, base, head, pathlib.Path(argv[1]), schema)
         else:
             tested = check(root, base, head, started + BUDGET)
             with tempfile.TemporaryDirectory() as made:     # made after the head's tests ran, so none of them reaches it
                 place = pathlib.Path(made) / (OUTCOMES + "-bare")
                 place.mkdir()
                 written(tested, base, head, place)
-                found = verdict(root, base, head, pathlib.Path(made))
+                found = verdict(root, base, head, pathlib.Path(made), schema)
     except Exception as err:    # advisory: whatever fails is said, and the job stays green
         print("untested could not run: %s: %s" % (type(err).__name__, _flat(err)[:300]))
         print("%s %s" % (SUMMARY, json.dumps({"error": type(err).__name__}, sort_keys=True)))
