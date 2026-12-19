@@ -9,7 +9,7 @@
   `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
 A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
-no trial recorded are GitHub's documented ones; a full page, or one naming a next, is unreadable;
+no trial recorded are GitHub's documented ones; a full page, or one naming a next, is unreadable, runs aside;
 rulesets' rules and an App that builds the branches are not read; a plan lacking classic protection is
 unreadable; an unposted report is not seen."""
 from __future__ import annotations
@@ -365,10 +365,13 @@ def workflow_runs(transport, repo, sha) -> tuple:
             break
     if _more(got):   # a next page past the count, however short this one
         return None, RUNS_UNREADABLE
-    runs = []
+    runs, ids = [], set()
     for run in listed:
         pair = (run.get("event"), run.get("path")) if type(run) is dict else ()
-        if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)):
+        # Each run once by its id: pages that shift between reads name one twice and miss another (issue 2257).
+        if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)
+                and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):
             return None, RUNS_UNREADABLE
+        ids.add(run["id"])
         runs.append(pair)
     return tuple(runs), None
