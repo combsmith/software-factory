@@ -4,26 +4,26 @@ Status: accepted. 2026-12-19, the Solution Architect, issue 2310 and issue 2295,
 
 ## Decision
 
-`harness/reach.py` names what of the head a change reaches, for a reader to read beside the diff.
+`harness/reach.py` names what of the head a change reaches, for reading beside the diff.
 
 | What | Decided |
 |---|---|
-| Tests | The classes tools/reach_run.py runs first or reaches: its rule copied, not imported, as decision 1756 copies; held to it by a test |
-| Mutants and checks | Each changed target's mutant entries, read by tools/check_decisions.py's `data`, which the runner reads with; then each check's statements naming a changed path |
-| Lines | The diff's touched lines are those tools/hunks.py finds in the same change as `-U0`, held so by a test; the Task's diff carries context, so hunks.py is not called on it |
-| Two forms | Pointers for the review, which has its read tools; bodies for the advisory readers, behind a flag still to come |
-| Read | Parsed, never imported or run (decision 0138); each file by its plain name through no link, within harness/structure.py's bounds, its tokens and bytes charged to one budget |
+| Tests | The classes tools/reach_run.py runs first or reaches: its rule copied, as decision 1756 copies; held to it by a test |
+| Mutants and checks | Each changed target's mutant entries, read by tools/check_decisions.py's `data`, as the runner reads them; each check's statements naming a changed path |
+| Lines | The diff's touched lines are those tools/hunks.py finds in the same change as `-U0`, held so by a test; hunks.py is not called on the Task's diff, which carries context |
+| Two forms | Pointers for the review, which has read tools; bodies for the advisory readers, behind a flag to come |
+| Read | Parsed once, never imported or run (decision 0138); each file by its plain name through no link, within harness/structure.py's bounds, CHAIN among them, charged to one budget |
 | Label | `reach:<content id>`, trust class `outside`, as the diff is (decision 0110) |
-| Room | Only the room left; an entry that does not fit is dropped whole, never a cause of `too_large`. The files of those dropped are named with kind, span and count, at most 20 of a kind, then counted |
+| Room | Only the room left; an entry that does not fit is dropped whole, never a cause of `too_large`. Their files are named past it, with kind, span and count, at most 20 of a kind, then counted |
 
 Limits:
-- A class unittest does not run as a case may be named too, as may a subclass's base; reach_run's narrowing of both is not copied.
+- A class unittest does not run as a case may be named too, as may a subclass's base; reach_run's narrowing of both is not copied. An edit inside such a class names it and its users, not its module whole.
 - A mutant entry not written out spans its whole list.
 - A path git quotes is left out.
 
 ## Why
 
-The review barely reads the head beyond the diff, so it can miss a test or a mutant the change breaks. Reach_run is not imported: it runs tests and reads git, and is no lens input of the review (decision 0046). One rule for the mutant files, as decision 2243 asks, since two readers drift.
+The review barely reads the head beyond the diff, missing tests or mutants the change breaks. Reach_run is not imported: it runs tests and reads git, and is no lens input of the review (decision 0046). One rule for the mutant files, as decision 2243 asks: two readers drift.
 
 ## Boundaries
 
@@ -31,7 +31,8 @@ The review barely reads the head beyond the diff, so it can miss a test or a mut
 |---|---|
 | A changed target's mutant entries are selected | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a mutant entry of a changed target is not selected" |
 | A test class importing a changed module at a remove is selected, as reach_run selects it | `tests/test_harness.py::Reach.test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads`, `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "a test module importing a changed module at a remove is not reached" |
-| The lines touched are those hunks.py reads | `tests/test_harness.py::Reach.test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads`, `tests/test_harness.py::Reach.test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches`, `harness/reach.py`; mutant: "a run that only removes touches no line" |
+| The lines touched are those hunks.py reads | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `tests/test_harness.py::Reach.test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads`, `tests/test_harness.py::Reach.test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches`, `harness/reach.py`; mutant: "a run that only removes touches no line" |
+| A removed definition or a deleted file selects by its path, as any change does | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `tests/test_harness.py::Reach.test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches`, `harness/reach.py`; mutant: "a deleted file is no changed path" |
 | The entries are named in a fixed order | `tests/test_harness.py::Reach.test_the_tests_mutants_and_checks_a_change_reaches_are_selected_in_a_fixed_order`, `harness/reach.py`; mutant: "the entries are named in the order they were found" |
 | A link, a name stepping out of the head, or no regular file is never read | `tests/test_harness.py::Reach.test_a_link_or_a_file_outside_the_head_is_never_read`, `harness/reach.py`; mutant: "a link in the head is followed" |
 | An entry over the room is dropped whole | `tests/test_harness.py::Reach.test_an_entry_over_the_room_is_dropped_whole_and_its_file_named`, `harness/reach.py`; mutant: "an entry over the room is kept" |

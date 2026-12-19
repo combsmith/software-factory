@@ -4880,6 +4880,7 @@ REACHED = {
     "tools/mutants_of/common.py": 'NAMED = ("tests.test_mod.Named",)\n',
     "tools/mutants_of/pkg_mod.py": ('from tools.mutants_of.common import NAMED\n\nMOD = "pkg/mod.py"\nTARGETS = (MOD,)\n'
                                     'MUTANTS = [\n    ("one", MOD, "x", "y", NAMED),\n    ("two", "pkg/other.py", "x", "y", NAMED),\n'
+                                    '    (["listed"], MOD, "x", "y", NAMED),\n'
                                     '] + [("built %s" % n, MOD, "x", "y", NAMED) for n in ("1",)]\n'),
     "tools/mutants_of/pkg_far.py": "TARGETS = ()\nA = " + " + ".join(["()"] * 1500) + "\nMUTANTS = []\n",
     "tools/check_mod.py": 'HELD = ("pkg/mod.py",)\n\n\ndef run():\n    return []\n',
@@ -4887,7 +4888,7 @@ REACHED = {
 CHANGE = ("diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n@@ -4,2 +4,2 @@\n def chosen(x):\n"
           "-    return x\n+    return x + 1\n")
 POINTERS = ["tests/test_far.py:6-8 test user\n", "tests/test_mod.py:6-10 test pkg/mod.py\n",
-            "tests/test_mod.py:13-16 test mod\n", "tools/mutants_of/pkg_mod.py:5-8 mutant pkg/mod.py\n",
+            "tests/test_mod.py:13-16 test mod\n", "tools/mutants_of/pkg_mod.py:5-9 mutant pkg/mod.py\n",
             "tools/mutants_of/pkg_mod.py:6-6 mutant pkg/mod.py\n", "tools/check_mod.py:1-1 check pkg/mod.py\n"]
 
 
@@ -4917,6 +4918,16 @@ class Reach(unittest.TestCase):
         kept, _ = reach.select(self.planted(REACHED), whole, 10 ** 6)
         self.assertEqual({entry["matched"] for entry in kept}, {"edited"})
         self.assertEqual(len(kept), 3)
+        removed = edited.replace("@@ -6,2 +6,2 @@\n class Path(unittest.TestCase):\n-    PLACE = 1\n+    PLACE = \"pkg/mod.py\"\n",
+                                 "@@ -7,2 +7,1 @@\n     PLACE = \"pkg/mod.py\"\n-    GONE = 1\n")
+        kept, _ = reach.select(self.planted(REACHED), removed, 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept], ["tests/test_mod.py:6-10 test edited\n"])
+        header = "diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n"
+        gone = "diff --git a/pkg/mod.py b/pkg/mod.py\ndeleted file mode 100644\n--- a/pkg/mod.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-A = 1\n"
+        for diff, files in ((header + "@@ -9,3 +9,1 @@\n     return x\n-\n-def gone(x):\n", REACHED),
+                            (gone, {name: text for name, text in REACHED.items() if name != "pkg/mod.py"})):
+            kept, _ = reach.select(self.planted(files), diff, 10 ** 6)
+            self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS, diff)
 
     def test_the_test_classes_are_those_tools_reach_run_runs_and_the_lines_those_tools_hunks_reads(self):
         planted = self.planted(REACHED)
@@ -4928,6 +4939,23 @@ class Reach(unittest.TestCase):
                    for e in kept if e["kind"] == "test"]
         ran = reach_run.select(pathlib.Path(planted), ("pkg/mod.py",), hunks.touched(u0))
         self.assertEqual((sorted(classes), sorted(ran)), (["tests.test_far.Far", "tests.test_mod.Name", "tests.test_mod.Path"],) * 2)
+        self.assertEqual(reach.SLOW, reach_run.SLOW)
+        carried = "import unittest\n\nfrom pkg import mod\n\n\ndef first():\n    return mod.chosen(1)\n\n\ndef second():\n" \
+                  "    return first()\n\n\nclass H(unittest.TestCase):\n    def test_it(self):\n        second()\n"
+        planted = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_h.py": carried})
+        kept, _ = reach.select(planted, CHANGE, 10 ** 6)
+        self.assertEqual(([reach.pointer(entry) for entry in kept], reach_run.select(pathlib.Path(planted), ("pkg/mod.py",), {})),
+                         (["tests/test_h.py:14-16 test second\n"], ["tests.test_h.H"]))
+        adjacent = "import unittest\nclass A(unittest.TestCase):\n    X = 1\nclass B(unittest.TestCase):\n    Y = 2\n" \
+                   "class C(unittest.TestCase):\n    Z = 3\n"
+        planted = self.planted({"tests/test_adj.py": adjacent})
+        crossing = "diff --git a/tests/test_adj.py b/tests/test_adj.py\n--- a/tests/test_adj.py\n+++ b/tests/test_adj.py\n"
+        crossing += "@@ -3 +3 @@\n-    X = 0\n+    X = 1\n"     # touches lines 2 to 4: a run from A into B
+        kept, _ = reach.select(planted, crossing, 10 ** 6)
+        ran = reach_run.select(pathlib.Path(planted), ("tests/test_adj.py",), hunks.touched(crossing))
+        self.assertEqual(([reach.pointer(entry) for entry in kept], ran), (
+            ["tests/test_adj.py:2-3 test edited\n", "tests/test_adj.py:4-5 test edited\n", "tests/test_adj.py:6-7 test edited\n"],
+            ["tests.test_adj"]))
         for context, zero in (("@@ -2,3 +2,2 @@\n a\n-b\n c\n", "@@ -3 +2,0 @@\n-b\n"),
                               ("@@ -1,2 +1,3 @@\n a\n+b\n c\n", "@@ -1,0 +2 @@\n+b\n"),
                               ("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "@@ -2 +2 @@\n-b\n+c\n"),
@@ -4990,7 +5018,7 @@ class Reach(unittest.TestCase):
             kept, dropped = reach.select(self.planted(REACHED), CHANGE, room, bodies=True)
             self.assertEqual([reach.shown(entry) for entry in kept], [reach.shown(whole[at]) for at in chosen])
         self.assertEqual("".join(reach.named(group) for group in dropped), "dropped 2 test tests/test_mod.py:6-16\n"
-                         "dropped 1 mutant tools/mutants_of/pkg_mod.py:5-8\ndropped 1 check tools/check_mod.py:1-1\n")
+                         "dropped 1 mutant tools/mutants_of/pkg_mod.py:5-9\ndropped 1 check tools/check_mod.py:1-1\n")
         with unittest.mock.patch.object(reach, "GROUPS", 0):
             _, dropped = reach.select(self.planted(REACHED), CHANGE, 0)
         self.assertEqual("".join(reach.named(group) for group in dropped), "dropped 3 more test entries in 2 files\n"
@@ -5017,6 +5045,22 @@ class Reach(unittest.TestCase):
             self.assertNotIn("tests/test_mod.py", {entry["path"] for entry in kept})
             with unittest.mock.patch.object(structure, bound, 1):
                 self.assertEqual(reach.select(planted, CHANGE, 10 ** 6), ([], []))
+        with unittest.mock.patch.object(structure, "CHAIN", 1):     # a chain is read only to its CHAIN parts
+            self.assertNotIn("tests/test_far.py", {entry["path"] for entry in reach.select(planted, CHANGE, 10 ** 6)[0]})
+        charged, real = [], structure._parse
+
+        def counted(text, most):
+            try:
+                tree, tokens = real(text, most)
+            except structure.Unparsed as err:
+                charged.append(err.tokens)
+                raise
+            charged.append(tokens)
+            return tree, tokens
+        with unittest.mock.patch.object(structure, "_parse", counted):
+            reach.select(planted, CHANGE, 10 ** 6)
+        with unittest.mock.patch.object(structure, "TOKENS", sum(charged)):     # each file is parsed once
+            self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]], POINTERS)
 
 
 if __name__ == "__main__":

@@ -25,8 +25,6 @@ GROUPS = 20     # files named of each kind whose entries are dropped; the rest a
 SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")     # tools/verify.py's, which reach_run runs not
 # A name the head chose is read only when plain, so that none can forge a line a reader is given.
 PLAIN, MUTANTS = re.compile(r"[\w.-]+", re.A), re.compile(r"[a-z_][a-z0-9_]*\.py")
-# A line as ast.parse counts one, once a carriage return is a newline: a form feed or a separator ends none.
-LINE = re.compile(r"[^\n]*\n|[^\n]+\Z")
 NOT_DATA = (check_decisions.NotData, SyntaxError, ValueError, RecursionError, MemoryError)
 
 
@@ -98,6 +96,13 @@ def _files(head: dict) -> list:
     return sorted(found)[:structure.FILES]
 
 
+def _lines(text: str) -> list:
+    """`text`'s lines, each with its newline, as ast counts them once a carriage return is one: a form feed or a
+    separator ends none."""
+    parts = text.split("\n")
+    return [part + "\n" for part in parts[:-1]] + [parts[-1]] * bool(parts[-1])
+
+
 def _parsed(head: dict, path: str) -> tuple:
     """(the head's file `path` parsed, its lines), or (None, []); within the tokens left, charged to the head."""
     raw = _read(head, path, structure.FILE_BYTES)
@@ -110,7 +115,7 @@ def _parsed(head: dict, path: str) -> tuple:
         head["tokens"] -= err.tokens
         return None, []
     head["tokens"] -= tokens
-    return tree, LINE.findall(source.replace("\r\n", "\n").replace("\r", "\n"))
+    return tree, _lines(source.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _top(text: str) -> bool:
@@ -192,7 +197,7 @@ def imports(tree, rel: str) -> dict:
 
 
 def _prefixes(dotted: str) -> list:
-    parts = dotted.split(".")
+    parts = dotted.split(".", structure.CHAIN)[:structure.CHAIN]     # a long chain costs no more than a short one
     return [".".join(parts[:end]) for end in range(len(parts), 0, -1)]
 
 
@@ -203,10 +208,14 @@ def _strings(tree) -> set:
 def _names_a_file(strings: set, paths: tuple):
     """The first of `paths` `strings` name: whole, by its end, or by its last part, a Python file's beside each of
     its folders; or None."""
-    pieces = {piece for text in strings for piece in text.split("/")}
+    pieces, lasts = {piece for text in strings for piece in text.split("/")}, {}
+    for rel in paths:
+        lasts.setdefault(rel.rpartition("/")[2], set()).add("/" + rel)
+    ends = {rel[1:] for text in strings for rel in lasts.get(text.rpartition("/")[2], ())
+            if text.endswith(rel) or text == rel[1:]}     # only those sharing its last part are compared
     for rel in paths:
         folders, _, last = rel.rpartition("/")
-        if any(text == rel or text.endswith("/" + rel) for text in strings) \
+        if rel in ends \
                 or not rel.endswith(".py") and last in strings \
                 or rel.endswith(".py") and folders and last in pieces and all(p in pieces for p in folders.split("/")):
             return rel
@@ -238,15 +247,16 @@ def _chain(node) -> str:
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
         node = node.value
-    return ".".join([node.id] + parts[::-1]) if isinstance(node, ast.Name) else ""
+    return ".".join(([node.id] + parts[::-1])[:structure.CHAIN]) if isinstance(node, ast.Name) else ""
 
 
 def _reaches(node, names: set, modules: set, data: tuple):
     """What `node` uses of `names`, a chain into `modules`, a string or an import naming one, or a changed file."""
+    held = {id(inner.value) for inner in ast.walk(node) if isinstance(inner, ast.Attribute)}
     for inner in ast.walk(node):
         if isinstance(inner, ast.Name) and inner.id in names:
             return inner.id
-        chain = _chain(inner) if isinstance(inner, ast.Attribute) else ""
+        chain = _chain(inner) if isinstance(inner, ast.Attribute) and id(inner) not in held else ""    # outermost only
         if chain and any(p in modules for p in _prefixes(chain)):
             return chain
         if isinstance(inner, ast.Constant) and inner.value in modules:
@@ -286,17 +296,24 @@ def _tests(parsed: dict, changed: dict) -> list:
     for rel in sorted(rel for rel in trees if _test(rel) and module_of(rel).rpartition(".")[2] not in SLOW):
         tree, lines = parsed[rel]
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-        spans = {node: set(range(_start(node), node.end_lineno + 1)) for node in classes}
-        edited = changed.get(rel, frozenset())
-        whole = rel in changed and (not edited or any(all(at not in span for span in spans.values()) for at in edited))
+        spans = {node: set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1)) for node in classes}
+        edited, owner = changed.get(rel, frozenset()), {at: node for node, span in spans.items() for at in span}
+        # A line outside every class, or a run crossing from one class to the next, edits the module whole.
+        whole = rel in changed and (not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not
+                                                      owner[at] for at in edited))
         edits = {node.name for node in classes if rel in changed and (whole or spans[node] & edited)}
         names = {name for name, named in imports(tree, rel).items()
                  if any(p in modules for m in named for p in _prefixes(m))}
-        helpers, grown = set(edits), True
-        while grown:
-            more = {name for node in tree.body if _defines(node) - helpers
-                    and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
-            grown, helpers = bool(more), helpers | more
+        helpers, todo, users = set(), list(edits), {}
+        for node in tree.body:
+            for name in {inner.id for inner in ast.walk(node) if isinstance(inner, ast.Name)} if _defines(node) else ():
+                users.setdefault(name, []).append(node)
+            todo += _defines(node) if _defines(node) and _reaches(node, names, modules, data) else ()
+        while todo:     # a helper reaching a change, or an edited class, carries it to whatever names it
+            name = todo.pop()
+            if name not in helpers:
+                helpers.add(name)
+                todo += [each for node in users.get(name, ()) for each in _defines(node)]
         for node in classes:
             matched = "edited" if node.name in edits else _reaches(node, names | helpers, modules, data)
             if matched:
@@ -305,23 +322,26 @@ def _tests(parsed: dict, changed: dict) -> list:
 
 
 def _target(mutant):
-    return mutant[1] if isinstance(mutant, tuple) and len(mutant) > 1 and isinstance(mutant[1], str) else None
+    described = isinstance(mutant, tuple) and len(mutant) > 1 and isinstance(mutant[0], str)
+    return mutant[1] if described and isinstance(mutant[1], str) else None
 
 
-def _mutants(head: dict, paths: tuple) -> list:
-    """Each mutant entry of a changed target, as the runner reads its file; spanning its own lines where its
-    description is written out, else its list's."""
-    entries, folder = [], ["tools", "mutants_of"]
+def _mutants(parsed: dict, paths: tuple) -> list:
+    """Each mutant entry of a changed target, as the runner reads its file, from the parse already made; spanning its
+    own lines where its description is written out, else its list's."""
+    entries, folder = [], "tools/mutants_of/"
     try:
-        common = check_decisions.data(_read(head, "tools/mutants_of/common.py", check_decisions.DATA_BYTES) or b"")
+        common = check_decisions.data("".join(parsed.get(folder + "common.py", (None, []))[1]).encode())
     except NOT_DATA:
         common = {}
-    for name, _ in _listed(head, folder):
-        rel = "tools/mutants_of/" + name
-        if not MUTANTS.fullmatch(name) or name in ("common.py", "__init__.py"):
+    for rel in sorted(parsed):
+        name = rel[len(folder):]
+        if not rel.startswith(folder) or not MUTANTS.fullmatch(name) or name in ("common.py", "__init__.py"):
             continue
-        raw = _read(head, rel, structure.FILE_BYTES)     # data() holds it to its own bound
-        tree, lines = _parsed(head, rel) if raw is not None else (None, [])
+        tree, lines = parsed[rel]
+        raw = "".join(lines).encode()
+        if len(raw) > check_decisions.DATA_BYTES:     # as the runner refuses it
+            continue
         try:
             mutants = check_decisions.data(raw, common).get("MUTANTS") if tree is not None else None
         except NOT_DATA:
@@ -357,7 +377,7 @@ def pointer(entry: dict) -> str:
 def shown(entry: dict) -> str:
     """The entry as a reader is given it: its pointer, then each of its lines numbered, where it carries them."""
     return pointer(entry) + "".join("%d%s%s" % (entry["start"] + at, task.SEPARATOR, line)
-                                    for at, line in enumerate(LINE.findall(entry.get("body", ""))))
+                                    for at, line in enumerate(_lines(entry.get("body", ""))))
 
 
 def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
@@ -370,7 +390,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
     read = {"root": os.open(head, os.O_RDONLY | os.O_DIRECTORY), "bytes": structure.BYTES, "tokens": structure.TOKENS}
     try:
         parsed = {rel: _parsed(read, rel) for rel in _files(read)}
-        found = _tests(parsed, changed) + _mutants(read, paths) + _checks(parsed, paths)
+        found = _tests(parsed, changed) + _mutants(parsed, paths) + _checks(parsed, paths)
     finally:
         os.close(read["root"])
     kept, groups = [], {}
