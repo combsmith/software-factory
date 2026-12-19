@@ -37,8 +37,9 @@ class Reads:
         return {date: got for date, got in self.dates.items() if date in dates}
 
     def item(self, transport, repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses,
-             owner, accounts, sleep):
+             owner, accounts, end, sleep):
         assert (transport, accounts, sleep) == (TRANSPORT, ACCOUNTS, SLEEP)
+        assert end["number"] == number and end["merged_at"] == merged_at     # its own ended_on entry
         self.asked.append((repo, branch, workflows, dispatcher, poller, number, created, merged_at, now, lenses, owner))
         if number in self.faults:
             raise self.faults[number]
