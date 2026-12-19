@@ -4,15 +4,16 @@ Status: accepted. 2026-12-19, the Factory Builder, on the Solution Architect's r
 
 ## Decision
 
-On a merge group, a test module the change touches reaches a mutant naming it only through the classes its tests are in. A class is reached when a touched line is in it, from its first decorator to its last line; a top-level class or def naming a reached name is reached too. `spares` in `tools/reached.py` holds the form.
+On a merge group, a changed test module reaches a mutant naming it only through its tests' classes. A class is reached when a touched line is in it, from its first decorator on; so is a top-level class or def naming a reached name. `spares` in `tools/reached.py` holds the form.
 
-The module is reached whole when a touched line is outside every class, a removed line was at the top level, a run of touched lines crosses two classes, another top-level statement names a reached name, a reached def or class writes outside its scope (`global`, `nonlocal`, `setattr`, `delattr`, a walrus, or any store to an attribute or item of a top-level name), a lone carriage return ends a line, no line of it is read, or it does not parse. A mutant naming the module whole, or a class not at its top level, is reached by any edit. A mutant of a target in `FOLLOWED`, or one the module reaches through its target or its own file, is reached as before.
+The module is reached whole when a touched line is outside every class, a removed line was at the top level, a run of touched lines crosses two classes, another top-level statement names a reached name, a module fixture is reached, a reached def or class writes outside its scope (`global`, `nonlocal`, `setattr`, `delattr`, a walrus, or any store to an attribute or item of a top-level name), a lone carriage return ends a line, no line of it is read, or it does not parse. A mutant naming the module whole or a class not at its top level, of a target in `FOLLOWED`, or reached otherwise too, is reached as before.
 
-`tools/hunks.py`, `tools/reach_run.py`'s reader moved, reads the merge group's lines and reaches every mutant. An unreadable diff runs every mutant.
+`tools/hunks.py` reads the lines and reaches every mutant; an unreadable diff runs every mutant.
 
 Limits:
-- A subclass, base or helper in another module is not followed, as in record 1618. The daily full run catches it.
-- A name reached by text, `getattr`, `globals()`, a local alias or a parameter, state a class sets at run time, and what a class body does when imported are not read: the marks are syntax (record 0215).
+- A subclass, base or helper in another module is not followed, as in record 1618, whose daily full run catches it.
+- A construct removed from inside a class is not read: the classes it touched elsewhere are spared, until issue 2246 reads the base side.
+- A name reached by text, `getattr`, `globals()`, a local alias or a parameter, and state set at run time are not read: the marks are syntax (record 0215).
 
 ## Why
 

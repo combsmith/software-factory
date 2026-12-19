@@ -38,6 +38,7 @@ LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pyd
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
 # Their tests' imports reach their mutants, since code outside them calls them (issue 1635).
 FOLLOWED = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
+FIXTURES = frozenset(("setUpModule", "tearDownModule", "load_tests"))
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -216,6 +217,8 @@ def spares(source: str, path: str, lines: set) -> frozenset:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 return frozenset()
             names.add(node.name)
+    if names & FIXTURES:
+        return frozenset()      # unittest runs a module's fixtures for every class in it
     bound = _bound(tree)
     if any(_writes(sub, bound) for node in tree.body if getattr(node, "name", None) in names for sub in ast.walk(node)):
         return frozenset()
@@ -296,7 +299,7 @@ def lines(environ, root: pathlib.Path, run=git) -> tuple:
     if shas is None:
         return None, why
     status, said = run(root, "diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
-                       "-U0", "--end-of-options", *shas)
+                       "-U0", "--no-textconv", "--end-of-options", *shas)
     if status:
         return None, "hunks_unreadable"
     return hunks.touched(said), "read"

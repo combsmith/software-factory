@@ -70,7 +70,8 @@ def checks_alone(root: pathlib.Path) -> None:
     """Give `root` the protected list less the mutants runner, its selection and the desk's note, so a tree of one check and its
     closure stays closed and tools/desk.py stands for a file off the list (issue 1388)."""
     data = json.loads((ROOT / "config" / "hooks.json").read_text())
-    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/")
+    runner = ("tools/mutants.*", "tools/mutants/", "tools/desk.*", "tools/desk/", "tools/reached.*", "tools/reached/",
+              "tools/hunks.*", "tools/hunks/")
     data["protected"] = [entry for entry in data["protected"] if entry["path"] not in runner]
     (root / "config").mkdir(parents=True, exist_ok=True)
     (root / "config" / "hooks.json").write_text(json.dumps(data))
@@ -19665,6 +19666,7 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(spares(5), self.NAMES - {"Base", "Sub", "Calls"}, "a subclass, and a class calling a helper")
         self.assertEqual(spares(19), self.NAMES - {"Apart", "Dotted"}, "a class naming it as an attribute")
         self.assertEqual(spares(9), self.NAMES - {"Sub"}, "a decorator's line is its class's")
+        self.assertEqual(spares(5, 19), self.NAMES - {"Base", "Sub", "Calls", "Apart", "Dotted"}, "two classes edited")
         self.assertEqual(spares(32), self.NAMES - {"Left"})
         self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef f():\n    return A\n\n\nclass B:\n    pass\n", "t.py",
                                         {2}), {"B"}, "a def naming it, with no global")
@@ -19672,23 +19674,29 @@ class MutantSelection(unittest.TestCase):
                          [True, False, False], "only a test_ module of tests/ is read by its classes")
         self.assertEqual(reached.spares("class Twin:\n    a = 1\n\n\nclass Twin:\n    b = 2\n", "t.py", {2}), frozenset(),
                          "two classes of one name are both reached")
+        self.assertEqual(reached.spares("class Twin:\n    a = 1\nclass Twin:\n    b = 2\nclass C:\n    pass\n", "t.py", {2, 3}),
+                         frozenset(), "a run across two classes of one name")
         graph = {"tests/__init__.py": set(), "tests/test_m.py": set(), "tests/test_n.py": set(), "k/a.py": set(),
-                 "k/b.py": {"tests/test_m.py"}, "kernel/gate.py": set(), "tools/mutants_of/k.py": set()}
+                 "k/b.py": {"tests/test_m.py"}, "kernel/gate.py": set(), "kernel/brakes.py": set(),
+                 "tools/mutants_of/k.py": set()}
         mutants = [("apart", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two",)),
                    ("base", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two", "tests.test_m.Sub.test_one")),
                    ("whole", "k/a.py", "x", "y", ("tests.test_m",)),
                    ("not at the top", "k/a.py", "x", "y", ("tests.test_m.Hidden.test_x",)),
                    ("followed", "kernel/gate.py", "x", "y", ("tests.test_m.Apart.test_two",)),
+                   ("brakes", "kernel/brakes.py", "x", "y", ("tests.test_m.Apart.test_two",)),
                    ("imported", "k/b.py", "x", "y", ("tests.test_m.Apart.test_two",)),
                    ("second module", "k/a.py", "x", "y", ("tests.test_m.Apart.test_two", "tests.test_n.T.test_x"))]
         spared = {"tests/test_m.py": frozenset(("Apart",)), "tests/test_n.py": frozenset(("T",))}
         def picked(*changed):
             return [mutant[0] for mutant in reached.chosen(list(changed), [("tools/mutants_of/k.py", mutants)], graph,
                                                            spared)[0]]
-        self.assertEqual(picked("tests/test_m.py"), ["base", "whole", "not at the top", "followed", "imported"])
-        self.assertEqual(picked("tests/test_m.py", "tests/test_n.py"), ["base", "whole", "not at the top", "followed", "imported"])
-        self.assertEqual(picked("tests/test_m.py", "k/a.py"), ["apart", "base", "whole", "not at the top", "followed",
-                                                                "imported", "second module"], "a target reached too")
+        reached_m = ["base", "whole", "not at the top", "followed", "brakes", "imported"]
+        self.assertEqual(picked("tests/test_m.py"), reached_m)
+        self.assertEqual(picked("tests/test_m.py", "tests/test_n.py"), reached_m)
+        self.assertEqual(picked("tests/test_m.py", "k/a.py"), ["apart"] + reached_m + ["second module"], "a target too")
+        spared["tests/test_n.py"] = frozenset()
+        self.assertEqual(picked("tests/test_m.py", "tests/test_n.py"), reached_m + ["second module"], "one module's class")
         self.assertEqual(reached.chosen(["tests/test_m.py"], [("tools/mutants_of/k.py", mutants)], graph)[0], mutants,
                          "a test module spared nothing is reached whole")
 
@@ -19717,6 +19725,8 @@ class MutantSelection(unittest.TestCase):
                              frozenset(), why)
         self.assertEqual(reached.spares("class A:\n    def g(self, fake):\n        self.x = fake.y = 1\n\n\nclass B:\n    pass\n",
                                         "t.py", {2}), {"B"}, "a store to its own or a local name's attribute")
+        self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef setUpModule():\n    A()\n\n\nclass B:\n    pass\n", "t.py",
+                                        {2}), frozenset(), "a module's fixture runs for every class")
         self.assertEqual(reached.spares("class A:\n    pass\r# x\n\n\nclass B:\n    pass\n", "t.py", {2}), frozenset(),
                          "a lone carriage return, a line end to Python alone")
 
@@ -19729,7 +19739,7 @@ class MutantSelection(unittest.TestCase):
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks=hunk, calls=calls)),
                          (groups[0][1][:1], "reached"))
         self.assertIn(("diff", "--no-renames", "--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-U0",
-                       "--end-of-options", BASE_SHA, HEAD_SHA), calls)
+                       "--no-textconv", "--end-of-options", BASE_SHA, HEAD_SHA), calls)
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0")), (groups[0][1], "reached"),
                          "no line read")
         self.assertEqual(reached.selection(good, root, groups, git_says("tests/test_m.py\0", hunks_status=128)),

@@ -1629,7 +1629,7 @@ class Push(unittest.TestCase):
             "tools/" + name for name in ("check_apps", "check_authority", "check_context", "check_decisions",
                                          "check_examples", "check_gate_sets", "check_lifecycle", "check_prose",
                                          "check_purity", "check_release", "check_rulesets", "check_trials", "jsonschema_lite",
-                                         "eval_result", "mutants", "desk", "reached"))
+                                         "eval_result", "mutants", "desk", "reached", "hunks"))
         # And the mutants of each target a Role may not push whose imports reach pushable code, derived so a module
         # that gains such an import is held too, and the gate's, which that code calls (issues 1636, 1644, 1657).
         from tools import mutants, reached
