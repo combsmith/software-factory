@@ -13218,6 +13218,7 @@ class Contents(unittest.TestCase):
                       "additions": counts[1], "deletions": counts[2]}
             wholes[commit] = pull.diff(github.Replay([exchanges("P-89")[at]]), shaped, self.AGAINST, strict=True)
         self.assertEqual(self.contents(self.reads()), {self.COMMIT: wholes[self.COMMIT]["content_id"]})
+        self.assertEqual(self.contents(self.reads(), final=None), {self.COMMIT: wholes[self.COMMIT]["content_id"]})
         self.assertEqual([w["complete"] for w in wholes.values()], [True, True])
         found = self.reads() + [copy.deepcopy(exchanges("P-89")[n]) for n in (8, 9)]
         self.assertEqual(self.contents(found, {"t": self.place(), "u": self.place(list(wholes)[1])}),
@@ -13233,16 +13234,21 @@ class Contents(unittest.TestCase):
             {"source": lens("astra"), "surface": {"type": "thread", "key": "mine"}},
             {"source": lens("astra"), "surface": {"type": "annotation", "key": "noted"}},
             {"source": lens("kimi"), "surface": {"type": "thread", "key": "theirs"}},
-            {"source": {"kind": "human", "lens": None}, "surface": {"type": "thread", "key": "person's"}}]}}]
+            {"source": {"kind": "human", "lens": None}, "surface": {"type": "thread", "key": "person's"}},
+            {"source": {"kind": "human", "lens": "astra"}, "surface": {"type": "thread", "key": "adopted"}}]}}]
         self.assertEqual(self.contents([], {"none": self.place(by=None), "nowhere": self.place(None),
                                             "mine": self.place(), "noted": self.place(self.HEAD)}, read=own),
                          {self.HEAD: self.FINAL})
-        others = {"mine": self.place(), "theirs": self.place("%040x" % 1), "person's": self.place("%040x" % 2)}
+        others = {"mine": self.place(), "theirs": self.place("%040x" % 1), "person's": self.place("%040x" % 2),
+                  "adopted": self.place("%040x" % 3)}
         self.assertEqual(self.contents([], others, read=own, **self.BARE),
-                         {"%040x" % 1: None, "%040x" % 2: None})
+                         {"%040x" % 1: None, "%040x" % 2: None, "%040x" % 3: None})
 
     def test_a_commit_is_read_once(self):
         self.assertEqual(list(self.contents(self.reads(), {"t": self.place(), "u": self.place()})), [self.COMMIT])
+        own = [{"lens": "astra", "applied": {"findings": [
+            {"source": {"kind": "lens", "lens": "astra"}, "surface": {"type": "thread", "key": "t"}}]}}]
+        self.assertEqual(list(self.contents(self.reads(), {"t": self.place(), "u": self.place()}, read=own)), [self.COMMIT])
 
     def test_no_base_gives_none(self):
         got = self.contents([], {"t": self.place(), "u": self.place(self.HEAD)}, **self.BARE)
@@ -13251,7 +13257,9 @@ class Contents(unittest.TestCase):
     def test_300_files_is_none_unasked(self):
         row = self.ROWS[0]
         many = [dict(row, filename="p89/f%03d.md" % n) for n in range(300)]
-        self.assertEqual(self.contents(self.reads(files=many)[:1]), {self.COMMIT: None})
+        self.assertEqual(self.contents(self.reads(files=many)[:1] * 2), {self.COMMIT: None})
+        with self.assertRaises(github.Unanswered):     # moved between its two reads
+            self.contents(self.reads(files=many)[:1] + self.reads(files=many[1:] + [dict(row, filename="p89/g.md")])[:1])
         found = self.reads(self.COMMIT, many[1:], {}, {})     # at odds twice
         self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
 
@@ -13278,6 +13286,11 @@ class Contents(unittest.TestCase):
         with self.assertRaises(github.Unanswered) as raised:
             self.contents(self.reads(self.COMMIT, None, {"status": 404, "body": None}))
         self.assertIs(type(raised.exception), github.Unanswered)
+        rows = copy.deepcopy(self.ROWS)
+        rows[0]["additions"] += 1
+        with self.assertRaises(github.Unanswered) as raised:     # at odds, then not found on its second read
+            self.contents(self.reads(self.COMMIT, rows, {}, {"status": 404, "body": None}))
+        self.assertIs(type(raised.exception), github.Unanswered)
 
     def test_at_odds_twice_or_binary_is_none(self):
         rows = copy.deepcopy(self.ROWS)
@@ -13293,7 +13306,7 @@ class Contents(unittest.TestCase):
         blobbed = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)]
         for files, settled in ((blobbed, True), (None, False)):
             found = self.reads(self.COMMIT, files, binary, binary)
-            found = found[:2] + found[:1] + found[2:] + found[:1] + found[:1]
+            found = found + found[:1]
             if settled:
                 self.assertEqual(self.contents(found), {self.COMMIT: None})
             else:
@@ -13301,15 +13314,46 @@ class Contents(unittest.TestCase):
                     self.contents(found)
         named = blobbed + [{"filename": "p102/c.png", "status": "added", "additions": 0, "deletions": 0, "sha": "f" * 40}]
         found = self.reads(self.COMMIT, named, {"body": binary["body"]})
-        self.assertEqual(self.contents(found[:2] + found[:1] + found[:1]), {self.COMMIT: None})
+        self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
         unblobbed = blobbed + [{"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0}]
         found = self.reads(self.COMMIT, unblobbed, {"body": binary["body"]})     # no blob
         with self.assertRaises(github.Unanswered):
-            self.contents(found[:2] + found[:1] + found[:1])
+            self.contents(found + found[:1])
+
+    def test_the_blobs_are_the_one_compare_read(self):
+        binary = {"body": self.DIFF + EndedOn.BINARY}
+        whole = "7baa604" + "0" * 33
+        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)] \
+            + [{"filename": "p102/b.png", "status": "added", "additions": 0, "deletions": 0, "sha": whole}]
+        shaped = {"head": {"sha": self.COMMIT}, "base": {"repo": {"full_name": canary()}}, "changed_files": 3,
+                  "additions": 3, "deletions": 2}
+        listed, shown = self.reads(self.COMMIT, rows, binary)     # as `pull.diff` reads them on its own
+        read = pull.diff(github.Replay([shown, listed]), shaped, self.AGAINST, strict=True)
+        self.assertTrue(read["complete"] and not read["uncut"])
+        self.assertEqual(self.contents(self.reads(self.COMMIT, rows, binary)[:2]), {self.COMMIT: read["content_id"]})
+        moved = {"body": self.DIFF + "diff --git a/p102/a.png b/p102/b.png\nsimilarity index 50%\nrename from p102/a.png\n"
+                 "rename to p102/b.png\nindex 1234567..7baa604 100644\nBinary files a/p102/a.png and b/p102/b.png differ\n"}
+        renamed = rows[:2] + [dict(rows[2], status="renamed", previous_filename="p102/a.png")]
+        self.assertIsNotNone(self.contents(self.reads(self.COMMIT, renamed, moved)[:2])[self.COMMIT])     # by its old path
+        gone = [dict(row, status="removed", sha="0" * 40) for row in rows]     # no blob given: none read again
+        found = self.reads(self.COMMIT, gone, binary)
+        self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
+
+    def test_a_zero_blob_is_none_but_a_removed_rows(self):
+        binary = {"body": self.DIFF + EndedOn.BINARY}
+        rows = [dict(row, sha="%040x" % n) for n, row in enumerate(self.ROWS, 1)]
+        for status, settled in (("removed", True), ("modified", False)):
+            zero = rows + [{"filename": "p102/b.png", "status": status, "additions": 0, "deletions": 0, "sha": "0" * 40}]
+            found = self.reads(self.COMMIT, zero, binary)
+            if settled:
+                self.assertEqual(self.contents(found + found[:1]), {self.COMMIT: None})
+            else:
+                with self.assertRaises(github.Unanswered):
+                    self.contents(found + found[:1])
 
     def test_a_bad_compare_or_end_skips(self):
         row = self.ROWS[0]
-        for files in ("p89/a.md", 5, [row, dict(row, additions=None)], [row, dict(row, deletions=-1)],
+        for files in ("p89/a.md", 5, [row, dict(row, additions=None)], [dict(row, deletions=3), dict(row, filename="p89/z.md", deletions=-1)],
                       [dict(row, additions=True)], [dict(row, filename=None)], [dict(row, filename="")], [row, "p89/b.md"], [row, row]):
             asked = github.Replay(self.reads(files=files))
             with self.assertRaises(github.Unanswered, msg=files):
@@ -13338,6 +13382,8 @@ class Contents(unittest.TestCase):
                                 {"t%d" % n: self.place("%040x" % n) for n in (1, 2)})
             self.assertTrue(len(got) == 2 and None not in got.values())
             self.assertIsNone(self.contents([], {"t%d" % n: self.place("%040x" % n) for n in (1, 2, 3)}))
+            self.assertIsNone(self.contents([], {"h": self.place(self.HEAD), "t1": self.place("%040x" % 1),
+                                                 "t2": self.place("%040x" % 2)}))     # the head among them
         many = {"t%d" % n: self.place("%040x" % n) for n in range(101)}
         self.assertEqual(len(self.contents([], dict(list(many.items())[:-1]), **self.BARE)), 100)
         self.assertEqual(len(self.contents([], dict(list(many.items())[:-1], twice=self.place("%040x" % 0)), **self.BARE)),

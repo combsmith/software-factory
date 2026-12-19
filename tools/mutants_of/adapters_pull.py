@@ -43,7 +43,7 @@ MUTANTS = [
     ("a binary file's index line is kept whatever the files say", 'adapters/pull.py',
      '        else:\n            header = _binary(header, blobs)\n', '', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("the content id is hashed with no binary file's blob id", 'adapters/pull.py',
-     '    text = canonical(text, blobs(transport, path, text, strict))\n', '    text = canonical(text)\n', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
+     '    text = canonical(text, blobs(transport, path, text, strict) if rows is None else rows)\n', '    text = canonical(text)\n', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("the bytes a Run is given keep a binary file's index line as GitHub sent it", 'adapters/pull.py',
      'return raw(canonical(text, blobs(transport, path, text)))', 'return raw(canonical(text))', ('tests.test_adapters.Diff.test_a_binary_files_change_is_bound_to_its_full_blob_id',)),
     ("a binary file's head is written whole from a blob it does not begin", 'adapters/pull.py',
@@ -133,7 +133,7 @@ MUTANTS = [
      '    return files, added, deleted\n', ('tests.test_adapters',)),
     # GitHub's index lines of one compare, 8 characters long at one read and 9 at the next, are one content (2026-11-19).
     ('the content id is hashed from the index lines as GitHub sent them', 'adapters/pull.py',
-     '    text = canonical(text, blobs(transport, path, text, strict))\n    whole', '    whole', INDEX_ONE),
+     '    text = canonical(text, blobs(transport, path, text, strict) if rows is None else rows)\n    whole', '    whole', INDEX_ONE),
     ('the bytes a Run is given keep the index lines as GitHub sent them', 'adapters/pull.py',
      '    return raw(canonical(text, blobs(transport, path, text)))\n', '    return raw(text)\n', INDEX_ONE),
     ('an old blob id is cut to 8 characters', 'adapters/pull.py',

@@ -321,7 +321,7 @@ def _compare(pull: dict, base_head: str) -> str:
     return "/repos/%s/compare/%s...%s" % (pull["base"]["repo"]["full_name"], base_head, head)
 
 
-def diff(transport, pull: dict, base_head: str, strict: bool = False) -> dict:
+def diff(transport, pull: dict, base_head: str, strict: bool = False, rows=None) -> dict:
     """`diff`, `content_id` and `complete.diff`, from the diff of the head commit against its merge base with the base
     branch's head, `GET /repos/{repo}/compare/{base_head}...{head}`, pinned to the head of the pull request's first read
     (issue 284). P-29 shows those bytes equal the pull request's own diff (`trials/P-29.base.json`), so the content id is
@@ -353,7 +353,8 @@ def diff(transport, pull: dict, base_head: str, strict: bool = False) -> dict:
     text = _ok(answer, "the diff")
     if not isinstance(text, str):
         raise Unanswered("the diff is not text")
-    text = canonical(text, blobs(transport, path, text, strict))
+    # `rows`, where given, are the caller's `blobs`, of the compare it read (issue 2195).
+    text = canonical(text, blobs(transport, path, text, strict) if rows is None else rows)
     whole = _counts(text) == (files, added, deleted)
     uncut = {"uncut": _uncut(text)} if strict else {}
     # Counted as harness/task.py counts the Task's diff, numbered (decision 0137) and escaped as JSON, so the Kernel's
