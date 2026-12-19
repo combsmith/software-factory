@@ -39,8 +39,11 @@ def handed(document: dict, now: str) -> tuple:
     dates = whole + [skip["date"] for skip in document["skipped"]]
     if len(set(dates)) != len(dates):
         raise Refused("outcome-handoff: a date is given twice")
-    for date in dates:
-        days.path(stage, date)      # refuses what is no date
+    try:
+        for date in dates:
+            days.path(stage, date)
+    except Refused:
+        raise Refused("outcome-handoff: a date is no date") from None
     if any(days.due(stage, made, date, date) != [date] for date in whole):
         raise Refused("outcome-handoff: a date not due at its moment")
     later = seconds(now, made)
