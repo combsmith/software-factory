@@ -34,7 +34,11 @@ FOUND = {"severity": "major", "category": "functional", "criterion": "PR-3", "fi
 
 
 def config() -> dict:
-    return json.loads((ROOT / "config" / "harness.json").read_text())
+    """The live configuration, its two readers in one host family's lane, as these tests were written for: the live
+    file asks kimi on Bedrock (issue 2285), and the tests that take a family apart move a reader there themselves."""
+    harness = json.loads((ROOT / "config" / "harness.json").read_text())
+    harness["readers"]["kimi"]["host"] = harness["readers"]["astra"]["host"]
+    return harness
 
 
 def said(*findings) -> str:
@@ -130,6 +134,16 @@ def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=N
         os.symlink(base / ("elsewhere-" + name), task / name)
 
 
+ONE_LANE = None     # a Release of `config()`'s, set before the tests, for the step asked at no `root` of its own
+
+
+def setUpModule() -> None:
+    global ONE_LANE
+    where = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(where.cleanup)
+    ONE_LANE = release_of(pathlib.Path(where.name), lambda changed: None)
+
+
 def release_of(base: pathlib.Path, readers) -> pathlib.Path:
     """A Release's files as the step reads them, with its configuration changed by `readers`."""
     root = base / "release"
@@ -162,7 +176,7 @@ def advised(answers, env=None, first: bool = False, readers=None, mid: bool = Fa
             attempt = {name: said for name, said in (KEYED if env is None else env).items() if name == ATTEMPT}
             unasked.job([NAME, "advice"], attempt, base=base, release=lambda: "factory/v0.3.1")
             stand_in.before = cost_in(base)
-        root = ROOT if readers is None else release_of(base, readers)
+        root = release_of(base, readers or (lambda changed: None))
         written = advise.job("task", "advice", KEYED if env is None else env, root=root, base=base, transport=stand_in,
                              clock=clock, sleep=clock.sleep, **({} if noise is None else {"noise": noise}),
                              **({} if apart is None else {"apart": apart}))
@@ -338,7 +352,7 @@ class Advise(unittest.TestCase):
 
     def test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling(self):
         astra, kimi = (advise.worst_of(config()["readers"][lens]) for lens in ("astra", "kimi"))
-        self.assertEqual((astra, kimi), (4.78, 1.173))      # each prompt's bound at a token a byte, and its output cap
+        self.assertEqual((astra, kimi), (4.78, 2.04))      # each prompt's bound at a token a byte, and its output cap
 
         def ceiling(figure, order=("coderabbit", "astra", "kimi")):
             def changed(harness: dict) -> None:
@@ -350,9 +364,9 @@ class Advise(unittest.TestCase):
             return changed
         refused = ("incomplete", "budget", 0, 0)
         # Both together exactly at the ceiling are asked; a millionth under it, the second is refused and never counted.
-        results, azure_, _ = advised([response(), completion()], readers=ceiling(5.953), mid=True)
+        results, azure_, _ = advised([response(), completion()], readers=ceiling(6.82), mid=True)
         self.assertEqual(codes(results), BOTH)
-        results, azure_, _ = advised([response()], readers=ceiling(5.952999), mid=True)
+        results, azure_, _ = advised([response()], readers=ceiling(6.819999), mid=True)
         self.assertEqual((codes(results)["astra"][0], codes(results)["kimi"]), ("completed", refused))
         self.assertEqual(([sent["act"] for sent in azure_.sent], [seen["asks"] for seen in azure_.seen]), (["create"], [2]))
         self.assertEqual(spent(azure_), (1, results["astra"]["usage"]["cost_usd"]))
@@ -370,7 +384,7 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response()], readers=keyless)
         self.assertEqual((codes(results)["kimi"], codes(results)["astra"][0]), (("failed", "no_key", 0, 0), "completed"))
         def first_keyless(harness: dict) -> None:
-            ceiling(1.173)(harness)
+            ceiling(2.04)(harness)
             harness["readers"]["astra"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
         results, _, _ = advised([completion()], readers=first_keyless)
         self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
@@ -554,7 +568,7 @@ class Advise(unittest.TestCase):
             folder(base)
             os.link(base / "task" / "diff", base / "elsewhere")
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual(stand_in.sent, [])
         # Nor one at the Run's name, its record or its facts: the step stops, and makes nothing before the facts.
         for name in ("run", "record.json", "facts.json"):
@@ -563,7 +577,7 @@ class Advise(unittest.TestCase):
                 folder(base, linked=(name,))
                 stand_in = Azure([response(), completion()])
                 with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in)
                 self.assertEqual(stand_in.made, [], name)
                 self.assertEqual(os.path.exists(base / "advice"), name == "facts.json", name)
         # Nor a record past its bound, though its first bytes hold the whole record; one of its bound is read.
@@ -577,9 +591,9 @@ class Advise(unittest.TestCase):
                 with mock.patch.object(advise, "JSON_MOST", len(held) + 10):
                     if past:
                         with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                            advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                            advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in)
                     else:
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                        advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
                 self.assertEqual(len(stand_in.sent), 0 if past else 2, past)
         # Nor one past 64 bytes, though it strips to a Run's name; 64 bytes are read (`folder` adds a newline).
         for run, stops in ((RUN.ljust(63), False), (RUN.ljust(64), True)):
@@ -589,9 +603,9 @@ class Advise(unittest.TestCase):
                 stand_in = Azure([response(), completion()])
                 if stops:
                     with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                        advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in)
                 else:
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                    advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 self.assertEqual(len(stand_in.sent) > 0, not stops, run)
         # A diff or rules past every reader's bound is refused having read one byte past the largest, never the whole.
         real, read = advise.bytes_in, []
@@ -817,7 +831,7 @@ class Advise(unittest.TestCase):
                     raise OSError("disk full")
             stand_in, clock = Azure([response(), completion()]), Clock()
             with mock.patch.object(steps, "write", swapped):
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual([lens for lens, _ in written], ["kimi"])
             self.assertEqual(os.listdir(base / "sibling"), ["advice.astra.json"])
             self.assertEqual((base / "sibling" / "advice.astra.json").read_text(), "{}")
@@ -998,13 +1012,13 @@ class Advise(unittest.TestCase):
             # A step stopped from outside while a reader is asked has counted the ask, at a cost not known.
             folder(base)
             with self.assertRaises(KeyboardInterrupt):
-                advise.job("task", "advice", KEYED, base=base, transport=Azure([KeyboardInterrupt()]))
+                advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=Azure([KeyboardInterrupt()]))
             self.assertEqual(spent(cost_in(base)), (1, None))
             # And one stopped at a rate limit's second ask has counted both.
             shutil.rmtree(base / "advice")
             clock = Clock()
             with self.assertRaises(KeyboardInterrupt):
-                advise.job("task", "advice", KEYED, base=base, transport=Azure([LIMITED, KeyboardInterrupt()]), clock=clock,
+                advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=Azure([LIMITED, KeyboardInterrupt()]), clock=clock,
                            sleep=clock.sleep)
             self.assertEqual(spent(cost_in(base)), (2, None))
         with tempfile.TemporaryDirectory() as where:
@@ -1012,13 +1026,13 @@ class Advise(unittest.TestCase):
             # A Run whose id is none is not named: nothing is made for it.
             folder(base, run="a run")
             with self.assertRaisesRegex(steps.Stop, "^run_unnamed$"):
-                advise.job("task", "advice", FIRST, base=base)
+                advise.job("task", "advice", FIRST, root=ONE_LANE, base=base)
             self.assertEqual(os.listdir(base), ["task"])
             # A Run that is named and whose facts cannot be read asked nobody, and says so.
             (base / "task" / "run").write_text(RUN + "\n")
             (base / "task" / "facts.json").unlink()
             with self.assertRaises(steps.Stop):
-                advise.job("task", "advice", FIRST, base=base)
+                advise.job("task", "advice", FIRST, root=ONE_LANE, base=base)
             self.assertEqual((os.listdir(base / "advice"), spent(cost_in(base))), (["advice-cost.json"], (0, 0)))
             # A folder there is taken only holding the first step's file alone, saying no ask and no cost: an earlier
             # start may have asked (the Factory Builder, 2026-12-02).
@@ -1051,7 +1065,7 @@ class Advise(unittest.TestCase):
                     (base / "advice" / "advice-cost.json.new").write_text("{}")
                 try:
                     with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                        advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 finally:
                     for made in held:
                         os.close(made)
@@ -1061,16 +1075,16 @@ class Advise(unittest.TestCase):
             (base / "beyond" / "advice" / "advice-cost.json").write_text(json.dumps(zero))
             os.symlink(base / "beyond", base / "through")
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                advise.job("task", "through/advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                advise.job("task", "through/advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is a new one made through a link above it
-                advise.job("task", "through/new", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                advise.job("task", "through/new", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertFalse(os.path.lexists(base / "beyond" / "new"))
             # One whose file says no ask and no cost, in 4096 bytes, is taken, and the file is replaced whole: nothing is
             # left beside it.
             cost.write_text(json.dumps(zero).ljust(4096))
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
         # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
@@ -1250,7 +1264,7 @@ class Advise(unittest.TestCase):
             record = {"status": "completed", "advisory_attempt": azure_.cost["attempt"], "advisory_asks": azure_.cost["asks"],
                       "advisory_cost_usd": azure_.cost["cost_usd"]}
             self.assertEqual(advisory.counted(record, worst), (attempt - 1) * worst, said)
-            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), attempt * worst)
+            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), worst + (attempt - 1) * worst)
         # A re-run is a re-run's though the pass told it no; and with no first step's file it still writes its nought.
         results, azure_, _ = advised([], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"), ask=False)
         self.assertEqual((codes(results), azure_.cost, azure_.sent), (rerun, dict(nought, attempt=2), []))
@@ -1270,7 +1284,7 @@ class Advise(unittest.TestCase):
                 folder(base)
                 stand_in = Azure([response(), completion()])
                 with self.assertRaisesRegex(steps.Stop, "^attempt_unreadable$"):
-                    advise.job("task", "advice", env, base=base, transport=stand_in)
+                    advise.job("task", "advice", env, root=ONE_LANE, base=base, transport=stand_in)
                 self.assertEqual((os.listdir(base), stand_in.made), (["task"], []), env)
 
     def test_an_ask_is_counted_as_it_is_sent_and_never_as_configured(self):
@@ -1287,7 +1301,7 @@ class Advise(unittest.TestCase):
             clock = Clock()
             stand_in = Once([response(), completion()], lambda: stand_in.seen.append(cost_in(base)))
             stand_in.seen = []
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             kimi = json.loads((base / "advice" / "advice.kimi.json").read_text())
             astra = json.loads((base / "advice" / "advice.astra.json").read_text())
             self.assertEqual([seen["asks"] for seen in stand_in.seen], [4])     # the most it set out to send
@@ -1333,7 +1347,7 @@ class Advise(unittest.TestCase):
                 folder(base)
                 planted, once = base / "advice" / ("advice.astra." + kind), []  # put there once the step took its folder
                 stand_in, clock = Azure([response(), completion()], lambda: once or once.append(planted.write_text("{}"))), Clock()
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
                 self.assertEqual(([lens for lens, _ in written], len(stand_in.sent)), (["kimi"], 2))
                 self.assertEqual(sorted(name for name in os.listdir(base / "advice") if name.startswith("advice.astra")),
                                  [planted.name])
@@ -1352,7 +1366,7 @@ class Advise(unittest.TestCase):
             folder(base)
             stand_in, clock = Azure([response(), completion()]), Clock()
             with mock.patch.object(steps, "write", full):
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual(([lens for lens, _ in written], cost_in(base)["asks"]), (["kimi"], 2))
             self.assertEqual([name for name in os.listdir(base / "advice") if name.startswith("advice.astra")], [])
 
@@ -1391,11 +1405,11 @@ class Advise(unittest.TestCase):
                 make()
                 for out in ("advice", "advice/"):       # a link is not taken, whether OUT ends in a slash or not
                     with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                        advise.job("task", out, FIRST, base=base)
+                        advise.job("task", out, FIRST, root=ONE_LANE, base=base)
                 self.assertEqual(os.listdir(base / "there"), ["advice-cost.json"])
                 (base / "advice").unlink()
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is one made by a name not plain
-                advise.job("task", "advice/", FIRST, base=base)
+                advise.job("task", "advice/", FIRST, root=ONE_LANE, base=base)
             self.assertFalse(os.path.lexists(base / "advice"))
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
             # nor the task's own folder; and nothing is asked.
@@ -1408,10 +1422,10 @@ class Advise(unittest.TestCase):
                 (base / "advice" / "x").rmdir()
                 plant()
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    advise.job("task", "advice", KEYED, root=ONE_LANE, base=base, transport=stand_in)
                 shutil.rmtree(base / "advice")
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                advise.job("task", "task", KEYED, base=base, transport=stand_in)
+                advise.job("task", "task", KEYED, root=ONE_LANE, base=base, transport=stand_in)
             self.assertEqual(stand_in.made, [])
 
     def test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after(self):  # issue 1846
@@ -1588,7 +1602,7 @@ class Advise(unittest.TestCase):
                 with contextlib.ExitStack() as stack:
                     if stops:
                         stack.enter_context(self.assertRaises(stops))
-                    advise.job("task", "advice", dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)), base=base,
+                    advise.job("task", "advice", dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)), root=ONE_LANE, base=base,
                                transport=stand_in, clock=clock, sleep=clock.sleep)     # as in a workflow
                 worst = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": cost_in(base)["release"],
                          "asks": 4, "cost_usd": None}
@@ -1605,7 +1619,7 @@ class Advise(unittest.TestCase):
             folder(base)
             stand_in = Azure([response(), completion()])
             with self.assertRaises(OSError):
-                advise.job("task", "advice", dict(KEYED, GITHUB_OUTPUT=where), base=base, transport=stand_in,
+                advise.job("task", "advice", dict(KEYED, GITHUB_OUTPUT=where), root=ONE_LANE, base=base, transport=stand_in,
                            clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))     # nor is the file written
         for env in (dict(KEYED, GITHUB_ACTIONS="true"), dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT="")):
@@ -1613,7 +1627,7 @@ class Advise(unittest.TestCase):
                 base, stand_in = pathlib.Path(where), Azure([response(), completion()])
                 folder(base)
                 with self.assertRaises(OSError):
-                    advise.job("task", "advice", env, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                    advise.job("task", "advice", env, root=ONE_LANE, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))
 
 
