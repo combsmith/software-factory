@@ -40,7 +40,7 @@ BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins_
 FOLLOWED = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
 FIXTURES = frozenset(("setUpModule", "tearDownModule", "load_tests", "__getattr__", "__dir__"))   # PEP 562 too
 LOADS = "<loads by name>"
-READS = ("rev-parse", "merge-base", "diff")
+READS = ("rev-parse", "merge-base", "diff", "cat-file")
 SHA = re.compile(r"[0-9a-f]{40}")
 SECONDS = 60
 
@@ -335,8 +335,8 @@ def changed(environ, root: pathlib.Path, run=git) -> tuple:
 
 
 def lines(environ, root: pathlib.Path, run=git) -> tuple:
-    """({path: the head's lines the merge group's change touches}, or None; a code for why not), read from the same base
-    and head as `changed`, with tools/reach_run.py's flags."""
+    """(({path: the head's lines the merge group's change touches}, {path: the base's lines it removes}), or None; a code
+    for why not), read from the same base and head as `changed`, with tools/reach_run.py's flags."""
     shas, why = _shas(environ)
     if shas is None:
         return None, why
@@ -344,7 +344,21 @@ def lines(environ, root: pathlib.Path, run=git) -> tuple:
                        "-U0", "--no-textconv", "--end-of-options", *shas)
     if status:
         return None, "hunks_unreadable"
-    return hunks.touched(said), "read"
+    return (hunks.touched(said), hunks.removed(said)), "read"
+
+
+def _spared(root: pathlib.Path, path: str, read: tuple, base: str, run) -> frozenset:
+    """The classes of the test module at `path` a change spares on both its sides: the head's at the lines it touches,
+    and the base's at the lines it removes, as git gives the base (issue 2246)."""
+    edited, gone = read
+    if "\0" in path or not SHA.fullmatch(base):
+        return frozenset()      # each failure runs more mutants, never fewer: no read of a path or sha git did not give
+    spared = spares((root / path).read_bytes().decode("utf-8"), path, edited.get(path, set()))
+    if spared and gone.get(path):
+        status, said = run(root, "cat-file", "blob", "%s:%s" % (base, path))
+        # A base git cannot give is none; one not UTF-8 holds a surrogate, which spares cannot parse: each is whole.
+        spared &= spares(said, path, gone[path]) if not status else frozenset()
+    return spared
 
 
 def graph(root: pathlib.Path) -> dict:
@@ -363,13 +377,12 @@ def selection(environ, root: pathlib.Path, groups: list, run=git) -> tuple:
     paths, why = changed(environ, root, run)
     if paths is None:
         return None, why
-    edited, why = lines(environ, root, run)
-    if edited is None:
+    read, why = lines(environ, root, run)
+    if read is None:
         return None, why
     try:
         tree = graph(root)
-        return chosen(paths, groups, tree, {path: spares((root / path).read_bytes().decode("utf-8"), path,
-                                                         edited.get(path, set())) for path in paths
+        return chosen(paths, groups, tree, {path: _spared(root, path, read, _shas(environ)[0][0], run) for path in paths
                                             if _test_module(path) and path in tree})
     except (SyntaxError, OSError, UnicodeDecodeError) as err:
         return None, "tree_unreadable:" + type(err).__name__

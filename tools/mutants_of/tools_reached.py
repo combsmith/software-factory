@@ -27,6 +27,7 @@ NARROWED = ("tests.test_tools.MutantSelection."
 WHOLE = ("tests.test_tools.MutantSelection."
          "test_a_test_module_is_reached_whole_where_a_line_is_outside_its_classes_or_a_class_holds_a_global",)
 LINES = ("tests.test_tools.MutantSelection.test_the_lines_are_read_from_the_merge_group_and_a_fault_runs_every_mutant",)
+BASED = ("tests.test_tools.MutantSelection.test_a_construct_removed_from_a_class_is_read_on_the_base_side",)
 
 TARGETS = ("tools/reached.py",)
 MUTANTS = [
@@ -334,8 +335,32 @@ MUTANTS = [
     ("a call's chain is not read to its name", "tools/reached.py",
      "    while isinstance(node, (ast.Attribute, ast.Subscript)):\n        node = node.value\n    return getattr(node, \"id\", None)\n",
      "    return getattr(node, \"id\", None)\n", WHOLE),
-    ("the lines git gives are not read", "tools/reached.py", "    return hunks.touched(said), \"read\"\n",
-     "    return {}, \"read\"\n", LINES),
+    ("the lines git gives are not read", "tools/reached.py", "    return (hunks.touched(said), hunks.removed(said)), \"read\"\n",
+     "    return ({}, hunks.removed(said)), \"read\"\n", LINES),
+    # Issue 2246: a construct removed from inside a class is read on the base side too.
+    ("the lines a change removes are not read", "tools/reached.py", "(hunks.touched(said), hunks.removed(said))",
+     "(hunks.touched(said), {})", BASED),
+    ("the base side of a removal is not read", "tools/reached.py", "    if spared and gone.get(path):\n",
+     "    if False:\n", BASED),
+    ("a base git cannot give is read as what it printed", "tools/reached.py",
+     "spares(said, path, gone[path]) if not status else frozenset()", "spares(said, path, gone[path])", BASED),
+    ("the base side adds the classes it spares", "tools/reached.py", "        spared &= spares(", "        spared |= spares(",
+     BASED),
+    ("a base sha not git's is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
+     '    if "\\0" in path:\n', BASED),
+    ("the base is read at the head's numbers", "tools/reached.py", "spares(said, path, gone[path])",
+     "spares(said, path, edited[path])", BASED),
+    ("the base's lines are the head's", "tools/reached.py", "(hunks.touched(said), hunks.removed(said))",
+     "(hunks.touched(said), hunks.touched(said))", BASED),
+    ("a hunk that only adds reads the base", "tools/reached.py", "    if spared and gone.get(path):\n",
+     "    if spared and path in gone:\n", BASED),
+    ("cat-file is not a read", "tools/reached.py", 'READS = ("rev-parse", "merge-base", "diff", "cat-file")',
+     'READS = ("rev-parse", "merge-base", "diff")', READ),
+    ("a base sha with more after it is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
+     '    if "\\0" in path or not SHA.match(base):\n', BASED),
+    ("a path with a NUL is read", "tools/reached.py", '    if "\\0" in path or not SHA.fullmatch(base):\n',
+     "    if not SHA.fullmatch(base):\n", BASED),
+    ("the base is read at the head", "tools/reached.py", '"%s:%s" % (base, path)', '"HEAD:%s" % (path,)', BASED),
     ("a diff of lines git could not give is read as no line", "tools/reached.py",
      '    if status:\n        return None, "hunks_unreadable"\n', '    if False:\n        return None, "hunks_unreadable"\n',
      LINES),
