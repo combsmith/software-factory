@@ -574,8 +574,8 @@ def case_fault(case: dict):
 def assess(found: dict, why: dict, place: pathlib.Path, review, causes: dict = None, alternates: set = None,
            surplus: dict = None, usages: dict = None, results: dict = None) -> dict:
     """`{id: (verdict, reasons)}` for every case the set names: one not fetched is `unreadable` by its fetch's code;
-    the facts of each are filled as `current_facts` says, for all that reads the case after; one whose facts are still no
-    `facts/1` is `unreadable`, `facts_not_current`; one that is no `eval-case/1` of this set's Role and Intent is
+    each one's facts are filled as `current_facts` says, for all that reads it after; one whose facts are not its
+    Intent's kind is `unreadable`, `facts_not_current`; one that is no `eval-case/1` of this set's Role and Intent is
     `unreadable`, `not_this_set`; one `case_fault` finds a fault in is `unreadable` by that code; one whose expected Finding
     is off its rubric is `unreadable`, `answer_off_rubric`; every other is given to `review`, which returns its `result/1`,
     and scored against the case by `tools/eval_result.py`. What `cause_of` and `seen_of` say of a case unanswered, or
@@ -603,8 +603,8 @@ def assess(found: dict, why: dict, place: pathlib.Path, review, causes: dict = N
         except (OSError, ValueError, RecursionError, Stop):
             assessed[entry["id"]] = ("unreadable", ["schema"])
             continue
-        # A pull request's facts are filled as the set predates them; an opening's are an issue's, `issue-facts/1`, as they
-        # are, the kind `harness/task.from_admission` holds them to. The Intent picks the kind, as the schema's does (2253).
+        # A pull request's facts are filled as the set predates them; an opening's, `issue-facts/1` by its Intent as in the
+        # schema, are as they are, the kind `harness/task.from_admission` holds them to (issue 2253).
         if isinstance(case, dict) and "facts" in case:
             kind = "issue-facts" if case.get("intent") == "open-pull-request" else "facts"
             case = dict(case, facts=current_facts(case["facts"]) if kind == "facts" else case["facts"])
