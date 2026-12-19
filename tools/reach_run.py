@@ -218,6 +218,15 @@ def _names(tree, names: tuple) -> bool:
     return tree is not None and any(value in names for node in ast.walk(tree) for _, value in ast.iter_fields(node))
 
 
+def _rebinds(tree) -> set:
+    """The names a statement at the top of `tree` binds as a def, a class or an assignment's own target, not an
+    attribute or an item: an import rebound so may be a TestCase (issue 2227)."""
+    return {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))} | {
+        inner.id for node in tree.body if isinstance(node, (ast.Assign, ast.AnnAssign))
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        for inner in ast.walk(target) if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Store)}
+
+
 def _stored(parsed: dict) -> set:
     """The names any module of `parsed` sets as an attribute: one may make a module of the tree something else where
     a class takes it as a base."""
@@ -231,7 +240,7 @@ def _cases(parsed: dict) -> tuple:
     classes = {(rel, node.name): node for rel, tree in parsed.items() for node in tree.body
                if isinstance(node, ast.ClassDef)}
     paths = {module_of(rel): rel for rel in parsed}
-    known, read, found, held = {}, {}, {}, {}
+    known, read, found, held, tops = {}, {}, {}, {}, {}
     late = {}    # what _stored() finds, read at the first base that needs it
     under = {p for module in paths for p in _prefixes(module)}    # the tree's modules and their packages
 
@@ -252,6 +261,9 @@ def _cases(parsed: dict) -> tuple:
             first, _, rest = chain.partition(".")
             if first not in bound:    # a name bound some other way, or a call, may be a TestCase; object is not
                 found[key].append("" if chain == "object" else (None, chain))
+                continue
+            if first in (tops[rel] if rel in tops else tops.setdefault(rel, _rebinds(parsed[rel]))):
+                found[key].append((None, chain))
                 continue
             # A name bound in two scopes may be either module: each is a base, so the class is a case if one is. Past
             # BINDINGS, it is unknown but for at most BINDINGS modules of the tree, or ANY.
