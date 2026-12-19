@@ -27,6 +27,8 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
                  "test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted",)
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
+ADVISE_FALLBACK = ("tests.test_advise.Advise.test_a_fallback_is_asked_only_where_its_first_reader_was_not_reached_in_time",)
+ADVISE_FALLBACK_WAIT = ("tests.test_advise.Advise.test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends",)
 ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
 ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own",)
 ADVISE_CLOSES = ("tests.test_advise.Advise.test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after",)
@@ -665,4 +667,50 @@ MUTANTS = [
     ("the step writes the cost file before it hands the cost on", 'harness/advise.py',
      '        hand_cost(env, cost)\n        replace(made, unasked.COST, cost)\n',
      '        replace(made, unasked.COST, cost)\n        hand_cost(env, cost)\n', ADVISE_HANDED),
+    # Record 2294: a fallback is asked only where its first was not reached in time, and waits for its Result.
+    ("a first that answered calls its fallback", 'harness/advise.py',
+     ' and (reason in ("transport", "timed_out") or (type(asks) is int and asks >= 2))\n',
+     ' and True\n', ADVISE_FALLBACK),
+    ("a first out of time does not call its fallback", 'harness/advise.py',
+     ' and (reason in ("transport", "timed_out") or', ' and (reason in ("transport",) or', ADVISE_FALLBACK),
+    ("a first rate limited at its first ask calls its fallback", 'harness/advise.py',
+     ' or (type(asks) is int and asks >= 2))\n', ' or (type(asks) is int and asks >= 1))\n', ADVISE_FALLBACK),
+    ("a first rate limited never calls its fallback", 'harness/advise.py',
+     ' or (type(asks) is int and asks >= 2))\n', ')\n', ADVISE_FALLBACK),
+    ("a fallback whose first is not to be asked is to be asked", 'harness/advise.py',
+     '        asking = [lens for lens in asking if lens not in uncalled]\n', '', ADVISE_FALLBACK),
+    ("a fallback whose first is not to be asked is asked", 'harness/advise.py',
+     '                if lens in uncalled or called is False:\n', '                if called is False:\n', ADVISE_FALLBACK),
+    ("a fallback is asked whatever its first's Result", 'harness/advise.py',
+     '                called = asked_for(lens, turn) if lens in asking and lens in fallback.values() else True\n',
+     '                called = True\n', ADVISE_FALLBACK),
+    ("a first's turn takes its fallback's share", 'harness/advise.py',
+     '                    later += [readers[fallback[first]] for first in members[n:] if fallback.get(first) in asking]\n',
+     '', ADVISE_FALLBACK),
+    ("a fallback does not wait for its first's Result", 'harness/advise.py',
+     '            if not done[first].wait(max(0.0, turn - clock())):\n', '            if not done[first].is_set():\n',
+     ADVISE_FALLBACK_WAIT),
+    ("a fallback whose first has no Result by its turn's end is asked", 'harness/advise.py',
+     '                elif called is None:\n', '                elif False:\n', ADVISE_FALLBACK_WAIT),
+    # Record 2304: only a first that bought nothing calls its fallback, and each turn before it leaves its share.
+    ("a fallback is called whatever its first bought", 'harness/advise.py',
+     '    return bought_nothing(sent) and (', '    return (', ADVISE_FALLBACK),
+    ("an ask that may have billed bought nothing", 'harness/advise.py',
+     ' == sent.count(UNREACHED) + sent.count(UNBILLED)\n', ' >= 0\n', ADVISE_FALLBACK),
+    ("an ask not reached is not marked so", 'harness/advise.py',
+     '                sent.append(UNREACHED)      #', '                pass      #', ADVISE_FALLBACK),
+    ("a read not reached is marked as an ask not reached", 'harness/advise.py',
+     '            if request["act"] in ("create", "chat"):\n                sent.append(UNREACHED)',
+     '            if True:\n                sent.append(UNREACHED)', ADVISE_FALLBACK),
+    ("a 429 that billed nothing is not marked so", 'harness/advise.py',
+     '            sent.append(UNBILLED)\n', '            pass\n', ADVISE_FALLBACK),
+    ("a 429 marked as billing nothing whether or not it billed", 'harness/advise.py',
+     '        if request["act"] in ("create", "chat") and unbilled(answer):\n',
+     '        if request["act"] in ("create", "chat") and answer.get("status") == 429:\n', ADVISE_FALLBACK),
+    ("only a first's own turn leaves its fallback's share", 'harness/advise.py',
+     ' for first in members[n:] if fallback.get(first) in asking]\n', ' for first in [lens] if fallback.get(first) in asking]\n',
+     ADVISE_FALLBACK),
+    ("a key the transport refuses unsent is a key", 'harness/advise.py',
+     '    if not secret.isascii() or any(not c.isprintable() or c == " " for c in secret):\n', '    if False:\n',
+     ADVISE_FALLBACK),
 ]
