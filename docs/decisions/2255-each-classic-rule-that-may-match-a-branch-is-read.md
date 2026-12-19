@@ -1,6 +1,6 @@
-# 0000. Each classic rule that may match a branch is read
+# 2255. Each classic rule that may match a branch is read
 
-Status: accepted. 2026-12-19, the Solution Architect. Issue 2233, "harness: hold the grant's read order and read requiresStatusChecks". Extends record 2231 and lifts the two limits it left to that issue. It narrows record 2231's second Boundary row: a missing work branch lets the grant stand only where no classic rule that may match it refuses. Extends decision 0239, which stands as it is.
+Status: accepted. 2026-12-19, the Solution Architect. Issue 2233. Extends record 2231, lifting its two limits, and narrows its second Boundary row: a missing work branch stands only where no classic rule that may match it refuses.
 
 ## Decision
 

@@ -231,7 +231,7 @@ MUTANTS = [
      'why = None if missing else', 'why = settings.PROTECTION_UNREADABLE if missing else', PATTERNED),
     ("a work branch not made yet has no classic checks", LOOP_PY, 'checks = found[0] if missing else checks',
      'checks = () if missing else checks', PATTERNED),
-    # Record 0000: each branch's classic patterns bring their required deployments, read after the base's protection.
+    # Record 2255: each branch's classic patterns bring their required deployments, read after the base's protection.
     ("a branch that is made takes its patterns' checks", LOOP_PY, 'found[0] if missing else checks', 'found[0]', GRANT),
     ("a classic rule's required deployments are not judged", LOOP_PY, ' + ((DEPLOYMENTS, (), (), ()),) * found[1]', '',
      GRANT),

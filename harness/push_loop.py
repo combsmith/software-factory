@@ -138,7 +138,7 @@ def granted(reader, repo, base, work, heads):
         why = why or grant.refusal(rules, scan, ACTIONS)
         if why is None:
             # Each classic pattern that may match a branch brings its required deployments, and a work branch not made
-            # yet its checks; a missing base is unread. The base's REST read comes first (records 2231, 0000).
+            # yet its checks; a missing base is unread. The base's REST read comes first (records 2231, 2255).
             checks, why = settings.protected_checks(reader, repo, branch)
             missing = why == settings.BRANCH_MISSING and branch == work
             why = None if missing else settings.PROTECTION_UNREADABLE if why == settings.BRANCH_MISSING else why

@@ -210,7 +210,7 @@ def _pinned(listed):
 
 def pattern_checks(transport, repo, branch) -> tuple:
     """`((checks, deploys), None)`: the required checks of the classic rules that may match `branch`, and whether one
-    requires deployments; else `(None, code)` (record 0000)."""
+    requires deployments; else `(None, code)` (record 2255)."""
     if not (_named(branch) and _askable(repo)):
         return None, PROTECTION_UNREADABLE
     owner, name = repo.split("/")

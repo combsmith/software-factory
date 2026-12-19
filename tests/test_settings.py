@@ -442,7 +442,7 @@ def rules(*nodes, more=False):
 
 
 class PatternChecks(unittest.TestCase):
-    """The checks and deployments of each classic rule whose pattern may match a branch (record 0000)."""
+    """The checks and deployments of each classic rule whose pattern may match a branch (record 2255)."""
 
     def test_each_pattern_that_may_match_the_branch_brings_its_checks(self):
         for body, checks in ((rules(), ()), (rules(("main", (("ci", 7),))), ()),

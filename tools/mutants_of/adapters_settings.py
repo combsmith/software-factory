@@ -325,7 +325,7 @@ MUTANTS = [
     ("a missing list of checks is read as none", 'adapters/settings.py',
      '(required.get("checks"), required.get("contexts"))', '(required.get("checks", []), required.get("contexts", []))',
      CLASSIC_READ),
-    # Record 0000: the checks and deployments of each classic rule whose pattern may match a branch.
+    # Record 2255: the checks and deployments of each classic rule whose pattern may match a branch.
     ("a pattern of a branch's characters is taken to match any branch", 'adapters/settings.py',
      'if pattern.lower() == branch.lower() or BRANCH.fullmatch(pattern) is None:', 'if True:', PATTERN),
     ("a pattern of more than a branch's characters is taken to match none", 'adapters/settings.py',

@@ -3185,7 +3185,7 @@ class PushLoop(unittest.TestCase):
             self.assertEqual(asked, reads[:None if code is None else 7])
 
     def test_the_bases_protection_is_read_before_any_pattern(self):
-        # GraphQL may answer no rules to a token without administration, which the base's REST read refuses (record 0000).
+        # GraphQL may answer no rules to a token without administration, which the base's REST read refuses (record 2255).
         from adapters import settings
         from harness import push_loop
         asked = []
