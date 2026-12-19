@@ -2933,7 +2933,7 @@ class Artifacts(unittest.TestCase):
             with self.subTest(name=name, want=want):
                 self.assertEqual(read(listing(name)), want)
 
-    def test_a_failed_runs_outcome_that_names_no_fault_is_read_as_none_written(self):  # decision 0049, issue 2237
+    def test_a_runs_outcome_that_names_no_fault_is_read_as_none_written(self):  # decision 0049, issue 2237
         # A Run whose act succeeded and whose next upload then failed concludes failure, though its outcome names no
         # fault: it ran and left no outcome, an attempt, never a read that is not whole and so defers every item.
         for reason in (None, "engine_failed"):
