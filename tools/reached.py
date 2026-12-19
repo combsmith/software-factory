@@ -38,7 +38,7 @@ LOADERS = ("importlib", "builtins", "pkgutil", "runpy", "imp", "zipimport", "pyd
 BY_NAME_ALONE = frozenset(("exec", "eval", "compile", "__import__", "__builtins__"))
 # Their tests' imports reach their mutants, since code outside them calls them (issue 1635).
 FOLLOWED = frozenset(("kernel/gate.py", "kernel/brakes.py", "kernel/coverage.py"))
-FIXTURES = frozenset(("setUpModule", "tearDownModule", "load_tests"))
+FIXTURES = frozenset(("setUpModule", "tearDownModule", "load_tests", "__getattr__", "__dir__"))   # PEP 562 too
 LOADS = "<loads by name>"
 READS = ("rev-parse", "merge-base", "diff")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -220,7 +220,14 @@ def spares(source: str, path: str, lines: set) -> frozenset:
     if names & FIXTURES:
         return frozenset()      # unittest runs a module's fixtures for every class in it
     bound = _bound(tree)
-    if any(_writes(sub, bound) for node in tree.body if getattr(node, "name", None) in names for sub in ast.walk(node)):
+    if "*" in bound:
+        return frozenset()      # a star import binds names no scan sees
+    reached = [node for node in tree.body if getattr(node, "name", None) in names]
+    if any(_writes(sub, bound) for node in reached for sub in ast.walk(node)):
+        return frozenset()
+    # A call on a module's name that runs on import, as a class body, a decorator, a base or a default does, changes
+    # what every class sees.
+    if any(isinstance(sub, ast.Call) and _root(sub.func) in bound for node in reached for sub in _eager(node)):
         return frozenset()
     return frozenset(node.name for node in classes) - names
 
@@ -237,6 +244,26 @@ def _bound(tree) -> set:
             elif isinstance(sub, ast.alias):
                 bound.add((sub.asname or sub.name).split(".")[0])
     return bound
+
+
+def _eager(node):
+    """`node` and each node in it that runs when its module is imported: all but the bodies of its defs and lambdas."""
+    yield node
+    if isinstance(node, ast.Lambda):
+        parts = [node.args]
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        parts = node.decorator_list + [node.args] + [node.returns] * (node.returns is not None)
+    else:
+        parts = list(ast.iter_child_nodes(node))
+    for part in parts:
+        yield from _eager(part)
+
+
+def _root(node):
+    """The name an attribute or item chain `node` starts at, or None; a call in the chain is read as its own."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return getattr(node, "id", None)
 
 
 def _writes(node, bound: set) -> bool:

@@ -19652,7 +19652,7 @@ class MutantSelection(unittest.TestCase):
     # 23-25 through helper, Global 28-30, Left 31-32 and Right 33-34 with no line between, Dotted 37-38.
     CLASSES = ("import sys\nimport unittest\n\n"
                "class Base(unittest.TestCase):\n    def test_one(self):\n        pass\n\n\n"
-               "@unittest.skip('x')\nclass Sub(Base):\n    pass\n\n\n"
+               "@unittest.expectedFailure\nclass Sub(Base):\n    pass\n\n\n"
                "def helper():\n    return Base\n\n\n"
                "class Apart(unittest.TestCase):\n    def test_two(self):\n        pass\n\n\n"
                "class Calls(unittest.TestCase):\n    def test_three(self):\n        helper()\n\n\n"
@@ -19715,6 +19715,17 @@ class MutantSelection(unittest.TestCase):
                           ("if True:\n    def f():\n        return A\n", "a def in an if"),
                           ("def f():\n    global X\n    return A\n", "a global in a def naming it"),
                           ("class S(A):\n    def g(self):\n        setattr(B, 'x', 1)\n", "a setattr"),
+                          ("class S(A):\n    def g(self):\n        delattr(B, 'x')\n", "a delattr"),
+                          ("from os import *\nclass S(A):\n    def g(self):\n        environ['X'] = '1'\n", "a star import"),
+                          ("import os.path\nclass S(A):\n    def g(self):\n        os.environ['X'] = '1'\n", "a dotted import"),
+                          ("def __getattr__(name):\n    return A\n", "a module's __getattr__"),
+                          ("def __dir__():\n    return [A]\n", "a module's __dir__"),
+                          ("SHARED = {}\nclass S(A):\n    SHARED.update(k=1)\n", "a call on a module's name in a class body"),
+                          ("SHARED = {}\nclass S(A):\n    SHARED.get('k').append(1)\n", "a call on a call's result"),
+                          ("REG = []\nclass S(A):\n    def g(self, x=REG.append(1)):\n        pass\n", "a call in a default"),
+                          ("REG = []\nclass S(A):\n    def g(self) -> REG.append(1):\n        pass\n", "a call in an annotation"),
+                          ("import unittest\nclass S(A):\n    @unittest.skipIf(False, 'x')\n    def g(self):\n        pass\n",
+                           "a decorator's call"),
                           ("class S(A):\n    def g(self):\n        B.x = 1\n", "a store to a class's attribute"),
                           ("class S(A):\n    def g(self):\n        del B.x\n", "a deletion of a class's attribute"),
                           ("import unittest\nclass S(A):\n    def g(self):\n        unittest.TestCase.x = 1\n",
@@ -19725,6 +19736,11 @@ class MutantSelection(unittest.TestCase):
                              frozenset(), why)
         self.assertEqual(reached.spares("class A:\n    def g(self, fake):\n        self.x = fake.y = 1\n\n\nclass B:\n    pass\n",
                                         "t.py", {2}), {"B"}, "a store to its own or a local name's attribute")
+        # A call in a method or a lambda runs when a test does: one mutating a module's name is not read (the record's Limits).
+        for head in ("SHARED = []\nclass S(A):\n    def g(self):\n        SHARED.append(1)\n",
+                     "SHARED = []\nclass S(A):\n    f = lambda self: SHARED.append(1)\n"):
+            self.assertEqual(reached.spares("class A:\n    pass\n\n\n" + head + "\n\nclass B:\n    pass\n", "t.py", {2}), {"B"},
+                             head)
         self.assertEqual(reached.spares("class A:\n    pass\n\n\ndef setUpModule():\n    A()\n\n\nclass B:\n    pass\n", "t.py",
                                         {2}), frozenset(), "a module's fixture runs for every class")
         self.assertEqual(reached.spares("class A:\n    pass\r# x\n\n\nclass B:\n    pass\n", "t.py", {2}), frozenset(),
