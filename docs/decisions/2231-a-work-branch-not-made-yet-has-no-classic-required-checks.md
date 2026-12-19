@@ -1,4 +1,4 @@
-# 0000. A work branch not made yet has no classic required checks
+# 2231. A work branch not made yet has no classic required checks
 
 Status: accepted. 2026-12-18, the Solution Architect; issue 1929. Extends decision 0239, which stands as it is.
 
