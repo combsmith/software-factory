@@ -454,9 +454,9 @@ def attempt(mutant: tuple, root: pathlib.Path, run, trees: Trees = None, alone: 
 
     A failure kills the mutant only once `confirm` shows it is the mutant's. One that is not runs the suite once more
     on the mutant: a pass is SURVIVED, and a second failure that is not the mutant's is FLAKY. However the runs end,
-    the file's own bytes are written back and read again before the copy is lent to another mutant. `alone`, as the
+    the file's bytes are written back and read again before the copy is lent to another mutant. `alone`, as the
     mutant run gives it, holds a mutant to the tests it names: a pass of them is an ERROR, NOT_KILLED, and the whole
-    suite never runs after them; tools/untested.py's edits run it after their tests, as a mutant naming none does.
+    suite never runs after them, nor after an edit's in tools/untested.py (decision 2298); a mutant naming none runs it.
     """
     if trees is None:
         with tempfile.TemporaryDirectory() as where:
