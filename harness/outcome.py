@@ -10,7 +10,7 @@ NAME is the Run's run-name, APPLIED the folder `harness.apply_step` wrote into, 
 outcome, when this Run's and Release's, is kept. The outcome `apply` recorded is kept when this Run's and Release's
 (`steps.release`); else, as when the step before failed or never ran, the Run ends `environment`, `apply_failed`. Where
 `apply` named no fault, a failed download makes it `environment`, `download_failed` (decision 2213), else a failed upload
-`upload_failed` (decision 2250). OUT holds `outcome.json` alone. An outcome naming a fault fails the step once written,
+`upload_failed` (decision 2251). OUT holds `outcome.json` alone. An outcome naming a fault fails the step once written,
 so the run concludes as it ended (`adapters/records.py` reads a failed Run's outcome alone)."""
 from __future__ import annotations
 

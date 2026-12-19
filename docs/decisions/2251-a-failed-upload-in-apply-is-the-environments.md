@@ -1,4 +1,4 @@
-# 2250. A failed upload in `apply` is the environment's
+# 2251. A failed upload in `apply` is the environment's
 
 Status: accepted. 2026-12-19, the Solution Architect; issue 2242. Amends the Outcome row and the fifth limit of `docs/decisions/2210-each-artifact-upload-in-a-run-has-a-minute-of-its-own.md`: a failed `applied` upload is no longer an attempt. Extends `docs/decisions/2213-a-failed-download-in-apply-is-the-environments.md` to `apply`'s two uploads before the outcome step.
 
