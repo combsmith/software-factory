@@ -2174,10 +2174,11 @@ class Job(unittest.TestCase):
 
     def go(self, res, refusing=False, write=None, mint_refuses=None, task=None, records=None, context=None,
            revoked=True, config=None, facts=None, change=RAW, held=None, work=None, head=HEAD):
-        calls = {"mint": [], "revoke": 0, "written": [], "diff": 0}
+        calls = {"mint": [], "revoke": 0, "written": [], "diff": 0, "read": 0}
         given = facts
 
         def read():
+            calls["read"] += 1
             facts = the_facts(state="closed") if refusing else given or the_facts()
             return (facts, head.pop(0) if isinstance(head, list) else head, runs() if records is None else records,
                     support.context(active_runs=1) if context is None else context, diff)
@@ -2224,7 +2225,19 @@ class Job(unittest.TestCase):
         # The commit apply read is kept where its read found the content admitted, written or refused.
         for over in ({}, {"refusing": True}, {"mint_refuses": "token_refused"}, {"head": [HEAD, "b" * 40]}):
             record, ended, calls = self.go(result(), **over)
-            self.assertEqual(record.get("head"), HEAD, over)     # the head of its one read, never a later one
+            self.assertEqual((record.get("head"), calls["read"]), (HEAD, 1), over)     # its one read's, never a later
+        record, ended, calls = self.go(result(), head="0123456789" * 4)     # a commit of digits alone
+        self.assertEqual(record.get("head"), "0123456789" * 4)
+        # Taken before any Effect: a write that changes the facts its read gave leaves the head kept.
+        facts = the_facts()
+
+        def moving(kind, req):
+            facts["content_id"] = "sha256:bbbb"
+            surfaces = {c["finding"]: "PRRT_kw7" for c in req.get("comments", ())}
+            return {"state": "applied", "key": "PRR_kwDOA7", "surfaces": surfaces}
+        record, ended, calls = self.go(result(), facts=facts, write=moving)
+        self.assertEqual((record.get("head"), facts["content_id"], len(calls["written"]) > 0),
+                         (HEAD, "sha256:bbbb", True))
         # None on content that moved, by the facts or by the diff's bytes, or unread; none from a head no full commit.
         moved = the_facts(state="closed", content_id="sha256:bbbb")   # refused as closed, before its content is told
         for over in ({"facts": the_facts(content_id="sha256:bbbb")}, {"facts": the_facts(content_id=None)},
@@ -2236,7 +2249,7 @@ class Job(unittest.TestCase):
         self.assertEqual(self.go(result(), change=b"")[1]["reason"], "content_moved")
         # A Result unread was never read again, and keeps none.
         record, ended, calls = self.go(None)
-        self.assertEqual((ended["reason"], "head" in record), ("result_unreadable", False))
+        self.assertEqual((ended["reason"], "head" in record, calls["read"]), ("result_unreadable", False, 0))
 
     def test_a_check_run_is_made_once_a_run_keyed_by_the_run(self):  # issues 1748, 1754
         # P-93 round 7: the list before the create held nothing, and the create was taken.

@@ -695,15 +695,15 @@ MUTANTS = [
     ('a record keeps no head read', 'harness/apply.py',
      'record = dict(record, head=kept)', 'record = dict(record)', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps a head with a character past a commit', 'harness/apply.py',
-     'HEAD.fullmatch(seen[1])', 'HEAD.match(seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+     'sending.SHA.fullmatch(seen[1])', 'sending.SHA.match(seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps a head of capitals', 'harness/apply.py',
-     'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-fA-F]{40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+     'sending.SHA.fullmatch(seen[1])', 're.fullmatch(r"[0-9a-fA-F]{40}", seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps a head one character short', 'harness/apply.py',
-     'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-f]{39,40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+     'sending.SHA.fullmatch(seen[1])', 're.fullmatch(r"[0-9a-f]{39,40}", seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps the head of a later read', 'harness/apply.py',
      'record = dict(record, head=kept)', 'record = dict(record, head=read()[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     ('a record keeps a head of letters past hex', 'harness/apply.py',
-     'HEAD = re.compile(r"[0-9a-f]{40}")', 'HEAD = re.compile(r"[0-9a-z]{40}")', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+     'sending.SHA.fullmatch(seen[1])', 're.fullmatch(r"[0-9a-z]{40}", seen[1])', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
     # Issue 2169: an opening's work is bound to the branch head its Run was admitted at, before any mint.
     ('work read at another head than the admitted one is dispatched', 'harness/apply.py',
      '    if "branch_head" in admit and work["branch_head"] != admit["branch_head"]:\n',
@@ -711,4 +711,18 @@ MUTANTS = [
     ("what a Result is held to leaves out the admitted branch head", 'harness/apply.py',
      '"findings": list(findings),\n            **({"branch_head": admit["branch_head"]} if "branch_head" in admit else {})}',
      '"findings": list(findings)}', ('tests.test_apply.Job.test_work_read_at_another_head_than_the_admitted_one_is_superseded_before_any_mint',)),
+    # Issue 2202: a head of digits alone, the head taken before any Effect, and the item read once.
+    ('a record keeps no head of digits alone', 'harness/apply.py',
+     'sending.SHA.fullmatch(seen[1]) else None', 'sending.SHA.fullmatch(seen[1]) and not seen[1].isdigit() else None', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a record keeps the head as its content stands after the Effects', 'harness/apply.py',
+     '    kept = seen[1] if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str \\\n'
+     '        and sending.SHA.fullmatch(seen[1]) else None\n'
+     '    record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)\n',
+     '    record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)\n'
+     '    kept = seen[1] if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str \\\n'
+     '        and sending.SHA.fullmatch(seen[1]) else None\n', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('the item is read twice for a Result read', 'harness/apply.py',
+     'record, ended = _job(admit, result, seen, write,', 'record, ended = _job(admit, result, read(), write,', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
+    ('a Result unread reads the item', 'harness/apply.py',
+     '    if result is None:\n        record = {"schema": "applied/1"', '    if result is None:\n        read()\n        record = {"schema": "applied/1"', ('tests.test_apply.Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted',)),
 ]

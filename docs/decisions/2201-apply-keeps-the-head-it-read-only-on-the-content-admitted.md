@@ -29,3 +29,7 @@ Most later Runs land no check run, so their heads are never read and their outco
 | A head one character short is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head one character short" |
 | A head of letters past hex is not kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps a head of letters past hex" |
 | The head kept is its one read's, taken before any Effect | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps the head of a later read" |
+| An Effect that moves the content read leaves the head kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps the head as its content stands after the Effects" |
+| A head of digits alone is kept | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a record keeps no head of digits alone" |
+| A Result read reads the item once | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "the item is read twice for a Result read" |
+| A Result unread never reads the item | `tests/test_apply.py::Job.test_a_record_keeps_the_head_read_only_on_the_content_admitted`, `harness/apply.py`; mutant: "a Result unread reads the item" |

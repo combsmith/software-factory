@@ -88,7 +88,6 @@ STANDS = "finding_stands"       # why a review sets a criterion aside whose only
 WORK_BRANCH = re.compile(t.WORK_BRANCH)
 # A reason as applied/1 holds one: a code, never a sentence.
 CODE = re.compile(r"[a-z_]+")
-HEAD = re.compile(r"[0-9a-f]{40}")   # a commit's whole sha, as `applied/1`'s `head` keeps one (issue 2064)
 # The longest path a posted Finding may name (decision 0145).
 PATH_LONGEST = 4096
 # `job`'s `work`, what a push and an opening are given (issue 838), and `fetch`, if given; with none, either is
@@ -715,7 +714,7 @@ def job(admit: dict, result, read, write, mint, role: dict, config: dict, now: s
     # The commit apply read is kept only where its read found the content the Run was admitted on (issue 2064): the
     # record's word, not checked. Taken before Effects; a diff read as other bytes moved that content, and keeps none.
     kept = seen[1] if seen[0].get("content_id") == admit["content_id"] and type(seen[1]) is str \
-        and HEAD.fullmatch(seen[1]) else None
+        and sending.SHA.fullmatch(seen[1]) else None
     record, ended = _job(admit, result, seen, write, mint, role, config, now, held, work)
     if kept is not None and ended.get("reason") != "content_moved":
         record = dict(record, head=kept)
