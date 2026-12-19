@@ -167,7 +167,7 @@ def _workflow(path) -> bool:
 
 
 def ran(runs, seen, suites, actions):
-    """None, or `UNREADABLE` if more `actions` suites ran than `runs`, or `RUN` for a run of no path `seen` holds.
+    """None, or `UNREADABLE` if more `actions` suites ran than `runs`, or `RUN` for a dynamic run or one outside `seen`.
     Limits: a run whose suite counts none, or one listed twice, may stand for one the read missed (decision 2292)."""
     if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)
             and _words(seen) and all(_workflow(path) for path in seen)
