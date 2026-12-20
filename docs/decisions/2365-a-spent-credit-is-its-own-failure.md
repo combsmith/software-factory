@@ -1,4 +1,4 @@
-# 9999. A spent credit is its own failure
+# 2365. A spent credit is its own failure
 
 Status: accepted. 2026-12-20, the Solution Architect, issue 2363. Extends decisions 1893 and 2294. Amends by row 1893's Quota.
 

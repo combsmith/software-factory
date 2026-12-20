@@ -969,7 +969,7 @@ class Schemas(unittest.TestCase):
                             ("a-finding-that-carries-its-text", "$.findings[0]")):
             self.assertEqual(wrong("advice", name), [place], name)
         # The reasons are the design's ten, a re-run's, a fallback's not called (record 2294) and a spent credit (record
-        # 9999), and no other, and a reader's words lie under `body` alone.
+        # 2365), and no other, and a reader's words lie under `body` alone.
         self.assertEqual(SCHEMAS["advice"]["properties"]["reason"]["enum"],
                          [None, "too_large", "cut_short", "unparsed", "not_the_model", "rate_limited", "refused",
                           "timed_out", "no_key", "no_credit", "not_called", "transport", "budget", "rerun"])
@@ -1204,7 +1204,7 @@ class Parser(unittest.TestCase):
             ({"status": 400, "headers": {}, "body": {"error": {"code": "another"}}}, "transport"),
             ({"status": 400, "headers": {}, "body": {"error": {"code": ["content_filter"]}}}, "transport"),
             # A spent credit is `no_credit`: a 402, or its code at any status, even 429; a fault in a list of one, as
-            # Google's chat answers one, is that fault (record 9999).
+            # Google's chat answers one, is that fault (record 2365).
             ({"status": 402, "headers": {}, "body": {}}, "no_credit"), ({"status": 402, "headers": {}, "body": "Pay."}, "no_credit"),
             ({"status": 429, "headers": {}, "body": {"error": {"code": "insufficient_quota"}}}, "no_credit"),
             ({"status": 400, "headers": {}, "body": [{"error": {"code": "insufficient_quota"}}]}, "no_credit"),

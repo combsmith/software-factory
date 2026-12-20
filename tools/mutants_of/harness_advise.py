@@ -239,7 +239,7 @@ MUTANTS = [
     ('any answer that names a wait earns a second ask', 'harness/advise.py',
      ' if asked else ""',
      '', ADVISE_LIMIT),
-    # Record 9999: a spent credit is no rate limit, and no wait mends it.
+    # Record 2365: a spent credit is no rate limit, and no wait mends it.
     ('a spent credit is waited for and asked again', 'harness/advise.py',
      ' and not advice.out_of_credit(answer)\n', '\n', ADVISE_CREDIT),
     ('a spent credit calls its fallback', 'harness/advise.py',

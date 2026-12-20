@@ -124,7 +124,7 @@ def unbilled(answer: dict) -> bool:
 
 def waited(answer: dict, left: float):
     """The seconds a rate limit says to wait, where an unbilled 429 not out of credit names a short whole number that
-    leaves POLL of the reader's time for the ask after it; else None (record 9999)."""
+    leaves POLL of the reader's time for the ask after it; else None (record 2365)."""
     asked = unbilled(answer) and not advice.out_of_credit(answer)
     said = answer.get("headers", {}).get("retry-after", "") if asked else ""
     seconds = int(said) if isinstance(said, str) and said.isascii() and said.isdigit() and len(said) < 4 else None

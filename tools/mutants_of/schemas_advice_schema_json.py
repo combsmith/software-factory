@@ -23,7 +23,7 @@ MUTANTS = [
     # Record 2294: a fallback not called says so.
     ('advice/1 holds no reason for a fallback not called', 'schemas/advice.schema.json',
      '"no_key",\n        "no_credit",\n        "not_called",\n', '"no_key",\n        "no_credit",\n', ADVICE_RESULT),
-    # Record 9999: a spent credit says so.
+    # Record 2365: a spent credit says so.
     ('advice/1 holds no reason for a spent credit', 'schemas/advice.schema.json',
      '        "no_credit",\n', '', ADVICE_RESULT),
     ('a reader may be asked a third time', 'schemas/advice.schema.json',

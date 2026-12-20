@@ -571,7 +571,7 @@ MUTANTS = [
      'else "not_count" if count is None else count', 'else holder[name]', ADVICE_USAGE),
     ("the usage line calls a read with no output count counted", ADVICE,
      'return "missing" if asked is None or answered is None else', 'return "missing" if asked is None else', ADVICE_USAGE),
-    # Record 9999: a spent credit is its own failure, read before a 429 is a rate limit, in either body shape.
+    # Record 2365: a spent credit is its own failure, read before a 429 is a rate limit, in either body shape.
     ("a spent credit is read as a rate limit", ADVICE,
      '"no_credit" if out_of_credit(answer) else \\\n', '"no_credit" if out_of_credit(answer) and status != 429 else \\\n',
      ADVICE_READ),

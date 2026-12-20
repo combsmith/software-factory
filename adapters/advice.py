@@ -24,7 +24,7 @@ import re
 
 from tools.jsonschema_lite import validate
 
-# `no_credit`: the host says the reader's credit or quota is spent, which no wait mends (record 9999).
+# `no_credit`: the host says the reader's credit or quota is spent, which no wait mends (record 2365).
 FAILED = ("unparsed", "not_the_model", "no_key", "no_credit", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
 # which asks no reader (the Solution Architect, 2026-11-28); `not_called` a fallback's not asked (record 2294).
@@ -216,7 +216,7 @@ def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undelete
 
 def _fault(body) -> str:
     """The code of what the host's own error says, where it says one this file knows: else None. A list of one object
-    holding `error`, as Google's chat answers a fault, is that object (record 9999)."""
+    holding `error`, as Google's chat answers a fault, is that object (record 2365)."""
     if isinstance(body, list) and len(body) == 1 and isinstance(body[0], dict) and "error" in body[0]:
         body = body[0]
     error = body.get("error") if isinstance(body, dict) else None
@@ -227,7 +227,7 @@ def _fault(body) -> str:
 
 def out_of_credit(answer) -> bool:
     """Whether an answer says the reader's credit or quota is spent: a 402, or an error coded `insufficient_quota` at
-    any status. The one test `read` and the advise step's wait both use (record 9999)."""
+    any status. The one test `read` and the advise step's wait both use (record 2365)."""
     return isinstance(answer, dict) and (answer.get("status") == 402 or _fault(answer.get("body")) == "no_credit")
 
 

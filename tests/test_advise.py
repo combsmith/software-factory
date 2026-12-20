@@ -874,7 +874,7 @@ class Advise(unittest.TestCase):
 
     def test_a_spent_credit_is_failed_after_one_ask_and_never_waited_for(self):  # issue 2363
         # A 402, or an error coded `insufficient_quota` at any status and in either body shape, is `no_credit`: failed,
-        # asked once, with no wait though it names a short one and billed nothing (record 9999).
+        # asked once, with no wait though it names a short one and billed nothing (record 2365).
         quota = {"error": {"code": "insufficient_quota"}}
         for spent in (dict(LIMITED, body=quota), dict(LIMITED, body=[quota]), dict(LIMITED, status=400, body=quota),
                       {"status": 402, "headers": {"retry-after": "20"}, "body": {}}):
