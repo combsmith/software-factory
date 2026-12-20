@@ -32,6 +32,7 @@ SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")     # tools/ve
 PLAIN = re.compile(r"[\w.-]+", re.A)
 FOLDER_OF_MUTANTS = "tools/mutants_of"
 NOT_DATA = (check_decisions.NotData, SyntaxError, ValueError, RecursionError, MemoryError)
+GONE = (FileNotFoundError, NotADirectoryError)     # a name the walk listed, gone since; a link put there stops it
 
 
 def _open(at: int, parts: list, flags: int):
@@ -53,7 +54,9 @@ def _open(at: int, parts: list, flags: int):
 
 def _read(head: dict, path: str, most: int):
     """The bytes of the regular file `path` of the head, or None past `most` or the bytes left, charged to the head."""
-    fd = _open(head["root"], path.split("/"), FILE)
+    parts = path.split("/")
+    at = _at(head, parts[:-1])
+    fd = None if at is None else _open(at, parts[-1:], FILE)
     if fd is None:
         return None
     try:
@@ -75,6 +78,22 @@ def _read(head: dict, path: str, most: int):
         os.close(fd)
 
 
+def _at(head: dict, folder: list):
+    """The head's folder `folder` opened, or None: the stack of the last one read is kept to the parts both share,
+    the rest opened one name at a time, so sorted reads open each folder once (issue 2349)."""
+    stack, shared = head.setdefault("stack", []), 0
+    while shared < min(len(stack), len(folder)) and stack[shared][0] == folder[shared]:
+        shared += 1
+    while len(stack) > shared:
+        os.close(stack.pop()[1])
+    for part in folder[shared:]:
+        fd = _open(stack[-1][1] if stack else head["root"], [part], FOLDER)
+        if fd is None:
+            return None
+        stack.append((part, fd))
+    return stack[-1][1] if stack else head["root"]
+
+
 def _a_file(entry) -> bool:
     """Whether `entry` is a file or a link to one, as pathlib, and tools/walk.py, read it: not where its stat fails."""
     try:
@@ -83,19 +102,15 @@ def _a_file(entry) -> bool:
         return False
 
 
-def _listed(head: dict, parts: list, every: bool = False) -> list:
-    """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none. Where
-    `every`, the regular files and links to one, as tools/walk.py lists them, each with whether a link (a stat, no
-    open)."""
-    fd = _open(head["root"], parts, FOLDER) if parts else os.dup(head["root"])
+def _listed(head: dict, parts: list) -> list:
+    """[(name, whether a link)] of the regular files, and links to one, with plain names in the head's folder `parts`,
+    reached through no link, as tools/walk.py lists them (a stat, no open); [] for none."""
+    fd = _open(head["root"], parts, FOLDER)
     if fd is None:
         return []
     try:
         with os.scandir(fd) as entries:
-            if every:
-                return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
-            return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in entries if PLAIN.fullmatch(e.name)
-                          and (e.is_dir(follow_symlinks=False) or e.is_file(follow_symlinks=False)))
+            return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
     except OSError:
         return []
     finally:
@@ -106,39 +121,37 @@ def _files(head: dict) -> list:
     """The head's Python files, sorted: at most structure.FILES. Each folder is opened once, from its parent, through no
     link; each name listed is charged to head.py's MEMBERS. Past them, or PARTS deep, the walk stops, told (issue 2349)."""
     found, head["members"] = [], MEMBERS
-    _walk(head, os.dup(head["root"]), [], found)
+    _walk(head, head["root"], ".", [], found)
     return sorted(found)[:structure.FILES]
 
 
-def _walk(head: dict, fd: int, folder: list, found: list) -> None:
-    """Add to `found` the Python files in and below the folder `fd`, `folder`, the last first, until FILES are found
-    or the walk stops; `fd` is closed."""
+def _walk(head: dict, at: int, name: str, folder: list, found: list) -> None:
+    """Add to `found` the Python files in and below `name` of the folder `at`, the head's `folder`, the last first,
+    until FILES are found or the walk stops; a folder that fails to open but as GONE stops it."""
     try:
-        if len(found) > structure.FILES:
-            return
-        listed = []
-        with os.scandir(fd) as entries:
-            for entry in entries:
-                head["members"] -= 1
-                if head["members"] < 0 or len(folder) >= PARTS:     # more than a head holds, or deeper than it writes
-                    head["walked"] = False
-                    return
-                if PLAIN.fullmatch(entry.name) and (entry.is_dir(follow_symlinks=False) or
-                                                    entry.is_file(follow_symlinks=False)):
-                    listed.append((entry.name, entry.is_dir(follow_symlinks=False)))
-        listed.sort()
-        found += ["/".join(folder + [name]) for name, inner in listed if not inner and name.endswith(".py")]
-        for name, inner in reversed(listed):     # as a stack of the folders to list was popped
-            if inner and "walked" not in head:
-                try:
-                    child = os.open(name, FOLDER, dir_fd=fd)
-                except OSError:
-                    continue
-                _walk(head, child, folder + [name], found)
-    except OSError:
+        fd = os.open(name, FOLDER, dir_fd=at)
+        try:
+            listed = []
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    head["members"] -= 1
+                    if head["members"] < 0 or len(folder) >= PARTS:     # more than a head holds, or a name it refuses
+                        head["walked"] = False
+                        return
+                    if PLAIN.fullmatch(entry.name) and (entry.is_dir(follow_symlinks=False) or
+                                                        entry.is_file(follow_symlinks=False)):
+                        listed.append((entry.name, entry.is_dir(follow_symlinks=False)))
+            listed.sort()
+            found += ["/".join(folder + [part]) for part, inner in listed if not inner and part.endswith(".py")]
+            for part, inner in reversed(listed):     # as a stack of the folders to list was popped
+                if inner and "walked" not in head and len(found) <= structure.FILES:
+                    _walk(head, fd, part, folder + [part], found)
+        finally:
+            os.close(fd)
+    except GONE:
         pass
-    finally:
-        os.close(fd)
+    except OSError:     # out of descriptors, say: a subtree is not lost untold
+        head["walked"] = False
 
 
 def _lines(text: str) -> list:
@@ -445,7 +458,7 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
     """Each mutant entry of a changed target, as the runner reads its file, from the bytes already read; spanning its
     own lines where its description is written out, else its list's. None while any file of mutants is refused."""
     common, bound = FOLDER_OF_MUTANTS + "/common.py", {}
-    listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"), True)}
+    listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"))}
     if any(link for rel, link in listed.items() if _data(rel)):
         return []     # a link to a file: the runner runs none
     files = sorted((rel for rel in listed if _data(rel)), key=lambda rel: (rel != common, rel))     # common first
@@ -560,6 +573,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
             data.update({rel: raw} if _data(rel) else {})
         found = _tests(parsed, changed, index) + _mutants(parsed, data, frozenset(paths), read) + _checks(parsed, index)
     finally:
+        for _, fd in read.get("stack", []):
+            os.close(fd)
         os.close(read["root"])
     kept, groups, sums, left = [], {}, {}, room
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
