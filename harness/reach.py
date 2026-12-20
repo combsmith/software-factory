@@ -1,6 +1,6 @@
 """What of the head a change reaches, for a reader to read beside the diff (issue 2310; issue 2295, part 1).
 
-`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or
+`select(head, diff, room, bodies, at)` names, in a fixed order, the test classes tools/reach_run.py runs first or
 reaches, by its rule copied, not imported, those edited first; then the mutant entries of each changed target, read
 by tools/check_decisions.py's `data`; then each check's statements naming a changed path. An entry is a pointer:
 path, line span, kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits
@@ -537,9 +537,9 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
     kept, groups, sums, left = [], {}, {}, room
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
     found.sort(key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"]))
-    for at, entry in enumerate(found):
+    for place, entry in enumerate(found):
         lines = parsed[entry["path"]][1]
-        entry["cost"], entry["at"] = task.carried(pointer(entry)), at
+        entry["cost"], entry["at"] = task.carried(pointer(entry)), place
         if bodies:     # the cost of its numbered lines, from each file's sums, so that no body is made to be measured
             counted = sums[entry["path"]] = sums.get(entry["path"]) or _sums(lines)
             entry["cost"] += counted[entry["end"]] - counted[entry["start"] - 1]
