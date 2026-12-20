@@ -68,8 +68,9 @@ KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
 UNREACHED = "no test reaches it"
 UNEXPORTED = "git archive writes it other than as its blob"
-# A file more tests reach than this is a hub: its edits run on the tests its mutants and importers name (issue 2277).
-HUB = 150
+# The hubs, whose hunks ended over budget or as a 600 s ERROR on their reach: an edit runs on the tests that name it.
+HUBS = ("tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py", "tools/untested.py",
+        "tools/verify.py", "tools/walk.py")
 NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
@@ -937,7 +938,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
         tests = {rel: first_tests(tree, rel) for rel in texts if rel not in apart}
         hubs = set()
         for rel in tests:
-            if len(tests[rel]) > HUB:
+            if rel in HUBS:
                 if not shared:
                     shared.append(data_files(tree))
                 named = named_tests(tree, rel, *shared[0])

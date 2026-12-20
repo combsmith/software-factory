@@ -19,6 +19,7 @@ TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_thro
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HUB = ("tests.test_untested.Reverts.test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked",)
+HUB_FILE = ("tests.test_untested.Reverts.test_each_hub_is_a_file",)
 HUB_LARGE = ("tests.test_untested.Reverts.test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
@@ -486,8 +487,9 @@ MUTANTS = [
      'for m in imported(inner, "")):', 'for m in imports(inner, "").values()):', TWICE),
     ("a hunk of a file of mutants is no hunk a trailer may name", "tools/untested.py",
      "            read += listed\n", "            listed = listed\n", DATA_FILE),
-    ("a file reached by as many tests as HUB is a hub", "tools/untested.py",
-     "            if len(tests[rel]) > HUB:\n", "            if len(tests[rel]) >= HUB:\n", HUB),
+    ("a file HUBS does not name is a hub", "tools/untested.py", "            if rel in HUBS:\n", "            if True:\n", HUB),
+    ("a hub that is no file is listed", "tools/untested.py", '"tools/verify.py", "tools/walk.py")', '"tools/verify.py", "tools/walks.py")',
+     HUB_FILE),
     ("a hub file runs on every test that reaches it", "tools/untested.py",
      "                tests[rel] = named or tests[rel]\n", "                tests[rel] = tests[rel]\n", HUB),
     ("a hub file none names is narrowed", "tools/untested.py",

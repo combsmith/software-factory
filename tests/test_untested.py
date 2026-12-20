@@ -351,20 +351,21 @@ class Reverts(unittest.TestCase):
         named = ("tests.test_calc.Calc.test_the_bigger_is_given", "tests.test_mid.Mid.test_m")
         reach = ("tests.test_calc", "tests.test_far", "tests.test_mid")
         code = "def f():\n    return 1\n"
-        for hub, said, files, outcome, tests in (
-                (2, "SURVIVED", {}, ("UNCHECKED", untested.NARROWED), named),
-                (2, "killed", {}, ("killed", "noticed"), named),     # a kill of the named tests stands
-                (3, "SURVIVED", {}, ("SURVIVED", ""), reach),        # reached by no more than HUB
+        hub = ("pkg/calc.py",)
+        for hubs, said, files, outcome, tests in (
+                (hub, "SURVIVED", {}, ("UNCHECKED", untested.NARROWED), named),
+                (hub, "killed", {}, ("killed", "noticed"), named),     # a kill of the named tests stands
+                (("pkg/mid.py",), "SURVIVED", {}, ("SURVIVED", ""), reach),     # a file HUBS does not name
                 # None is named where a list or a test may not be read: common.py or a list not data, a test unparsed.
-                (2, "SURVIVED", {folder + "common.py": code}, ("SURVIVED", ""), reach),
-                (2, "SURVIVED", {folder + "area.py": area + code}, ("SURVIVED", ""), reach),
-                (2, "SURVIVED", {"tests/test_bad.py": "def (\n"}, ("SURVIVED", ""), reach)):
+                (hub, "SURVIVED", {folder + "common.py": code}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area + code}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {"tests/test_bad.py": "def (\n"}, ("SURVIVED", ""), reach)):
             given = []
 
             def attempt(mutant, root, run, trees):
                 given.append(tuple(mutant[4]))
                 return said, "noticed" if said == "killed" else ""
-            with mock.patch.object(untested, "HUB", hub), mock.patch.object(untested.mutants, "attempt", attempt):
+            with mock.patch.object(untested, "HUBS", hubs), mock.patch.object(untested.mutants, "attempt", attempt):
                 found = checked(dict(base, **files), {"pkg/calc.py": CALC.replace("x * 2", "x * 3")})
             self.assertEqual(([(h["outcome"], h["why"]) for h in found["hunks"]], given), ([outcome], [tests]), files)
             self.assertEqual(untested.counts(found, 0)["narrowed"], int(outcome[1] == untested.NARROWED))
@@ -377,11 +378,14 @@ class Reverts(unittest.TestCase):
         head = "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(39))
         made_at, root, first, last = change({"pkg/big.py": "def (\n", "tests/test_big.py": test, "tools/__init__.py": "",
                                              "tools/mutants_of/common.py": '"""Shared."""\n'}, {"pkg/big.py": head})
-        with made_at, mock.patch.object(untested, "HUB", 0), \
+        with made_at, mock.patch.object(untested, "HUBS", ("pkg/big.py",)), \
                 mock.patch.object(untested.mutants, "attempt", lambda mutant, root, run, trees: ("SURVIVED", "")):
             found = untested.check(root, first, last, float("inf"), run=lambda work, **given: (0, ""), workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", untested.NARROWED, "mutants")])
+
+    def test_each_hub_is_a_file(self):  # issue 2277
+        self.assertEqual([rel for rel in untested.HUBS if not (untested.ROOT / rel).is_file()], [])
 
     def test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed(self):  # issue 2277
         def run(work, **given):
