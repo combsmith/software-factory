@@ -77,8 +77,8 @@
       "model": "gemini-4-carbon",
       "api": "chat",
       "effort": {
-        "critical": "high",
-        "elsewhere": "high"
+        "critical": "medium",
+        "elsewhere": "medium"
       },
       "output_tokens": 64000,
       "prompt_characters": 190000,
