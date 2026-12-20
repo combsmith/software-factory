@@ -328,7 +328,7 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
     if noted is not None:       # before the Result, so that a fault in its parser loses no line (issue 2333)
         try:
             noted.append(advice.usage_line(told, answer))
-        except Exception:       # NOSONAR the log line never changes the Result (record 2320)
+        except Exception:       # NOSONAR the log line never changes the Result (record 2354)
             noted.append(None)
     return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS, undeleted_of(sent))
 
@@ -655,7 +655,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 try:
                     if result["usage"]["undeleted"]:
                         print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
-                    # What the answer said of its tokens, in counts and codes alone: never its text (record 2320).
+                    # What the answer said of its tokens, in counts and codes alone: never its text (record 2354).
                     if noted and noted[0] is not None:
                         print("harness.advise: %s usage %s" % (lens, noted[0]), file=sys.stderr)
                 except Exception:       # NOSONAR a stderr that cannot be written loses no Result
