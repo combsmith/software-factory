@@ -5132,9 +5132,9 @@ class Reach(unittest.TestCase):
         self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS)
 
     def test_the_walk_opens_each_folder_once_and_stops_past_what_a_head_holds(self):
-        planted, real = self.planted(dict(REACHED, **{"/".join(["d"] * 30) + "/x.txt": ""})), os.open     # 14 names, 31 more
+        planted, real = self.planted(dict(REACHED, **{"/".join(["z"] * 30) + "/x.txt": ""})), os.open     # 14 names, 31 more
         for members, most, opens, walked, files in ((reach.MEMBERS, 5000, 35, None, sorted(REACHED)), (5, 5000, 2, False, []),
-                                                    (reach.MEMBERS, 1, 3, None, ["tools/check_mod.py"])):     # "." and one open a folder
+                                                    (reach.MEMBERS, 1, 2, False, ["pkg/__init__.py"])):     # "." and one a folder
             head = {"root": os.open(planted, reach.FOLDER)}
             self.addCleanup(os.close, head["root"])
             with unittest.mock.patch.object(reach, "MEMBERS", members), unittest.mock.patch.object(structure, "FILES", most), \
@@ -5142,10 +5142,15 @@ class Reach(unittest.TestCase):
                 found = reach._files(head)
             self.assertEqual((opened.call_count, head.get("walked"), found), (opens, walked, files))
         rest = [rel for rel in sorted(REACHED) if rel[:6] != "tests/"]
-        for error, walked, files in ((OSError, False, rest[-3:]), (FileNotFoundError, None, rest)):     # it stops, or skips
+        for error, walked, files in ((OSError, False, rest[:3]), (FileNotFoundError, None, rest),
+                                     (NotADirectoryError, None, rest)):     # out of descriptors it stops; gone, it skips
+
+            def refusing(name, *args, **named):
+                if name == "tests":
+                    raise error("refused")
+                return real(name, *args, **named)
             head = {"root": os.open(planted, reach.FOLDER)}
             self.addCleanup(os.close, head["root"])
-            refusing = lambda name, *args, **named: real(name, *args, **named) if name != "tests" else self.fail_with(error)
             with unittest.mock.patch.object(reach.os, "open", side_effect=refusing):
                 found = reach._files(head)
             self.assertEqual((head.get("walked"), found), (walked, files))
@@ -5154,17 +5159,51 @@ class Reach(unittest.TestCase):
                 kept, dropped = reach.select(planted, CHANGE, 10 ** 6)
             self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS, told))
 
-    @staticmethod
-    def fail_with(error: type):
-        raise error("refused")     # as too many descriptors open, or a name gone
+    def test_the_walk_keeps_the_first_files_as_their_paths_sort_and_tells_the_rest(self):
+        planted = self.planted(dict(REACHED, **{"zz/f%d.py" % n: "" for n in range(5001)}))     # tests/ sorts first
+        kept, dropped = reach.select(planted, CHANGE, 10 ** 6)
+        self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS, [{"unnamed": "files"}]))
+        head = {"root": os.open(self.planted({"a/x.py": "", "a-b/y.py": ""}), reach.FOLDER)}     # "a-b/" sorts before "a/"
+        self.addCleanup(os.close, head["root"])
+        with unittest.mock.patch.object(structure, "FILES", 1):
+            self.assertEqual((reach._files(head), head.get("walked")), (["a-b/y.py"], False))
+
+    def test_a_file_or_folder_the_reads_cannot_open_is_told_and_its_folders_closed(self):
+        planted, real, mutants = self.planted(REACHED), os.open, POINTERS[:3] + POINTERS[5:]
+        for refused, error, kept, told in (("check_mod.py", OSError, POINTERS[:-1], [{"unnamed": "files"}]),
+                                           ("check_mod.py", FileNotFoundError, POINTERS[:-1], []),
+                                           ("mutants_of", OSError, mutants, [{"unnamed": "files"}])):
+            walked, failed = [], []
+
+            def refusing(name, *args, **named):
+                if name == refused and walked:     # the reads only, once the walk is done
+                    failed.append(name)
+                    raise error("refused")
+                return real(name, *args, **named)
+
+            def files(head, walk=reach._files):
+                found = walk(head)
+                walked.append(True)
+                return found
+            with unittest.mock.patch.object(reach, "_files", side_effect=files), \
+                    unittest.mock.patch.object(reach.os, "open", side_effect=refusing) as opened, \
+                    unittest.mock.patch.object(reach.os, "close", wraps=os.close) as closed:
+                chosen, dropped = reach.select(planted, CHANGE, 10 ** 6)
+            self.assertEqual(([reach.pointer(entry) for entry in chosen], dropped), (kept, told))
+            self.assertEqual(opened.call_count - len(failed), closed.call_count)
 
     def test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head(self):
-        planted = self.planted({"/".join(["d"] * 126) + "/f%d.py" % n: "x = 1\n" for n in range(5000)})
+        planted, held = self.planted({"/".join(["d"] * 126) + "/f%d.py" % n: "x = 1\n" for n in range(5000)}), []
+
+        def mutants(parsed, data, paths, head, real=reach._mutants):
+            held.append(len(head.get("stack", [])))
+            return real(parsed, data, paths, head)
         with unittest.mock.patch.object(reach.os, "open", wraps=os.open) as opened, \
-                unittest.mock.patch.object(reach.os, "close", wraps=os.close) as closed:
+                unittest.mock.patch.object(reach.os, "close", wraps=os.close) as closed, \
+                unittest.mock.patch.object(reach, "_mutants", side_effect=mutants):
             reach.select(planted, CHANGE, 10 ** 6)
         # the root, "." and the walk's 126, the reads' 126 and 5,000, and "tools" sought for the files of mutants
-        self.assertEqual((opened.call_count, closed.call_count), (2 + 126 + 126 + 5000 + 1, 2 + 126 + 126 + 5000))
+        self.assertEqual((opened.call_count, closed.call_count, held), (2 + 126 + 126 + 5000 + 1, 2 + 126 + 126 + 5000, [0]))
 
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
@@ -5278,9 +5317,9 @@ class Reach(unittest.TestCase):
                 self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [])     # unread past it, untold too
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
         with unittest.mock.patch.object(structure, "FILES", len(REACHED) - 1):     # the file of mutants past it, told
-            self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "mutants"}])
+            self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "files"}, {"unnamed": "mutants"}])
             with unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(REACHED["tools/mutants_of/pkg_mod.py"]) - 1):
-                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [])     # past the runner's bound too: untold
+                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "files"}])     # past the runner's too
         most = max(len(text) for text in REACHED.values())
         padded = REACHED["tools/mutants_of/common.py"] + "#" * most
         for extra, told in (({}, [{"unnamed": "mutants"}]), ({"tools/mutants_of/pkg_z.py": "#" * (len(padded) + 1)}, []),

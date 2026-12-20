@@ -32,20 +32,24 @@ SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")     # tools/ve
 PLAIN = re.compile(r"[\w.-]+", re.A)
 FOLDER_OF_MUTANTS = "tools/mutants_of"
 NOT_DATA = (check_decisions.NotData, SyntaxError, ValueError, RecursionError, MemoryError)
-GONE = (FileNotFoundError, NotADirectoryError)     # a name the walk listed, gone since; a link put there stops it
+GONE = (FileNotFoundError, NotADirectoryError)     # a name gone since listed, or no folder: a link raced in, unfollowed
 
 
-def _open(at: int, parts: list, flags: int):
-    """An open descriptor of the name `parts` under the folder `at`, each part one name through no link, or None."""
+def _open(head: dict, parts: list, flags: int, at: int = None):
+    """An open descriptor of the name `parts` under the head's folder `at`, else its root, each part one name through
+    no link, or None; where it fails but as GONE, that is told, as a walk stopped (issue 2349)."""
     if not parts or any(part in ("", ".", "..") for part in parts):
         return None
-    opened = []
+    at, opened = head["root"] if at is None else at, []
     try:
         for part in parts[:-1]:
             at = os.open(part, FOLDER, dir_fd=at)
             opened.append(at)
         return os.open(parts[-1], flags, dir_fd=at)
-    except (OSError, ValueError):
+    except GONE + (ValueError,):
+        return None
+    except OSError:
+        head["walked"] = False     # out of descriptors, say: a file is not lost untold
         return None
     finally:
         for fd in opened:
@@ -56,7 +60,7 @@ def _read(head: dict, path: str, most: int):
     """The bytes of the regular file `path` of the head, or None past `most` or the bytes left, charged to the head."""
     parts = path.split("/")
     at = _at(head, parts[:-1])
-    fd = None if at is None else _open(at, parts[-1:], FILE)
+    fd = None if at is None else _open(head, parts[-1:], FILE, at)
     if fd is None:
         return None
     try:
@@ -87,11 +91,18 @@ def _at(head: dict, folder: list):
     while len(stack) > shared:
         os.close(stack.pop()[1])
     for part in folder[shared:]:
-        fd = _open(stack[-1][1] if stack else head["root"], [part], FOLDER)
+        fd = _open(head, [part], FOLDER, stack[-1][1] if stack else None)
         if fd is None:
             return None
         stack.append((part, fd))
     return stack[-1][1] if stack else head["root"]
+
+
+def _shut(head: dict) -> None:
+    """Close the folders the reads hold, the deepest first."""
+    stack = head.get("stack", [])
+    while stack:
+        os.close(stack.pop()[1])
 
 
 def _a_file(entry) -> bool:
@@ -105,7 +116,7 @@ def _a_file(entry) -> bool:
 def _listed(head: dict, parts: list) -> list:
     """[(name, whether a link)] of the regular files, and links to one, with plain names in the head's folder `parts`,
     reached through no link, as tools/walk.py lists them (a stat, no open); [] for none."""
-    fd = _open(head["root"], parts, FOLDER)
+    fd = _open(head, parts, FOLDER)
     if fd is None:
         return []
     try:
@@ -118,16 +129,16 @@ def _listed(head: dict, parts: list) -> list:
 
 
 def _files(head: dict) -> list:
-    """The head's Python files, sorted: at most structure.FILES. Each folder is opened once, from its parent, through no
-    link; each name listed is charged to head.py's MEMBERS. Past them, or PARTS deep, the walk stops, told (issue 2349)."""
+    """The head's Python files, sorted: the first structure.FILES. Each folder is opened once, from its parent, through
+    no link; each name listed is charged to head.py's MEMBERS. Past them, PARTS deep or FILES, the walk stops, told."""
     found, head["members"] = [], MEMBERS
     _walk(head, head["root"], ".", [], found)
-    return sorted(found)[:structure.FILES]
+    return found
 
 
 def _walk(head: dict, at: int, name: str, folder: list, found: list) -> None:
-    """Add to `found` the Python files in and below `name` of the folder `at`, the head's `folder`, the last first,
-    until FILES are found or the walk stops; a folder that fails to open but as GONE stops it."""
+    """Add to `found` the Python files in and below `name` of the folder `at`, the head's `folder`, in the order their
+    paths sort, until the walk stops; a folder that fails to open but as GONE stops it."""
     try:
         fd = os.open(name, FOLDER, dir_fd=at)
         try:
@@ -138,14 +149,18 @@ def _walk(head: dict, at: int, name: str, folder: list, found: list) -> None:
                     if head["members"] < 0 or len(folder) >= PARTS:     # more than a head holds, or a name it refuses
                         head["walked"] = False
                         return
-                    if PLAIN.fullmatch(entry.name) and (entry.is_dir(follow_symlinks=False) or
-                                                        entry.is_file(follow_symlinks=False)):
-                        listed.append((entry.name, entry.is_dir(follow_symlinks=False)))
-            listed.sort()
-            found += ["/".join(folder + [part]) for part, inner in listed if not inner and part.endswith(".py")]
-            for part, inner in reversed(listed):     # as a stack of the folders to list was popped
-                if inner and "walked" not in head and len(found) <= structure.FILES:
+                    inner = entry.is_dir(follow_symlinks=False)
+                    if PLAIN.fullmatch(entry.name) and (inner or entry.is_file(follow_symlinks=False)):
+                        listed.append((entry.name + "/" * inner, entry.name, inner))     # "a-b" sorts before "a/"
+            for _, part, inner in sorted(listed):
+                if "walked" in head:
+                    break
+                if inner:
                     _walk(head, fd, part, folder + [part], found)
+                elif part.endswith(".py") and len(found) >= structure.FILES:
+                    head["walked"] = False     # FILES found, and one more
+                elif part.endswith(".py"):
+                    found.append("/".join(folder + [part]))
         finally:
             os.close(fd)
     except GONE:
@@ -435,7 +450,7 @@ def _data(rel: str) -> bool:
 
 def _size(head: dict, rel: str) -> int:
     """The size on disk of the head's file `rel`, or 0 where it opens no file."""
-    fd = _open(head["root"], rel.split("/"), FILE)
+    fd = _open(head, rel.split("/"), FILE)
     if fd is None:
         return 0
     try:
@@ -567,14 +582,15 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
     index = _Paths(paths)
     read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
     try:
-        for rel in _files(read):
-            raw = _read(read, rel, structure.FILE_BYTES)
-            parsed[rel] = _parsed(read, raw)
-            data.update({rel: raw} if _data(rel) else {})
+        try:
+            for rel in _files(read):
+                raw = _read(read, rel, structure.FILE_BYTES)
+                parsed[rel] = _parsed(read, raw)
+                data.update({rel: raw} if _data(rel) else {})
+        finally:
+            _shut(read)     # before the files of mutants are opened, so one path of folders at most is open
         found = _tests(parsed, changed, index) + _mutants(parsed, data, frozenset(paths), read) + _checks(parsed, index)
     finally:
-        for _, fd in read.get("stack", []):
-            os.close(fd)
         os.close(read["root"])
     kept, groups, sums, left = [], {}, {}, room
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
