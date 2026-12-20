@@ -5182,8 +5182,8 @@ class Reach(unittest.TestCase):
                     raise error("refused")
                 return real(name, *args, **named)
 
-            def files(head, walk=reach._files):
-                found = walk(head)
+            def files(head, listed=reach._files):
+                found = listed(head)
                 walked.append(True)
                 return found
             with unittest.mock.patch.object(reach, "_files", side_effect=files), \
