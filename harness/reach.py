@@ -333,7 +333,8 @@ def _tests(parsed: dict, changed: dict, paths: _Paths) -> list:
     """The classes of each test module that tools/reach_run.py runs first, as edited, or as reaching a change."""
     trees = {rel: tree for rel, (tree, _) in parsed.items() if tree is not None}
     modules, entries = reached(trees, tuple(sorted(changed)), paths), []
-    packages = {p for r in modules for p in _prefixes(r.rpartition(".")[0]) if p}     # once, not for each star import
+    # Built once, not for each star import; a package is matched to CHAIN parts, as every chain is.
+    packages = {p for r in modules for p in _prefixes(r.rpartition(".")[0]) if p}
     for rel in sorted(rel for rel in trees if _test(rel) and module_of(rel).rpartition(".")[2] not in SLOW):
         tree = parsed[rel][0]
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]

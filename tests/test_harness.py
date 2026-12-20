@@ -5023,6 +5023,9 @@ class Reach(unittest.TestCase):
         self.assertEqual(self.ran(files, "pkg/calc.py"),
                          (["tests.test_dot.D", "tests.test_package.P", "tests.test_star.S", "tests.test_star.T"],) * 2)
         self.assertEqual(self.ran(files, "tests/support.py"), (["tests.test_dot.D", "tests.test_relative.R"],) * 2)
+        kept, _ = reach.select(self.planted(files), "diff --git a/pkg/calc.py b/pkg/calc.py\n--- a/pkg/calc.py\n"
+                               "+++ b/pkg/calc.py\n@@ -1 +1 @@\n-X = 0\n+X = 1\n", 10 ** 6)
+        self.assertEqual({(e["matched"], e["edited"]) for e in kept if e["path"] == "tests/test_star.py"}, {("*", False)})
 
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
