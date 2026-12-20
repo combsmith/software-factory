@@ -79,6 +79,9 @@ def completion(text: str = None) -> dict:
 
 FIRST = {"GITHUB_RUN_ATTEMPT": "1"}
 KEYED = dict(FIRST, ADVISORY_AZURE_KEY="k" * 32)
+# The Bedrock key beside the Azure one, and one the transport would refuse unsent (a space inside).
+FAKE, SPACED = "b" * 32, "b" * 16 + " " + "b" * 15
+BEDROCKED = dict(KEYED, ADVISORY_BEDROCK_KEY=FAKE)
 LIMITED = {"status": 429, "headers": {"retry-after": "20"}, "body": {"error": {"code": "rate_limit_exceeded"}}}
 
 
@@ -230,6 +233,17 @@ def spent(cost) -> tuple:
 
 DOWN = {"status": 500, "headers": {"retry-after": "20"}, "body": {"error": {"code": "server_error"}}}
 BOTH = {"astra": ("completed", None, 1, 1), "kimi": ("completed", None, 0, 1)}
+
+
+BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
+
+
+def FELL(changed: dict) -> None:
+    """Kimi on Bedrock, and its fallback `kimiazure` on Azure after astra, last in `advisory` (record 2294)."""
+    readers = changed["readers"]
+    readers["kimiazure"] = dict(readers["kimi"], deployment="kimi-azure", fallback_of="kimi")
+    readers["kimi"].update(host=BEDROCK, deployment="kimi-bedrock")
+    changed["advisory"].append("kimiazure")
 
 
 class Advise(unittest.TestCase):
@@ -1547,6 +1561,126 @@ class Advise(unittest.TestCase):
         # A wait of nought closes on a lane still running, and on none that has ended.
         self.assertEqual(waits(0, None), (False, [0], 0))
         self.assertEqual(waits(0, 0, 0), (True, [0, 0], 0))
+
+    def test_a_fallback_is_asked_only_where_its_first_reader_was_not_reached_in_time(self):  # records 2294, 2304
+        env, kimi = BEDROCKED, config()["readers"]["kimi"]
+        astra, billed = config()["readers"]["astra"]["deployment"], dict(LIMITED, body={"usage": {"prompt_tokens": 9}})
+        unreached, faulted = advise.azure.Unreached("x"), dict(completion(), body={"error": LIMITED["body"]["error"]})
+
+        def by(answers: dict):
+            return lambda request: (answers[request["body"]["model"]].pop(0) if request["act"] in ("create", "chat")
+                                    else response())
+
+        def first_bedrock(answers: dict, **made) -> tuple:
+            results, stand_in, _ = advised(by(dict({astra: [response()]}, **answers)), env=made.pop("env", env),
+                                           readers=made.pop("readers", FELL),
+                                           apart=made.pop("apart", lambda lanes, _: [lane() for lane in reversed(lanes)]),
+                                           **made)
+            return codes(results), [request["body"]["model"] for request in stand_in.sent], stand_in
+        # A first not reached, or rate limited at its second ask by 429s that billed nothing, calls its fallback.
+        for first in ([unreached], [LIMITED, LIMITED], [LIMITED, unreached]):
+            found, sent, _ = first_bedrock({"kimi-bedrock": list(first), "kimi-azure": [completion()]})
+            self.assertEqual((found["kimiazure"], sent[-1]), (("completed", None, 0, 1), "kimi-azure"), first)
+        # One that may have bought anything does not: answered, a 5xx or another 4xx, a 429 that billed, a request
+        # written and not answered, or a fault in a 200's body. The fallback asks nothing.
+        for first in ([completion()], [billed], [response("incomplete", "")], [DOWN], [dict(DOWN, status=400)],
+                      [TimeoutError()], [LIMITED, billed], [LIMITED, faulted], [LIMITED, TimeoutError()]):
+            found, sent, _ = first_bedrock({"kimi-bedrock": list(first), "kimi-azure": [completion()]})
+            self.assertEqual((found["kimiazure"], "kimi-azure" in sent), (("incomplete", "not_called", 0, 0), False), first)
+        found, _, _ = first_bedrock({"kimi-bedrock": [completion()]})
+        self.assertEqual(found["kimi"], ("completed", None, 0, 1))
+        # A first out of time calls it: its turn spent before it is asked, the fallback has its own.
+        clock = Clock()
+        found, sent, _ = first_bedrock({"kimi-azure": [completion()]}, clock=clock,
+                                       noise=lambda n: setattr(clock, "now", 901.0) or b"0" * n)
+        self.assertEqual((found["kimi"][:2], found["kimiazure"], sent), (("incomplete", "timed_out"),
+                                                                          ("completed", None, 0, 1), ["kimi-azure"]))
+        # A read not reached after a create answered is no ask not reached: the response may still bill.
+        def polled(changed: dict) -> None:
+            changed["readers"]["astrab"] = dict(changed["readers"]["kimi"], host=BEDROCK, deployment="astra-bedrock",
+                                                fallback_of="astra")
+            changed["advisory"].append("astrab")
+
+        def answers(request: dict):
+            if request["act"] == "read":
+                raise unreached
+            return {"create": response("in_progress", ""), "chat": completion()}.get(request["act"], response())
+        results, stand_in, _ = advised(answers, env=env, readers=polled, apart=lambda lanes, _: [lane() for lane in lanes])
+        self.assertEqual((codes(results)["astra"][:2], codes(results)["astrab"]),
+                         (("failed", "transport"), ("incomplete", "not_called", 0, 0)))
+        # A key the transport would refuse unsent is none: no fault the fallback stands in for.
+        found, sent, _ = first_bedrock({"kimi-bedrock": [completion()], "kimi-azure": [completion()]},
+                                       env=dict(env, ADVISORY_BEDROCK_KEY=SPACED))
+        self.assertEqual((found["kimi"], found["kimiazure"], sent), (("failed", "no_key", 0, 0),
+                                                                     ("incomplete", "not_called", 0, 0), [astra]))
+        # A first with no key is not to be asked, so neither is its fallback, which reserves nothing.
+        found, sent, stand_in = first_bedrock({}, env=KEYED, mid=True)
+        self.assertEqual((found["kimi"], found["kimiazure"], sent), (("failed", "no_key", 0, 0),
+                                                                     ("incomplete", "not_called", 0, 0), [astra]))
+        self.assertEqual([seen["asks"] for seen in stand_in.seen], [2])
+        # With both to be asked, the before-file counts two asks for each of the three.
+        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, mid=True)
+        self.assertEqual(stand_in.seen[0]["asks"], 6)
+        # The first's turn leaves its fallback's share, set apart from its own: it waits no longer than the rest.
+        def smaller(changed: dict) -> None:
+            FELL(changed)
+            changed["readers"]["kimi"].update(seconds=1400)
+            changed["readers"]["kimiazure"].update(share=300)
+        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, readers=smaller)
+        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK], [advise.WHOLE - 300])
+
+        # So does a turn before it in its lane: the first is never left less than its own share (record 2304).
+        def ahead(changed: dict) -> None:
+            smaller(changed)
+            changed["readers"]["ahead"] = dict(changed["readers"]["kimi"], deployment="ahead", seconds=1400)
+            changed["advisory"].insert(0, "ahead")
+            changed["advisory_ceiling_usd_per_run"] = 100
+        _, _, stand_in = first_bedrock({"ahead": [completion()], "kimi-bedrock": [completion()]}, readers=ahead,
+                                       apart=lambda lanes, _: [lane() for lane in lanes])     # Bedrock's lane first
+        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK][0],
+                         advise.WHOLE - kimi["share"] - 300)
+        nothing = ["chat", advise.UNBILLED, "chat", advise.UNBILLED]
+        self.assertTrue(advise.calls({"reason": "rate_limited", "usage": {"asks": 2}}, nothing))
+        self.assertFalse(advise.calls({"reason": "rate_limited", "usage": {"asks": 1}}, nothing[:2]))
+        self.assertFalse(any(advise.calls({"reason": reason, "usage": {"asks": 2}}, nothing) for reason in (
+            None, "no_key", "budget", "rerun", "too_large", "refused", "cut_short", "unparsed", "not_the_model")))
+        self.assertTrue(advise.calls({"reason": "timed_out", "usage": {"asks": 0}}, []))
+        self.assertFalse(advise.calls({"reason": "transport", "usage": {"asks": 2}}, nothing[:3]))
+        self.assertTrue(advise.calls({"reason": "transport", "usage": {"asks": 1}}, ["create", advise.UNREACHED]))
+
+    def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
+        env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]
+        waiting, clock = threading.Event(), Clock()
+
+        class Told(threading.Event):
+            """A reader's end, telling when a fallback's turn waits on it, so no test need sleep."""
+            def wait(self, timeout=None):
+                waiting.set()
+                return super().wait(timeout)
+
+        def by(request: dict):
+            if request["act"] not in ("create", "chat"):
+                return response()
+            model = request["body"]["model"]
+            if model == "kimi-bedrock":
+                waiting.wait(5)     # the first's lane ends once the fallback's turn waits on it
+                raise advise.azure.Unreached("x")
+            return response() if model == astra else completion()
+        # Lanes at once: the fallback waits for the first's Result, then is asked.
+        class Threads:
+            Thread, Lock, Event = threading.Thread, threading.Lock, Told
+        with mock.patch.object(advise, "threading", Threads):
+            results, azure_, _ = advised(by, env=env, readers=FELL)
+        self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("failed", "transport"),
+                                                                                     ("completed", None, 0, 1)))
+        # A first with no Result by the fallback's turn's end leaves it out of time, unasked.
+
+        def late(request: dict):
+            clock.now = advise.WHOLE - 1.5      # a second and a half of the fallback's turn left
+            return response()
+        results, azure_, _ = advised(late, env=env, readers=FELL, clock=clock, apart=one_by_one)
+        self.assertEqual(codes(results)["kimiazure"][:2], ("incomplete", "timed_out"))
+        self.assertNotIn("kimi-azure", [request["body"]["model"] for request in azure_.sent])
 
     def test_a_result_larger_than_apply_takes_is_not_written(self):  # issue 1846
         # A Result of exactly LARGEST bytes is written; one a byte longer is that reader's loss alone, its ask counted.

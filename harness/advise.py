@@ -59,6 +59,7 @@ DELETE_WAIT = 10        # trial P-78's delete took 0.6 s
 # What `sent` is told beside the acts, so that what is left stored can be counted even where a reader's read raises,
 # and an answer not the pinned model's, which its Result cannot always say.
 UNSTORED, DELETED, ANOTHER = "stored nothing", "deleted", "another model"
+UNREACHED, UNBILLED = "not reached", "billed nothing"     # an ask that cannot have been billed (record 2304)
 POLL = 10               # seconds between two reads of a response still running
 DEAREST = 100000        # advice-cost/1's most
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
@@ -192,6 +193,8 @@ def refusal(reader: dict, prompt, barred, key):
         return "no_key"     # a second check that the key is the host's family's
     if len("".join(prompt).encode("utf-8")) > reader["prompt_characters"]:
         return "too_large"
+    if not secret.isascii() or any(not c.isprintable() or c == " " for c in secret):
+        return "no_key"     # one the transport refuses unsent, as no fault a fallback stands in for (record 2304)
     return None
 
 
@@ -250,6 +253,19 @@ def due(reader, prompt, barred, key) -> bool:
         return False
 
 
+def bought_nothing(sent: list) -> bool:
+    """Whether no ask among what was sent can have been billed: each one written to no host, or a 429 billed nothing."""
+    return sum(act in ("create", "chat") for act in sent) == sent.count(UNREACHED) + sent.count(UNBILLED)
+
+
+def calls(result, sent: list) -> bool:
+    """Whether a first reader's Result calls its fallback: not reached, out of time, or rate limited at its second ask,
+    each having bought nothing; never another reason, nor a key's (records 2294, 2304)."""
+    reason = result.get("reason") if isinstance(result, dict) else None
+    asks = result.get("usage", {}).get("asks") if reason == "rate_limited" else None
+    return bought_nothing(sent) and (reason in ("transport", "timed_out") or (type(asks) is int and asks >= 2))
+
+
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
         sleep, ended: list) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
@@ -275,6 +291,8 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
             live[0] = limited()     # a later request waits only what is left of its turn, never the whole of its seconds
         sent.append(request["act"])
         answer = live[0].send(request)
+        if request["act"] in ("create", "chat") and unbilled(answer):
+            sent.append(UNBILLED)
         status = answer.get("status")
         if request["act"] == "create" and type(status) is int and 400 <= status < 500:     # a 5xx may have stored it
             sent.append(UNSTORED)
@@ -284,6 +302,14 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         if isinstance(body, dict) and body.get("model", named) != told["model"]:
             sent.append(ANOTHER)    # any answer, ended or not: no prices for it
         return answer
+
+    def marked(request: dict) -> dict:
+        try:
+            return send(request)
+        except azure.Unreached:
+            if request["act"] in ("create", "chat"):
+                sent.append(UNREACHED)      # an ask written to no host (record 2304)
+            raise
 
     def remove(ident) -> None:
         ended.append(clock())
@@ -295,7 +321,7 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
                 sent.append(DELETED)
         except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
             pass
-    answer, asks = asked(send, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
+    answer, asks = asked(marked, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
     return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
                        undeleted_of(sent))
 
@@ -503,6 +529,11 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 prompt = None
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
+        # A reader's fallback, by its first's name; a fallback whose first is not to be asked is not (record 2294).
+        fallback = {readers[lens]["fallback_of"]: lens for lens in names
+                    if isinstance(readers[lens], dict) and isinstance(readers[lens].get("fallback_of"), str)}
+        uncalled = {lens for first, lens in fallback.items() if lens in asking and first not in asking}
+        asking = [lens for lens in asking if lens not in uncalled]
         held = within(config.get("advisory_ceiling_usd_per_run"), [readers[lens] for lens in asking])
         # A reader past the Run's ceiling is refused as the day's would refuse it, and asks nothing (decision 1881).
         past, asking = set(asking[held:]), asking[:held]
@@ -510,13 +541,29 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             # Two asks a reader, so a step stopped after a rate limit's second ask is not counted short.
             reserved[0] = 2 * len(asking)
             said(dict(cost_of(run, attempt, release, []), asks=2 * len(asking), cost_usd=None))
+        # Each reader's Result once it has one, and that it has ended, for its fallback's turn to wait on.
+        answered, done = {}, {lens: threading.Event() for lens in names}
+
         def lane(members: list) -> None:
             running.append(members)
             try:
                 for n, lens in enumerate(members):
-                    read(lens, [readers[later] for later in members[n + 1:] if later in asking])
+                    later = [readers[later] for later in members[n + 1:] if later in asking]
+                    # A first's turn, and each before it in its lane, leaves its fallback's share (records 2294, 2304).
+                    later += [readers[fallback[first]] for first in members[n:] if fallback.get(first) in asking]
+                    try:
+                        read(lens, later)
+                    finally:
+                        done[lens].set()
             finally:
                 running.remove(members)
+
+        def asked_for(lens: str, turn: float):
+            """Whether a fallback is to be asked: its first's Result calls it; None where none came by its turn's end."""
+            first = readers[lens]["fallback_of"]
+            if not done[first].wait(max(0.0, turn - clock())):
+                return None
+            return calls(*answered.get(first, (None, [])))
 
         def read(lens: str, later: list) -> None:
             sent, ended, told, began = [], [], tolds[lens], clock()
@@ -529,8 +576,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 turn = turn_of(later, until)
                 # A delete is not to spend a later reader's share: the turn before one keeps the delete's wait.
                 turn -= DELETE_WAIT if turn < until and reader.get("api") == "responses" else 0
-                result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
-                             reached, clock, sleep, ended)
+                called = asked_for(lens, turn) if lens in asking and lens in fallback.values() else True
+                if lens in uncalled or called is False:
+                    result = advice.unasked(told, "not_called", 0, 0, shared.SCHEMAS)
+                elif called is None:
+                    result = advice.unasked(told, "timed_out", 0, lasted(began, clock), shared.SCHEMAS)
+                else:
+                    result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
+                                 reached, clock, sleep, ended)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
@@ -538,6 +591,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:   # NOSONAR nothing can be said for this Lens; the ledger still counts its asks
                     return
             spent[1] = result["usage"]
+            answered[lens] = result, sent
             data = (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
             digest = "sha256:" + hashlib.sha256(data).hexdigest()
             with gate:

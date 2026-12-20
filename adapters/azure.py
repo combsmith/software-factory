@@ -76,6 +76,10 @@ class Unanswered(Exception):
     """A request the transport will not send, or one Azure did not answer whole."""
 
 
+class Unreached(Unanswered):
+    """A request none of whose bytes was written: the host not found, not connected to or not verified (record 2304)."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     # urllib parses the Location of a redirect before it asks `redirect_request`, so that one malformed raises another
     # error and leaves the answer open: each redirect is refused here, its answer closed and no header of it read.
@@ -323,7 +327,11 @@ class _Connection(http.client.HTTPSConnection):
         self._create_connection = connected
 
     def connect(self):
-        super().connect()
+        # Before any byte of the request: what fails here was not sent, so it cannot be billed (record 2304).
+        try:
+            super().connect()
+        except Exception:   # NOSONAR raised again as Unreached, from nothing, so that no address rides along
+            raise Unreached("the reader's host could not be reached") from None
         self.sock = _Timed(self.sock, self._due)
 
 
@@ -449,6 +457,7 @@ class Live:
         name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key),
                        "google": ("Authorization", "Bearer " + self._key)}[self._family]
         headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
+        kind = Unanswered       # only a request not written stays Unreached through the raise below
         try:
             verb, path, body = wire(req)
             if self._family != "azure" and path != CHAT:
@@ -476,13 +485,14 @@ class Live:
                     return _answer(err.code, err.headers, _bounded(_capped(err), said))
         except Unanswered as err:
             refused = str(err)
+            kind = type(err)
         except (urllib.error.URLError, OSError, ValueError, TypeError, RecursionError,
                 http.client.HTTPException) as err:
             refused = "the reader's host could not be reached, or its answer was cut short: %s" % type(err).__name__
         # Raised once every handler has ended, from nothing and with no context, so that no error that holds the key or
         # the address rides along as its context or its cause, nor one its caller was handling when it called.
         try:
-            raise Unanswered(refused) from None
+            raise (Unreached if kind is Unreached else Unanswered)(refused) from None
         except Unanswered as refusal:
             refusal.__context__ = None
             raise
