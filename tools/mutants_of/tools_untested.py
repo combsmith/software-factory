@@ -516,6 +516,9 @@ MUTANTS = [
     ("a test method that does not reach a hub file's module is named", "tools/untested.py",
      "                     and _reaches(method, names, {module}))\n", "                     )\n", HUB),
     ("a test module that cannot be read is passed over in naming a hub file's tests", "tools/untested.py",
-     "        except (SyntaxError, ValueError, OSError):\n            return ()\n        names = {bound",
-     "        except (SyntaxError, ValueError, OSError):\n            continue\n        names = {bound", HUB),
+     "            except (SyntaxError, ValueError, OSError):\n                return ()\n    cases =",
+     "            except (SyntaxError, ValueError, OSError):\n                continue\n    cases =", HUB),
+    ("a class unittest does not run names a hub file's tests", "tools/untested.py",
+     'if names and (name, getattr(node, "name", None)) in cases for', "if names and isinstance(node, ast.ClassDef) for",
+     HUB),
 ]

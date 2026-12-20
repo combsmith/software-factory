@@ -345,6 +345,7 @@ class Reverts(unittest.TestCase):
         area = ('"""Mutants."""\nTARGETS = ("pkg/calc.py",)\nMUTANTS = [\n    ("a", "pkg/calc.py", "a > b", "a >= b", '
                 '("tests.test_mid.Mid.test_m",)),\n    ("b", "pkg/other.py", "x", "y", ("tests.test_far",)),\n]\n')
         calc_test = CALC_TEST + "\n    def test_nothing(self):\n        self.assertTrue(True)\n"    # reaches nothing
+        calc_test += "\n\nclass Helper:    # no case, so never named\n    def test_x(self):\n        return calc.bigger(1, 2)\n"
         base = {"pkg/calc.py": CALC, "pkg/mid.py": mid, "tests/test_calc.py": calc_test, "tests/test_mid.py": uses % "Mid",
                 "tests/test_far.py": uses % "Far", "tools/__init__.py": "", folder + "__init__.py": '"""Data."""\n',
                 folder + "common.py": '"""Shared."""\n', folder + "area.py": area}
