@@ -502,6 +502,29 @@ class Select(unittest.TestCase):
             self.assertIn("tests.test_relative.R", selected)
             self.assertNotIn("tests.test_relative.Apart", selected)
 
+    def test_a_star_import_of_a_changed_module_runs_each_class_of_the_test_module(self):
+        star = ("import unittest\n\nfrom pkg.calc import *\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n"
+                "        self.assertEqual(compute(1), 2)\n")
+        other = ("import unittest\n\nfrom pkg.other import *\n\n\nclass O(unittest.TestCase):\n    def test_o(self):\n"
+                 "        self.assertTrue(X)\n")
+        # A package's star import brings in a submodule its __all__ names, though the package never imports it.
+        package = ("import unittest\n\nfrom pkg import *\n\n\nclass P(unittest.TestCase):\n    def test_p(self):\n"
+                   "        self.assertEqual(calc.compute(1), 2)\n")
+        relative = ("import unittest\n\nfrom .support import *\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
+                    "        self.assertTrue(HELP)\n")
+        # `from . import *` names the package alone: the changed module under it is reached only as the package's.
+        dot = ("import unittest\n\nfrom . import *\n\n\nclass D(unittest.TestCase):\n    def test_d(self):\n"
+               "        self.assertTrue(support.HELP)\n")
+        files = {"pkg/__init__.py": "__all__ = [\"calc\"]\n", "tests/test_dot.py": dot, "pkg/other.py": "X = 1\n", "tests/support.py": "HELP = 1\n",
+                 "tests/test_star.py": star, "tests/test_other.py": other, "tests/test_package.py": package,
+                 "tests/test_relative.py": relative}
+        with tree(files) as at:
+            for changed, run in (("pkg/calc.py", "tests.test_star.S"), ("pkg/calc.py", "tests.test_package.P"),
+                                 ("tests/support.py", "tests.test_relative.R"), ("tests/support.py", "tests.test_dot.D")):
+                with self.subTest(changed=changed, run=run):
+                    self.assertIn(run, reach_run.select(pathlib.Path(at), (changed,), {}))
+            self.assertNotIn("tests.test_other.O", reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}))
+
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
             (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")
