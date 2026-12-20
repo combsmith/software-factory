@@ -1,11 +1,12 @@
 """What of the head a change reaches, for a reader to read beside the diff (issue 2310; issue 2295, part 1).
 
-`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or reaches,
-by its rule copied, not imported; then the mutant entries of each changed target, read by tools/check_decisions.py's
-`data`; then each check's statements naming a changed path. An entry is a pointer: path, line span, kind and what
-matched; with `bodies`, its lines too, numbered. It is kept whole while it fits `room`, as the Task carries it; the
-files of those dropped are named, GROUPS of a kind, then counted. Each file is read by its name, through no link,
-within harness/structure.py's bounds, and parsed, never imported or run (decision 0138).
+`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or
+reaches, by its rule copied, not imported, those edited first; then the mutant entries of each changed target, read
+by tools/check_decisions.py's `data`; then each check's statements naming a changed path. An entry is a pointer:
+path, line span, kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits
+`room`, as the Task carries it; the files of those dropped are named, GROUPS of a kind, then counted. Each file is
+read by its name, through no link, within harness/structure.py's bounds, and parsed, never imported or run (decision
+0138).
 """
 from __future__ import annotations
 
@@ -287,9 +288,10 @@ def _start(node) -> int:
     return min([node.lineno] + [above.lineno for above in getattr(node, "decorator_list", ())])
 
 
-def _entry(path: str, node, kind: str, matched: str, lines: list) -> dict:
+def _entry(path: str, node, kind: str, matched: str, lines: list, edited: bool = False) -> dict:
+    """`edited` is the selector's own, never `matched`, which may name what the head chose (issue 2295)."""
     return {"path": path, "start": _start(node), "end": node.end_lineno, "kind": kind, "matched": matched,
-            "body": "".join(lines[_start(node) - 1:node.end_lineno])}
+            "edited": edited, "body": "".join(lines[_start(node) - 1:node.end_lineno])}
 
 
 def _tests(parsed: dict, changed: dict) -> list:
@@ -320,7 +322,7 @@ def _tests(parsed: dict, changed: dict) -> list:
         for node in classes:
             matched = "edited" if node.name in edits else _reaches(node, names | helpers, modules, data)
             if matched:
-                entries.append(_entry(rel, node, "test", matched, lines))
+                entries.append(_entry(rel, node, "test", matched, lines, node.name in edits))
     return entries
 
 
@@ -397,7 +399,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
     finally:
         os.close(read["root"])
     kept, groups = [], {}
-    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), e["path"], e["start"])):
+    # The edited test classes lead, as the reader is most likely to need them (issue 2295).
+    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"])):
         if not bodies:
             del entry["body"]
         if task.carried(shown(entry)) <= room:
@@ -406,6 +409,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
             continue
         group = groups.setdefault((entry["kind"], entry["path"]), dict(entry, count=0))
         group["end"], group["count"] = max(group["end"], entry["end"]), group["count"] + 1
+        group["start"] = min(group["start"], entry["start"])     # the edited classes lead, out of line order
     dropped = []
     for kind in KINDS:
         files = [{key: group[key] for key in ("kind", "path", "start", "end", "count")}

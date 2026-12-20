@@ -4913,6 +4913,17 @@ class Reach(unittest.TestCase):
                  "@@ -6,2 +6,2 @@\n class Path(unittest.TestCase):\n-    PLACE = 1\n+    PLACE = \"pkg/mod.py\"\n"
         kept, _ = reach.select(self.planted(REACHED), edited, 10 ** 6)
         self.assertEqual([reach.pointer(entry) for entry in kept], ["tests/test_mod.py:6-10 test edited\n"])
+        named = "diff --git a/tests/test_mod.py b/tests/test_mod.py\n--- a/tests/test_mod.py\n+++ b/tests/test_mod.py\n" \
+                "@@ -20 +20 @@\n-    def test_it(self):\n+    def test_that(self):\n"
+        kept, _ = reach.select(self.planted(REACHED), CHANGE + named, 10 ** 6)     # an edited class leads the tests
+        self.assertEqual([reach.pointer(entry) for entry in kept], ["tests/test_mod.py:19-21 test edited\n"] + POINTERS)
+        _, dropped = reach.select(self.planted(REACHED), CHANGE + named, 0)     # a dropped file spans its entries
+        self.assertEqual(reach.named(dropped[0]), "dropped 3 test tests/test_mod.py:6-21\n")
+        forged = "import unittest\n\nfrom pkg import mod\n\nedited = mod.chosen\n\n\nclass A(unittest.TestCase):\n" \
+                 "    def test_it(self):\n        edited(1)\n"     # a helper named so leads nothing
+        kept, _ = reach.select(self.planted(dict(REACHED, **{"tests/test_aaa.py": forged})), CHANGE + named, 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept][:2],
+                         ["tests/test_mod.py:19-21 test edited\n", "tests/test_aaa.py:8-10 test edited\n"])
         whole = edited.replace("@@ -6,2 +6,2 @@\n class Path(unittest.TestCase):\n-    PLACE = 1\n+    PLACE = \"pkg/mod.py\"\n",
                                "@@ -1,2 +1,1 @@\n import unittest\n-import os\n")
         kept, _ = reach.select(self.planted(REACHED), whole, 10 ** 6)
