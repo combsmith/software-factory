@@ -5151,11 +5151,15 @@ class Reach(unittest.TestCase):
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
         with unittest.mock.patch.object(structure, "FILES", len(REACHED) - 1):     # the file of mutants past it, told
             self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "mutants"}])
+            with unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(REACHED["tools/mutants_of/pkg_mod.py"]) - 1):
+                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [])     # past the runner's bound too: untold
         most = max(len(text) for text in REACHED.values())
         padded = REACHED["tools/mutants_of/common.py"] + "#" * most
-        with unittest.mock.patch.object(structure, "FILE_BYTES", most):     # common.py past it, the rest unbound: told
-            self.assertEqual(reach.select(self.planted(dict(REACHED, **{"tools/mutants_of/common.py": padded})), CHANGE,
-                                          10 ** 6)[1], [{"unnamed": "mutants"}])
+        for extra, told in (({}, [{"unnamed": "mutants"}]), ({"tools/mutants_of/pkg_z.py": "#" * (len(padded) + 1)}, [])):
+            bound = self.planted(dict(REACHED, **{"tools/mutants_of/common.py": padded}, **extra))
+            with unittest.mock.patch.object(structure, "FILE_BYTES", most), \
+                    unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(padded)):     # common.py past it: told
+                self.assertEqual(reach.select(bound, CHANGE, 10 ** 6)[1], told)     # unless the runner refuses another
         for bound, most in (("TOKENS", structure._parse(TESTS, 10 ** 9)[1]), ("BYTES", len(TESTS.encode()))):
             with unittest.mock.patch.object(structure, bound, most):     # enough for the tests alone, all told
                 kept, _ = reach.select(planted, CHANGE, 10 ** 6)

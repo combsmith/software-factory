@@ -391,10 +391,8 @@ def _size(head: dict, rel: str) -> int:
 
 
 def _bound(head: dict, raw, common: dict = None) -> dict:
-    """What the bytes `raw` of a file of mutants bind, read as tools/mutants.py reads them: refused past DATA_BYTES as
-    they lie on disk, and read again within the bytes left, charged to the head; else None."""
-    if raw is None or len(raw) > min(check_decisions.DATA_BYTES, head["bytes"]):
-        return None
+    """What the bytes `raw` of a file of mutants, within DATA_BYTES as they lie on disk and the bytes left, bind, read
+    as tools/mutants.py reads them and charged to the head again; else None."""
     head["bytes"] -= len(raw)
     try:
         return check_decisions.data(raw, common)
@@ -409,17 +407,19 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
     listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"), True)}
     if any(link for rel, link in listed.items() if _data(rel)):
         return []     # a link to a file: the runner runs none
+    files = sorted((rel for rel in listed if _data(rel)), key=lambda rel: (rel != common, rel))     # common first
+    if any((_size(head, rel) if data.get(rel) is None else len(data[rel])) > check_decisions.DATA_BYTES for rel in files):
+        return []     # the runner refuses it, whatever reach read, and runs none
     names = {}
-    for rel in sorted((rel for rel in listed if _data(rel)), key=lambda rel: (rel != common, rel)):     # common first
+    for rel in files:
         raw = data.get(rel)
-        size = _size(head, rel) if raw is None else len(raw)
-        if rel not in data or parsed[rel][1] is None or size <= check_decisions.DATA_BYTES and (
-                raw is None or size > head["bytes"]):
+        if raw is None or parsed[rel][1] is None or len(raw) > head["bytes"]:
             head["unnamed"] = True     # reach's own bound: past FILES, the tokens or bytes left, or too deep
-            if rel == common:
-                return []
+            names = None if rel == common else names
             continue
         readable = parsed[rel][0] is not None or rel == common
+        if readable and names is None:
+            continue     # common.py unbound: the rest is read only for what the runner refuses without it
         bound[rel] = _bound(head, raw, None if rel == common else names) if readable else None
         if bound[rel] is None or rel != common and not check_decisions._a_file_of_mutants(bound[rel]):
             head["unnamed"] = False
