@@ -5195,27 +5195,32 @@ class Reach(unittest.TestCase):
 
     def test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head(self):
         planted, held = self.planted({"/".join(["d"] * 126) + "/f%d.py" % n: "x = 1\n" for n in range(5000)}), []
+        live, peak, opened, closed = set(), [], [], []
 
         def mutants(parsed, data, paths, head, real=reach._mutants):
             held.append(len(head.get("stack", [])))
             return real(parsed, data, paths, head)
-        with unittest.mock.patch.object(reach.os, "open", wraps=os.open) as opened, \
-                unittest.mock.patch.object(reach.os, "close", wraps=os.close) as closed, \
-                unittest.mock.patch.object(reach, "_mutants", side_effect=mutants):
-            reach.select(planted, CHANGE, 10 ** 6)
-        # the root, "." and the walk's 126, the reads' 126 and 5,000, and "tools" sought for the files of mutants
-        self.assertEqual((opened.call_count, closed.call_count, held), (2 + 126 + 126 + 5000 + 1, 2 + 126 + 126 + 5000, [0]))
-        empty, live, peak = self.planted({}), set(), []     # an empty folder PARTS deep, the most a walk holds open
 
         def opening(*args, real=os.open, **named):
+            opened.append(args[0])      # each open tried, "tools" too, which fails
             fd = real(*args, **named)
             live.add(fd)
             peak.append(len(live))
             return fd
 
         def closing(fd, real=os.close):
+            # Only a descriptor select opened is counted: os.close is the process's, and the garbage collector may
+            # close another test's descriptor meanwhile.
+            closed.extend([fd] * (fd in live))
             live.discard(fd)
             real(fd)
+        with unittest.mock.patch.object(reach.os, "open", side_effect=opening), \
+                unittest.mock.patch.object(reach.os, "close", side_effect=closing), \
+                unittest.mock.patch.object(reach, "_mutants", side_effect=mutants):
+            reach.select(planted, CHANGE, 10 ** 6)
+        # the root, "." and the walk's 126, the reads' 126 and 5,000, and "tools" sought for the files of mutants
+        self.assertEqual((len(opened), len(closed), held), (2 + 126 + 126 + 5000 + 1, 2 + 126 + 126 + 5000, [0]))
+        empty, live, peak = self.planted({}), set(), []     # an empty folder PARTS deep, the most a walk holds open
         os.makedirs(os.path.join(empty, *["d"] * reach.PARTS))
         with unittest.mock.patch.object(reach.os, "open", side_effect=opening), \
                 unittest.mock.patch.object(reach.os, "close", side_effect=closing):
