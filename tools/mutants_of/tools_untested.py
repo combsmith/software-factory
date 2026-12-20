@@ -21,11 +21,20 @@ WHOLE = ("tests.test_untested.Halves.test_an_artifact_is_read_whole_or_left_unre
 FOLDER = ("tests.test_untested.Halves.test_a_folder_is_read_only_as_one_file_the_pattern_names",)
 NOT_BACK = ("tests.test_untested.Halves.test_a_hunk_whose_outcome_does_not_come_back_is_unchecked",)
 CODED = ("tests.test_untested.Halves.test_each_why_comes_back_as_a_code_and_is_said_from_it",)
+TRIED = ("tests.test_untested.Halves.test_the_fallbacks_a_hunk_tried_come_back_to_the_verdict",)
 CAME_BACK = ("tests.test_untested.Halves.test_a_hunk_unreached_or_unexported_comes_back_to_the_verdict_as_it_left",)
-MODES = ("tests.test_untested.Job.test_each_half_reads_the_event_first_and_only_the_verdict_writes_a_summary",)
+MODES = ("tests.test_untested.Job.test_each_half_reads_its_arguments_then_the_event_and_only_the_verdict_writes_a_summary",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("the head's tests run with no folder to write their outcomes to", "tools/untested.py",
+     '        if mode == "tests" and not pathlib.Path(argv[1]).is_dir():', '        if False:', MODES),
+    ("the fallbacks a hunk tried are not handed to the verdict", "tools/untested.py",
+     '    entry.update({name: hunk[name] for name in ("tried", "mutants") if name in hunk})\n', "", TRIED),
+    ("the verdict drops the fallbacks a hunk tried", "tools/untested.py",
+     '        hunk.update({name: entry[name] for name in ("tried", "mutants") if name in entry})\n', "", TRIED),
+    ("the verdict reads an outcomes file that is a link", "tools/untested.py",
+     "    if path.is_symlink() or not path.is_file():\n", "    if not path.is_file():\n", FOLDER),
     ("a hunk no test reaches comes back as a failed run", "tools/untested.py",
      '          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))\n',
      '          ("unexported", (UNEXPORTED,)),)\n', CODED + CAME_BACK),

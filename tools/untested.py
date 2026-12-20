@@ -1003,7 +1003,7 @@ def written(found: dict, base: str, head: str, out: pathlib.Path) -> None:
     """Write each outcome of the head's tests in `found` to `out`/OUTCOMES_FILE."""
     document = {"schema": OUTCOMES + "/1", "base": base, "head": head,
                 "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
-    (out / OUTCOMES_FILE).write_text(json.dumps(document, sort_keys=True) + "\n")
+    (out / OUTCOMES_FILE).write_text(json.dumps(document, sort_keys=True) + "\n")  # NOSONAR: OUT is the base's to name
 
 
 def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, out: pathlib.Path) -> dict:
@@ -1173,6 +1173,8 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
     try:
         if not base or not head:
             raise ValueError("BASE_SHA and HEAD_SHA must be set from the event")
+        if mode == "tests" and not pathlib.Path(argv[1]).is_dir():
+            raise ValueError("OUT must be a folder that exists")
         schema = outcome_schema()
         git(root, "fetch", "--no-tags", "origin", head)
         if mode == "tests":

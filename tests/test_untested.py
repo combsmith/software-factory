@@ -815,6 +815,17 @@ class Halves(unittest.TestCase):
         self.assertEqual(counted(said)["unreached"], 1)
         self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
 
+    def test_the_fallbacks_a_hunk_tried_come_back_to_the_verdict(self):
+        given = self.given()
+        given["outcomes"][0].update(by="file", tried=["file"])
+        given["outcomes"][1].update(by="mutants", tried=["file", "mutants"], why="mutants_ran", ran=5, mutants=6)
+        handed(self.folder, "untested-outcomes-pr", given)
+        said = self.verdict()
+        self.assertEqual(said["hunks"][1]["mutants"], 6)
+        self.assertEqual([counted(said)[k] for k in ("killed", "killed_by_file", "fallback_file", "fallback_mutants")],
+                         [0, 1, 2, 1])
+        self.assertEqual(untested.coded(said["hunks"][1])["tried"], ["file", "mutants"])
+
     def test_the_verdict_runs_none_of_the_heads_code(self):
         handed(self.folder, "untested-outcomes-pr", self.given())
 
@@ -930,6 +941,11 @@ class Halves(unittest.TestCase):
         linked.symlink_to(place)
         self.assertIn("the outcomes in untested-outcomes-link were left unread: it is not a folder", self.verdict()["unread"])
         linked.unlink()
+        (place / untested.OUTCOMES_FILE).rename(self.folder / "held.json")
+        (place / untested.OUTCOMES_FILE).symlink_to(self.folder / "held.json")
+        self.assertIn("its outcomes.json is not a file", self.verdict()["unread"][0])
+        (place / untested.OUTCOMES_FILE).unlink()
+        (self.folder / "held.json").rename(place / untested.OUTCOMES_FILE)
         handed(self.folder, "untested-outcomes-pr.json", {"schema": "none"})      # no name the pattern holds: never read
         handed(self.folder, "outcomes", b"{")
         said = self.verdict()
@@ -994,7 +1010,7 @@ class Job(unittest.TestCase):
         self.assertTrue(seen)
         self.assertEqual(set(given) & set(seen), set())
 
-    def test_each_half_reads_the_event_first_and_only_the_verdict_writes_a_summary(self):
+    def test_each_half_reads_its_arguments_then_the_event_and_only_the_verdict_writes_a_summary(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(untested.main({"EVENT": "merge_group"}, argv=["verdict", "/nowhere"]), 0)
@@ -1009,6 +1025,9 @@ class Job(unittest.TestCase):
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
                     mock.patch.object(untested, "verdict", lambda *args: dict(found, unread=[])), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
+                with mock.patch.object(untested, "check", None), contextlib.redirect_stdout(io.StringIO()) as refused:
+                    self.assertEqual(untested.main(given, argv=["tests", str(summary)]), 0)     # no folder: no test runs
+                self.assertIn("untested could not run: ValueError: OUT must be a folder that exists", refused.getvalue())
                 with mock.patch.object(untested, "check", lambda *args: found):
                     self.assertEqual(untested.main(given, argv=["tests", made]), 0)
                 self.assertFalse(summary.exists())
