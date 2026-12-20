@@ -1527,8 +1527,9 @@ class Parser(unittest.TestCase):
             self.assertEqual(advice.usage_line(KIMI, chatted(said(), usage=dict(whole, **more))).split()[0], "nulled=" + nulled)
         # A field named as one of the line's own words is counted, never shown twice.
         clash = advice.usage_line(KIMI, chatted(said(), usage=dict(whole, nulled=7, reasoning_tokens=25, unnamed=1,
-                                                                    completion_tokens_details={"unnamed": 2})))
-        self.assertEqual(clash.split()[6:], ["unnamed=3", "completion_tokens_details_unnamed=1"])
+                                                                    completion_tokens_details={"unnamed": 2},
+                                                                    completion_tokens_details_unnamed=9)))
+        self.assertEqual(clash.split()[6:], ["unnamed=4", "completion_tokens_details_unnamed=1"])
         self.assertEqual([word.split("=")[0] for word in clash.split()].count("reasoning_tokens"), 1)
         # Google's own names for its thinking are shown where they are plain; a dot, a line's end or a capital is not.
         answer = chatted(said(), usage=dict(whole, total_tokens=9000, thoughts_token_count=7500, **{

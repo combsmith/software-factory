@@ -560,6 +560,5 @@ MUTANTS = [
     ("the usage line names every other field", ADVICE,
      'OTHERS = 8 ', 'OTHERS = 80 ', ADVICE_USAGE),
     ("a usage field named as one of the line's own words is shown", ADVICE,
-     '                   and name not in taken and NAMED.fullmatch(name))[:OTHERS]',
-     '                   and NAMED.fullmatch(name))[:OTHERS]', ADVICE_USAGE),
+     ' and name not in taken and not name.startswith(starts) and', ' and', ADVICE_USAGE),
 ]

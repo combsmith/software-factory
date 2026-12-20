@@ -102,10 +102,10 @@ def _coded(holder: dict, name: str):
     return "absent" if name not in holder else "not_count" if count is None else count
 
 
-def _others(holder: dict, prefix: str, known: tuple, taken: tuple) -> list:
-    # A name the line already writes, `taken`, is counted, never shown twice.
+def _others(holder: dict, prefix: str, known: tuple, taken: tuple, starts: tuple = ()) -> list:
+    # A name the line already writes, `taken` or one under a details prefix in `starts`, is counted, never shown.
     named = sorted(name for name in holder if type(name) is str and name not in known
-                   and name not in taken and NAMED.fullmatch(name))[:OTHERS]
+                   and name not in taken and not name.startswith(starts) and NAMED.fullmatch(name))[:OTHERS]
     unnamed = sum(1 for name in holder if name not in known) - len(named)
     return ["%s%s=%s" % (prefix, name, _coded(holder, name)) for name in named] + ["%sunnamed=%d" % (prefix, unnamed)]
 
@@ -132,7 +132,8 @@ def usage_line(told: dict, answer) -> str | None:
               "reasoning_tokens=%s" % _coded(details[1], "reasoning_tokens")]
     known = (first, second, "total_tokens") + tuple(name + "_details" for name in (first, second)
                                                      if isinstance(usage.get(name + "_details"), dict))
-    words += _others(usage, "", known, ("nulled", "unnamed", "cached_tokens", "reasoning_tokens"))
+    words += _others(usage, "", known, ("nulled", "unnamed", "cached_tokens", "reasoning_tokens"),
+                     (first + "_details_", second + "_details_"))
     for name, held, kept in ((first, details[0], "cached_tokens"), (second, details[1], "reasoning_tokens")):
         if isinstance(usage.get(name + "_details"), dict):
             words += _others(held, name + "_details_", (kept,), ("unnamed",))
