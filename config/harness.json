@@ -28,10 +28,11 @@
     "coderabbit",
     "astra",
     "kimi",
-    "carbon"
+    "carbon",
+    "kimiazure"
   ],
   "advisory_ceiling_usd_per_day": 50,
-  "advisory_ceiling_usd_per_run": 9,
+  "advisory_ceiling_usd_per_run": 10,
   "readers": {
     "astra": {
       "host": "foundry-project-1-cs-resource.services.ai.azure.com",
@@ -86,7 +87,26 @@
         "input": 4,
         "output": 20
       }
+    },
+    "kimiazure": {
+      "host": "foundry-project-1-cs-resource.services.ai.azure.com",
+      "deployment": "kimi-k3.1-pro",
+      "model": "Kimi-K3.1",
+      "api": "chat",
+      "effort": {
+        "critical": "max",
+        "elsewhere": "xhigh"
+      },
+      "output_tokens": 61130,
+      "prompt_characters": 190000,
+      "seconds": 900,
+      "share": 540,
+      "usd_per_million": {
+        "input": 2.3,
+        "output": 11.5
+      },
+      "fallback_of": "kimi"
     }
   },
-  "advisory_worst_case_usd": 8.86
+  "advisory_worst_case_usd": 9.999995
 }
