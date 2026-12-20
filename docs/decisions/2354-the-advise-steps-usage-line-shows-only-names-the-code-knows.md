@@ -19,7 +19,7 @@ For each read that ended, the advise step writes one line to its log, `harness.a
 
 Limits:
 - A field the code does not list shows only as a count, so a new provider's thinking count is unseen until its name is added here and in the code.
-- The thinking test stays one-sided, as decision 2320 said: a line that shows neither `total_tokens` above the parts nor `reasoning_tokens` nor `thoughts_token_count` is "not shown by this Run".
+- The thinking test stays one-sided, as decision 2320 said: a line that shows neither `total_tokens` above the parts nor `reasoning_tokens` nor `thoughts_token_count` is "not shown by this Run". Item 4 of issue 2333, the P-113 page and reading a total gap with no named part as inconclusive, is left to the trials lane's second pull request for issue 2302, which closes 2333; until then P-113.md keeps its one-sided reading.
 - The line tests each usage name once against a set, so its cost grows with the answer's names, not their square; no test times it, as a timed test would not be stable.
 - The log is read through the Maintainer's login; no check holds that a Run's log is kept until P-113 is read.
 
