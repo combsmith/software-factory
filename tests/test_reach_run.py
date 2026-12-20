@@ -502,6 +502,16 @@ class Select(unittest.TestCase):
             self.assertIn("tests.test_relative.R", selected)
             self.assertNotIn("tests.test_relative.Apart", selected)
 
+    def test_a_star_import_of_a_changed_module_runs_each_class_of_the_test_module(self):
+        star = ("import unittest\n\nfrom pkg.calc import *\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n"
+                "        self.assertEqual(compute(1), 2)\n")
+        other = ("import unittest\n\nfrom pkg.other import *\n\n\nclass O(unittest.TestCase):\n    def test_o(self):\n"
+                 "        self.assertTrue(X)\n")
+        with tree({"pkg/other.py": "X = 1\n", "tests/test_star.py": star, "tests/test_other.py": other}) as at:
+            selected = reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {})
+            self.assertIn("tests.test_star.S", selected)
+            self.assertNotIn("tests.test_other.O", selected)
+
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
             (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")
