@@ -433,9 +433,10 @@ def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown:
     return told, data + part
 
 
-def third(folder: str, diff: str, room: int, code: str) -> tuple:
-    """(the entries kept, the count dropped, their notices, the third part) of the head's reach within `room`."""
-    kept, dropped = reach.select(os.path.join(folder, "head"), diff, room, True)
+def third(folder: steps.Folder, diff: str, room: int, code: str) -> tuple:
+    """(the entries kept, the count dropped, their notices, the third part) of the head's reach within `room`. The head
+    is read through the held task folder, not its path, which a link put there since cannot redirect (issue 2345)."""
+    kept, dropped = reach.select("head", diff, room, True, at=folder.fd)
     notices = "".join(reach.named(group) for group in dropped)
     body = "".join(reach.shown(entry) for entry in kept) + notices
     count = sum(group.get("count", group.get("more", 0)) for group in dropped)

@@ -27,6 +27,8 @@ OWN = ('tests.test_harness.Reach.test_a_mutant_spans_only_a_tuple_written_out_as
 ENDED = ('tests.test_harness.Reach.test_a_last_line_with_no_newline_is_shown_and_measured_with_one',)
 SEEDED = ('tests.test_harness.Reach.test_a_match_is_the_same_whatever_the_hash_seed',)
 LOOKED = ('tests.test_harness.Reach.test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read',)
+HELD = ("tests.test_advise.Advise."
+        "test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path",)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -119,7 +121,7 @@ MUTANTS = [
     ("a read past the bytes left asks for a whole chunk", REACH_PY,
      'os.read(fd, min(1 << 16, most + 1 - size))', 'os.read(fd, 1 << 16)', REFUSED),
     ("the head itself is read through a link", REACH_PY,
-     '"root": os.open(head, FOLDER)', '"root": os.open(head, os.O_RDONLY | os.O_DIRECTORY)', LINK),
+     '"root": os.open(head, FOLDER, dir_fd=at)', '"root": os.open(head, os.O_RDONLY | os.O_DIRECTORY, dir_fd=at)', LINK),
     ("every entry's body is made to be measured", REACH_PY,
      '            entry["cost"] += counted[entry["end"]] - counted[entry["start"] - 1]\n',
      '            entry["cost"] = task.carried(shown(dict(entry, body="".join(lines[entry["start"] - 1:entry["end"]]))))\n',
@@ -136,6 +138,8 @@ MUTANTS = [
      'end in self.order and not (files and end.endswith(".py"))', 'end in self.order', MATCHED),
     ("the names a class may use are gathered for each class", REACH_PY,
      '_reaches(node, reaching, modules, paths, rel)', '_reaches(node, names | helpers, modules, paths, rel)', GATHERED),
+    ("the reach selector opens the head by its path, not in the folder held", REACH_PY,
+     'os.open(head, FOLDER, dir_fd=at)', 'os.open(head, FOLDER)', HELD),
     ("the reach selector reads only the later module an import in a class binds a name to", REACH_PY,
      'imports(inner, rel).values() for each in sorted(m) ', 'imports(inner, rel).values() for each in sorted(m)[-1:] ', TWICE),
     ("the reach selector reads a relative import inside a class with no path", REACH_PY,

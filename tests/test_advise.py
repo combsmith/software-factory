@@ -424,6 +424,23 @@ class Advise(unittest.TestCase):
             reach_read(reaching(astra=least, kimi=least))
         self.assertEqual(select.call_count, 0)
 
+    def test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path(self):
+        with tempfile.TemporaryDirectory() as where:
+            for name, test in (("task", "test_a"), ("other", "test_z")):
+                for path, text in dict(HEAD, **{"tests/%s.py" % test: REACHING % "A"}).items():
+                    if path not in ("tests/test_a.py", "tests/test_b.py") or name == "task":
+                        made = pathlib.Path(where, name, "head", path)
+                        made.parent.mkdir(parents=True, exist_ok=True)
+                        made.write_text(text)
+            path = os.path.join(where, "task")
+            held = steps.held(path)     # held, then its path swapped for a link to another tree with another head
+            os.rename(path, os.path.join(where, "moved"))
+            os.symlink(os.path.join(where, "other"), path)
+            kept, count, _, part = advise.third(held, TOUCH.decode(), 10 ** 6, "c" * 32)
+            del held
+        self.assertEqual(([e["path"] for e in kept], count), (["tests/test_a.py", "tests/test_b.py"], 0))
+        self.assertNotIn("test_z", part)
+
     def test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes(self):
         code = bytes(16).hex()
         _, whole, _ = reach_read(reaching(False))
@@ -431,7 +448,7 @@ class Advise(unittest.TestCase):
             + len(whole[0].encode()) + len((advise.REACHED % {"code": code, "reach": ""}).encode())
         long, short, notice = "a" * 59 + "\n", "b" * 19 + "\n", "dropped \u00e9\n"     # 60, 20 and 11 bytes
 
-        def select(head, diff, room, bodies):
+        def select(head, diff, room, bodies, at):
             asked.append(room)
             kept = []
             for entry in (long, short):     # as reach.select keeps them, with no room held back for its notices
