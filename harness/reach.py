@@ -99,10 +99,15 @@ def _at(head: dict, folder: list):
 
 
 def _shut(head: dict) -> None:
-    """Close the folders the reads hold, the deepest first."""
-    stack = head.get("stack", [])
+    """Close the folders the reads hold, the deepest first, each though one before it fails; the first failure is raised."""
+    stack, failed = head.get("stack", []), []
     while stack:
-        os.close(stack.pop()[1])
+        try:
+            os.close(stack.pop()[1])
+        except OSError as error:
+            failed.append(error)
+    if failed:
+        raise failed[0]
 
 
 def _a_file(entry) -> bool:

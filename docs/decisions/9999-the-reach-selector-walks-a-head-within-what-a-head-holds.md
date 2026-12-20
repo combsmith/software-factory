@@ -13,7 +13,7 @@ Status: accepted. 2026-12-20, the Solution Architect, adopted by the Factory Bui
 | A link raced in | A link put in a folder's place since it was listed opens as no folder, so it is skipped and never followed |
 | The reads | Sorted, each file opened from a stack of its folders kept to the parts it shares with the file before, so each folder is opened once; the stack is closed before the files of mutants are opened, on every exit |
 
-Limits: one stray deep folder stops the rest of the walk. A head holds MEMBERS - 1 names past its top folder, which takes a member, so the walk's bound is one looser than head.py's. harness/reach.py imports head.py's two bounds, so a change to them moves the walk's. The walk, the stack and the files of mutants are never open together: at most the root, PARTS folders and the one scandir holds, 130 descriptors, are open at once, as measured on a head 127 folders deep.
+Limits: one stray deep folder stops the rest of the walk. A head holds MEMBERS - 1 names past its top folder, which takes a member, so the walk's bound is one looser than head.py's. harness/reach.py imports head.py's two bounds, so a change to them moves the walk's. The walk, the stack and the files of mutants are never open together: at most the root, ".", PARTS folders and the one scandir holds: PARTS + 3 = 131 descriptors at once, on an empty folder PARTS deep.
 
 ## Why
 

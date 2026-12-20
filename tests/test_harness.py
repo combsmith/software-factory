@@ -5163,10 +5163,11 @@ class Reach(unittest.TestCase):
         planted = self.planted(dict(REACHED, **{"zz/f%d.py" % n: "" for n in range(5001)}))     # tests/ sorts first
         kept, dropped = reach.select(planted, CHANGE, 10 ** 6)
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS, [{"unnamed": "files"}]))
-        head = {"root": os.open(self.planted({"a/x.py": "", "a-b/y.py": ""}), reach.FOLDER)}     # "a-b/" sorts before "a/"
-        self.addCleanup(os.close, head["root"])
-        with unittest.mock.patch.object(structure, "FILES", 1):
-            self.assertEqual((reach._files(head), head.get("walked")), (["a-b/y.py"], False))
+        for files, first in (({"a/x.py": "", "a-b/y.py": ""}, "a-b/y.py"), ({"a/x.py": "", "a.py": ""}, "a.py")):
+            head = {"root": os.open(self.planted(files), reach.FOLDER)}     # "a-b/" and "a.py" sort before "a/"
+            self.addCleanup(os.close, head["root"])
+            with unittest.mock.patch.object(structure, "FILES", 1):
+                self.assertEqual((reach._files(head), head.get("walked")), ([first], False))
 
     def test_a_file_or_folder_the_reads_cannot_open_is_told_and_its_folders_closed(self):
         planted, real, mutants = self.planted(REACHED), os.open, POINTERS[:3] + POINTERS[5:]
@@ -5204,6 +5205,22 @@ class Reach(unittest.TestCase):
             reach.select(planted, CHANGE, 10 ** 6)
         # the root, "." and the walk's 126, the reads' 126 and 5,000, and "tools" sought for the files of mutants
         self.assertEqual((opened.call_count, closed.call_count, held), (2 + 126 + 126 + 5000 + 1, 2 + 126 + 126 + 5000, [0]))
+        empty, live, peak = self.planted({}), set(), []     # an empty folder PARTS deep, the most a walk holds open
+
+        def opening(*args, real=os.open, **named):
+            fd = real(*args, **named)
+            live.add(fd)
+            peak.append(len(live))
+            return fd
+
+        def closing(fd, real=os.close):
+            live.discard(fd)
+            real(fd)
+        os.makedirs(os.path.join(empty, *["d"] * reach.PARTS))
+        with unittest.mock.patch.object(reach.os, "open", side_effect=opening), \
+                unittest.mock.patch.object(reach.os, "close", side_effect=closing):
+            self.assertEqual(reach.select(empty, CHANGE, 10 ** 6), ([], []))
+        self.assertEqual((max(peak), live), (2 + reach.PARTS, set()))     # and the one a scandir holds: PARTS + 3
 
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
