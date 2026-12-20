@@ -337,6 +337,59 @@ class Reverts(unittest.TestCase):
         log, _ = untested.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
 
+    def test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked(self):  # issue 2277
+        mid = "from pkg import calc\n\n\ndef m(a, b):\n    return calc.bigger(a, b)\n"
+        uses = "import unittest\n\nfrom pkg import mid\n\n\nclass %s(unittest.TestCase):\n    def test_m(self):\n" \
+               "        self.assertEqual(mid.m(3, 2), 3)\n"
+        folder = "tools/mutants_of/"
+        area = ('"""Mutants."""\nTARGETS = ("pkg/calc.py",)\nMUTANTS = [\n    ("a", "pkg/calc.py", "a > b", "a >= b", '
+                '("tests.test_mid.Mid.test_m",)),\n    ("b", "pkg/other.py", "x", "y", ("tests.test_far",)),\n]\n')
+        calc_test = CALC_TEST + "\n    def test_nothing(self):\n        self.assertTrue(True)\n"    # reaches nothing
+        calc_test += "\n\nclass Helper:    # no case, so never named\n    def test_x(self):\n        return calc.bigger(1, 2)\n" \
+                     "\n\ndef bigger(a, b):\n    return calc.bigger(a, b)\n\n\nclass Via(unittest.TestCase):    # named, by its helper\n" \
+                     "    def test_via(self):\n        self.assertEqual(bigger(3, 2), 3)\n"
+        base = {"pkg/calc.py": CALC, "pkg/mid.py": mid, "tests/test_calc.py": calc_test, "tests/test_mid.py": uses % "Mid",
+                "tests/test_far.py": uses % "Far", "tools/__init__.py": "", folder + "__init__.py": '"""Data."""\n',
+                folder + "common.py": '"""Shared."""\n', folder + "area.py": area}
+        named = ("tests.test_calc.Calc.test_the_bigger_is_given", "tests.test_calc.Via.test_via", "tests.test_mid.Mid.test_m")
+        reach = ("tests.test_calc", "tests.test_far", "tests.test_mid")
+        code = "def f():\n    return 1\n"
+        hub = ("pkg/calc.py",)
+        for hubs, said, files, outcome, tests in (
+                (hub, "SURVIVED", {}, ("UNCHECKED", untested.NARROWED), named),
+                (hub, "killed", {}, ("killed", "noticed"), named),     # a kill of the named tests stands
+                (("pkg/mid.py",), "SURVIVED", {}, ("SURVIVED", ""), reach),     # a file HUBS does not name
+                # None is named where a list or a test may not be read: common.py or a list not data, a test unparsed.
+                (hub, "SURVIVED", {folder + "common.py": code}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area + code}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {"tests/test_bad.py": "def (\n"}, ("SURVIVED", ""), reach)):
+            given = []
+
+            def attempt(mutant, root, run, trees):
+                given.append(tuple(mutant[4]))
+                return said, "noticed" if said == "killed" else ""
+            with mock.patch.object(untested, "HUBS", hubs), mock.patch.object(untested.mutants, "attempt", attempt):
+                found = checked(dict(base, **files), {"pkg/calc.py": CALC.replace("x * 2", "x * 3")})
+            self.assertEqual(([(h["outcome"], h["why"]) for h in found["hunks"]], given), ([outcome], [tests]), files)
+            self.assertEqual(untested.counts(found, 0)["narrowed"], int(outcome[1] == untested.NARROWED))
+            log, _ = untested.report(found, 0)
+            self.assertEqual(any(line.startswith("::warning") for line in log), outcome[0] == "SURVIVED")
+
+    def test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such(self):  # issue 2277
+        test = "import unittest\n\nfrom pkg import big\n\n\nclass Big(unittest.TestCase):\n    def test_f(self):\n" \
+               "        self.assertEqual(big.f(1), 1)\n"
+        head = "def f(x):\n    return x\n" + "".join("y%d = %d\n" % (k, k) for k in range(39))
+        made_at, root, first, last = change({"pkg/big.py": "def (\n", "tests/test_big.py": test, "tools/__init__.py": "",
+                                             "tools/mutants_of/common.py": '"""Shared."""\n'}, {"pkg/big.py": head})
+        with made_at, mock.patch.object(untested, "HUBS", ("pkg/big.py",)), \
+                mock.patch.object(untested.mutants, "attempt", lambda mutant, root, run, trees: ("SURVIVED", "")):
+            found = untested.check(root, first, last, float("inf"), run=lambda work, **given: (0, ""), workers=1)
+        self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
+                         [("UNCHECKED", untested.NARROWED, "mutants")])
+
+    def test_each_hub_is_a_file(self):  # issue 2277
+        self.assertEqual([rel for rel in untested.HUBS if not (untested.ROOT / rel).is_file()], [])
+
     def test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed(self):  # issue 2277
         def run(work, **given):
             raise AssertionError("no run of the tests for an edit no test reaches")

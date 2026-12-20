@@ -18,6 +18,9 @@ DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is
 TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice",)
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
+HUB = ("tests.test_untested.Reverts.test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked",)
+HUB_FILE = ("tests.test_untested.Reverts.test_each_hub_is_a_file",)
+HUB_LARGE = ("tests.test_untested.Reverts.test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
@@ -484,4 +487,40 @@ MUTANTS = [
      'for m in imported(inner, "")):', 'for m in imports(inner, "").values()):', TWICE),
     ("a hunk of a file of mutants is no hunk a trailer may name", "tools/untested.py",
      "            read += listed\n", "            listed = listed\n", DATA_FILE),
+    ("a file HUBS does not name is a hub", "tools/untested.py", "            if rel in HUBS:\n", "            if True:\n", HUB),
+    ("a hub that is no file is listed", "tools/untested.py", '"tools/verify.py", "tools/walk.py")', '"tools/verify.py", "tools/walks.py")',
+     HUB_FILE),
+    ("a hub file runs on every test that reaches it", "tools/untested.py",
+     "                tests[rel] = named or tests[rel]\n", "                tests[rel] = tests[rel]\n", HUB),
+    ("a hub file none names is narrowed", "tools/untested.py",
+     "                hubs |= {rel} if named else set()\n", "                hubs |= {rel}\n", HUB),
+    ("a kill of the tests that name a hub file is unchecked", "tools/untested.py",
+     '    if named and outcome == "SURVIVED":\n', "    if named:\n", HUB),
+    ("a pass of the tests that name a hub file is a survivor", "tools/untested.py",
+     '    if named and outcome == "SURVIVED":\n', "    if False:\n", HUB),
+    ("a large hunk unchecked by the tests that name it is over budget", "tools/untested.py",
+     'why=next(w for o, w in said if o == outcome) if outcome == "UNCHECKED" else',
+     'why="over budget" if outcome == "UNCHECKED" else', HUB_LARGE),
+    ("a narrowed hunk is not counted", "tools/untested.py",
+     'if h["why"] == NARROWED]),', "if False]),", HUB),
+    ("a hub file is named with no common.py read as data", "tools/untested.py",
+     "    if imported or common is None:\n        return ()\n    found, module", "    if imported:\n        return ()\n    found, module", HUB),
+    ("a list of mutants not data is passed over in naming a hub file's tests", "tools/untested.py",
+     "        except check_decisions.NotData:\n            return ()\n        found.update(",
+     "        except check_decisions.NotData:\n            continue\n        found.update(", HUB),
+    ("a mutant of another file names a hub file's tests", "tools/untested.py",
+     "and mutant[1] == rel and isinstance", "and isinstance", HUB),
+    ("a test module that imports a hub file's module names no test", "tools/untested.py",
+     "if not bound.startswith(\"from \") and module in _prefixes(named)}\n        helpers, grown",
+     "if False}\n        helpers, grown", HUB),
+    ("a test method that does not reach a hub file's module is named", "tools/untested.py",
+     "                     and _reaches(method, names | helpers, {module}))\n", "                     )\n", HUB),
+    ("a test method that reaches a hub file's module by a helper is not named", "tools/untested.py",
+     "and _reaches(method, names | helpers, {module}))", "and _reaches(method, names, {module}))", HUB),
+    ("a test module that cannot be read is passed over in naming a hub file's tests", "tools/untested.py",
+     "            except (SyntaxError, ValueError, OSError):\n                return ()\n    cases =",
+     "            except (SyntaxError, ValueError, OSError):\n                continue\n    cases =", HUB),
+    ("a class unittest does not run names a hub file's tests", "tools/untested.py",
+     'if names and (name, getattr(node, "name", None)) in cases for', "if names and isinstance(node, ast.ClassDef) for",
+     HUB),
 ]

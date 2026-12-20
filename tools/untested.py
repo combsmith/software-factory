@@ -7,21 +7,21 @@ set the rules it is read by (decision 0023). It fetches the head, exports it, an
 tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
 its annotations aside, changes nothing and is never run.
 
-Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's own `attempt`,
-which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07). An edit
+Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's `attempt`,
+which confirms a kill by two runs of the test that failed (ruling 1 of 2026-11-07). An edit
 that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE, and one killed only by an
 exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's every hunk together, and
 then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines; a hunk no edit of which
 runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
 module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a
-survivor (#2277).
+survivor (#2277); on a HUBS file's named tests, UNCHECKED.
 
 A survivor, or a hunk UNCHECKED, is covered by a trailer of the head commit, `Behaviour-preserving: <path>:<start>-<end>`
 in the head's lines, holding each line the hunk added, or for a hunk that only removes, the line after. A trailer that
 names no changed line, or a path the change does not touch, or that cannot be read, is a problem of its own.
 
 For its first month it is advisory (ruling 2): it reads a pull request and no merge group, it says what it found in the
-job's log and summary and as a warning on each survivor's lines, and it exits 0 whatever it finds, or fails to find. Its
+job's log, its summary and a warning on each survivor's lines, and it exits 0 whatever it finds or misses. Its
 last line, `untested/1` and its counts, is what the weekly list in issue 589 is made from. Run with
 `python3 -m tools.untested`, given BASE_SHA, HEAD_SHA and EVENT.
 """
@@ -68,6 +68,10 @@ KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
 UNREACHED = "no test reaches it"
 UNEXPORTED = "git archive writes it other than as its blob"
+# Files whose reach outlasts the budget (record 2341).
+HUBS = ("tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py", "tools/untested.py",
+        "tools/verify.py", "tools/walk.py")
+NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
 
@@ -234,6 +238,45 @@ def data_file(tree: pathlib.Path, rel: str, common, imported: bool) -> bool:
     except check_decisions.NotData:
         return False
     return True
+
+
+def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
+    """The tests that name `rel` in `tree`, the head: those its mutant lists give, and each test method of a case
+    in a module that imports its module and reaches it; none where a list or a test cannot be read."""
+    if imported or common is None:
+        return ()
+    found, module = set(), module_of(rel)
+    for path in walk.files(tree, DATA_FOLDER[0].rstrip("/")):
+        name = path.relative_to(tree).as_posix()
+        if not holds_data(name):
+            continue
+        try:
+            bound = check_decisions.data(check_decisions._bytes(path), common)
+        except check_decisions.NotData:
+            return ()
+        found.update(test for mutant in bound.get("MUTANTS", ()) if isinstance(mutant, tuple) and len(mutant) > 4
+                     and mutant[1] == rel and isinstance(mutant[4], tuple) for test in mutant[4] if isinstance(test, str))
+    parsed = {}
+    for path in walk.files(tree, "tests"):
+        if path.suffix == ".py" and path.name.startswith("test"):
+            try:
+                parsed[path.relative_to(tree).as_posix()] = walk.parse(path.read_text())
+            except (SyntaxError, ValueError, OSError):
+                return ()
+    cases = _cases(parsed)[0]
+    for name, test in parsed.items():
+        names = {bound for bound, named in imports(test, package_of(name)).items()
+                 if not bound.startswith("from ") and module in _prefixes(named)}
+        helpers, grown = set(), bool(names)    # as first_tests: a helper that reaches the module carries it
+        while grown:
+            more = {node.name for node in test.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                    and node.name not in helpers and _reaches(node, names | helpers, {module})}
+            grown, helpers = bool(more), helpers | more
+        found.update("%s.%s.%s" % (module_of(name), node.name, method.name) for node in test.body
+                     if names and (name, getattr(node, "name", None)) in cases for method in node.body
+                     if isinstance(method, (ast.AsyncFunctionDef, ast.FunctionDef)) and method.name.startswith("test")
+                     and _reaches(method, names | helpers, {module}))
+    return tuple(sorted(found))
 
 
 def data_lines(text: str, names: tuple = DATA[1]) -> set:
@@ -636,8 +679,9 @@ def importable(work: pathlib.Path, module: str) -> bool:
 
 
 def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root: pathlib.Path, run, trees,
-         guard_import: bool, deadline: float = float("inf")) -> tuple:
-    """(outcome, why) of one edit of `rel`, `head_text` made `new_text`, through tools/mutants.py's `attempt`."""
+         guard_import: bool, deadline: float = float("inf"), named: bool = False) -> tuple:
+    """(outcome, why) of one edit of `rel`, `head_text` made `new_text`, through tools/mutants.py's `attempt`; with `named`,
+    a pass is unchecked."""
     if not tests:
         return "UNCHECKED", UNREACHED
     try:
@@ -675,6 +719,8 @@ def edit(name: str, rel: str, head_text: str, new_text: str, tests: tuple, root:
     # A test module that no longer imports is an edit that took a name away, which the mutant run calls an ERROR.
     if outcome == "ERROR" and seen and mutants.UNIMPORTABLE in seen[-1][1][1]:
         return "CRASHED", "a test module would not import"
+    if named and outcome == "SURVIVED":
+        return "UNCHECKED", NARROWED
     return outcome, why
 
 
@@ -896,12 +942,20 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
             if hunk["path"] in apart and "outcome" not in hunk:
                 hunk.update(outcome="UNCHECKED", why=UNEXPORTED)
         tests = {rel: first_tests(tree, rel) for rel in texts if rel not in apart}
+        hubs = set()
+        for rel in tests:
+            if rel in HUBS:
+                if not shared:
+                    shared.append(data_files(tree))
+                named = named_tests(tree, rel, *shared[0])
+                tests[rel] = named or tests[rel]
+                hubs |= {rel} if named else set()
         guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in tests}
         trees = mutants.Trees(tree, made)
 
         def run_edit(item: tuple) -> tuple:
             name, rel, new_text = item
-            return edit(name, rel, texts[rel][0], new_text, tests[rel], tree, run, trees, guard[rel], deadline)
+            return edit(name, rel, texts[rel][0], new_text, tests[rel], tree, run, trees, guard[rel], deadline, rel in hubs)
 
         def many(items: list) -> list:
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -934,7 +988,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
                            hunk["outcome"])
             hunk.setdefault("tried", []).append("mutants")
             hunk.update(by="mutants", mutants=len(said), outcome=outcome,
-                        why="over budget" if outcome == "UNCHECKED" else
+                        why=next(w for o, w in said if o == outcome) if outcome == "UNCHECKED" else
                         "%d of %d mutants of its added lines ran" % (len(ran), len(said)) if ran else hunk["why"])
         for hunk in todo:
             if hunk["outcome"] in UNRUN:
@@ -952,6 +1006,7 @@ def counts(found: dict, seconds: float) -> dict:
             "survived_removing": len([h for h in by("SURVIVED") if h["removes"]]),
             "unchecked": len(by("UNCHECKED")), "over_budget": len([h for h in by("UNCHECKED") if h["why"] == "over budget"]),
             "unreached": len([h for h in by("UNCHECKED") if h["why"] == UNREACHED]),
+            "narrowed": len([h for h in by("UNCHECKED") if h["why"] == NARROWED]),
             "flaky": len(by("FLAKY")), "error": len(by("ERROR")),
             # Each fallback tried, whatever edit gave the outcome: the month counts how often they run.
             "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),
