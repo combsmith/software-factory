@@ -27,6 +27,7 @@ LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_
 READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
 ERRORS = 'tests.test_harness.Structure.test_each_errortoken_is_charged_the_run_of_blanks_it_starts'
+PREFIXES = 'tests.test_harness.Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -85,7 +86,8 @@ MUTANTS = [
     ('as many elif as a text may hold are refused', T,
      '            if count > DEEPEST or elifs > DEEPEST:\n', '            if count > DEEPEST or elifs >= DEEPEST:\n', (P,)),
     ("a line's operators count on into the next line", T,
-     '            if token.type == tokenize.NEWLINE:\n                count = 0\n', '            if token.type == tokenize.NEWLINE:\n                pass\n', (P,)),
+     '            if token.type == tokenize.NEWLINE:\n                count, importing = 0, False\n',
+     '            if token.type == tokenize.NEWLINE:\n                importing = False\n', (P,)),
     ('a closing bracket or a comma counts as nesting', T,
      'elif token.type == tokenize.OP and token.string not in FLAT \\\n', 'elif token.type == tokenize.OP \\\n', (P,)),
     ('a keyword never counts', T,
@@ -403,4 +405,25 @@ MUTANTS = [
     ("a list of names is never read", T, '(value if isinstance(value, list) else [value])', '[value]', (REBOUND,)),
     ("no mention keeps a dotted import", T, '                        later.pop(first, None)\n', '                        pass\n',
      (REBOUND,)),
+    ("an imported dotted name's parts cost nothing beyond a token", T,
+     '                tokens += joined * (WIDE_JOIN if wide else 1) // JOIN - was if charging else 0\n', '', (PREFIXES,)),
+    ("an imported dotted name's parts are charged at half the name so far", T, 'JOIN = 256\n', 'JOIN = 512\n', (PREFIXES,)),
+    ("an imported dotted name is charged only its last part", T, 'else joined + 1 + _bytes', 'else 1 + _bytes',
+     (PREFIXES,)),
+    ("every dotted name is charged as an import's", T, 'if going else dot and importing', 'if going else dot', (PREFIXES,)),
+    ("a dotted name after from is charged nothing", T, 'IMPORTS = ("import", "from")', 'IMPORTS = ("import",)', (PREFIXES,)),
+    ("an import charges the statements after it", T, 'count, importing = 0, False', 'count = 0', (PREFIXES,)),
+    ("an imported name not ASCII is charged as ASCII", T, 'wide = (going or dot) and wide or not token.string.isascii()',
+     'wide = False', (PREFIXES,)),
+    ("an imported name not ASCII is charged at half its width", T, 'WIDE_JOIN = 8\n', 'WIDE_JOIN = 4\n', (PREFIXES,)),
+    ("only the part not ASCII is charged as wide", T, 'wide = (going or dot) and wide or not', 'wide = not', (PREFIXES,)),
+    ("a name after one not ASCII is charged as wide", T, 'wide = (going or dot) and wide or not', 'wide = wide or not',
+     (PREFIXES,)),
+    ("a combining mark starts a new part", T, 'going = token.start == after', 'going = False', (PREFIXES,)),
+    ("a combining mark is no part of a name", T, 'or token.type == tokenize.ERRORTOKEN and ("a" + token.string).isidentifier()',
+     'or False', (PREFIXES,)),
+    ("a part continued after a mark is charged its name again", T, ' - was if charging', ' if charging', (PREFIXES,)),
+    ("a combining mark ends the charge of its part", T, 'charging = charging if going else dot and importing',
+     'charging = dot and importing', (PREFIXES,)),
+    ("a piece after a mark is charged as ASCII", T, 'wide = (going or dot) and wide', 'wide = dot and wide', (PREFIXES,)),
 ]
