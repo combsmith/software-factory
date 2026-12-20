@@ -33,6 +33,8 @@ WALKED = ('tests.test_harness.Reach.test_the_walk_opens_each_folder_once_and_sto
 DEEP = ('tests.test_harness.Reach.test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head',)
 SORTED = ('tests.test_harness.Reach.test_the_walk_keeps_the_first_files_as_their_paths_sort_and_tells_the_rest',)
 UNOPENED = ('tests.test_harness.Reach.test_a_file_or_folder_the_reads_cannot_open_is_told_and_its_folders_closed',)
+# Issue 2350: nothing reached is told within the room; none told is no room.
+NONE = ('tests.test_harness.Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -176,8 +178,8 @@ MUTANTS = [
     ("the head-bounds notice is not written", REACH_PY,
      '\n        [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '\n        []', AS_RUN),
     ("a file the runner refuses as not Python is told as a head bound", REACH_PY,
-     'None if err.msg in ("too many tokens", "too deep", "too long a number") else []', 'None', AS_RUN),
-    ("a file of mutants with a long number is refused", REACH_PY, ', "too long a number")', ')', AS_RUN),
+     '[] if err.msg in INVALID else None', 'None', AS_RUN),
+    ("a file of mutants with a long number is refused", REACH_PY, '"TokenError")', '"TokenError", "too long a number")', AS_RUN),
     ("a link to itself hides the files of mutants", REACH_PY, '    except OSError:     # a link to itself', '    except ValueError:     # a link to itself', AS_RUN),
     ("a file the runner refuses after one past reach's bound is told as a head bound", REACH_PY,
      '            head["unnamed"] = False\n', '', AS_RUN),
@@ -250,5 +252,30 @@ MUTANTS = [
     ("the reach selector tells no walk stopped at FILES found", REACH_PY,
      'head["walked"] = False     # FILES found', 'pass     # FILES found', SORTED),
     ("the reach selector tells no walk stopped", REACH_PY,
-     '[{"unnamed": "files"}] * (read.get("walked") is False)', '[]', WALKED),
+     '[{"unnamed": "files"}] * (read.get("walked") is False or cut)', '[{"unnamed": "files"}] * cut', WALKED),
+    ("a change whose paths nothing reaches is told as no room", REACH_PY,
+     '    if not found and not stopped:     # a search stopped or a head unnamed is not told as nothing reached\n'
+     '        return _none(room)', '    if not found and not stopped:\n        return [], []', NONE),
+    ("a change that touches no path is told as no room", REACH_PY,
+     '    if not changed:\n        return _none(room)', '    if not changed:\n        return [], []', NONE),
+    ("the notice that none was reached is told past the room", REACH_PY,
+     'if task.carried(named(NONE)) <= room else', 'if task.carried(named(NONE)) <= room + 1 else', NONE),
+    ("a search stopped is told as nothing reached", REACH_PY,
+     '    if not found and not stopped:', '    if not found:', NONE),
+    ("a file read past reach's bounds is left untold", REACH_PY,
+     '                cut = read.pop("cut", False) and not _data(rel) or cut', '                read.pop("cut", False)',
+     NONE),
+    ("a file refused past its bytes is left untold", REACH_PY,
+     '(issue 2327)\n        head["cut"] = True\n', '(issue 2327)\n', NONE),
+    ("a file refused past its tokens is left untold", REACH_PY,
+     'head["cut"] = head.get("cut") or parsed[1] is None', 'head["cut"] = head.get("cut")', NONE),
+    ("only reach's old three bounds are told", REACH_PY,
+     '[] if err.msg in INVALID else None', 'None if err.msg in ("too many tokens", "too deep", "too long a number") else []',
+     NONE),
+    ("a cut is forgotten at the next file", REACH_PY,
+     'cut = read.pop("cut", False) and not _data(rel) or cut', 'cut = read.pop("cut", False) and not _data(rel)', NONE),
+    ("a file of another encoding is left untold", REACH_PY,
+     '        head["cut"] = True\n        return None, []', '        return None, []', NONE),
+    ("a file unread by a fault is left untold", REACH_PY,
+     '        head["walked"] = False     # unread, told\n', '', NONE),
 ]
