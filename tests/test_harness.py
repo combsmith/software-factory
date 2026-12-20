@@ -4918,9 +4918,18 @@ class Reach(unittest.TestCase):
         self.assertEqual([reach.pointer(entry) for entry in kept], ["tests/test_mod.py:19-21 test edited\n"] + POINTERS)
         said = "dropped 3 test tests/test_mod.py:6-21\ndropped 1 test tests/test_far.py:6-8\n" \
                "dropped 2 mutant tools/mutants_of/pkg_mod.py:5-9\ndropped 1 check tools/check_mod.py:1-1\n"
-        for bodies in (False, True):     # a dropped file spans its entries; each kept one given up comes back in place
+        counted = "dropped 3 more test entries in 2 files\ndropped 2 more mutant entries in 1 files\n" \
+                  "dropped 1 more check entries in 1 files\n"     # a kept entry is given up for counts, never for names
+        for bodies, first, told in ((False, ["tests/test_mod.py:19-21 test edited\n"], counted), (True, [], said)):
             kept, dropped = reach.select(self.planted(REACHED), CHANGE + named, task.carried(said), bodies)
-            self.assertEqual((kept, "".join(reach.named(group) for group in dropped)), ([], said))
+            self.assertEqual(([reach.pointer(entry) for entry in kept], "".join(reach.named(group) for group in dropped)),
+                             (first, told))     # a dropped file spans its entries; each given up comes back in place
+        whole, _ = reach.select(self.planted(REACHED), CHANGE + named, 10 ** 6, True)
+        room = sum(task.carried(reach.shown(entry)) for entry in whole[:3])     # the third kept, then given up for counts
+        kept, dropped = reach.select(self.planted(REACHED), CHANGE + named, room, True)
+        self.assertEqual(([reach.pointer(entry) for entry in kept], "".join(reach.named(group) for group in dropped)),
+                         ([reach.pointer(entry) for entry in whole[:2]], "dropped 2 test tests/test_mod.py:6-16\n"
+                          "dropped 2 mutant tools/mutants_of/pkg_mod.py:5-9\ndropped 1 check tools/check_mod.py:1-1\n"))
         forged = "import unittest\n\nfrom pkg import mod\n\nedited = mod.chosen\n\n\nclass A(unittest.TestCase):\n" \
                  "    def test_it(self):\n        edited(1)\n"     # a helper named so leads nothing
         kept, _ = reach.select(self.planted(dict(REACHED, **{"tests/test_aaa.py": forged})), CHANGE + named, 10 ** 6)
@@ -5085,10 +5094,11 @@ class Reach(unittest.TestCase):
         self.assertEqual(reach.shown(whole[2]).splitlines()[1], '13|@unittest.skipIf(False, "never")')
         told = "dropped 1 test tests/test_mod.py:13-16\ndropped 2 mutant tools/mutants_of/pkg_mod.py:5-9\n" \
                "dropped 1 check tools/check_mod.py:1-1\n"     # the files dropped are named within the room too
-        less = "dropped 2 test tests/test_mod.py:6-16\n" + told.partition("\n")[2]
+        less = "dropped 1 more test entries in 1 files\ndropped 2 more mutant entries in 1 files\n" \
+               "dropped 1 more check entries in 1 files\n"     # names yield to counts, never a kept entry
         late = "dropped 1 mutant tools/mutants_of/pkg_mod.py:5-9\ndropped 1 check tools/check_mod.py:1-1\n"
         for room, chosen, said in ((sizes[0] + sizes[1] + task.carried(told), (0, 1), told),
-                                   (sizes[0] + sizes[1] + task.carried(told) - 1, (0,), less), (sum(sizes), range(6), ""),
+                                   (sizes[0] + sizes[1] + task.carried(told) - 1, (0, 1), less), (sum(sizes), range(6), ""),
                                    (sum(sizes[:3]) + sizes[4] + task.carried(late), (0, 1, 2, 4), late)):
             kept, dropped = reach.select(self.planted(REACHED), CHANGE, room, bodies=True)     # one past the room, a later one may fit
             self.assertEqual(([reach.shown(entry) for entry in kept], "".join(reach.named(group) for group in dropped)),
@@ -5122,6 +5132,10 @@ class Reach(unittest.TestCase):
         self.assertIn(full, bodies)
         self.assertIn("dropped 4 more test entries in 4 files\n", bodies)
         self.assertTrue(any(body.startswith("dropped 1 test " + deep) for body in bodies))
+        checks = {"tools/check_%02d%s.py" % (at, "q" * 200): 'A = "pkg/mod.py"\n' for at in range(21)}
+        kept, dropped = reach.select(self.planted(dict(REACHED, **checks)), CHANGE, 400)     # their names evict none
+        self.assertEqual(([reach.pointer(entry) for entry in kept], dropped),
+                         (POINTERS, [{"kind": "check", "more": 21, "files": 21}]))
 
     def test_a_file_is_read_only_within_its_bounds(self):
         planted = self.planted(REACHED)
@@ -5137,6 +5151,11 @@ class Reach(unittest.TestCase):
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
         with unittest.mock.patch.object(structure, "FILES", len(REACHED) - 1):     # the file of mutants past it, told
             self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "mutants"}])
+        most = max(len(text) for text in REACHED.values())
+        padded = REACHED["tools/mutants_of/common.py"] + "#" * most
+        with unittest.mock.patch.object(structure, "FILE_BYTES", most):     # common.py past it, the rest unbound: told
+            self.assertEqual(reach.select(self.planted(dict(REACHED, **{"tools/mutants_of/common.py": padded})), CHANGE,
+                                          10 ** 6)[1], [{"unnamed": "mutants"}])
         for bound, most in (("TOKENS", structure._parse(TESTS, 10 ** 9)[1]), ("BYTES", len(TESTS.encode()))):
             with unittest.mock.patch.object(structure, bound, most):     # enough for the tests alone, all told
                 kept, _ = reach.select(planted, CHANGE, 10 ** 6)
@@ -5274,7 +5293,7 @@ class Reach(unittest.TestCase):
         mutants = REACHED["tools/mutants_of/pkg_mod.py"]
         plain = mutants.replace(' + [("built %s" % n, MOD, "x", "y", NAMED) for n in ("1",)]', '')     # formatting nothing
         refused = mutants.replace('    ("three",', '    ("four", "pkg/mod.py", "x", "y"),\n    ("three",')     # one of four
-        deep = "TARGETS = ()\nA = " + " + ".join(["()"] * 1500) + "\nMUTANTS = []\n"     # too deep for the runner
+        deep = "TARGETS = ()\nA = " + " + ".join(["()"] * 1500) + "\nMUTANTS = []\n"     # past the runner's items
         padded = REACHED["tools/mutants_of/common.py"] + "#" * (len(mutants) + 50)
         own = mutants.replace("from tools.mutants_of.common import NAMED", 'NAMED = ("tests.test_mod.Named",)')
         for files, most in (({"tools/mutants_of/pkg_mod.py": plain.replace("\n", "\r\n")}, len(plain)),     # larger on disk
@@ -5291,11 +5310,20 @@ class Reach(unittest.TestCase):
         linked = self.planted(dict(REACHED, **{"tools/mutants_of/pkg_mod.py": own}))
         os.remove(os.path.join(linked, "tools/mutants_of/common.py"))
         os.symlink("../check_mod.py", os.path.join(linked, "tools/mutants_of/common.py"))     # the runner refuses a link
-        folder = self.planted(dict(REACHED, **{"tools/mutants_of/pkg_mod.py": own}))
-        os.mkdir(os.path.join(folder, "tools/mutants_of/x.py"))     # nor a folder, refused as the runner would
-        for planted in (linked, folder):     # all refused by the runner, none told
-            kept, dropped = reach.select(planted, CHANGE, 10 ** 6)
-            self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
+        kept, dropped = reach.select(linked, CHANGE, 10 ** 6)     # refused by the runner, none told
+        self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
+        whole = reach.select(self.planted(REACHED), CHANGE, 10 ** 6)[0]
+        for make in (os.mkdir, lambda path: os.symlink("nowhere.py", path), lambda path: os.symlink("..", path)):
+            planted = self.planted(REACHED)     # a folder, or a link to nothing or to a folder, the runner leaves out
+            make(os.path.join(planted, "tools/mutants_of/x.py"))
+            self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[0], whole)
+        big = {"tools/mutants_of/pkg_mod.py": mutants + "#" * max(len(text) for text in REACHED.values())}
+        for bad in ("pkg_a.py", "pkg_z.py", None):     # past reach's bound alone, told, in whatever order its files are
+            planted = self.planted(dict(REACHED, **big))
+            if bad:
+                pathlib.Path(planted, "tools/mutants_of", bad).write_text("MUTANTS = [\n")
+            with unittest.mock.patch.object(structure, "FILE_BYTES", max(len(text) for text in REACHED.values())):
+                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [] if bad else [{"unnamed": "mutants"}])
         # Read again as data, its bytes are charged to the head once more: with too few left, it names none.
         read = sum(len(text.encode()) for text in REACHED.values())
         common = len(REACHED["tools/mutants_of/common.py"])
