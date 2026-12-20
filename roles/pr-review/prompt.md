@@ -33,7 +33,12 @@ request's head, which you may read with Read, Grep and Glob. They write nothing,
   in the diff, lines the diff numbers: a Finding on a line you read only in the head, or across two hunks, refuses the
   whole Result, every other Finding with it. Cite the criterion whenever the problem falls under one, the nearest that fits, with that criterion's
   severity and category; give none only when no criterion of the rubric reaches it, and only after checking each
-  criterion against it. A security fault no `security`
+  criterion against it. A logic error, or new behaviour with no test, that the diff shows in Python falls
+  under the criterion on logic, even where a test the head holds fails because of it: one fault, one Finding, and the
+  criterion on tests the head already holds is then `met`, the fault being counted under the criterion on logic. A test the head holds that the change leaves failing any
+  other way, whatever file the change is in, falls under the criterion on tests the head already holds: a fixture,
+  schema, config or document a test reads, a name a test depends on renamed or removed, or a test changed so that it
+  fails. A security fault no `security`
   criterion reaches is cited to none, at category `security`: never filed under another category's criterion. A Finding that cites a criterion has that criterion's `severity_if_violated` and its `category`,
   never another; one graded or labelled otherwise, or citing an id the rubric does not have, refuses the whole Result.
   A `security` Finding gates at any severity; any other gates when `blocking` or `major`.

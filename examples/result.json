@@ -86,6 +86,11 @@
       "criterion": "PR-5",
       "verdict": "not_applicable",
       "reason": "no_rule_added"
+    },
+    {
+      "criterion": "PR-6",
+      "verdict": "met",
+      "reason": null
     }
   ],
   "usage": {

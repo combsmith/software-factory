@@ -13,10 +13,10 @@ from kernel.coverage import covered
 from tests.support import ROOT, changed
 
 RUBRIC = json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())
-# A change to one Kernel module: PR-1 and PR-2 apply to every change, PR-3 to a Python file, PR-4 to the Kernel. PR-5,
-# for the documents, does not apply.
+# A change to one Kernel module: PR-1, PR-2 and PR-6 apply to every change, PR-3 to a Python file, PR-4 to the Kernel.
+# PR-5, for the documents, does not apply.
 KERNEL = [changed("kernel/derive.py")]
-APPLYING = ["PR-1", "PR-2", "PR-3", "PR-4"]
+APPLYING = ["PR-1", "PR-2", "PR-3", "PR-4", "PR-6"]
 # The severity a Finding that cites each criterion has: the rubric's (section 3.14).
 SEVERITY = {c["id"]: c["severity_if_violated"] for c in RUBRIC["criteria"]}
 # And the category, the rubric's too (section 3.14, issue 407).
@@ -82,11 +82,13 @@ class Coverage(unittest.TestCase):
         for said, found in ((None, []), ({"PR-1": "met"}, []), (every(), None)):
             self.assertEqual(covered(RUBRIC, said, found, KERNEL), ("uncovered", APPLYING), (said, found))
         # A criterion applies by its own patterns: `**` as a whole name stands for any run of names, none included.
-        for path, applying in (("docs/notes.md", ["PR-1", "PR-2", "PR-5"]), ("AGENTS.md", ["PR-1", "PR-2", "PR-5"]),
-                               ("sim/AGENTS.md", ["PR-1", "PR-2", "PR-5"]), ("setup.py", ["PR-1", "PR-2", "PR-3"]),
-                               ("tools/hooks/protected.py", ["PR-1", "PR-2", "PR-3"]),
-                               ("kernel/a/b.txt", ["PR-1", "PR-2", "PR-4"]), ("docsx/a.md", ["PR-1", "PR-2"]),
-                               ("Kernel/Derive.PY", APPLYING)):
+        for path, applying in (("docs/notes.md", ["PR-1", "PR-2", "PR-5", "PR-6"]),
+                               ("AGENTS.md", ["PR-1", "PR-2", "PR-5", "PR-6"]),
+                               ("sim/AGENTS.md", ["PR-1", "PR-2", "PR-5", "PR-6"]),
+                               ("setup.py", ["PR-1", "PR-2", "PR-3", "PR-6"]),
+                               ("tools/hooks/protected.py", ["PR-1", "PR-2", "PR-3", "PR-6"]),
+                               ("kernel/a/b.txt", ["PR-1", "PR-2", "PR-4", "PR-6"]), ("docsx/a.md", ["PR-1", "PR-2", "PR-6"]),
+                               ("examples/a.json", ["PR-1", "PR-2", "PR-6"]), ("Kernel/Derive.PY", APPLYING)):
             self.assertEqual(covered(RUBRIC, [], [], [changed(path)]), ("uncovered", applying), path)
         # One whose `applies_when` cannot be read applies: read as applying to nothing, it could be left out.
         for when in ({"paths": ["../kernel/**"]}, {"paths": []}, {"paths": "kernel/**"}, {}, None, "kernel/**",
@@ -94,17 +96,17 @@ class Coverage(unittest.TestCase):
             rubric = copy.deepcopy(RUBRIC)
             rubric["criteria"][3]["applies_when"] = when
             self.assertEqual(covered(rubric, [], [], [changed("docs/notes.md")]),
-                             ("uncovered", ["PR-1", "PR-2", "PR-4", "PR-5"]), when)
+                             ("uncovered", ["PR-1", "PR-2", "PR-4", "PR-5", "PR-6"]), when)
 
     def test_a_renamed_files_old_path_makes_a_criterion_apply(self):  # I-37
         # A file moved off the Kernel changes the Kernel: the path it had before is read as one the change touches.
         moved = [changed("docs/notes.md", "kernel/derive.py")]
-        self.assertEqual(covered(RUBRIC, [entry("PR-1"), entry("PR-2"), entry("PR-5")], [], moved),
+        self.assertEqual(covered(RUBRIC, [entry("PR-1"), entry("PR-2"), entry("PR-5"), entry("PR-6")], [], moved),
                          ("uncovered", ["PR-3", "PR-4"]))
         self.assertEqual(covered(RUBRIC, every(entry("PR-5")), [], moved), ("covered", []))
         # The other side: with no previous path, neither applies.
-        self.assertEqual(covered(RUBRIC, [entry("PR-1"), entry("PR-2"), entry("PR-5")], [], [changed("docs/notes.md")]),
-                         ("covered", []))
+        self.assertEqual(covered(RUBRIC, [entry("PR-1"), entry("PR-2"), entry("PR-5"), entry("PR-6")], [],
+                                 [changed("docs/notes.md")]), ("covered", []))
 
     def test_not_applicable_needs_a_reason_code(self):  # I-37
         for c in APPLYING:
@@ -224,7 +226,7 @@ class Coverage(unittest.TestCase):
         two = {"criteria": [dict(major, id="PR-1"), dict(major, id="PR-2")]}
         self.assertEqual(covered(two, [entry("PR-1"), entry("PR-2")], [], []), ("covered", []))
         self.assertEqual(covered(rubric_with("PR-3", applies_when=None), [], [], [changed("docs/a.md")]),
-                         ("uncovered", ["PR-1", "PR-2", "PR-3", "PR-5"]))
+                         ("uncovered", ["PR-1", "PR-2", "PR-3", "PR-5", "PR-6"]))
 
 
 if __name__ == "__main__":

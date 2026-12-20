@@ -3156,7 +3156,7 @@ class EvalJob(unittest.TestCase):
         # do not move, and the set's answers hold to them; a logic error plainly falls under PR-3, whose evidence is the
         # diff, as no Task holds test results.
         rubric = {c["id"]: c for c in load("config/rubric-pr-review.json")["criteria"]}
-        self.assertEqual(sorted(rubric), ["PR-1", "PR-2", "PR-3", "PR-4", "PR-5"])
+        self.assertEqual(sorted(rubric), ["PR-1", "PR-2", "PR-3", "PR-4", "PR-5", "PR-6"])
         self.assertEqual((rubric["PR-3"]["category"], rubric["PR-3"]["severity_if_violated"]), ("functional", "major"))
         self.assertIn("no logic error", rubric["PR-3"]["statement"])
         self.assertEqual(rubric["PR-3"]["evidence"], "The diff.")
@@ -3166,6 +3166,24 @@ class EvalJob(unittest.TestCase):
         self.assertIn("only when what the criterion judges is not in the Task", " ".join(prompt.split()))
         # Citing the nearest must not move a security fault out of `security`, whose thread `apply` holds apart (decision 0095).
         self.assertIn("A security fault no `security` criterion reaches is cited to none, at category `security`", " ".join(prompt.split()))
+
+    def test_a_change_that_leaves_a_test_failing_is_blocking_on_any_path(self):  # issue 2309
+        # PR-3 reads Python alone, so a document, fixture or JSON change that broke a test read PR-3 as not applicable.
+        rubric = json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())
+        held = {c["id"]: c for c in rubric["criteria"]}["PR-6"]
+        self.assertEqual(rubric["version"], 3)
+        self.assertEqual((held["category"], held["severity_if_violated"]), ("functional", "blocking"))
+        self.assertNotIn("applies_when", held)
+        self.assertEqual(held["evidence"], "The diff, and the tests in the head that read what it changes.")
+        self.assertEqual(held["statement"], "No test the head holds, in or outside the diff, fails because of the change: "
+                                            "a test that reads what the change alters still holds of it.")
+        prompt = " ".join((ROOT / "roles" / "pr-review" / "prompt.md").read_text().split())
+        self.assertIn("A logic error, or new behaviour with no test, that the diff shows in Python falls under the criterion "
+                      "on logic, even where a test the head holds fails because of it: one fault, one Finding, and the criterion "
+                      "on tests the head already holds is then `met`, the fault being counted under the criterion on logic.",
+                      prompt)
+        self.assertIn("A test the head holds that the change leaves failing any other way, whatever file the change is in, "
+                      "falls under the criterion on tests the head already holds: a fixture,", prompt)
 
     def test_the_review_is_told_to_rule_on_each_finding_it_is_shown(self):  # issue 856
         # What the reviewer is told of the Findings it raised before: their texts are data, each is ruled once,
