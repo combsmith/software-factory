@@ -1,4 +1,4 @@
-# 9999. An advisory reader may be shown the tests and mutants a change reaches
+# 2331. An advisory reader may be shown the tests and mutants a change reaches
 
 Status: accepted. 2026-12-19, the Solution Architect, issue 2295. Amends decision 0224's row "What it is asked"; extends decision 2313, whose selector it adopts. The flag and its wiring come later.
 
