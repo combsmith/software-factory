@@ -26,14 +26,15 @@ DECORATED = ('tests.test_harness.Reach.test_a_decorator_over_many_lines_is_its_c
 OWN = ('tests.test_harness.Reach.test_a_mutant_spans_only_a_tuple_written_out_as_its_own',)
 ENDED = ('tests.test_harness.Reach.test_a_last_line_with_no_newline_is_shown_and_measured_with_one',)
 SEEDED = ('tests.test_harness.Reach.test_a_match_is_the_same_whatever_the_hash_seed',)
+LOOKED = ('tests.test_harness.Reach.test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
 MUTANTS = [
     ("a mutant entry of a changed target is not selected", REACH_PY,
-     'for mutant in mutants if mutant[1] in paths)', 'for mutant in mutants if False)', SELECTED),
+     'if mutant[1] in paths)', 'if False)', SELECTED),
     ("a mutant entry not written out spans no list of its own", REACH_PY,
-     '_written(written, mutant, whole)', '_written(written, mutant, tree.body[0])', SELECTED),
+     '_written(written, masks, mutant, whole)', '_written(written, masks, mutant, tree.body[0])', SELECTED),
     ("a test module importing a changed module at a remove is not reached", REACH_PY,
      '            todo.extend(importers.get(name, ()))\n', '            pass\n', SELECTED + PARITY),
     ("a string naming a changed path is not matched", REACH_PY,
@@ -198,7 +199,16 @@ MUTANTS = [
     ("the reach selector reads a removed blank line as code at the top", REACH_PY,
      'row[1:].rstrip("\\n").split("\\r")', 'row[1:].split("\\r")', PARITY),
     ("the reach selector takes any tuple led by a mutant's description for its span", REACH_PY,
-     'value is _literal or value == held for', 'True for', OWN),
+     'key = mask, tuple(value for value in values if value is not _literal)', 'key = (False,) + (True,) * 4, values[:1]',
+     OWN),
+    ("the reach selector takes the latest tuple under one key for a mutant's span", REACH_PY,
+     'written[key] = min(first, node,', 'written[key] = max(first, node,', OWN),
+    ("the reach selector takes the latest of a mutant's matches for its span", REACH_PY,
+     'return min((node for node in own', 'return max((node for node in own', OWN),
+    ("the reach selector reads every tuple led by a description, though no mutant it runs has it", REACH_PY,
+     'node.elts[0].value in wanted:', 'node.elts[0].value or True:', LOOKED),
+    ("the reach selector names an empty path", REACH_PY, '    found.pop("", None)', '    pass', HUNKLESS),
+    ("the reach selector names a path from an unprintable header", REACH_PY, ' and same.isprintable()', '', HUNKLESS),
     ("the reach selector shows a last line with no newline as it is", REACH_PY,
      '[parts[-1] + "\\n"] * bool(parts[-1])', '[parts[-1]] * bool(parts[-1])', ENDED),
     ("the reach selector matches the modules a name binds in the order of their hashes", REACH_PY,

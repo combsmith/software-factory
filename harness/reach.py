@@ -192,6 +192,7 @@ def touched(diff: str) -> dict:
             found.setdefault(moved if moved.isprintable() and moved[:1] != '"' else None, set())
         found.setdefault(path, set())
     del found[None]
+    found.pop("", None)     # an empty name, as of `+++ b/`, names no path (issue 2327)
     return {path: frozenset(lines) for path, lines in found.items()}
 
 
@@ -445,13 +446,16 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
         mutants, tree = bound[rel].get("MUTANTS", ()), parsed[rel][0]     # each a tuple of five, as it holds
         if rel == common or not any(mutant[1] in paths for mutant in mutants):
             continue
-        written = {}     # each tuple of five led by a description, with what of it is written out
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Tuple) and len(node.elts) == 5 and isinstance(node.elts[0], ast.Constant):
-                written.setdefault(node.elts[0].value, []).append((node, [_literal(inner) for inner in node.elts]))
+        wanted, written = {mutant[0] for mutant in mutants if mutant[1] in paths}, {}
+        for node in ast.walk(tree):     # each tuple of five led by a description wanted, keyed by what of it is written
+            if isinstance(node, ast.Tuple) and len(node.elts) == 5 and isinstance(node.elts[0], ast.Constant) and \
+                    node.elts[0].value in wanted:
+                _keep(written, node, [_literal(inner) for inner in node.elts])
         whole = next((node for node in tree.body if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "MUTANTS" for target in node.targets)), tree.body[-1])
-        named = dict.fromkeys((_written(written, mutant, whole), mutant[1]) for mutant in mutants if mutant[1] in paths)
+        masks = {mask for mask, _ in written}
+        named = dict.fromkeys((_written(written, masks, mutant, whole), mutant[1]) for mutant in mutants
+                              if mutant[1] in paths)
         entries += [_entry(rel, node, "mutant", matched) for node, matched in named]     # each span and path once
     return entries
 
@@ -464,12 +468,23 @@ def _literal(node):
         return _literal
 
 
-def _written(written: dict, mutant: tuple, whole):
+def _keep(written: dict, node, values: list):
+    """Keep in `written` the first `node` under the parts it names and those it writes out, each mask of the first
+    looked up once for a mutant: the cost of a match is not the count of tuples (issue 2327)."""
+    mask = tuple(value is _literal for value in values)
+    key = mask, tuple(value for value in values if value is not _literal)
+    try:
+        first = written.setdefault(key, node)
+    except TypeError:     # a part that has no hash is a list or a dict, which no part of a mutant equals
+        return
+    written[key] = min(first, node, key=lambda each: (each.lineno, each.col_offset))
+
+
+def _written(written: dict, masks: set, mutant: tuple, whole):
     """The first tuple written out for `mutant`, each part written as it holds; else `whole`, its list: no other
     tuple led by its description gives its span (issue 2327)."""
-    own = [node for node, values in written.get(mutant[0], ()) if all(
-        value is _literal or value == held for value, held in zip(values, mutant))]
-    return min(own, key=lambda node: (node.lineno, node.col_offset), default=whole)
+    own = [written.get((mask, tuple(held for held, named in zip(mutant, mask) if not named))) for mask in masks]
+    return min((node for node in own if node is not None), key=lambda node: (node.lineno, node.col_offset), default=whole)
 
 
 def _checks(parsed: dict, paths: _Paths) -> list:

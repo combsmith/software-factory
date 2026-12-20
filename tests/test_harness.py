@@ -5071,9 +5071,24 @@ class Reach(unittest.TestCase):
                           "tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])
         planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "",
                                 "tools/mutants_of/pkg_mod.py": 'T = ("t",)\n' + mutants.replace('"x", "y", ("t",)),\n    ("two"',
-                                                                               '"x", "y", T),\n    ("two"')})
-        self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]][:1],
-                         ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])     # a part named is any value
+                                                                               '"x", "y", T),\n    ("two"').replace(
+                                                                                   '"y", ("t",))]]', '"y", T)]]')})
+        self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]],
+                         ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n",     # a part named is any value
+                          "tools/mutants_of/pkg_mod.py:6-6 mutant pkg/mod.py\n"])     # and the first match leads
+
+    def test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read(self):
+        mutants = ('TARGETS = ("pkg/mod.py", "pkg/far.py")\nT = ("t",)\nMUTANTS = [\n'
+                   '    ("far", "pkg/far.py", "x", "y", ("t",)),\n' + '    ("one", "pkg/mod.py", "x", "y", T),\n' * 3000 + ']\n')
+        planted = self.planted({"pkg/mod.py": MOD, "pkg/far.py": "", "tools/mutants_of/common.py": "",
+                                "tools/mutants_of/pkg_mod.py": mutants})
+        with unittest.mock.patch.object(reach.ast, "literal_eval", wraps=ast.literal_eval) as read, \
+                unittest.mock.patch.object(reach, "_written", wraps=reach._written) as matched:
+            kept, _ = reach.select(planted, CHANGE, 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept], ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])
+        self.assertNotIn(4, {getattr(call.args[0], "lineno", None) for call in read.call_args_list})     # "far" not wanted
+        self.assertEqual(matched.call_count, 3000)     # one lookup for each mask, never one for each tuple
+        self.assertEqual({len(call.args[1]) for call in matched.call_args_list}, {1})
 
     def test_a_last_line_with_no_newline_is_shown_and_measured_with_one(self):
         files = dict(REACHED, **{"tools/check_mod.py": 'HELD = ("pkg/mod.py",)', "tests/test_far.py":
@@ -5092,11 +5107,12 @@ class Reach(unittest.TestCase):
         planted = self.planted({"pkg/calc.py": "X = 0\n", "pkg/other.py": "X = 0\n", "tests/test_twice.py": twice})
         diff = "".join("diff --git a/pkg/%s.py b/pkg/%s.py\n--- a/pkg/%s.py\n+++ b/pkg/%s.py\n@@ -1 +1 @@\n-X = 1\n+X = 0\n"
                        % ((name,) * 4) for name in ("calc", "other"))
-        code = "import sys\nfrom harness import reach\nprint(reach.select(sys.argv[1], sys.argv[2], 10 ** 6)[0][0]['matched'])"
+        code = ("import sys\nfrom harness import reach\nprint(reach.select(sys.argv[1], sys.argv[2], 10 ** 6)[0][0]['matched'],"
+                " *{'pkg.calc', 'pkg.other'})")
         root = pathlib.Path(reach.__file__).resolve().parents[1]
         seen = {subprocess.run([sys.executable, "-B", "-c", code, planted, diff], cwd=root, capture_output=True, text=True,
                                env=dict(os.environ, PYTHONHASHSEED=seed), check=True).stdout for seed in SEEDS}
-        self.assertEqual(seen, {"pkg.calc\n"})
+        self.assertEqual(seen, {"pkg.calc pkg.calc pkg.other\n", "pkg.calc pkg.other pkg.calc\n"})     # both orders seen
 
     def test_a_change_with_no_hunk_is_read_by_its_header(self):
         header = "diff --git a/pkg/mod.py b/pkg/mod.py\n"
@@ -5104,7 +5120,8 @@ class Reach(unittest.TestCase):
                      "deleted file mode 100644\nindex e69de29..0000000\n", "new file mode 100644\nindex 0000000..e69de29\n"):
             self.assertEqual(reach.touched(header + rest), {"pkg/mod.py": frozenset()}, rest)
         copied = "diff --git a/d/old.json b/d/new.json\nsimilarity index 100%\ncopy from d/old.json\ncopy to d/new.json\n"
-        apart = 'diff --git a/a b/b\nold mode 100644\nnew mode 100755\ndiff --git "a/q\\tq" "b/q\\tq"\nold mode 100644\n'
+        apart = 'diff --git a/a b/b\nold mode 100644\nnew mode 100755\ndiff --git "a/q\\tq" "b/q\\tq"\nold mode 100644\n' \
+                'diff --git a/q\x07 b/q\x07\nold mode 100644\ndiff --git a/ b/\nold mode 100644\n--- a/\n+++ b/\n@@ -1 +1 @@\n-a\n+b\n'
         self.assertEqual(reach.touched(copied + apart), {"d/old.json": frozenset(), "d/new.json": frozenset()})
         kept, _ = reach.select(self.planted(REACHED), header + "old mode 100644\nnew mode 100755\n", 10 ** 6)
         self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS)
