@@ -1,4 +1,4 @@
-# 9999. The reach selector walks a head within what a head holds
+# 2351. The reach selector walks a head within what a head holds
 
 Status: accepted. 2026-12-20, the Solution Architect, adopted by the Factory Builder; issue 2349 (issue 2327, row 2). Extends decision 2313.
 
