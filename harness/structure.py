@@ -76,10 +76,10 @@ CHAIN = 10      # parts of a dotted chain kept, at most, so that a long chain co
 # A module named by a path PATH holds is shorter than this: an import from a longer one binds nothing searched for, so
 # it is skipped before its name is joined to each name imported (issue 1877).
 MODULE = 200
-# Python's parser builds each prefix of an imported dotted name as a new string, all held till the name is done: one
-# name's memory grows with the square of its parts (issue 2317). Each part is charged a token for each this many bytes
-# of the name so far, so FILE_TOKENS hold the prefixes of the largest name to 128 MB.
+# Python holds each prefix of an imported dotted name (issue 2317): each part costs a token per this many bytes of the
+# name so far, a byte as WIDE_JOIN once a part is not ASCII.
 JOIN = 256
+WIDE_JOIN = 8
 IMPORTS = ("import", "from")
 TESTS = "tests/"
 HEAD = ("What this change touches in Python, read from the head by ast and never run; a caller is found by the names its"
@@ -103,7 +103,7 @@ def _bytes(text: str) -> int:
 def _parse(text: str, most: int) -> tuple:
     """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
     count, elifs, blanks, tokens, depth, line, own, width = 0, 0, 0, 0, 0, None, 0, 0
-    importing, dot, joined = False, False, 0
+    importing, dot, joined, wide = False, False, 0, False
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
     source, rest = io.StringIO(flat), [_bytes(flat)]
 
@@ -125,7 +125,8 @@ def _parse(text: str, most: int) -> tuple:
             tokens += (token.type not in ENDS) + width // SCAN
             if token.type == tokenize.NAME:     # a part of a dotted name, charged the name read up to it
                 joined = joined + 1 + _bytes(token.string) if dot else _bytes(token.string)
-                tokens += joined // JOIN if dot and importing else 0
+                wide = dot and wide or not token.string.isascii()
+                tokens += joined * (WIDE_JOIN if wide else 1) // JOIN if dot and importing else 0
                 importing = importing or token.string in IMPORTS
             dot = token.type == tokenize.OP and token.string == "."
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])

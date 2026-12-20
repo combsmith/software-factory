@@ -4450,14 +4450,16 @@ class Structure(unittest.TestCase):
                 self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 14 if "a" in text else 11))
 
     def test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far(self):
-        # Python's parser builds each prefix of an imported name anew: 40 parts of 64 bytes, each charged the name so far
-        # over JOIN; the same name in any other statement is charged nothing more.
-        self.assertEqual((structure.JOIN, structure.IMPORTS), (256, ("import", "from")))
-        name = "a" + ("\\\n." + "p" * 63) * 40
+        # 40 parts of 64 bytes, each charged the name so far over JOIN, 8 times that from a part not ASCII on; the same
+        # name in any other statement costs no more.
+        self.assertEqual((structure.JOIN, structure.WIDE_JOIN, structure.IMPORTS), (256, 8, ("import", "from")))
+        name, wide = "a" + ("\\\n." + "p" * 63) * 40, "\U00020000" + ("\\\n." + "p" * 63) * 40
         extra = sum((1 + 64 * part) // 256 for part in range(1, 41))
-        self.assertEqual(extra, 190)
+        wider = sum((4 + 64 * part) * 8 // 256 for part in range(1, 41))
+        self.assertEqual((extra, wider), (190, 1640))
         for text, more in (("import %s\n" % name, extra), ("from %s import b\n" % name, extra), ("x = %s\n" % name, 0),
-                           ("import a\nx = %s\n" % name, 0), ("import os.path\n", 0)):
+                           ("import a\nx = %s\n" % name, 0), ("import os.path\n", 0), ("import %s\n" % wide, wider),
+                           ("import \U00020000, %s\n" % name, extra)):
             with unittest.mock.patch.object(structure, "JOIN", 10 ** 9):
                 charged = structure._parse(text, 10 ** 6)[1] + more
             self.assertEqual(structure._parse(text, charged)[1], charged, msg=text[:12])
