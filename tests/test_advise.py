@@ -878,12 +878,11 @@ class Advise(unittest.TestCase):
         quota = {"error": {"code": "insufficient_quota"}}
         for spent in (dict(LIMITED, body=quota), dict(LIMITED, body=[quota]), dict(LIMITED, status=400, body=quota),
                       {"status": 402, "headers": {"retry-after": "20"}, "body": {}}):
-            self.assertEqual(advise.waited(spent, 600), None, spent)
             results, azure_, clock = advised([spent, completion()])
             self.assertEqual(codes(results), {"astra": ("failed", "no_credit", 0, 1), "kimi": ("completed", None, 0, 1)}, spent)
             self.assertEqual((clock.slept, len(azure_.sent)), ([], 2), spent)
-        # A rate limit of any other code is still waited for.
-        self.assertEqual(advise.waited(LIMITED, 600), 20)
+        # Only an unbilled 429 reaches the wait's own test of a spent credit; one of any other code is still waited for.
+        self.assertEqual((advise.waited(dict(LIMITED, body=quota), 600), advise.waited(LIMITED, 600)), (None, 20))
 
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.

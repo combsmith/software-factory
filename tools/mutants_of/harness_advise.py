@@ -237,7 +237,7 @@ MUTANTS = [
      'seconds <= LONGEST_WAIT and seconds + POLL <= left',
      'seconds + POLL <= left', ADVISE_LIMIT),
     ('any answer that names a wait earns a second ask', 'harness/advise.py',
-     ' if asked else ""',
+     ' if waitable else ""',
      '', ADVISE_LIMIT),
     # Record 2365: a spent credit is no rate limit, and no wait mends it.
     ('a spent credit is waited for and asked again', 'harness/advise.py',
@@ -442,7 +442,7 @@ MUTANTS = [
     ("Kimi's cap leaves out its reasoning", 'harness/advise.py',
      '"max_completion_tokens": reader["output_tokens"]', '"max_tokens": reader["output_tokens"]', ADVISE_EACH),
     ('a 429 that counts its tokens as nought is not waited for', 'harness/advise.py',
-     'asked = unbilled(answer) and', 'asked = unbilled(answer) and not answer["body"].get("usage") and', ADVISE_LIMIT),
+     'waitable = unbilled(answer) and', 'waitable = unbilled(answer) and not answer["body"].get("usage") and', ADVISE_LIMIT),
     ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
      'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
     ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
