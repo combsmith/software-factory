@@ -132,9 +132,9 @@ class Clock:
 
 
 def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=None, diff: bytes = b"diff --git a/x b/x\n",
-           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = ()) -> None:
+           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = (), head: dict = None) -> None:
     """The reader's folder for one review of the example's pull request; each name `linked` a link to its file, moved
-    out of the folder."""
+    out of the folder; `head`'s files unpacked as the read step unpacks the head."""
     record = json.loads((ROOT / "examples" / "pass.json").read_text())
     entry = record["pull_requests"][0]
     entry["decision"]["admit"]["intent"] = intent
@@ -149,6 +149,9 @@ def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=N
     (task / "diff").write_bytes(diff)
     if rules is not None:
         (task / "rules.json").write_text(rules if isinstance(rules, str) else json.dumps(rules))
+    for name, text in (head or {}).items():
+        (task / "head" / name).parent.mkdir(parents=True, exist_ok=True)
+        (task / "head" / name).write_text(text)
     for name in drop:
         (task / name).unlink()
     for name in linked:
@@ -242,6 +245,32 @@ BOTH = {"astra": ("completed", None, 1, 1), "kimi": ("completed", None, 0, 1)}
 
 
 BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
+# A head whose two test classes reach the change to pkg/mod.py (record 2331); a letter past ASCII, so bytes are counted.
+REACHING = "import unittest\n\nfrom pkg import mod\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):  # \u00e9\n" \
+           "        mod.chosen(1)\n"
+HEAD = {"pkg/__init__.py": "", "pkg/mod.py": "def chosen(x):\n    return x + 1  # \u00e9\n", "tests/test_a.py": REACHING % "A",
+        "tests/test_b.py": REACHING % "B"}
+TOUCH = b"diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n@@ -1,2 +1,2 @@\n def chosen(x):\n" \
+        b"-    return x\n+    return x + 1  # \xc3\xa9\n"
+
+
+def reaching(on=True, **caps):
+    """The readers' change: the reach flag set to `on`, and each reader's `prompt_characters` by its Lens in `caps`."""
+    def change(changed: dict) -> None:
+        changed["advisory_reach"] = on
+        for lens, cap in caps.items():
+            changed["readers"][lens]["prompt_characters"] = cap
+    return change
+
+
+def reach_read(readers, **made) -> tuple:
+    """`(codes, the data each reader was sent, the step's reach lines)` of one run over HEAD and TOUCH."""
+    with mock.patch("sys.stderr", io.StringIO()) as log:
+        results, azure_, _ = advised([response(), completion()], readers=readers, diff=TOUCH,
+                                     **dict({"head": HEAD, "noise": lambda n: bytes(n)}, **made))
+    data = [sent["body"]["input"] if "input" in sent["body"] else sent["body"]["messages"][1]["content"]
+            for sent in azure_.sent]
+    return codes(results), data, [line for line in log.getvalue().splitlines() if " reach " in line]
 
 
 def FELL(changed: dict) -> None:
@@ -343,6 +372,82 @@ class Advise(unittest.TestCase):
         # The code is made anew for each Run.
         made = [advised([response(), completion()])[1].sent[0]["body"]["instructions"].split("code is ")[1][:32] for _ in range(2)]
         self.assertNotEqual(*made)
+
+    def test_with_the_reach_flag_on_each_reader_is_shown_what_the_change_reaches_after_the_diff(self):
+        code = bytes(16).hex()
+        codes_, data, log = reach_read(reaching())
+        part = data[0].split("=== %s ends: the change ===\n" % code)[1]
+        self.assertEqual((codes_, data[0], data[1]), (BOTH, data[0], data[0]))
+        self.assertTrue(part.startswith("=== %s begins: what of the head the change reaches, as data ===\n\n"
+                                        "tests/test_a.py:6-8 test mod\n6|class A(" % code))
+        self.assertTrue(part.endswith("\n8|        mod.chosen(1)\n\n\n=== %s ends: what the change reaches ===\n" % code))
+        self.assertEqual(log, ["harness.advise: reach bytes=%d kept=2 dropped=0 left_out=none" % len(part.encode())])
+        # Off, absent or no boolean, the two parts alone, and no line.
+        for on in (False, None, "true", 1, "absent"):
+            codes_, data, log = reach_read(reaching(on) if on != "absent" else lambda changed: changed.pop(advise.REACH))
+            self.assertEqual((codes_, data[0].endswith("=== %s ends: the change ===\n" % code), log), (BOTH, True, []), on)
+        # The room is the least reader's: an entry past it is dropped whole and named, and the prompt fits that cap.
+        _, whole, _ = reach_read(reaching())
+        two = len(whole[0].encode()) - len(part.encode()) + len(advise.REACHED % {"code": code, "reach": ""})
+        told = len((ROOT / "roles" / "pr-review" / "advisory-reader.md").read_text() + advise.CODED % code)
+        least = told + two + 200     # one entry and the notice of the other, as the Task carries them
+        codes_, data, log = reach_read(reaching(astra=least + 10000, kimi=least))
+        self.assertEqual((codes_, data[0], log[0].split()[3:]), (BOTH, data[1], ["kept=1", "dropped=1", "left_out=none"]))
+        self.assertIn("tests/test_a.py:6-8 test mod\n", data[0])
+        self.assertIn("\ndropped 1 test tests/test_b.py:6-8\n", data[0])
+        self.assertLessEqual(told + len(data[0].encode()), least)
+
+    def test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read(self):
+        code = bytes(16).hex()
+        _, whole, _ = reach_read(reaching(False))
+        least = len((ROOT / "roles" / "pr-review" / "advisory-reader.md").read_text() + advise.CODED % code) \
+            + len(whole[0].encode()) + len((advise.REACHED % {"code": code, "reach": ""}).encode())
+        entry = {"path": "tests/y.py", "start": 1, "end": 1, "kind": "test", "matched": "mod", "body": "x\n"}
+        group = {"kind": "test", "path": "tests/x.py", "start": 1, "end": 2, "count": 3}
+        over = mock.patch.object(advise.reach, "select", return_value=([entry], [group] + [{"stopped": 1}] * 9))
+        broken = mock.patch.object(advise.reach, "select", side_effect=RecursionError)
+        unshown = mock.patch.object(advise.reach, "shown", side_effect=KeyError)     # a fault past the selector's
+        for caps, patch, made, said in (
+                ({"astra": least, "kimi": least}, contextlib.nullcontext(), {}, "bytes=0 kept=0 dropped=0 left_out=no_room"),
+                # Room for no notice: the selector tells nothing, and the reader is not told that nothing is reached.
+                ({"astra": least + 20, "kimi": least + 20}, contextlib.nullcontext(), {}, "bytes=0 kept=0 dropped=0 left_out=no_room"),
+                ({}, contextlib.nullcontext(), {"head": None}, "bytes=0 kept=0 dropped=0 left_out=no_head"),
+                ({}, broken, {}, "bytes=0 kept=0 dropped=0 left_out=fault"),
+                ({}, unshown, {}, "bytes=0 kept=0 dropped=0 left_out=fault"),
+                ({"astra": least + 60, "kimi": least + 60}, over, {}, "bytes=0 kept=0 dropped=4 left_out=over_cap")):
+            with patch:
+                codes_, data, log = reach_read(reaching(**caps), **made)
+            # Each reader is still asked, with the two parts it would be asked with the flag off.
+            self.assertEqual((codes_, data, log), (BOTH, whole, ["harness.advise: reach " + said]), said)
+        # No room asks no selector, the two parts counted in bytes.
+        with mock.patch.object(advise.reach, "select", wraps=advise.reach.select) as select:
+            reach_read(reaching(astra=least, kimi=least))
+        self.assertEqual(select.call_count, 0)
+
+    def test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes(self):
+        code = bytes(16).hex()
+        _, whole, _ = reach_read(reaching(False))
+        empty = len((ROOT / "roles" / "pr-review" / "advisory-reader.md").read_text() + advise.CODED % code) \
+            + len(whole[0].encode()) + len((advise.REACHED % {"code": code, "reach": ""}).encode())
+        long, short, notice = "a" * 59 + "\n", "b" * 19 + "\n", "dropped \u00e9\n"     # 60, 20 and 11 bytes
+
+        def select(head, diff, room, bodies):
+            asked.append(room)
+            kept = []
+            for entry in (long, short):     # as reach.select keeps them, with no room held back for its notices
+                if len(entry) <= room:
+                    kept, room = kept + [entry], room - len(entry)
+            return kept, [{"count": 1}] * (2 - len(kept))
+        for room, rooms, body, said in (
+                (80, [80], long + short, "kept=2 dropped=0 left_out=none"),     # fits: asked once
+                (70, [70, 59], short + notice, "kept=1 dropped=1 left_out=none"),     # the second keeps the part
+                (15, [15, -7], None, "kept=0 dropped=2 left_out=over_cap")):     # both overflow: never a third
+            asked = []
+            with mock.patch.multiple(advise.reach, select=select, shown=lambda entry: entry, named=lambda group: notice):
+                codes_, data, log = reach_read(reaching(astra=empty + room, kimi=empty + room))
+            part = advise.REACHED % {"code": code, "reach": body} if body else ""
+            self.assertEqual((codes_, asked, data[0], data[1]), (BOTH, rooms, whole[0] + part, whole[0] + part), room)
+            self.assertEqual(log, ["harness.advise: reach bytes=%d %s" % (len(part.encode()), said)], room)
 
     def test_a_reader_is_not_asked_without_the_days_yes_a_key_or_a_prompt_that_fits(self):
         for ask in (False, None, "yes", 1):

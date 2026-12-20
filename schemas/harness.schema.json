@@ -305,6 +305,10 @@
       "minimum": 0.01,
       "maximum": 10000
     },
+    "advisory_reach": {
+      "description": "Whether each advisory reader is shown, after the diff, what of the head the change reaches (records 2331 and 2344), within the least reader's prompt_characters. Absent or false, it is not. The committed file holds it false until a desk replay is measured.",
+      "type": "boolean"
+    },
     "advisory_hand_over": {
       "description": "Whether a review's Task is handed each advisory Lens's Findings to check (decision 0224, \"The switch\"). Absent or false, it is not. The committed file does not switch it on until a private replay passes; a replay sets it in its own copy.",
       "type": "boolean"
