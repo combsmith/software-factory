@@ -11,7 +11,7 @@ Behind one flag, off by default, an advisory reader is asked a third data part: 
 | What it is asked | 0224's row, plus, with the flag on, `harness/reach.py`'s `select` with bodies, after the diff. The reader still has no tool |
 | Order | The edited test classes, then the classes reaching a change, each whole; then the mutant entries of each changed target, then the checks. No whole file, no record |
 | Source and trust | The head folder the read step unpacks, parsed as data, never run (decisions 0138, 0142). The text is `outside`, inside the Run's markers. The selector and the flag are the Release's own (decision 0006) |
-| Room | What is left of `prompt_characters` after the instruction, rules, diff and markers. The whole part, drop notices too, fits it, never `too_large`: row 6 of issue 2327, in pull request 2318. Part 2's wiring waits for its merge |
+| Room | What is left of `prompt_characters` after the instruction, rules, diff and markers. The whole part, drop notices too, fits it, never `too_large`: row 6 of issue 2327, fixed with issue 2318. The flag's wiring waits for that fix's merge |
 | Placement | In `harness/`: `tools/reach_run.py` also runs the head's tests, which the Harness never does |
 | Spend | `advisory_worst_case_usd` does not move: it already prices the whole `prompt_characters` (decisions 0243, 1881) |
 | Measuring | A desk replay on 12 merged heads with advisory Results on record, never a live Run or a held-out case. Flag off is the recorded Result; on, one new read per reader. The Maintainer approves the spend |

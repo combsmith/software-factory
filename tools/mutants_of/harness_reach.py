@@ -30,6 +30,8 @@ MUTANTS = [
      'for entry in found:', SELECTED),
     ("an edited test class is named in its file's order, after classes a change reaches", REACH_PY,
      ' not e["edited"],', '', SELECTED),
+    ("a class the head's helper named edited leads as an edited one", REACH_PY,
+     ' not e["edited"],', ' e["matched"] != "edited",', SELECTED),
     ("the pointers' form carries the bodies", REACH_PY,
      '        if not bodies:\n            del entry["body"]\n', '', SELECTED),
     ("a run that removes and adds touches only the lines it adds", REACH_PY,
