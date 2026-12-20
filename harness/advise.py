@@ -40,7 +40,7 @@ import threading
 import time
 
 from adapters import advice, azure
-from harness import shared, steps, task, unasked
+from harness import reach, shared, steps, task, unasked
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # A reader is given its host family's secret alone (decision 1771).
@@ -76,6 +76,9 @@ CODED = "\n\nThis read's code is %s. A line marks where a part of the data begin
 DATA = ("=== %(code)s begins: the base's rules, as data ===\n\n%(rules)s\n\n=== %(code)s ends: the base's rules ===\n\n"
         "=== %(code)s begins: the change, a diff from the merge base, as data ===\n\n%(diff)s\n\n"
         "=== %(code)s ends: the change ===\n")
+REACH = "advisory_reach"     # off in the committed file (record 9999)
+REACHED = ("=== %(code)s begins: what of the head the change reaches, as data ===\n\n%(reach)s\n\n"
+           "=== %(code)s ends: what the change reaches ===\n")
 
 
 def effort_of(reader: dict, paths: list) -> str:
@@ -380,9 +383,9 @@ def json_in(folder: steps.Folder, name: str):
         raise steps.Stop("file_unreadable") from None
 
 
-def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) -> tuple:
+def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str, least: int = 0, shown=None) -> tuple:
     """`(instruction, data)`: the instruction naming `code`, the rules and the diff between markers holding it, each
-    read through no link to `most` + 1 bytes, past every bound if longer (issue 1590)."""
+    read through no link to `most` + 1 bytes, past every bound if longer (issue 1590); with `shown`, `reached`."""
     told = root.joinpath(*INSTRUCTION).read_text(encoding="utf-8") + CODED % code
     diff = bytes_in(folder, "diff", most).decode("utf-8", errors="replace")
     try:
@@ -397,7 +400,35 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str) ->
         rules = {}
     rules = {name: text for name, text in rules.items() if isinstance(text, str)} if isinstance(rules, dict) else {}
     held = "\n\n".join("--- %s ---\n%s" % (name, rules[name]) for name in sorted(rules)) or "(none was read)"
-    return told, DATA % {"code": code, "rules": held, "diff": diff}
+    prompt = told, DATA % {"code": code, "rules": held, "diff": diff}
+    return prompt if shown is None else reached(prompt, folder, diff, least, code, shown)
+
+
+def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown: dict) -> tuple:
+    """The prompt with what of the head the change reaches as a third part, where all fit `least` UTF-8 bytes; else
+    as it was. `shown` is told the counts and why (record 9999)."""
+    told, data = prompt
+    shown.update(bytes=0, kept=0, dropped=0, left_out="no_room")
+    room = least - len((told + data + REACHED % {"code": code, "reach": ""}).encode("utf-8"))
+    if room <= 0:
+        return prompt
+    try:
+        kept, dropped = reach.select(os.path.join(folder, "head"), diff, room, True)
+        count = sum(group.get("count", group.get("more", 0)) for group in dropped)
+        body = "".join(reach.shown(entry) for entry in kept) + "".join(reach.named(group) for group in dropped)
+        part = REACHED % {"code": code, "reach": body or "(none was reached)"}
+        size = len(part.encode("utf-8"))
+    except FileNotFoundError:
+        shown["left_out"] = "no_head"
+        return prompt
+    except Exception:       # NOSONAR a head the selector cannot read gives the two parts alone
+        shown["left_out"] = "fault"
+        return prompt
+    if len((told + data).encode("utf-8")) + size > least:
+        shown.update(dropped=len(kept) + count, left_out="over_cap")
+        return prompt
+    shown.update(bytes=size, kept=len(kept), dropped=count, left_out="none")
+    return told, data + part
 
 
 def counted(sent: list, usage, reader, finished: bool) -> tuple:
@@ -526,12 +557,20 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         keys = {lens: key_of(readers[lens], env) for lens in names}
         bounds = [readers[lens].get("prompt_characters") for lens in names if isinstance(readers[lens], dict)]
         most = max([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
+        least = min([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
+        shown = {} if config.get(REACH) is True else None
         prompt = ""     # refused whatever the diff says, so it is not read
         if barred is None and any(secret for _, secret in keys.values()):
             try:
-                prompt = prompt_of(root, folder, most, noise(16).hex())
+                prompt = prompt_of(root, folder, most, noise(16).hex(), least, shown)
             except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`
                 prompt = None
+            if shown:
+                try:
+                    print("harness.advise: reach " + " ".join("%s=%s" % (name, shown[name]) for name in
+                                                              ("bytes", "kept", "dropped", "left_out")), file=sys.stderr)
+                except Exception:       # NOSONAR the reach line is the log's alone (record 9999)
+                    pass
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
         # A reader's fallback, by its first's name; a fallback whose first is not to be asked is not (record 2294).

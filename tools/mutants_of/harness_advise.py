@@ -35,6 +35,9 @@ ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_ask
 ADVISE_CLOSES = ("tests.test_advise.Advise.test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after",)
 ADVISE_LARGEST = ("tests.test_advise.Advise.test_a_result_larger_than_apply_takes_is_not_written",)
 ADVISE_DEADLINE = ("tests.test_advise.Advise.test_lanes_that_never_end_are_waited_for_once_in_all",)
+ADVISE_REACH = ("tests.test_advise.Advise.test_with_the_reach_flag_on_each_reader_is_shown_what_the_change_reaches_after_the_diff",)
+ADVISE_REACH_OUT = ("tests.test_advise.Advise."
+                    "test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -499,7 +502,8 @@ MUTANTS = [
     ("the chat reader's instruction is sent inside the data", 'harness/advise.py',
      '[{"role": "system", "content": told},', '[{"role": "user", "content": told},', ADVISE_EACH),
     ('the code is the same for every Run', 'harness/advise.py',
-     'prompt_of(root, folder, most, noise(16).hex())', 'prompt_of(root, folder, most, "ab" * 16)', ADVISE_FORGED),
+     'prompt_of(root, folder, most, noise(16).hex(), least, shown)', 'prompt_of(root, folder, most, "ab" * 16, least, shown)',
+     ADVISE_FORGED),
     ("the change's end is marked with no code", 'harness/advise.py',
      '"=== %(code)s ends: the change ===\\n")', '"=== ends: the change ===\\n%(code).0s")', ADVISE_FORGED),
     ('the instruction does not name the code', 'harness/advise.py',
@@ -722,4 +726,23 @@ MUTANTS = [
     ("a fault in the usage line fails the read", 'harness/advise.py',
      '        except Exception:       # NOSONAR the log line never changes the Result (record 2320)\n            noted.append(None)',
      '        except ZeroDivisionError:\n            noted.append(None)', ADVISE_USAGE),
+    # Record 2331 and the record of issue 2295's part 2: the third part, behind its flag, within the least cap.
+    ("the third part is added whatever the flag says", 'harness/advise.py',
+     'shown = {} if config.get(REACH) is True else None', 'shown = {}', ADVISE_REACH),
+    ("a reach flag that is no boolean adds the third part", 'harness/advise.py',
+     'shown = {} if config.get(REACH) is True else None', 'shown = {} if config.get(REACH) else None', ADVISE_REACH),
+    ("the third part's room is the largest reader's cap", 'harness/advise.py',
+     '        least = min([bound', '        least = max([bound', ADVISE_REACH),
+    ("the third part's end is marked with no code", 'harness/advise.py',
+     '"=== %(code)s ends: what the change reaches ===\\n")', '"=== ends: what the change reaches ===\\n%(code).0s")', ADVISE_REACH),
+    ("the bytes the third part adds are counted as characters", 'harness/advise.py',
+     '        size = len(part.encode("utf-8"))', '        size = len(part)', ADVISE_REACH),
+    ("the selector is asked with no room left", 'harness/advise.py',
+     '    if room <= 0:\n        return prompt\n', '    if room < 0:\n        return prompt\n', ADVISE_REACH_OUT),
+    ("a third part over the least cap is sent", 'harness/advise.py',
+     '    if len((told + data).encode("utf-8")) + size > least:', '    if False:', ADVISE_REACH_OUT),
+    ("a head the selector cannot read leaves no reader asked", 'harness/advise.py',
+     '        shown["left_out"] = "fault"\n        return prompt\n', '        raise\n', ADVISE_REACH_OUT),
+    ("a missing head is told as a fault", 'harness/advise.py',
+     '        shown["left_out"] = "no_head"', '        shown["left_out"] = "fault"', ADVISE_REACH_OUT),
 ]
