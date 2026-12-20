@@ -5211,13 +5211,20 @@ class Reach(unittest.TestCase):
         for refused, error, kept, told in (("check_mod.py", OSError, POINTERS[:-1], [{"unnamed": "files"}]),
                                            ("check_mod.py", FileNotFoundError, POINTERS[:-1], []),
                                            ("mutants_of", OSError, mutants, [{"unnamed": "files"}])):
-            walked, failed = [], []
+            walked, failed, live, closes = [], [], set(), []
 
             def refusing(name, *args, **named):
                 if name == refused and walked:     # the reads only, once the walk is done
                     failed.append(name)
                     raise error("refused")
-                return real(name, *args, **named)
+                fd = real(name, *args, **named)
+                live.add(fd)
+                return fd
+
+            def closing(fd, real=os.close):     # only select's own: the garbage collector may close another test's
+                closes.extend([fd] * (fd in live))
+                live.discard(fd)
+                real(fd)
 
             def files(head, listed=reach._files):
                 found = listed(head)
@@ -5225,10 +5232,10 @@ class Reach(unittest.TestCase):
                 return found
             with unittest.mock.patch.object(reach, "_files", side_effect=files), \
                     unittest.mock.patch.object(reach.os, "open", side_effect=refusing) as opened, \
-                    unittest.mock.patch.object(reach.os, "close", wraps=os.close) as closed:
+                    unittest.mock.patch.object(reach.os, "close", side_effect=closing):
                 chosen, dropped = reach.select(planted, CHANGE, 10 ** 6)
             self.assertEqual(([reach.pointer(entry) for entry in chosen], dropped), (kept, told))
-            self.assertEqual(opened.call_count - len(failed), closed.call_count)
+            self.assertEqual((opened.call_count - len(failed), live), (len(closes), set()))
 
     def test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head(self):
         planted, held = self.planted({"/".join(["d"] * 126) + "/f%d.py" % n: "x = 1\n" for n in range(5000)}), []
