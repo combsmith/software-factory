@@ -195,9 +195,9 @@ def _this_run(listed, github_run) -> bool:
 
 
 def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, github_run):
-    """The code of a change under the Run, or None. The Kernel is asked again with this Run left out: a Run in
-    progress admits nothing, and this one is; nor does a Run listed before its name, and this one may be, so its own
-    `GITHUB_RUN_ID` is dropped from those (decision 0036). Any other unidentified Run defers it."""
+    """The code of a change under the Run, beside the Kernel's for `not_admitted`, or None. The Kernel is asked again
+    with this Run left out: a Run in progress admits nothing, and this one is; nor does a Run listed before its name,
+    and this one may be, so its own `GITHUB_RUN_ID` is dropped (decision 0036). Another unidentified Run defers it."""
     if facts["state"] != "open":
         return "item_closed"
     if facts["content_id"] != task["content_id"]:
@@ -530,11 +530,11 @@ def _findings_of(facts: dict, thread: str) -> list:
 
 def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, role: dict,
             rubric, authority: dict, advisory, github_run=None, lines: bool = True, adoptable=None) -> tuple:
-    """`(fault, reason)` why nothing may be written, or None. `rubric` is the Intent's when it reviews, else None;
-    `advisory` the reviewers the configuration names advisory; `github_run` is this job's own `GITHUB_RUN_ID`. With
-    `lines` false, every check but a Finding's lines is made, which needs no diff; by default that one is made too, of
-    the Task's diff, so a caller that forgets fails closed: of a Task that carries no diff, as `admitted` gives one,
-    the refusal is the Factory's, `diff_not_given` (decision 0148)."""
+    """`(fault, reason)` why nothing may be written, the Kernel's code after `not_admitted`, or None. `rubric` is the
+    Intent's when it reviews, else None; `advisory` the reviewers the configuration names advisory; `github_run` is this
+    job's own `GITHUB_RUN_ID`. With `lines` false, every check but a Finding's lines is made, which needs no diff; by
+    default that one is made too, so a caller that forgets fails closed: a Task with no diff, as `admitted` gives, is
+    the Factory's refusal, `diff_not_given` (decision 0148)."""
     # `adoptable`: each advisory Lens's Finding ids of its Result held in this Run, none where not given (issue 1931).
     moved = _superseded(task, facts, runs, context, kernel, now, github_run)
     if moved:

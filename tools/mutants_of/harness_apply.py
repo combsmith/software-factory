@@ -68,7 +68,11 @@ MUTANTS = [
      '    if why is not None:\n        record = applied(admit, result, [], role, refused=why[1])\n        return record, outcome(admit, record, why)\n',
      '    if False:\n        record = applied(admit, result, [], role, refused=why[1])\n        return record, outcome(admit, record, why)\n', ('tests.test_apply.Job.test_the_tasks_diff_is_built_again_from_the_diff_read_again',)),
     ('the diff is read before a Run the Kernel no longer admits is told', 'harness/apply.py',
+     '    if why is not None and len(why) > 2:\n        record = dict(applied(admit, result, [], role, refused=why[1]), reasked=why[2])\n'
+     '        return record, outcome(admit, record, why[:2])\n'
      '    if why is not None:\n        record = applied(admit, result, [], role, refused=why[1])\n        return record, outcome(admit, record, why)\n',
+     '    if False:\n        record = dict(applied(admit, result, [], role, refused=why[1]), reasked=why[2])\n'
+     '        return record, outcome(admit, record, why[:2])\n'
      '    if why is not None and why[1] not in ("not_admitted", "pause_unreadable"):\n        record = applied(admit, result, [], role, refused=why[1])\n        return record, outcome(admit, record, why)\n', ('tests.test_apply.Job.test_the_tasks_diff_is_built_again_from_the_diff_read_again',)),
     ('a Result refused for its own fields reads the diff', 'harness/apply.py',
      '    if why is not None:\n        record = applied(admit, result, [], role, refused=why[1])\n        return record, outcome(admit, record, why)\n',
