@@ -19,7 +19,7 @@ Limits: one small cap starves the part for every reader; the part is left out wh
 
 ## Why
 
-One prompt keeps a Run to one select, or two; the caps are equal today. The selector holds no room for its notices, and reserving their worst case would starve the part, since a head's paths have no bound. The second ask and the guard hold "never `too_large`" whatever the notices add. The Controller should not read the counts, so they stay out of `advice-cost/1`.
+One prompt keeps a Run to one select, or two; the caps are equal today. The selector fits its notices in the room (issue 2327, row 6), in the Task's units; reserving their worst case would starve the part, as paths are unbounded. The second ask and the guard hold "never `too_large`" in this step, whatever the selector gives. The Controller should not read the counts, so they stay out of `advice-cost/1`.
 
 ## Boundaries
 
