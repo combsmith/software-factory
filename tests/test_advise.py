@@ -891,10 +891,11 @@ class Advise(unittest.TestCase):
 
     def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
         # Each host family's readers share the step's WHOLE seconds, their shares summed, asked one after another.
-        lanes = {}
-        for reader in config()["readers"].values():
+        # The shipped file is read as it is: config() moves Kimi beside its own Azure fallback.
+        lanes, shipped = {}, json.loads((ROOT / "config" / "harness.json").read_text())
+        for reader in shipped["readers"].values():
             lanes[azure.family(reader["host"])] = lanes.get(azure.family(reader["host"]), 0) + reader["share"]
-        self.assertEqual(lanes[azure.family(config()["readers"]["astra"]["host"])], advise.WHOLE)
+        self.assertEqual(lanes[azure.family(shipped["readers"]["astra"]["host"])], advise.WHOLE)
         self.assertLessEqual(max(lanes.values()), advise.WHOLE)
         self.assertEqual(advise.turn_of([{"share": 540}], 1440.0), 900.0)
         self.assertEqual(advise.turn_of([{"share": 300}, {"share": 200}], 1000.0), 500.0)
