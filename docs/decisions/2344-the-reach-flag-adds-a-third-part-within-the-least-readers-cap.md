@@ -10,7 +10,7 @@ With `advisory_reach` true in `config/harness.json`, `harness/advise.py` gives e
 |---|---|
 | The flag | A boolean, held by `schemas/harness.schema.json`; absent or any other value adds nothing. The committed file holds false |
 | The part | `harness/reach.py`'s `select` with bodies, between the Run's code markers: kept entries, then drop notices |
-| The room | The least valid `prompt_characters`, less the UTF-8 bytes of the two parts and the markers. One prompt serves every reader. Where the notices overflow it, the selector is asked once more, less their bytes; never a third time |
+| The room | The least valid `prompt_characters`, less the UTF-8 bytes of the two parts and the markers. One prompt serves every reader. Where the part overflows it, the selector is asked once more, less its notices' bytes; never a third time |
 | Left out whole | No room asks no selector. Still over the cap, a missing head, or a fault in the selector or its text: the two parts alone. No reader loses its read |
 | The counts | One stderr line for a Run whose prompt is built, with the flag on: `harness.advise: reach bytes= kept= dropped= left_out=`, as decision 2320's line. Nothing else reads it |
 | The instruction | `roles/pr-review/advisory-reader.md` names the third part and, where it is given, a broken test or mutant as a finding |
