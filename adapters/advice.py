@@ -113,7 +113,7 @@ def _coded(holder: dict, name: str):
 
 def _others(holder: dict, prefix: str, written: tuple, known: tuple) -> list:
     # Each `known` name given, in order, then a count of the others the line does not write.
-    named = [name for name in known if name in holder]
+    named, written = [name for name in known if name in holder], frozenset(written)    # one test a name, whatever the count
     unnamed = sum(1 for name in holder if name not in written) - len(named)
     return ["%s%s=%s" % (prefix, name, _coded(holder, name)) for name in named] + ["%sunnamed=%d" % (prefix, unnamed)]
 
