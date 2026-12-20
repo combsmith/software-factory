@@ -800,6 +800,21 @@ class Halves(unittest.TestCase):
         self.assertEqual(said["unread"], [])
         self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
 
+    def test_a_hunk_unreached_or_unexported_comes_back_to_the_verdict_as_it_left(self):
+        made, root, base, head = change({"pkg/lone.py": "x = 1\n", "pkg/calc.py": CALC},
+                                        {"pkg/lone.py": "x = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
+                                         ".gitattributes": "pkg/calc.py export-ignore\n"})
+        self.addCleanup(made.cleanup)
+        place = self.folder / "untested-outcomes-pr"
+        place.mkdir()
+        tested = untested.head_tests(root, base, head, float("inf"), place)
+        said = untested.verdict(root, base, head, self.folder)
+        self.assertEqual(sorted((h["path"], h["why"], h["by"]) for h in said["hunks"]),
+                         [("pkg/calc.py", untested.UNEXPORTED, "export"), ("pkg/lone.py", untested.UNREACHED, "revert")])
+        self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
+        self.assertEqual(counted(said)["unreached"], 1)
+        self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
+
     def test_the_verdict_runs_none_of_the_heads_code(self):
         handed(self.folder, "untested-outcomes-pr", self.given())
 
@@ -944,7 +959,10 @@ class Halves(unittest.TestCase):
                 ("ERROR", "the code it mutates has changed", "stale", "the code it mutates has changed"),
                 ("FLAKY", "tests.test_x passed when run again on the mutant", "flaky",
                  "a test failed on it and the failure was not confirmed"),
-                ("SURVIVED", "5 of 6 mutants of its added lines ran", "mutants_ran", "5 of 6 mutants of its added lines ran")):
+                ("SURVIVED", "5 of 6 mutants of its added lines ran", "mutants_ran", "5 of 6 mutants of its added lines ran"),
+                ("UNCHECKED", "no test reaches it", "no_test_reaches", "no test reaches it"),
+                ("UNCHECKED", "git archive writes it other than as its blob", "unexported",
+                 "git archive writes it other than as its blob")):
             with self.subTest(why):
                 hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": outcome, "why": why,
                         "by": "revert"}

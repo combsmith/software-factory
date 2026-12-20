@@ -83,14 +83,17 @@
               "run_failed",
               "flaky",
               "stale",
-              "mutants_ran"
+              "mutants_ran",
+              "no_test_reaches",
+              "unexported"
             ]
           },
           "by": {
             "enum": [
               "revert",
               "file",
-              "mutants"
+              "mutants",
+              "export"
             ]
           },
           "tried": {

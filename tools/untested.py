@@ -12,9 +12,8 @@ which confirms a kill by two runs of the one test that failed (the Factory Build
 that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE, and one killed only by an
 exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's every hunk together, and
 then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines; a hunk no edit of which
-runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
-module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a
-survivor (#2277).
+runs is UNCHECKED, and says why. The tests run are those that import the changed module, or one that imports it; for a
+hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a survivor (#2277).
 
 A survivor, or a hunk UNCHECKED, is covered by a trailer of the head commit, `Behaviour-preserving: <path>:<start>-<end>`
 in the head's lines, holding each line the hunk added, or for a hunk that only removes, the line after. A trailer that
@@ -82,12 +81,14 @@ WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does no
        "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
        "timed_out": "a run took longer than its limit", "run_failed": "the run of its edit failed and no one test was shown to fail",
        "flaky": "a test failed on it and the failure was not confirmed", "stale": "the code it mutates has changed",
-       "mutants_ran": "%d of %d mutants of its added lines ran"}
+       "mutants_ran": "%d of %d mutants of its added lines ran", "no_test_reaches": UNREACHED,
+       "unexported": UNEXPORTED}
 # The start of each `why` the run gives, as its code; an UNCHECKED one says first which edit could not run.
 STARTS = (("unparsable", ("UNPARSABLE:", "the edit does not parse")),
           ("unimportable", ("UNIMPORTABLE:", "the edited module does not import")),
           ("crashed", ("CRASHED:", "the one test that noticed it raised", "a test module would not import")),
-          ("timed_out", ("the run took longer than",)), ("stale", ("the code it mutates has changed",)))
+          ("timed_out", ("the run took longer than",)), ("stale", ("the code it mutates has changed",)),
+          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))
 RAN = re.compile(r"([0-9]+) of ([0-9]+) mutants of its added lines ran")
 NOT_BACK = "its outcome did not come back"
 
@@ -903,7 +904,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
         apart = {rel for rel in texts if not exported(tree / rel, texts[rel][0])}
         for hunk in every:
             if hunk["path"] in apart and "outcome" not in hunk:
-                hunk.update(outcome="UNCHECKED", why=UNEXPORTED)
+                hunk.update(outcome="UNCHECKED", why=UNEXPORTED, by="export")
         tests = {rel: first_tests(tree, rel) for rel in texts if rel not in apart}
         guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in tests}
         trees = mutants.Trees(tree, made)
