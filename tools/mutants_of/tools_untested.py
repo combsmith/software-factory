@@ -17,9 +17,37 @@ UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreach
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
+CODED = ("tests.test_untested.Outcomes.test_each_why_is_written_as_a_code_with_the_fallbacks_it_tried",)
+WRITTEN = ("tests.test_untested.Outcomes.test_a_hunk_unreached_or_unexported_is_written_with_its_code",)
+MODES = ("tests.test_untested.Job.test_the_tests_mode_reads_its_arguments_then_the_event_and_writes_no_summary",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("the head's tests run with no folder to write their outcomes to", "tools/untested.py",
+     '        if mode == "tests" and not pathlib.Path(argv[1]).is_dir():', '        if False:', MODES),
+    ("the fallbacks a hunk tried are not written for the verdict", "tools/untested.py",
+     '    entry.update({name: hunk[name] for name in ("tried", "mutants") if name in hunk})\n', "", CODED),
+    ("a hunk no test reaches is written as a failed run", "tools/untested.py",
+     '          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))\n',
+     '          ("unexported", (UNEXPORTED,)),)\n', CODED + WRITTEN),
+    ("a hunk the export writes apart is written as a failed run", "tools/untested.py",
+     '          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))\n',
+     '          ("no_test_reaches", (UNREACHED,)),)\n', CODED + WRITTEN),
+    ("a hunk the export writes apart is never written for the verdict", "tools/untested.py",
+     '                hunk.update(outcome="UNCHECKED", why=UNEXPORTED, by="export")\n',
+     '                hunk.update(outcome="UNCHECKED", why=UNEXPORTED)\n', WRITTEN),
+    ("a why the run gave in words is written as none", "tools/untested.py",
+     '"run_failed" if why else "none"', '"none"', CODED),
+    ("a hunk over budget is written as a failed run", "tools/untested.py", '    elif why == WHY["over_budget"]:\n',
+     "    elif False:\n", CODED),
+    ("a flaky hunk is written as a failed run", "tools/untested.py", '    elif hunk["outcome"] == "FLAKY":\n',
+     "    elif False:\n", CODED),
+    ("an outcome the head's tests did not give is written", "tools/untested.py",
+     '"outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}', '"outcomes": [coded(hunk) for hunk in found["hunks"]]}',
+     WRITTEN),
+    ("a path longer than the outcomes' schema lets one be is run", "tools/untested.py",
+     'SAFE = re.compile(r"^[\\w./-]{1,297}\\.py$")', 'SAFE = re.compile(r"^[\\w./-]+\\.py$")',
+     ("tests.test_untested.Outcomes.test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe",)),
     ("a class read as a case carries the module to no caller", "tools/untested.py",
      "                    and node.name not in helpers and _reaches(node, names | helpers, modules)}",
      "                    and (name, node.name) not in cases\n"
