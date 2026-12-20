@@ -5061,19 +5061,19 @@ class Reach(unittest.TestCase):
                          (["tests/test_decorated.py:9-15 test edited\n"], ["tests.test_decorated.B"]))
 
     def test_a_mutant_spans_only_a_tuple_written_out_as_its_own(self):
-        mutants = ('TARGETS = ("pkg/mod.py",)\nMUTANTS = [\n    ("one", "pkg/mod.py", "x", "y", ("t",)),\n'
-                   '    ("two", "pkg/mod.py", "x", "y", ("t",)),\n]\n'
-                   'DECOY = [[("one", "pkg/mod.py", "x", "z", ("t",))], [("two", "pkg/mod.py", "x", "y", ("t",))]]\n')
+        mutants = ('DECOY = [[("one", "pkg/mod.py", "x", "z", ("t",))]]\nTARGETS = ("pkg/mod.py",)\nMUTANTS = [\n'
+                   '    ("one", "pkg/mod.py", "x", "y", ("t",)),\n    ("two", "pkg/mod.py", "x", "y", ("t",)),\n]\n'
+                   'COPY = [[("two", "pkg/mod.py", "x", "y", ("t",))]]\n')
         planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "", "tools/mutants_of/pkg_mod.py": mutants})
-        kept, _ = reach.select(planted, CHANGE, 10 ** 6)     # walked after the list, each decoy once took its span
+        kept, _ = reach.select(planted, CHANGE, 10 ** 6)     # walked after the list, each nested tuple once took its span
         self.assertEqual([reach.pointer(entry) for entry in kept],      # an exact copy is no decoy: the first is named
-                         ["tools/mutants_of/pkg_mod.py:3-3 mutant pkg/mod.py\n",
-                          "tools/mutants_of/pkg_mod.py:4-4 mutant pkg/mod.py\n"])
+                         ["tools/mutants_of/pkg_mod.py:4-4 mutant pkg/mod.py\n",
+                          "tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])
         planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "",
                                 "tools/mutants_of/pkg_mod.py": 'T = ("t",)\n' + mutants.replace('"x", "y", ("t",)),\n    ("two"',
                                                                                '"x", "y", T),\n    ("two"')})
         self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]][:1],
-                         ["tools/mutants_of/pkg_mod.py:4-4 mutant pkg/mod.py\n"])     # a part named is any value
+                         ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])     # a part named is any value
 
     def test_a_last_line_with_no_newline_is_shown_and_measured_with_one(self):
         files = dict(REACHED, **{"tools/check_mod.py": 'HELD = ("pkg/mod.py",)', "tests/test_far.py":
