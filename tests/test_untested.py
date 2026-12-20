@@ -740,6 +740,19 @@ class FirstTests(unittest.TestCase):
                                        ("from ... import nope\nfrom .. import mod\n", "pkg.sub", {"mod": "pkg.mod", "from pkg": "pkg"})):
             self.assertEqual(untested.imports(ast.parse(source), package), bound, source)
 
+    def test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name(self):  # issue 2321
+        self.assertFalse(untested.data_files(self.root)[1])
+        for reused in ("def f():\n    import tools.mutants_of.common as cfg\n\n\ndef g():\n    import json as cfg\n",
+                       "import tools.mutants_of.common as cfg, json as cfg\n"):
+            tree(self.root, {"pkg/__init__.py": "", "pkg/uses.py": reused})
+            self.assertTrue(untested.data_files(self.root)[1], reused)
+            self.assertIn("pkg.uses", untested.reached(self.root, "tools/mutants_of/common.py"), reused)
+
+    def test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice(self):  # issue 2321
+        tree(self.root, {"tests/test_twice.py": "import unittest\n\n\nclass Twice(unittest.TestCase):\n"
+                                                "    def test_a(self):\n        import kernel.rule as r, json as r\n"})
+        self.assertIn("tests.test_twice", untested.first_tests(self.root, "kernel/rule.py"))
+
     def test_a_relative_import_in_a_test_module_starts_from_the_tests_package(self):
         tree(self.root, {"kernel/helper.py": "def f():\n    pass\n", "tests/helper.py": "def f():\n    pass\n",
                          "tests/test_local.py": "import unittest\nfrom .helper import f\n"})

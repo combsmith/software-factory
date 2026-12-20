@@ -210,10 +210,10 @@ def data_files(tree: pathlib.Path) -> tuple:
         if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
             continue
         try:
-            found = imports(walk.parse(path.read_text()), package_of(name))
+            found = imported(walk.parse(path.read_text()), package_of(name))
         except (SyntaxError, ValueError, OSError):
             return common, True
-        if any("mutants_of" in named.split(".") for named in found.values()):
+        if any("mutants_of" in named.split(".") for named in found):
             return common, True
     return common, False
 
@@ -420,6 +420,17 @@ def imports(tree: ast.AST, package: str) -> dict:
     return bound
 
 
+def imported(tree: ast.AST, package: str) -> set:
+    """Every module an import in `tree` names, read one name of one import at a time: in `imports()`'s map, two imports
+    that bind one name keep only the last (issue 2321)."""
+    found = set()
+    for node in ast.walk(tree):
+        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():
+            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)
+            found.update(imports(one, package).values())
+    return found
+
+
 def reached(root: pathlib.Path, rel: str) -> set:
     """The dotted names of `rel`'s module and of every module outside tests/ that imports it, at any remove."""
     importers = {}
@@ -431,7 +442,7 @@ def reached(root: pathlib.Path, rel: str) -> set:
             tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
-        for named in imports(tree, package_of(name)).values():
+        for named in imported(tree, package_of(name)):
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(name))
     found, todo = set(), [module_of(rel)]
@@ -474,7 +485,7 @@ def _reaches(node: ast.AST, names: set, modules: set, apart: set = frozenset()) 
         if isinstance(inner, ast.Constant) and isinstance(inner.value, str) and inner.value in modules:
             return True
         if isinstance(inner, (ast.Import, ast.ImportFrom)) and any(
-                any(p in modules for p in _prefixes(m)) for m in imports(inner, "").values()):
+                any(p in modules for p in _prefixes(m)) for m in imported(inner, "")):
             return True
     return False
 
@@ -492,7 +503,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             except (SyntaxError, ValueError, OSError):
                 continue
     cases, bases = _cases(parsed)
-    reaching, known, imported = set(), {}, {}
+    reaching, known, imported_names = set(), {}, {}
     for name, tree in parsed.items():
         names = {bound for bound, named in imports(tree, package_of(name)).items()
                  if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
@@ -506,7 +517,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
                     and node.name not in helpers and _reaches(node, names | helpers, modules)}
             grown, helpers = bool(more), helpers | more
         known[name] = names | helpers
-        imported[name] = names
+        imported_names[name] = names
         reaching |= {(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
                      and _reaches(node, known[name], modules)}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches the module carries it to its subclasses
@@ -550,7 +561,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
             # Nor through an imported base, read by its name or through its module (#2244).
             apart = {_chain(base) for top in tree.body if isinstance(top, ast.ClassDef) and top.name in own
                      for base in top.bases} - {""}
-            near, grown = set(imported.get(name, ())), True
+            near, grown = set(imported_names.get(name, ())), True
             while grown:
                 more = {top.name for top in tree.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
                         and top.name not in near | own and _reaches(top, near, modules, apart)}
