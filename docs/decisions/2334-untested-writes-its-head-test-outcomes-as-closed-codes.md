@@ -10,9 +10,9 @@ Status: accepted. 2026-12-19, the Solution Architect, issue 2278, part 2a. Exten
 | The file | `schemas/untested-outcomes.schema.json`: a hunk's key, its outcome, `by`, and a `why` that is a code; `coded` in `tools/untested.py` holds the map | No text of the head's reaches a verdict |
 | A `why` not known | `run_failed`, or `none` when empty | An unknown start is a failed run, never words |
 | Who is written | A hunk the run gave `by`, including one the export wrote apart (`unexported`); a path past the schema's length is skipped as unsafe | Every written outcome fits the schema |
-| The bare mode | Unchanged; the workflow still runs it | The verdict half and its record follow |
+| The bare mode | Unchanged, but for a path of more than 300 characters, now unsafe there too; the workflow still runs it | The verdict half and its record follow |
 
-Limits: the file is not yet read across jobs; a forged `killed` is not caught (decision 0023).
+Limits: the file is not yet read across jobs. A process the head's tests leave running may rewrite it; the verdict, not this half, keeps the head's text out by the schema (decision 0023).
 
 ## Why
 
