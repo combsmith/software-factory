@@ -512,12 +512,15 @@ class Select(unittest.TestCase):
                    "        self.assertEqual(calc.compute(1), 2)\n")
         relative = ("import unittest\n\nfrom .support import *\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
                     "        self.assertTrue(HELP)\n")
-        files = {"pkg/__init__.py": "__all__ = [\"calc\"]\n", "pkg/other.py": "X = 1\n", "tests/support.py": "HELP = 1\n",
+        # `from . import *` names the package alone: the changed module under it is reached only as the package's.
+        dot = ("import unittest\n\nfrom . import *\n\n\nclass D(unittest.TestCase):\n    def test_d(self):\n"
+               "        self.assertTrue(support.HELP)\n")
+        files = {"pkg/__init__.py": "__all__ = [\"calc\"]\n", "tests/test_dot.py": dot, "pkg/other.py": "X = 1\n", "tests/support.py": "HELP = 1\n",
                  "tests/test_star.py": star, "tests/test_other.py": other, "tests/test_package.py": package,
                  "tests/test_relative.py": relative}
         with tree(files) as at:
             for changed, run in (("pkg/calc.py", "tests.test_star.S"), ("pkg/calc.py", "tests.test_package.P"),
-                                 ("tests/support.py", "tests.test_relative.R")):
+                                 ("tests/support.py", "tests.test_relative.R"), ("tests/support.py", "tests.test_dot.D")):
                 with self.subTest(changed=changed, run=run):
                     self.assertIn(run, reach_run.select(pathlib.Path(at), (changed,), {}))
             self.assertNotIn("tests.test_other.O", reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}))
