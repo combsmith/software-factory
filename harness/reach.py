@@ -24,6 +24,8 @@ KINDS = ("test", "mutant", "check")
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 FOLDER = FILE | os.O_DIRECTORY
 GROUPS = 20     # files named of each kind whose entries are dropped; the rest are counted
+# harness/structure.py's codes for a text that is no Python; any other refusal is reach's own bound, told (issue 2350).
+INVALID = ("no Python", "SyntaxError", "IndentationError", "TabError", "ValueError", "TokenError")
 NONE = {"none": "reached"}      # the notice where nothing reaches the paths changed; with none, no room (issue 2350)
 # The steps matching strings to changed paths may take; past them none is named, and that is told (issue 2318). A
 # step: an end looked up, one per 64 characters hashed, or a path set beside its folders.
@@ -79,6 +81,7 @@ def _read(head: dict, path: str, most: int):
         head["cut"] = True
         return None
     except OSError:
+        head["walked"] = False     # unread, told
         return None
     finally:
         os.close(fd)
@@ -189,11 +192,14 @@ def _parsed(head: dict, raw) -> tuple:
     try:
         source = raw.decode("utf-8-sig")     # a mark of UTF-8 first, which Python and the runner read past
         tree, tokens = structure._parse(source, min(structure.FILE_TOKENS, head["tokens"]))
-    except (AttributeError, UnicodeDecodeError):    # AttributeError: no file read
+    except AttributeError:    # no file read
+        return None, []
+    except UnicodeDecodeError:     # as a head declaring its own encoding may be: unread, told
+        head["cut"] = True
         return None, []
     except structure.Unparsed as err:
         head["tokens"] -= err.tokens
-        parsed = None, None if err.msg in ("too many tokens", "too deep", "too long a number") else []
+        parsed = None, [] if err.msg in INVALID else None
         head["cut"] = head.get("cut") or parsed[1] is None
         return parsed
     head["tokens"] -= tokens

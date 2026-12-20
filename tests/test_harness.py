@@ -5312,10 +5312,15 @@ class Reach(unittest.TestCase):
             self.assertEqual(reach.select(self.planted(REACHED), diff, notice - 1), ([], []), diff)
         with unittest.mock.patch.object(structure, "FILES", 1):     # a walk cut short is told so, never as none reached
             self.assertEqual(reach.select(self.planted(REACHED), lone, 10 ** 6)[1][0], {"unnamed": "files"})
-        unmutated = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_mod.py": TESTS})
+        unmutated = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_mod.py": TESTS, "zz.py": ""})
         for bound, most in (("FILE_BYTES", len(TESTS.encode()) - 1), ("TOKENS", 5)):     # nor a test unread past a bound
-            with unittest.mock.patch.object(structure, bound, most):
+            with unittest.mock.patch.object(structure, bound, most):     # nor forgotten at a later file
                 self.assertEqual(reach.select(unmutated, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}]), bound)
+        for text in ('x = f"a%s"\n' % ("\u0301" * (structure.MARKS + 1)), "# coding: latin-1\nx = '\xe9'\n"):
+            marked = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_x.py": text}, )
+            if "latin" in text:
+                pathlib.Path(marked, "tests/test_x.py").write_bytes(text.encode("latin-1"))
+            self.assertEqual(reach.select(marked, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}]), text)
 
     def test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named(self):
         # The files dropped were named past the room: a head's long names could carry the text past it (issue 2327).
