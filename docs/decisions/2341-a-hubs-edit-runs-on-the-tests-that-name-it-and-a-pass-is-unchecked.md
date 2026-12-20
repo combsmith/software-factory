@@ -1,4 +1,4 @@
-# 2331. A hub's edit runs on the tests that name it, and a pass is unchecked
+# 2341. A hub's edit runs on the tests that name it, and a pass is unchecked
 
 Status: accepted. 2026-12-19, the Solution Architect. Issue 2277, its second part. Amends decision 0166's row `The tests run first`, and decision 2298's rows `The tests run first` and `What is left`.
 
