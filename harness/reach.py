@@ -74,6 +74,14 @@ def _read(head: dict, path: str, most: int):
         os.close(fd)
 
 
+def _a_file(entry) -> bool:
+    """Whether `entry` is a file or a link to one, as pathlib, and tools/walk.py, read it: not where its stat fails."""
+    try:
+        return entry.is_file()
+    except OSError:     # a link to itself, say; where pathlib would raise (EACCES), the rest is read, the safer side
+        return False
+
+
 def _listed(head: dict, parts: list, every: bool = False) -> list:
     """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none. Where
     `every`, the regular files and links to one, as tools/walk.py lists them, each with whether a link (a stat, no
@@ -84,7 +92,7 @@ def _listed(head: dict, parts: list, every: bool = False) -> list:
     try:
         with os.scandir(fd) as entries:
             if every:
-                return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and e.is_file())
+                return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
             return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in entries if PLAIN.fullmatch(e.name)
                           and (e.is_dir(follow_symlinks=False) or e.is_file(follow_symlinks=False)))
     except OSError:
@@ -123,7 +131,7 @@ def _parsed(head: dict, raw) -> tuple:
         return None, []
     except structure.Unparsed as err:
         head["tokens"] -= err.tokens
-        return None, None if err.msg in ("too many tokens", "too deep") else []
+        return None, None if err.msg in ("too many tokens", "too deep", "too long a number") else []
     head["tokens"] -= tokens
     return tree, _lines(source.replace("\r\n", "\n").replace("\r", "\n"))
 
@@ -414,7 +422,7 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
     for rel in files:
         raw = data.get(rel)
         if raw is None or parsed[rel][1] is None or len(raw) > head["bytes"]:
-            head["unnamed"] = True     # reach's own bound: past FILES, the tokens or bytes left, or too deep
+            head["unnamed"] = True     # reach's own bound: past FILES, the tokens or bytes left, too deep or long
             names = None if rel == common else names
             continue
         readable = parsed[rel][0] is not None or rel == common

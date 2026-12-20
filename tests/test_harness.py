@@ -5321,10 +5321,13 @@ class Reach(unittest.TestCase):
         kept, dropped = reach.select(linked, CHANGE, 10 ** 6)     # refused by the runner, none told
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
         whole = reach.select(self.planted(REACHED), CHANGE, 10 ** 6)[0]
-        for make in (os.mkdir, lambda path: os.symlink("nowhere.py", path), lambda path: os.symlink("..", path)):
-            planted = self.planted(REACHED)     # a folder, or a link to nothing or to a folder, the runner leaves out
+        for make in (os.mkdir, lambda path: os.symlink("nowhere.py", path), lambda path: os.symlink("..", path),
+                     lambda path: os.symlink("x.py", path)):
+            planted = self.planted(REACHED)     # a folder, or a link to nothing, a folder or itself, the runner leaves out
             make(os.path.join(planted, "tools/mutants_of/x.py"))
             self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[0], whole)
+        long = self.planted(dict(REACHED, **{"tools/mutants_of/pkg_far.py": "TARGETS = ()\nA = 0x%s\nMUTANTS = []\n" % ("f" * (structure.DIGITS + 1))}))
+        self.assertEqual(reach.select(long, CHANGE, 10 ** 6)[1], [{"unnamed": "mutants"}])     # a number the runner reads
         big = {"tools/mutants_of/pkg_mod.py": mutants + "#" * max(len(text) for text in REACHED.values())}
         for bad in ("pkg_a.py", "pkg_z.py", None):     # past reach's bound alone, told, in whatever order its files are
             planted = self.planted(dict(REACHED, **big))
