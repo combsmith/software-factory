@@ -68,9 +68,9 @@ KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
 UNREACHED = "no test reaches it"
 UNEXPORTED = "git archive writes it other than as its blob"
-# Files whose reach outlasts the budget (record 2341).
-HUBS = ("tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py", "tools/untested.py",
-        "tools/verify.py", "tools/walk.py")
+# Files whose reach outlasts the budget (records 2341 and 2353).
+HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
+        "tools/untested.py", "tools/verify.py", "tools/walk.py")
 NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"

@@ -316,6 +316,11 @@ MUTANTS = [
      'words, ceiling = _words(text), SHRINKING.get(listed, cap)\n', 'words, ceiling = _words(text), max(SHRINKING.values()) if listed in SHRINKING else cap\n', ('tests.test_tools.Context.test_an_agents_file_is_held_to_its_words_and_a_listed_one_only_shrinks',)),
     ("a listed AGENTS.md may not shrink while over its cap", 'tools/check_context.py',
      '        if words > ceiling:\n', '        if words > cap and words != ceiling:\n', ('tests.test_tools.Context.test_an_agents_file_is_held_to_its_words_and_a_listed_one_only_shrinks',)),
+    # Issue 2347: a hub's edit runs on the tests that name it; these two reach this file through tools/verify.py.
+    ("a file within its cap may join the list of those that shrink", 'tools/check_context.py',
+     '"trials/AGENTS.md": 717}', '"trials/AGENTS.md": 717, "kernel/AGENTS.md": 681}',
+     ('tests.test_tools.Verify.test_another_working_tree_inside_this_one_is_not_read',
+      'tests.test_tools.Verify.test_every_check_has_a_test_in_which_it_fails')),
     # Issue 1935: a replaced record's fixed words may name a file that is gone; what it may still change may not.
     ('a replaced record may name no file that is gone', 'tools/check_context.py',
      '    read = _editable(text) if record and REPLACED_BY.match(_status(text)[1]) else text\n', '    read = text\n',
