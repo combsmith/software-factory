@@ -24,6 +24,7 @@ KINDS = ("test", "mutant", "check")
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 FOLDER = FILE | os.O_DIRECTORY
 GROUPS = 20     # files named of each kind whose entries are dropped; the rest are counted
+NONE = {"none": "reached"}      # the notice where nothing reaches the paths changed; with none, no room (issue 2350)
 # The steps matching strings to changed paths may take; past them none is named, and that is told (issue 2318). A
 # step: an end looked up, one per 64 characters hashed, or a path set beside its folders.
 MATCHES = 200000
@@ -582,7 +583,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
     span and count, named as fit, the rest counted, within the room too). `head` is the head's folder, in `at`."""
     changed = touched(diff)
     if not changed:
-        return [], []
+        return _none(room)
     paths, parsed, data = tuple(sorted(changed)), {}, {}
     index = _Paths(paths)
     read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
@@ -614,6 +615,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
         _group(groups, entry)
     stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "files"}] * (read.get("walked") is False) + \
         [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
+    if not found and not stopped:     # a search stopped or a head unnamed is not told as nothing reached
+        return _none(room)
     while True:     # a kept entry is given up, the last first, only where the counts of those dropped do not fit
         told = sum(task.carried(named(group)) for group in _dropped(groups, 0) + stopped)
         if told <= left or not kept:
@@ -629,6 +632,10 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
         told = sum(costs.get((group.get("kind"), group.get("path"))) or task.carried(named(group)) for group in dropped)
         if told <= left:
             return [{key: value for key, value in entry.items() if key not in ("cost", "at")} for entry in kept], dropped
+
+
+def _none(room: int) -> tuple:
+    return ([], [dict(NONE)]) if task.carried(named(NONE)) <= room else ([], [])
 
 
 def _group(groups: dict, entry: dict) -> None:
@@ -651,6 +658,8 @@ def _dropped(groups: dict, most: int) -> list:
 
 
 def named(group: dict) -> str:
+    if "none" in group:
+        return "none was reached\n"
     if "unnamed" in group:
         return "%s not named: head bounds\n" % group["unnamed"]
     if "stopped" in group:

@@ -42,6 +42,7 @@ ADVISE_TWICE = ("tests.test_advise.Advise."
                 "test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes",)
 ADVISE_HELD = ("tests.test_advise.Advise."
                "test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path",)
+ADVISE_NONE = ("tests.test_advise.Advise.test_where_nothing_is_reached_each_reader_is_told_so_within_the_room",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -763,6 +764,11 @@ MUTANTS = [
      'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room - len(notices), code)', ADVISE_TWICE),
     ("a selector that tells nothing is sent as nothing reached", 'harness/advise.py',
      '    if not part:\n        return prompt\n', '', ADVISE_REACH_OUT),
+    # Issue 2350: nothing reached is logged by its own code; a search stopped is not.
+    ("nothing reached is logged as a part sent", 'harness/advise.py',
+     'left_out="none_reached" if nothing else "none")', 'left_out="none")', ADVISE_NONE),
+    ("a search stopped is logged as nothing reached", 'harness/advise.py',
+     'nothing = not kept and notices == reach.named(reach.NONE)', 'nothing = not kept', ADVISE_NONE),
     # Issue 2345: the head is read through the held task folder, not its path.
     ("the third part reads the head by the task folder's path", 'harness/advise.py',
      'reach.select("head", diff, room, True, at=folder.fd)',

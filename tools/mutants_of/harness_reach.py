@@ -33,6 +33,8 @@ WALKED = ('tests.test_harness.Reach.test_the_walk_opens_each_folder_once_and_sto
 DEEP = ('tests.test_harness.Reach.test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head',)
 SORTED = ('tests.test_harness.Reach.test_the_walk_keeps_the_first_files_as_their_paths_sort_and_tells_the_rest',)
 UNOPENED = ('tests.test_harness.Reach.test_a_file_or_folder_the_reads_cannot_open_is_told_and_its_folders_closed',)
+# Issue 2350: nothing reached is told within the room; none told is no room.
+NONE = ('tests.test_harness.Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -251,4 +253,13 @@ MUTANTS = [
      'head["walked"] = False     # FILES found', 'pass     # FILES found', SORTED),
     ("the reach selector tells no walk stopped", REACH_PY,
      '[{"unnamed": "files"}] * (read.get("walked") is False)', '[]', WALKED),
+    ("a change whose paths nothing reaches is told as no room", REACH_PY,
+     '    if not found and not stopped:     # a search stopped or a head unnamed is not told as nothing reached\n'
+     '        return _none(room)', '    if not found and not stopped:\n        return [], []', NONE),
+    ("a change that touches no path is told as no room", REACH_PY,
+     '    if not changed:\n        return _none(room)', '    if not changed:\n        return [], []', NONE),
+    ("the notice that none was reached is told past the room", REACH_PY,
+     'if task.carried(named(NONE)) <= room else', 'if task.carried(named(NONE)) <= room + 1 else', NONE),
+    ("a search stopped is told as nothing reached", REACH_PY,
+     '    if not found and not stopped:', '    if not found:', NONE),
 ]

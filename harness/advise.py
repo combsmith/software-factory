@@ -429,7 +429,8 @@ def reached(prompt: tuple, folder: steps.Folder, diff: str, least: int, code: st
     if two + size > least:
         shown.update(dropped=len(kept) + count, left_out="over_cap")
         return prompt
-    shown.update(bytes=size, kept=len(kept), dropped=count, left_out="none")
+    nothing = not kept and notices == reach.named(reach.NONE)     # its own code in the log (issue 2350)
+    shown.update(bytes=size, kept=len(kept), dropped=count, left_out="none_reached" if nothing else "none")
     return told, data + part
 
 
@@ -440,7 +441,7 @@ def third(folder: steps.Folder, diff: str, room: int, code: str) -> tuple:
     notices = "".join(reach.named(group) for group in dropped)
     body = "".join(reach.shown(entry) for entry in kept) + notices
     count = sum(group.get("count", group.get("more", 0)) for group in dropped)
-    return kept, count, notices, REACHED % {"code": code, "reach": body} if body else ""     # nothing told, or no room
+    return kept, count, notices, REACHED % {"code": code, "reach": body} if body else ""     # no room
 
 
 def counted(sent: list, usage, reader, finished: bool) -> tuple:

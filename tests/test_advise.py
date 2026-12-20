@@ -424,6 +424,26 @@ class Advise(unittest.TestCase):
             reach_read(reaching(astra=least, kimi=least))
         self.assertEqual(select.call_count, 0)
 
+    def test_where_nothing_is_reached_each_reader_is_told_so_within_the_room(self):
+        code, unreached = bytes(16).hex(), {"pkg/__init__.py": "", "pkg/mod.py": HEAD["pkg/mod.py"]}
+        _, whole, _ = reach_read(reaching(False), head=unreached)
+        least = len((ROOT / "roles" / "pr-review" / "advisory-reader.md").read_text() + advise.CODED % code) \
+            + len(whole[0].encode()) + len((advise.REACHED % {"code": code, "reach": ""}).encode())
+        part = advise.REACHED % {"code": code, "reach": "none was reached\n"}
+        notice = advise.task.carried(advise.reach.named(advise.reach.NONE))
+        stopped = mock.patch.object(advise.reach, "select", return_value=([], [{"stopped": 1}]))
+        for on, extra, patch, sent, said in (
+                (True, notice, contextlib.nullcontext(), whole[0] + part,
+                 ["harness.advise: reach bytes=%d kept=0 dropped=0 left_out=none_reached" % len(part.encode())]),
+                (True, notice - 1, contextlib.nullcontext(), whole[0], ["harness.advise: reach bytes=0 kept=0 dropped=0 left_out=no_room"]),
+                (False, notice, contextlib.nullcontext(), whole[0], []),     # off, nothing changes
+                (True, 200, stopped, None, None)):
+            with patch:
+                codes_, data, log = reach_read(reaching(on, astra=least + extra, kimi=least + extra), head=unreached)
+            self.assertEqual((codes_, data[0], data[1]), (BOTH, sent or data[0], sent or data[0]), (on, extra))
+            self.assertEqual(log, [log[0]] if said is None else said, (on, extra))
+        self.assertEqual(log[0].split()[4:], ["dropped=0", "left_out=none"])     # a search stopped is not none reached
+
     def test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path(self):
         with tempfile.TemporaryDirectory() as where:
             for name, test in (("task", "test_a"), ("other", "test_z")):

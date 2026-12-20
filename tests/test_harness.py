@@ -5224,7 +5224,7 @@ class Reach(unittest.TestCase):
         os.makedirs(os.path.join(empty, *["d"] * reach.PARTS))
         with unittest.mock.patch.object(reach.os, "open", side_effect=opening), \
                 unittest.mock.patch.object(reach.os, "close", side_effect=closing):
-            self.assertEqual(reach.select(empty, CHANGE, 10 ** 6), ([], []))
+            self.assertEqual(reach.select(empty, CHANGE, 10 ** 6), ([], [reach.NONE]))
         self.assertEqual((max(peak), live), (2 + reach.PARTS, set()))     # and the one a scandir holds: PARTS + 3
 
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
@@ -5239,7 +5239,7 @@ class Reach(unittest.TestCase):
         self.assertEqual(reach.touched(CHANGE + added + gone + quoted + lone + spaced + moved), {
             "pkg/mod.py": frozenset({4, 5, 6}), "n.py": frozenset({1, 2}), "g.py": frozenset({0, 1}),
             "s p.py": frozenset({0, 1, 2}), "d/old.json": frozenset(), "d/new.json": frozenset()})
-        self.assertEqual(reach.select(self.planted(REACHED), "", 10 ** 6), ([], []))
+        self.assertEqual(reach.select(self.planted(REACHED), "", 10 ** 6), ([], [reach.NONE]))
 
     def test_the_head_is_parsed_never_imported_or_run(self):
         mark = pathlib.Path(tempfile.mkdtemp(), "ran")
@@ -5265,7 +5265,7 @@ class Reach(unittest.TestCase):
         os.symlink(str(outside / "check_mod.py"), os.path.join(head_, "tools", "check_mod.py"))
         os.symlink(str(outside), os.path.join(head_, "tests", "inner"))
         os.mkfifo(os.path.join(head_, "tests", "test_fifo.py"))
-        self.assertEqual(reach.select(head_, CHANGE, 10 ** 6), ([], []))
+        self.assertEqual(reach.select(head_, CHANGE, 10 ** 6), ([], [reach.NONE]))
         os.symlink(self.planted(REACHED), head_ + "-link")     # nor is the head itself read through a link (issue 2327)
         with self.assertRaises(OSError):
             reach.select(head_ + "-link", CHANGE, 10 ** 6)
@@ -5302,6 +5302,16 @@ class Reach(unittest.TestCase):
                          {"id": "reach:" + CONTENT.split(":")[1], "trust": "outside", "source": "someone"})
         self.assertEqual(said["body"], "".join(reach.shown(entry) for entry in kept)
                          + "".join(reach.named(group) for group in dropped))
+
+    def test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room(self):
+        lone = "diff --git a/zz.py b/zz.py\n--- a/zz.py\n+++ b/zz.py\n@@ -1 +1 @@\n-a\n+b\n"
+        notice = task.carried(reach.named(reach.NONE))
+        self.assertEqual(reach.named(reach.NONE), "none was reached\n")
+        for diff in (lone, ""):     # nothing reaches the path it changes, or it changes none
+            self.assertEqual(reach.select(self.planted(REACHED), diff, notice), ([], [reach.NONE]), diff)
+            self.assertEqual(reach.select(self.planted(REACHED), diff, notice - 1), ([], []), diff)
+        with unittest.mock.patch.object(structure, "FILES", 1):     # a walk cut short is told so, never as none reached
+            self.assertEqual(reach.select(self.planted(REACHED), lone, 10 ** 6)[1][0], {"unnamed": "files"})
 
     def test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named(self):
         # The files dropped were named past the room: a head's long names could carry the text past it (issue 2327).
