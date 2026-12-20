@@ -4976,6 +4976,54 @@ class Reach(unittest.TestCase):
             self.assertEqual(reach.touched(header + context),
                              {path: frozenset(lines) for path, lines in hunks.touched(header + zero).items()}, context)
 
+    def ran(self, files: dict, changed: str) -> tuple:
+        """(the test classes reach selects for a change to `changed`, those tools/reach_run.py runs), each sorted."""
+        planted = self.planted(files)
+        diff = "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-X = 0\n+X = 1\n" % ((changed,) * 4)
+        kept, _ = reach.select(planted, diff, 10 ** 6)
+        classes = [reach.module_of(e["path"]) + "." + next(node.name for node in ast.parse(pathlib.Path(
+            planted, e["path"]).read_text()).body if getattr(node, "lineno", 0) == e["start"]) for e in kept if e["kind"] == "test"]
+        return sorted(classes), sorted(reach_run.select(pathlib.Path(planted), (changed,), {}))
+
+    def test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module(self):
+        bound = ("import unittest\n\n\nclass First(unittest.TestCase):\n    def test_first(self):\n"
+                 "        from pkg import calc as r, other as r\n        self.assertTrue(True)\n\n\n"
+                 "class Dotted(unittest.TestCase):\n    def test_dotted(self):\n"
+                 "        import pkg.calc as r, json as r\n        self.assertTrue(True)\n\n\n"
+                 "class Apart(unittest.TestCase):\n    def test_apart(self):\n        self.assertTrue(True)\n")
+        # Dotted is found through the dotted name `import pkg.calc` binds as well: it guards that binding.
+        self.assertEqual(self.ran({"pkg/other.py": "X = 1\n", "tests/test_bound.py": bound}, "pkg/calc.py"),
+                         (["tests.test_bound.Dotted", "tests.test_bound.First"],) * 2)
+
+    def test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module(self):
+        relative = ("import unittest\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
+                    "        from . import helper as h\n        self.assertTrue(True)\n\n\n"
+                    "class Apart(unittest.TestCase):\n    def test_apart(self):\n        self.assertTrue(True)\n")
+        files = {"tests/helper.py": "from pkg.calc import doubled\n", "tests/test_relative.py": relative}
+        self.assertEqual(self.ran(files, "pkg/calc.py"), (["tests.test_relative.R"],) * 2)
+
+    def test_a_star_import_of_a_changed_module_reaches_each_class_of_the_test_module(self):
+        star = ("import unittest\n\nfrom pkg.calc import *\n\n\nclass S(unittest.TestCase):\n    def test_s(self):\n"
+                "        self.assertEqual(compute(1), 2)\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n"
+                "        self.assertTrue(True)\n")
+        other = ("import unittest\n\nfrom pkg.other import *\n\n\nclass O(unittest.TestCase):\n    def test_o(self):\n"
+                 "        self.assertTrue(X)\n")
+        # A package's star import brings in a submodule its __all__ names, though the package never imports it.
+        package = ("import unittest\n\nfrom pkg import *\n\n\nclass P(unittest.TestCase):\n    def test_p(self):\n"
+                   "        self.assertEqual(calc.compute(1), 2)\n")
+        relative = ("import unittest\n\nfrom .support import *\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
+                    "        self.assertTrue(HELP)\n")
+        # `from . import *` names the package alone: the changed module under it is reached only as the package's.
+        dot = ("import unittest\n\nfrom . import *\n\n\nclass D(unittest.TestCase):\n    def test_d(self):\n"
+               "        self.assertTrue(support.HELP)\n")
+        files = {"pkg/__init__.py": '__all__ = ["calc"]\n', "pkg/other.py": "X = 1\n", "tests/support.py": "HELP = 1\n",
+                 "tests/test_star.py": star, "tests/test_other.py": other, "tests/test_package.py": package,
+                 "tests/test_relative.py": relative, "tests/test_dot.py": dot}
+        # tests.test_star reaches the change, so the star import of the package `tests` reaches D too.
+        self.assertEqual(self.ran(files, "pkg/calc.py"),
+                         (["tests.test_dot.D", "tests.test_package.P", "tests.test_star.S", "tests.test_star.T"],) * 2)
+        self.assertEqual(self.ran(files, "tests/support.py"), (["tests.test_dot.D", "tests.test_relative.R"],) * 2)
+
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
         gone = "diff --git a/g.py b/g.py\ndeleted file mode 100644\n--- a/g.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
@@ -5165,9 +5213,9 @@ class Reach(unittest.TestCase):
             "\n\nclass C%d(unittest.TestCase):\n    def test_it(self):\n        pass\n" % at for at in range(3))
         given, real = [], reach._reaches
 
-        def kept(node, names, modules, paths):
+        def kept(node, names, modules, paths, rel):
             given.append(names)
-            return real(node, names, modules, paths)
+            return real(node, names, modules, paths, rel)
         with unittest.mock.patch.object(reach, "_reaches", kept):
             reach.select(self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_c.py": tests}), CHANGE, 10 ** 6)
         self.assertEqual((len(given), len({id(names) for names in given})), (6, 2))
