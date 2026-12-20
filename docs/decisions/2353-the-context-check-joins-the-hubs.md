@@ -6,11 +6,11 @@ Status: accepted. 2026-12-20, the Factory Builder, under the Maintainer's pre-ap
 
 | What | Decided | Because |
 |---|---|---|
-| The hubs | 2341's seven, and `tools/check_context.py` 5 | Four of the nine PRs replayed that change it ended in a 600 s ERROR on the full reach, which 2341's `Joining` row admits |
+| The hubs | 2341's seven, and `tools/check_context.py` 4 | Four of the nine PRs replayed that change it ended in a 600 s ERROR on the full reach, which 2341's `Joining` row admits |
 | Its named set | Its mutant lists' tests and those reaching it, as 2341's; a new mutant lists the two `Verify` tests that alone killed 1561's revert, so they join it | Without them that kill is lost; with them it takes 177 s, not 742 s |
-| The shares | At the desk, on 1555, 1561, 1564, 1570, 1574, 1604, 1825, 1831 and 1946: kills 12, then 13; ERRORs 4, then 0; UNCHECKED 0, then 3 | No kill is lost |
+| The shares | At the desk, on 1555, 1561, 1564, 1570, 1574, 1604, 1825, 1831 and 1946: kills 12, then 13; ERRORs 4, then 0; UNCHECKED 0, then 3; a pass of the named set took 174 s | No kill is lost, and each run ends well within `TIMEOUT` |
 | The three UNCHECKED | 1564 and 1570, each a cap moved in `SHRINKING`, and 1946's hunk at line 303 | 1570's mutant survives the whole suite, 2428 tests, so its ERROR hid a survivor, not a kill |
-| Limits | 2341's | One more hub keeps them |
+| Limits | 2341's. A narrowed pass is a row of the summary, with no warning, so a survivor here is seen only there | A 600 s ERROR had no warning either |
 
 ## Why
 
