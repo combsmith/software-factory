@@ -409,6 +409,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
             continue
         group = groups.setdefault((entry["kind"], entry["path"]), dict(entry, count=0))
         group["end"], group["count"] = max(group["end"], entry["end"]), group["count"] + 1
+        group["start"] = min(group["start"], entry["start"])     # the edited classes lead, out of line order
     dropped = []
     for kind in KINDS:
         files = [{key: group[key] for key in ("kind", "path", "start", "end", "count")}

@@ -32,6 +32,8 @@ MUTANTS = [
      ' not e["edited"],', '', SELECTED),
     ("a class the head's helper named edited leads as an edited one", REACH_PY,
      ' not e["edited"],', ' e["matched"] != "edited",', SELECTED),
+    ("a dropped group's start is the first entry's, not the least", REACH_PY,
+     '        group["start"] = min(group["start"], entry["start"])', '        pass', SELECTED),
     ("the pointers' form carries the bodies", REACH_PY,
      '        if not bodies:\n            del entry["body"]\n', '', SELECTED),
     ("a run that removes and adds touches only the lines it adds", REACH_PY,
