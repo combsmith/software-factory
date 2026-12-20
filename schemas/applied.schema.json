@@ -28,7 +28,7 @@
       "pattern": "^[0-9a-f]{40}$"
     },
     "reasked": {
-      "description": "The reason code the Kernel gave when apply asked it again before an act and it did not admit the Run, whose Effects are refused not_admitted (issue 2316). A code, never text; a record of any other kind has none",
+      "description": "The reason code the Kernel gave when apply asked it again before an act and it did not admit the Run (issue 2316). A code, never text. apply writes it only beside Effects it refused as not_admitted; the schema does not tie the two",
       "type": "string",
       "pattern": "^[a-z_]+$"
     },
