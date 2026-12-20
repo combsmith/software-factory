@@ -4886,6 +4886,8 @@ REACHED = {
 }
 CHANGE = ("diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n@@ -4,2 +4,2 @@\n def chosen(x):\n"
           "-    return x\n+    return x + 1\n")
+# Hash seeds under which a set of two module names is walked in both orders, as found on the desk.
+SEEDS = ("1", "2", "3", "4")
 POINTERS = ["tests/test_far.py:6-8 test user\n", "tests/test_mod.py:6-10 test pkg/mod.py\n",
             "tests/test_mod.py:13-16 test mod\n", "tools/mutants_of/pkg_mod.py:5-9 mutant pkg/mod.py\n",
             "tools/mutants_of/pkg_mod.py:6-6 mutant pkg/mod.py\n", "tools/check_mod.py:1-1 check pkg/mod.py\n"]
@@ -4982,7 +4984,8 @@ class Reach(unittest.TestCase):
                               ("@@ -1,2 +1,3 @@\n a\n+b\n c\n", "@@ -1,0 +2 @@\n+b\n"),
                               ("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", "@@ -2 +2 @@\n-b\n+c\n"),
                               ("@@ -1 +0,0 @@\n-a\n", "@@ -1 +0,0 @@\n-a\n"),
-                              ("@@ -1,2 +1 @@\n a\n-    b\n", "@@ -2 +1,0 @@\n-    b\n")):
+                              ("@@ -1,2 +1 @@\n a\n-    b\n", "@@ -2 +1,0 @@\n-    b\n"),
+                              ("@@ -1,3 +1,2 @@\n a\n-\n c\n", "@@ -2 +1,0 @@\n-\n")):     # a blank line is at no top
             header = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n"
             self.assertEqual(reach.touched(header + context),
                              {path: frozenset(lines) for path, lines in hunks.touched(header + zero).items()}, context)
@@ -5037,6 +5040,96 @@ class Reach(unittest.TestCase):
         kept, _ = reach.select(self.planted(files), "diff --git a/pkg/calc.py b/pkg/calc.py\n--- a/pkg/calc.py\n"
                                "+++ b/pkg/calc.py\n@@ -1 +1 @@\n-X = 0\n+X = 1\n", 10 ** 6)
         self.assertEqual({(e["matched"], e["edited"]) for e in kept if e["path"] == "tests/test_star.py"}, {("*", False)})
+
+    def test_an_async_helper_carries_a_change_as_a_def_does(self):
+        helped = ("import unittest\n\nfrom pkg import calc\n\n\nasync def helper():\n    return calc.X\n\n\n"
+                  "class A(unittest.TestCase):\n    def test_a(self):\n        helper()\n\n\n"
+                  "class B(unittest.TestCase):\n    def test_b(self):\n        self.assertTrue(True)\n")
+        self.assertEqual(self.ran({"pkg/calc.py": "X = 1\n", "tests/test_async.py": helped}, "pkg/calc.py"),
+                         (["tests.test_async.A"],) * 2)
+
+    def test_a_decorator_over_many_lines_is_its_classs_own(self):
+        decorated = ("import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\n"
+                     "@unittest.skipIf(\n    False,\n    'never',\n)\nclass B(unittest.TestCase):\n    def test_b(self):\n"
+                     "        pass\n")
+        planted = self.planted({"tests/test_decorated.py": decorated})
+        diff = ("diff --git a/tests/test_decorated.py b/tests/test_decorated.py\n--- a/tests/test_decorated.py\n"
+                "+++ b/tests/test_decorated.py\n@@ -11 +11 @@\n-    'ever',\n+    'never',\n")
+        kept, _ = reach.select(planted, diff, 10 ** 6)
+        self.assertEqual(([reach.pointer(entry) for entry in kept],
+                          reach_run.select(pathlib.Path(planted), ("tests/test_decorated.py",), hunks.touched(diff))),
+                         (["tests/test_decorated.py:9-15 test edited\n"], ["tests.test_decorated.B"]))
+
+    def test_a_mutant_spans_only_a_tuple_written_out_as_its_own(self):
+        mutants = ('DECOY = [[("one", "pkg/mod.py", "x", "z", ("t",))]]\nTARGETS = ("pkg/mod.py",)\nMUTANTS = [\n'
+                   '    ("one", "pkg/mod.py", "x", "y", ("t",)),\n    ("two", "pkg/mod.py", "x", "y", ("t",)),\n]\n'
+                   'COPY = [[("two", "pkg/mod.py", "x", "y", ("t",))]]\n')
+        planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "", "tools/mutants_of/pkg_mod.py": mutants})
+        kept, _ = reach.select(planted, CHANGE, 10 ** 6)     # walked after the list, each nested tuple once took its span
+        self.assertEqual([reach.pointer(entry) for entry in kept],      # an exact copy is no decoy: the first is named
+                         ["tools/mutants_of/pkg_mod.py:4-4 mutant pkg/mod.py\n",
+                          "tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])
+        planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "",
+                                "tools/mutants_of/pkg_mod.py": 'T = ("t",)\n' + mutants.replace('"x", "y", ("t",)),\n    ("two"',
+                                                                               '"x", "y", T),\n    ("two"').replace(
+                                                                                   '"y", ("t",))]]', '"y", T)]]')})
+        self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]],
+                         ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n",     # a part named is any value
+                          "tools/mutants_of/pkg_mod.py:6-6 mutant pkg/mod.py\n"])     # and the first match leads
+
+    def test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read(self):
+        mutants = ('TARGETS = ("pkg/mod.py", "pkg/far.py")\nT = ("t",)\nMUTANTS = [\n'
+                   '    ("far", "pkg/far.py", "x", "y", ("t",)),\n' + '    ("one", "pkg/mod.py", "x", "y", T),\n' * 3000 + ']\n')
+        planted = self.planted({"pkg/mod.py": MOD, "pkg/far.py": "", "tools/mutants_of/common.py": "",
+                                "tools/mutants_of/pkg_mod.py": mutants})
+        with unittest.mock.patch.object(reach.ast, "literal_eval", wraps=ast.literal_eval) as read, \
+                unittest.mock.patch.object(reach, "_written", wraps=reach._written) as matched:
+            kept, _ = reach.select(planted, CHANGE, 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept], ["tools/mutants_of/pkg_mod.py:5-5 mutant pkg/mod.py\n"])
+        self.assertNotIn(4, {getattr(call.args[0], "lineno", None) for call in read.call_args_list})     # "far" not wanted
+        self.assertEqual(matched.call_count, 3000)     # one lookup for each mask, never one for each tuple
+        self.assertEqual({len(call.args[1]) for call in matched.call_args_list}, {1})
+        planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "", "tools/mutants_of/pkg_mod.py":
+                                mutants + 'HASHED = [("one", 1, "x", "y", T), ("one", %d, "x", "y", T), ("one", ["x"], 0, 0, 0)]\n' % 2 ** 61})
+        with unittest.mock.patch.object(reach, "_written", wraps=reach._written) as matched:
+            reach.select(planted, CHANGE, 10 ** 6)     # 1 and 2 ** 61 share a hash, as any ints may be made to
+        self.assertEqual(list(matched.call_args.args[0]), [((False, False, False, False, True), ("one", "pkg/mod.py", "x", "y"))])
+
+    def test_a_last_line_with_no_newline_is_shown_and_measured_with_one(self):
+        files = dict(REACHED, **{"tools/check_mod.py": 'HELD = ("pkg/mod.py",)', "tests/test_far.py":
+                                 REACHED["tests/test_far.py"].rstrip("\n")})
+        kept, dropped = reach.select(self.planted(files), CHANGE, 10 ** 6, bodies=True)
+        body = reach.text(kept, dropped, "sha:x", "head")["body"]
+        self.assertIn("8|        user.go()\ntests/test_mod.py:6-10 test pkg/mod.py\n", body)
+        self.assertTrue(body.endswith('1|HELD = ("pkg/mod.py",)\n'))
+        for room, told in ((task.carried(body), body), (task.carried(body) - 1, None)):     # measured as shown
+            kept, dropped = reach.select(self.planted(files), CHANGE, room, True)
+            self.assertEqual(reach.text(kept, dropped, "sha:x", "head")["body"] == body, told is not None)
+
+    def test_a_match_is_the_same_whatever_the_hash_seed(self):
+        twice = ("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n"
+                 "        from pkg import other as r, calc as r\n")
+        planted = self.planted({"pkg/calc.py": "X = 0\n", "pkg/other.py": "X = 0\n", "tests/test_twice.py": twice})
+        diff = "".join("diff --git a/pkg/%s.py b/pkg/%s.py\n--- a/pkg/%s.py\n+++ b/pkg/%s.py\n@@ -1 +1 @@\n-X = 1\n+X = 0\n"
+                       % ((name,) * 4) for name in ("calc", "other"))
+        code = ("import sys\nfrom harness import reach\nprint(reach.select(sys.argv[1], sys.argv[2], 10 ** 6)[0][0]['matched'],"
+                " *{'pkg.calc', 'pkg.other'})")
+        root = pathlib.Path(reach.__file__).resolve().parents[1]
+        seen = {subprocess.run([sys.executable, "-B", "-c", code, planted, diff], cwd=root, capture_output=True, text=True,
+                               env=dict(os.environ, PYTHONHASHSEED=seed), check=True).stdout for seed in SEEDS}
+        self.assertEqual(seen, {"pkg.calc pkg.calc pkg.other\n", "pkg.calc pkg.other pkg.calc\n"})     # both orders seen
+
+    def test_a_change_with_no_hunk_is_read_by_its_header(self):
+        header = "diff --git a/pkg/mod.py b/pkg/mod.py\n"
+        for rest in ("old mode 100644\nnew mode 100755\n", "index 1..2 100644\nBinary files a/pkg/mod.py and b/pkg/mod.py differ\n",
+                     "deleted file mode 100644\nindex e69de29..0000000\n", "new file mode 100644\nindex 0000000..e69de29\n"):
+            self.assertEqual(reach.touched(header + rest), {"pkg/mod.py": frozenset()}, rest)
+        copied = "diff --git a/d/old.json b/d/new.json\nsimilarity index 100%\ncopy from d/old.json\ncopy to d/new.json\n"
+        apart = 'diff --git a/a b/b\nold mode 100644\nnew mode 100755\ndiff --git "a/q\\tq" "b/q\\tq"\nold mode 100644\n' \
+                'diff --git a/q\x07 b/q\x07\nold mode 100644\ndiff --git a/ b/\nold mode 100644\n--- a/\n+++ b/\n@@ -1 +1 @@\n-a\n+b\n'
+        self.assertEqual(reach.touched(copied + apart), {"d/old.json": frozenset(), "d/new.json": frozenset()})
+        kept, _ = reach.select(self.planted(REACHED), header + "old mode 100644\nnew mode 100755\n", 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS)
 
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"

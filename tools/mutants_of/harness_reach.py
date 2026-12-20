@@ -19,14 +19,22 @@ TWICE = ('tests.test_harness.Reach.test_a_class_whose_one_import_binds_a_name_tw
 RELATIVE = ('tests.test_harness.Reach.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module',)
 STAR = ('tests.test_harness.Reach.test_a_star_import_of_a_changed_module_reaches_each_class_of_the_test_module',)
 TOLD = ('tests.test_harness.Reach.test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named',)
+# The misses of issue 2327, rows 7 to 14.
+HUNKLESS = ('tests.test_harness.Reach.test_a_change_with_no_hunk_is_read_by_its_header',)
+ASYNC = ('tests.test_harness.Reach.test_an_async_helper_carries_a_change_as_a_def_does',)
+DECORATED = ('tests.test_harness.Reach.test_a_decorator_over_many_lines_is_its_classs_own',)
+OWN = ('tests.test_harness.Reach.test_a_mutant_spans_only_a_tuple_written_out_as_its_own',)
+ENDED = ('tests.test_harness.Reach.test_a_last_line_with_no_newline_is_shown_and_measured_with_one',)
+SEEDED = ('tests.test_harness.Reach.test_a_match_is_the_same_whatever_the_hash_seed',)
+LOOKED = ('tests.test_harness.Reach.test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
 MUTANTS = [
     ("a mutant entry of a changed target is not selected", REACH_PY,
-     'for mutant in mutants if mutant[1] in paths)', 'for mutant in mutants if False)', SELECTED),
+     'if mutant[1] in paths)', 'if False)', SELECTED),
     ("a mutant entry not written out spans no list of its own", REACH_PY,
-     'written.get(mutant[0], whole)', 'written.get(mutant[0], tree.body[0])', SELECTED),
+     '_written(written, masks, mutant, whole)', '_written(written, masks, mutant, tree.body[0])', SELECTED),
     ("a test module importing a changed module at a remove is not reached", REACH_PY,
      '            todo.extend(importers.get(name, ()))\n', '            pass\n', SELECTED + PARITY),
     ("a string naming a changed path is not matched", REACH_PY,
@@ -56,13 +64,13 @@ MUTANTS = [
      'range(start, start + added) if added else (start - 1, start))', 'range(start, start + added) if added else ())',
      SELECTED + PARITY + READ),
     ("a removed line at the top touches no line 0", REACH_PY,
-     'found[path] |= {0} if any(_top(part) for part in row[1:].split("\\r")) else set()', 'pass', PARITY + READ),
+     'found[path] |= {0} if any(_top(part) for part in row[1:].rstrip("\\n").split("\\r")) else set()', 'pass', PARITY + READ),
     ("a hunk adding nothing starts at its own line", REACH_PY,
      'line = int(header.group(2)) + (new == 0) if header else 0', 'line = int(header.group(2)) if header else 0', READ),
     ("a deleted file is no changed path", REACH_PY,
      '        elif row.startswith("+++ /dev/null") and base is not None:\n            path = base\n', '', SELECTED + READ),
     ("a move with no hunk changes no path", REACH_PY,
-     'elif row.startswith(("rename from ", "rename to ")):', 'elif False:', READ),
+     'elif row.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):', 'elif False:', READ),
     ("a quoted or unprintable move is a changed path", REACH_PY,
      "moved if moved.isprintable() and moved[:1] != '\"' else None", 'moved', READ),
     ("a path with a control character is a changed path", REACH_PY,
@@ -129,7 +137,7 @@ MUTANTS = [
     ("the names a class may use are gathered for each class", REACH_PY,
      '_reaches(node, reaching, modules, paths, rel)', '_reaches(node, names | helpers, modules, paths, rel)', GATHERED),
     ("the reach selector reads only the later module an import in a class binds a name to", REACH_PY,
-     'imports(inner, rel).values() for each in m ', 'imports(inner, rel).values() for each in sorted(m)[-1:] ', TWICE),
+     'imports(inner, rel).values() for each in sorted(m) ', 'imports(inner, rel).values() for each in sorted(m)[-1:] ', TWICE),
     ("the reach selector reads a relative import inside a class with no path", REACH_PY,
      'imports(inner, rel).values()', 'imports(inner, "").values()', RELATIVE),
     ("the reach selector shows only the classes that name what a star import binds", REACH_PY,
@@ -180,4 +188,31 @@ MUTANTS = [
      'for group in _dropped(groups, 0) + stopped)', 'for group in _dropped(groups, GROUPS) + stopped)', TOLD),
     ("a kept entry given up is named after the files dropped before it", REACH_PY,
      'sorted(groups.items(), key=lambda item: item[1]["at"])', 'groups.items()', SELECTED),
+    ("the reach selector reads no path from the header of a change with no hunk", REACH_PY,
+     'found.setdefault(same if row.rstrip("\\n") ==', 'found.setdefault(None if row.rstrip("\\n") ==', HUNKLESS),
+    ("the reach selector reads no path from a copy with no hunk", REACH_PY, ', "copy from ", "copy to "))', '))', HUNKLESS),
+    ("the reach selector carries no change through an async helper", REACH_PY,
+     '(ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)', '(ast.FunctionDef, ast.ClassDef)', ASYNC),
+    ("the reach selector gives a class one line for each decorator", REACH_PY,
+     'set(range(_start(node), node.end_lineno + 1))', 'set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))',
+     DECORATED),
+    ("the reach selector reads a removed blank line as code at the top", REACH_PY,
+     'row[1:].rstrip("\\n").split("\\r")', 'row[1:].split("\\r")', PARITY),
+    ("the reach selector takes any tuple led by a mutant's description for its span", REACH_PY,
+     'key = mask, tuple(value for value in values if value is not _literal)', 'key = (False,) + (True,) * 4, values[:1]',
+     OWN),
+    ("the reach selector takes the latest tuple under one key for a mutant's span", REACH_PY,
+     'written[key] = min(first, node,', 'written[key] = max(first, node,', OWN),
+    ("the reach selector takes the latest of a mutant's matches for its span", REACH_PY,
+     'return min((node for node in own', 'return max((node for node in own', OWN),
+    ("the reach selector reads every tuple led by a description, though no mutant it runs has it", REACH_PY,
+     'node.elts[0].value in wanted:', 'node.elts[0].value or True:', LOOKED),
+    ("the reach selector keys a tuple by parts no mutant holds, whose hashes may collide", REACH_PY,
+     '    if not all(value is _literal or isinstance', '    if False and all(value is _literal or isinstance', LOOKED),
+    ("the reach selector names an empty path", REACH_PY, '    found.pop("", None)', '    pass', HUNKLESS),
+    ("the reach selector names a path from an unprintable header", REACH_PY, ' and same.isprintable()', '', HUNKLESS),
+    ("the reach selector shows a last line with no newline as it is", REACH_PY,
+     '[parts[-1] + "\\n"] * bool(parts[-1])', '[parts[-1]] * bool(parts[-1])', ENDED),
+    ("the reach selector matches the modules a name binds in the order of their hashes", REACH_PY,
+     'for each in sorted(m) for p in', 'for each in m for p in', SEEDED),
 ]
