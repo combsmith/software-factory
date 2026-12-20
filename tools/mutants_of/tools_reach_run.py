@@ -423,4 +423,11 @@ MUTANTS = [
     ("a name bound in as many scopes as are read is read through the modules of the tree alone", "tools/reach_run.py",
      "each = sorted(bound[first]) if len(bound[first]) <= BINDINGS else", "each = sorted(bound[first]) if len(bound[first]) < BINDINGS else",
      MANY),
+    ("reach_run carries no change through an async helper", "tools/reach_run.py",
+     'if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):', 'if isinstance(node, (ast.FunctionDef, ast.ClassDef)):',
+     ("tests.test_harness.Reach.test_an_async_helper_carries_a_change_as_a_def_does",)),
+    ("reach_run gives a class one line for each decorator", "tools/reach_run.py",
+     'set(range(min([node.lineno] + [d.lineno for d in node.decorator_list]), node.end_lineno + 1))',
+     'set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))',
+     ("tests.test_harness.Reach.test_a_decorator_over_many_lines_is_its_classs_own",)),
 ]

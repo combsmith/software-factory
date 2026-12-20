@@ -116,9 +116,9 @@ def _files(head: dict) -> list:
 
 def _lines(text: str) -> list:
     """`text`'s lines, each with its newline, as ast counts them once a carriage return is one: a form feed or a
-    separator ends none."""
+    separator ends none. A last line is given one, so nothing shown after runs onto it (issue 2327)."""
     parts = text.split("\n")
-    return [part + "\n" for part in parts[:-1]] + [parts[-1]] * bool(parts[-1])
+    return [part + "\n" for part in parts[:-1]] + [parts[-1] + "\n"] * bool(parts[-1])
 
 
 def _parsed(head: dict, raw) -> tuple:
@@ -155,7 +155,7 @@ def touched(diff: str) -> dict:
             run[2 if mark == "+" else 1] += 1
             if mark == "-":
                 old -= 1
-                found[path] |= {0} if any(_top(part) for part in row[1:].split("\r")) else set()
+                found[path] |= {0} if any(_top(part) for part in row[1:].rstrip("\n").split("\r")) else set()
             else:
                 line, new = line + 1, new - 1
             continue
@@ -176,13 +176,18 @@ def touched(diff: str) -> dict:
             continue
         if row.startswith("diff --git "):
             path = base = None
+            # A change with no hunk, as of a mode, a binary file or an empty one, is named by its header (issue 2327).
+            same = row[len("diff --git a/"):].rstrip("\n")
+            same = same[:(len(same) - 3) // 2]
+            found.setdefault(same if row.rstrip("\n") == "diff --git a/%s b/%s" % (same, same) and same.isprintable()
+                             else None, set())
         elif row.startswith("--- a/") and name.isprintable():
             base = name
         elif row.startswith("+++ b/") and name.isprintable():
             path = name
         elif row.startswith("+++ /dev/null") and base is not None:
             path = base
-        elif row.startswith(("rename from ", "rename to ")):     # a move with no hunk changes both paths
+        elif row.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):     # a move or copy with no hunk
             moved = row.split(" ", 2)[2].rstrip("\n")
             found.setdefault(moved if moved.isprintable() and moved[:1] != '"' else None, set())
         found.setdefault(path, set())
@@ -311,15 +316,15 @@ def _reaches(node, names: set, modules: set, paths: _Paths, rel: str):
         if isinstance(inner, ast.Constant) and inner.value in modules:
             return inner.value
         if isinstance(inner, (ast.Import, ast.ImportFrom)):
-            # Every module each name binds, relative to `rel` (issue 2330).
-            for module in (p for m in imports(inner, rel).values() for each in m for p in _prefixes(each)):
+            # Every module each name binds, relative to `rel` (issue 2330), in one order (issue 2327).
+            for module in (p for m in imports(inner, rel).values() for each in sorted(m) for p in _prefixes(each)):
                 if module in modules:
                     return module
     return paths.first(_strings(node))
 
 
 def _defines(node) -> set:
-    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return {node.name}
     targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
@@ -350,7 +355,7 @@ def _tests(parsed: dict, changed: dict, paths: _Paths) -> list:
     for rel in sorted(rel for rel in trees if _test(rel) and module_of(rel).rpartition(".")[2] not in SLOW):
         tree = parsed[rel][0]
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-        spans = {node: set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1)) for node in classes}
+        spans = {node: set(range(_start(node), node.end_lineno + 1)) for node in classes}
         edited, owner = changed.get(rel, frozenset()), {at: node for node, span in spans.items() for at in span}
         # A line outside every class, or a run crossing from one class to the next, edits the module whole.
         whole = rel in changed and (not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not
@@ -440,13 +445,31 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
         mutants, tree = bound[rel].get("MUTANTS", ()), parsed[rel][0]     # each a tuple of five, as it holds
         if rel == common or not any(mutant[1] in paths for mutant in mutants):
             continue
-        written = {node.elts[0].value: node for node in ast.walk(tree) if isinstance(node, ast.Tuple) and node.elts
-                   and isinstance(node.elts[0], ast.Constant) and isinstance(node.elts[0].value, str)}
+        written = {}     # each tuple of five led by a description, with what of it is written out
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Tuple) and len(node.elts) == 5 and isinstance(node.elts[0], ast.Constant):
+                written.setdefault(node.elts[0].value, []).append((node, [_literal(inner) for inner in node.elts]))
         whole = next((node for node in tree.body if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "MUTANTS" for target in node.targets)), tree.body[-1])
-        named = dict.fromkeys((written.get(mutant[0], whole), mutant[1]) for mutant in mutants if mutant[1] in paths)
+        named = dict.fromkeys((_written(written, mutant, whole), mutant[1]) for mutant in mutants if mutant[1] in paths)
         entries += [_entry(rel, node, "mutant", matched) for node, matched in named]     # each span and path once
     return entries
+
+
+def _literal(node):
+    """The value `node` writes out, or _literal where it names or computes one."""
+    try:
+        return ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError, RecursionError, MemoryError):
+        return _literal
+
+
+def _written(written: dict, mutant: tuple, whole):
+    """The first tuple written out for `mutant`, each part written as it holds; else `whole`, its list: no other
+    tuple led by its description gives its span (issue 2327)."""
+    own = [node for node, values in written.get(mutant[0], ()) if all(
+        value is _literal or value == held for value, held in zip(values, mutant))]
+    return min(own, key=lambda node: (node.lineno, node.col_offset), default=whole)
 
 
 def _checks(parsed: dict, paths: _Paths) -> list:

@@ -208,7 +208,7 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple, rel: str) -> 
 
 def _defines(node) -> set:
     """The names a statement at the top of a module binds as a def, a class or an assignment."""
-    if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return {node.name}
     targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
     return {inner.id for target in targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
@@ -339,7 +339,8 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
                    and (rel, node.name) in cases]
         edits = set()
         if rel in changed and not slow:
-            spans = [(node, set(range(node.lineno - len(node.decorator_list), node.end_lineno + 1))) for node in classes]
+            spans = [(node, set(range(min([node.lineno] + [d.lineno for d in node.decorator_list]), node.end_lineno + 1)))
+                     for node in classes]     # a decorator may take many lines (issue 2327)
             edited = lines.get(rel, set())
             owner = {at: node for node, span in spans for at in span}    # two classes may share a name
             # A module that does not parse, a line outside every class (as past the end), or a run of touched lines
