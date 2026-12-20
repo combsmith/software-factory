@@ -175,7 +175,9 @@ MUTANTS = [
     ("a relative import inside a class is read with no path", "tools/reach_run.py",
      'imports(inner, rel, every=True)', 'imports(inner, "", every=True)', RELATIVE),
     ("a star import of a reached module runs only the classes that name what it binds", "tools/reach_run.py",
-     'and ("*" in names or _reaches(', 'and (_reaches(', STAR),
+     'and (star or _reaches(', 'and (_reaches(', STAR),
+    ("a star import of a package skips the reached submodules its __all__ may name", "tools/reach_run.py",
+     'any(r.startswith(m[:-1]) for r in modules)', 'm[:-2] in modules', STAR),
     # Issue 2139: a module of the tree bound alone to a base's name is no class.
     ("a module of the tree bound alone is a base that may be a TestCase", "tools/reach_run.py",
      "                elif not rest and named in under and not (", "                elif False and not (", BASES),

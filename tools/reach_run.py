@@ -362,9 +362,11 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
             more = {name for node in parsed.body if _defines(node) - helpers
                     and _reaches(node, names | helpers, modules, data, rel) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
-        # A star import of a reached module may bind any name a class uses: each class runs (issue 2336).
+        # A star import of a reached module, or of a package with a reached submodule its __all__ may name, may bind
+        # any name a class uses: each class runs (issue 2336).
+        star = "*" in names or any(m.endswith(".*") and any(r.startswith(m[:-1]) for r in modules) for m in bound.get("*", ()))
         reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
-                     and ("*" in names or _reaches(node, names | helpers, modules, data, rel))}
+                     and (star or _reaches(node, names | helpers, modules, data, rel))}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches a change carries it to its subclasses
     for key, found in bases.items():
         for base in found:

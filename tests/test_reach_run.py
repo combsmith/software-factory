@@ -507,10 +507,20 @@ class Select(unittest.TestCase):
                 "        self.assertEqual(compute(1), 2)\n")
         other = ("import unittest\n\nfrom pkg.other import *\n\n\nclass O(unittest.TestCase):\n    def test_o(self):\n"
                  "        self.assertTrue(X)\n")
-        with tree({"pkg/other.py": "X = 1\n", "tests/test_star.py": star, "tests/test_other.py": other}) as at:
-            selected = reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {})
-            self.assertIn("tests.test_star.S", selected)
-            self.assertNotIn("tests.test_other.O", selected)
+        # A package's star import brings in a submodule its __all__ names, though the package never imports it.
+        package = ("import unittest\n\nfrom pkg import *\n\n\nclass P(unittest.TestCase):\n    def test_p(self):\n"
+                   "        self.assertEqual(calc.compute(1), 2)\n")
+        relative = ("import unittest\n\nfrom .support import *\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
+                    "        self.assertTrue(HELP)\n")
+        files = {"pkg/__init__.py": "__all__ = [\"calc\"]\n", "pkg/other.py": "X = 1\n", "tests/support.py": "HELP = 1\n",
+                 "tests/test_star.py": star, "tests/test_other.py": other, "tests/test_package.py": package,
+                 "tests/test_relative.py": relative}
+        with tree(files) as at:
+            for changed, run in (("pkg/calc.py", "tests.test_star.S"), ("pkg/calc.py", "tests.test_package.P"),
+                                 ("tests/support.py", "tests.test_relative.R")):
+                with self.subTest(changed=changed, run=run):
+                    self.assertIn(run, reach_run.select(pathlib.Path(at), (changed,), {}))
+            self.assertNotIn("tests.test_other.O", reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}))
 
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
