@@ -5089,6 +5089,11 @@ class Reach(unittest.TestCase):
         self.assertNotIn(4, {getattr(call.args[0], "lineno", None) for call in read.call_args_list})     # "far" not wanted
         self.assertEqual(matched.call_count, 3000)     # one lookup for each mask, never one for each tuple
         self.assertEqual({len(call.args[1]) for call in matched.call_args_list}, {1})
+        planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/common.py": "", "tools/mutants_of/pkg_mod.py":
+                                mutants + 'HASHED = [("one", 1, "x", "y", T), ("one", %d, "x", "y", T), ("one", ["x"], 0, 0, 0)]\n' % 2 ** 61})
+        with unittest.mock.patch.object(reach, "_written", wraps=reach._written) as matched:
+            reach.select(planted, CHANGE, 10 ** 6)     # 1 and 2 ** 61 share a hash, as any ints may be made to
+        self.assertEqual(list(matched.call_args.args[0]), [((False, False, False, False, True), ("one", "pkg/mod.py", "x", "y"))])
 
     def test_a_last_line_with_no_newline_is_shown_and_measured_with_one(self):
         files = dict(REACHED, **{"tools/check_mod.py": 'HELD = ("pkg/mod.py",)', "tests/test_far.py":

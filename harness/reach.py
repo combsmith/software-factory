@@ -471,12 +471,12 @@ def _literal(node):
 def _keep(written: dict, node, values: list):
     """Keep in `written` the first `node` under the parts it names and those it writes out, each mask of the first
     looked up once for a mutant: the cost of a match is not the count of tuples (issue 2327)."""
+    if not all(value is _literal or isinstance(value, str) or isinstance(value, tuple) and all(
+            isinstance(each, str) for each in value) for value in values):
+        return     # no part of a mutant is else, and only a str's hash is randomised: an int's may be made to collide
     mask = tuple(value is _literal for value in values)
     key = mask, tuple(value for value in values if value is not _literal)
-    try:
-        first = written.setdefault(key, node)
-    except TypeError:     # a part that has no hash is a list or a dict, which no part of a mutant equals
-        return
+    first = written.setdefault(key, node)
     written[key] = min(first, node, key=lambda each: (each.lineno, each.col_offset))
 
 
