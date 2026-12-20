@@ -103,7 +103,7 @@ def _bytes(text: str) -> int:
 def _parse(text: str, most: int) -> tuple:
     """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
     count, elifs, blanks, tokens, depth, line, own, width = 0, 0, 0, 0, 0, None, 0, 0
-    importing, dot, joined, wide = False, False, 0, False
+    importing, dot, joined, wide, charging, after = False, False, 0, False, False, None
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
     source, rest = io.StringIO(flat), [_bytes(flat)]
 
@@ -123,11 +123,18 @@ def _parse(text: str, most: int) -> tuple:
                 line, own = (token.start[0], len(token.line)), _bytes(token.line)
                 width = len(token.line) * (1 if token.line.isascii() else WIDE)
             tokens += (token.type not in ENDS) + width // SCAN
-            if token.type == tokenize.NAME:     # a part of a dotted name, charged the name read up to it
-                joined = joined + 1 + _bytes(token.string) if dot else _bytes(token.string)
-                wide = dot and wide or not token.string.isascii()
-                tokens += joined * (WIDE_JOIN if wide else 1) // JOIN if dot and importing else 0
+            piece = token.type == tokenize.NAME \
+                or token.type == tokenize.ERRORTOKEN and ("a" + token.string).isidentifier()
+            if piece:   # a part of a dotted name, charged the name read up to it; 3.9 to 3.11 end a NAME at a mark,
+                going = token.start == after    # so a piece where the last one ended goes on with its part
+                was = joined * (WIDE_JOIN if wide else 1) // JOIN if going and charging else 0
+                joined = joined + _bytes(token.string) if going else joined + 1 + _bytes(token.string) if dot \
+                    else _bytes(token.string)
+                wide = (going or dot) and wide or not token.string.isascii()
+                charging = charging if going else dot and importing
+                tokens += joined * (WIDE_JOIN if wide else 1) // JOIN - was if charging else 0
                 importing = importing or token.string in IMPORTS
+            after = token.end if piece else None
             dot = token.type == tokenize.OP and token.string == "."
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
             if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):

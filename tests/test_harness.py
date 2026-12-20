@@ -4457,14 +4457,30 @@ class Structure(unittest.TestCase):
         extra = sum((1 + 64 * part) // 256 for part in range(1, 41))
         wider = sum((4 + 64 * part) * 8 // 256 for part in range(1, 41))
         self.assertEqual((extra, wider), (190, 1640))
-        for text, more in (("import %s\n" % name, extra), ("from %s import b\n" % name, extra), ("x = %s\n" % name, 0),
-                           ("import a\nx = %s\n" % name, 0), ("import os.path\n", 0), ("import %s\n" % wide, wider),
-                           ("import \U00020000, %s\n" % name, extra)):
-            with unittest.mock.patch.object(structure, "JOIN", 10 ** 9):
-                charged = structure._parse(text, 10 ** 6)[1] + more
-            self.assertEqual(structure._parse(text, charged)[1], charged, msg=text[:12])
-            with self.assertRaises(structure.Unparsed, msg=text[:12]):
-                structure._parse(text, charged - 1)
+        # A mark in part 20, which 3.9 to 3.11 tokenize as NAME, ERRORTOKEN, NAME: charged as one part.
+        marked = "a" + "".join("\\\n." + ("p" * 30 + "\u0301" + "p" * 31 if part == 20 else "p" * 63) for part in range(1, 41))
+        later = sum((1 + 64 * part) * (8 if part >= 20 else 1) // 256 for part in range(1, 41))
+        self.assertEqual(later, 1300)
+        t, real = structure.tokenize, structure.tokenize.generate_tokens
+
+        def split(readline):    # 3.9's tokens on any Python: a NAME ends at each combining mark, an ERRORTOKEN
+            for token in real(readline):
+                at = token.start[1]
+                for piece in re.findall(r"\w+|\W", token.string) if token.type == t.NAME else [None]:
+                    yield token if piece is None else token._replace(
+                        type=t.NAME if re.match(r"\w", piece) else t.ERRORTOKEN, string=piece,
+                        start=(token.start[0], at), end=(token.start[0], at + len(piece)))
+                    at += len(piece or "")
+        for tokens, (text, more) in ((tokens, case) for tokens in (real, split) for case in (
+                ("import %s\n" % name, extra), ("from %s import b\n" % name, extra), ("x = %s\n" % name, 0),
+                ("import a\nx = %s\n" % name, 0), ("import os.path\n", 0), ("import %s\n" % wide, wider),
+                ("import \U00020000, %s\n" % name, extra), ("import %s\n" % marked, later))):
+            with unittest.mock.patch.object(structure.tokenize, "generate_tokens", tokens):
+                with unittest.mock.patch.object(structure, "JOIN", 10 ** 9):
+                    charged = structure._parse(text, 10 ** 6)[1] + more
+                self.assertEqual(structure._parse(text, charged)[1], charged, msg=text[:12])
+                with self.assertRaises(structure.Unparsed, msg=text[:12]):
+                    structure._parse(text, charged - 1)
         part = "\\\n.abcdefghabcdefgh"      # issue 2317's text: 1,176 MiB in 48,000 tokens, now refused before ast.parse
         with unittest.mock.patch.object(structure.ast, "parse") as parse, self.assertRaises(structure.Unparsed) as refused:
             structure.parse(("import a" + part * 8000 + "\n") * 2)

@@ -1,4 +1,4 @@
-# 9999. An imported dotted name is charged the bytes of each prefix it builds
+# 2356. An imported dotted name is charged the bytes of each prefix it builds
 
 Status: accepted. 2026-12-20, the Solution Architect, adopted by the Factory Builder, issue 2317 (part of issue 2310). Extends decision 2313, under the token charges of issues 1725 and 1868.
 
@@ -9,6 +9,7 @@ Before `ast.parse`, `harness/structure.py` charges each part of a dotted name in
 | What | Decided |
 |---|---|
 | Charged | Each name after a dot, from `import` or `from` to the line's NEWLINE |
+| A combining mark | Python 3.9 to 3.11 end a NAME at one, as an ERRORTOKEN: a piece where the last ended goes on with its part, charged as on 3.12 |
 | Not charged beyond its tokens | A dotted name in any other statement, whose parse grows with its length alone |
 | JOIN | 256 bytes, so an ordinary import is charged nothing more |
 | WIDE_JOIN | 8: Python then holds each character as 4 bytes and again as UTF-8, at most 8 bytes for each byte of the source |
@@ -30,3 +31,4 @@ Python's parser builds each prefix of an imported dotted name as a new string, a
 | The statement after an import is not charged | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "an import charges the statements after it" |
 | A name not ASCII is charged 8 bytes a byte, from its first such part on | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "an imported name not ASCII is charged as ASCII" |
 | The next name is charged as ASCII again | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "a name after one not ASCII is charged as wide" |
+| A part split at a combining mark is charged as one part | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "a combining mark starts a new part" |
