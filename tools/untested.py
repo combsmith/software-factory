@@ -267,10 +267,15 @@ def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
     for name, test in parsed.items():
         names = {bound for bound, named in imports(test, package_of(name)).items()
                  if not bound.startswith("from ") and module in _prefixes(named)}
+        helpers, grown = set(), bool(names)    # as first_tests: a helper that reaches the module carries it
+        while grown:
+            more = {node.name for node in test.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                    and node.name not in helpers and _reaches(node, names | helpers, {module})}
+            grown, helpers = bool(more), helpers | more
         found.update("%s.%s.%s" % (module_of(name), node.name, method.name) for node in test.body
                      if names and (name, getattr(node, "name", None)) in cases for method in node.body
                      if isinstance(method, (ast.AsyncFunctionDef, ast.FunctionDef)) and method.name.startswith("test")
-                     and _reaches(method, names, {module}))
+                     and _reaches(method, names | helpers, {module}))
     return tuple(sorted(found))
 
 

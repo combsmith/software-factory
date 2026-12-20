@@ -345,11 +345,13 @@ class Reverts(unittest.TestCase):
         area = ('"""Mutants."""\nTARGETS = ("pkg/calc.py",)\nMUTANTS = [\n    ("a", "pkg/calc.py", "a > b", "a >= b", '
                 '("tests.test_mid.Mid.test_m",)),\n    ("b", "pkg/other.py", "x", "y", ("tests.test_far",)),\n]\n')
         calc_test = CALC_TEST + "\n    def test_nothing(self):\n        self.assertTrue(True)\n"    # reaches nothing
-        calc_test += "\n\nclass Helper:    # no case, so never named\n    def test_x(self):\n        return calc.bigger(1, 2)\n"
+        calc_test += "\n\nclass Helper:    # no case, so never named\n    def test_x(self):\n        return calc.bigger(1, 2)\n" \
+                     "\n\ndef bigger(a, b):\n    return calc.bigger(a, b)\n\n\nclass Via(unittest.TestCase):    # named, by its helper\n" \
+                     "    def test_via(self):\n        self.assertEqual(bigger(3, 2), 3)\n"
         base = {"pkg/calc.py": CALC, "pkg/mid.py": mid, "tests/test_calc.py": calc_test, "tests/test_mid.py": uses % "Mid",
                 "tests/test_far.py": uses % "Far", "tools/__init__.py": "", folder + "__init__.py": '"""Data."""\n',
                 folder + "common.py": '"""Shared."""\n', folder + "area.py": area}
-        named = ("tests.test_calc.Calc.test_the_bigger_is_given", "tests.test_mid.Mid.test_m")
+        named = ("tests.test_calc.Calc.test_the_bigger_is_given", "tests.test_calc.Via.test_via", "tests.test_mid.Mid.test_m")
         reach = ("tests.test_calc", "tests.test_far", "tests.test_mid")
         code = "def f():\n    return 1\n"
         hub = ("pkg/calc.py",)
