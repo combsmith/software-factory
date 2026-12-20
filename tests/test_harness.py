@@ -5155,7 +5155,8 @@ class Reach(unittest.TestCase):
                 self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [])     # past the runner's bound too: untold
         most = max(len(text) for text in REACHED.values())
         padded = REACHED["tools/mutants_of/common.py"] + "#" * most
-        for extra, told in (({}, [{"unnamed": "mutants"}]), ({"tools/mutants_of/pkg_z.py": "#" * (len(padded) + 1)}, [])):
+        for extra, told in (({}, [{"unnamed": "mutants"}]), ({"tools/mutants_of/pkg_z.py": "#" * (len(padded) + 1)}, []),
+                            ({"tools/mutants_of/pkg_z.py": "def (\n"}, [])):
             bound = self.planted(dict(REACHED, **{"tools/mutants_of/common.py": padded}, **extra))
             with unittest.mock.patch.object(structure, "FILE_BYTES", most), \
                     unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(padded)):     # common.py past it: told

@@ -154,6 +154,8 @@ MUTANTS = [
     ("each span and path is named as often as listed", REACH_PY, 'named = dict.fromkeys(', 'named = list(', SHARED),
     ("a link to a file of mutants leaves the others read", REACH_PY,
      'return []     # a link to a file:', 'pass     # a link to a file:', AS_RUN),
+    ("a file not Python is told as a head bound while common.py is past reach's bounds", REACH_PY,
+     'if readable and names is None:', 'if names is None:', BOUNDS),
     ("a file of mutants is read while common.py is past reach's bounds", REACH_PY,
      'names = None if rel == common else names', 'names = names', BOUNDS),
     ("the head-bounds notice is not written", REACH_PY,
