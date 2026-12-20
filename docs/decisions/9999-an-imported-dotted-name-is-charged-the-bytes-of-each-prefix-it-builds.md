@@ -1,0 +1,29 @@
+# 9999. An imported dotted name is charged the bytes of each prefix it builds
+
+Status: accepted. 2026-12-20, the Factory Builder, issue 2317 (part of issue 2310). Extends decision 2313.
+
+## Decision
+
+Before `ast.parse`, `harness/structure.py` charges each part of a dotted name in an import a token for each JOIN bytes of the name up to that part. The charge counts against the file's tokens and the head's, as every other charge does. A file past either is refused as too many tokens, which the reach selector counts as its own bound. The review's structure text parses through the same function.
+
+| What | Decided |
+|---|---|
+| Charged | Each name after a dot, from `import` or `from` to the statement's end |
+| Not charged beyond its tokens | A dotted name in any other statement, whose parse grows with its length alone |
+| JOIN | 256 bytes, so an ordinary import is charged nothing more |
+
+Limits: a `from` that starts no import, as in `yield from a.b`, is charged too. The largest name admitted still holds about 130 MiB while it is parsed, less than other texts within FILE_TOKENS hold.
+
+## Why
+
+Python's parser builds each prefix of an imported dotted name as a new string, all held until the name is done. One name continued over k backslash lines then costs memory as k squared: 8,000 parts took 1,176 MiB within 48,000 tokens. Refusing a continued line was rejected, since ordinary code continues lines and other statements were measured to grow linearly.
+
+## Boundaries
+
+| Boundary | Check |
+|---|---|
+| An imported name too large is refused before `ast.parse` | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "an imported dotted name's parts cost nothing beyond a token" |
+| Each part is charged the whole name so far | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "an imported dotted name is charged only its last part" |
+| A name after `from` is charged | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "a dotted name after from is charged nothing" |
+| A dotted name outside an import is not charged | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "every dotted name is charged as an import's" |
+| The statement after an import is not charged | `tests/test_harness.py::Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far`, `harness/structure.py`; mutant: "an import charges the statements after it" |

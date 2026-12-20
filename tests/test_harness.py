@@ -4449,6 +4449,25 @@ class Structure(unittest.TestCase):
                     structure._parse(text, 10)
                 self.assertEqual((str(refused.exception), refused.exception.tokens), ("too many tokens", 14 if "a" in text else 11))
 
+    def test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far(self):
+        # Python's parser builds each prefix of an imported name anew: 40 parts of 64 bytes, each charged the name so far
+        # over JOIN; the same name in any other statement is charged nothing more.
+        self.assertEqual((structure.JOIN, structure.IMPORTS), (256, ("import", "from")))
+        name = "a" + ("\\\n." + "p" * 63) * 40
+        extra = sum((1 + 64 * part) // 256 for part in range(1, 41))
+        self.assertEqual(extra, 190)
+        for text, more in (("import %s\n" % name, extra), ("from %s import b\n" % name, extra), ("x = %s\n" % name, 0),
+                           ("import a\nx = %s\n" % name, 0), ("import os.path\n", 0)):
+            with unittest.mock.patch.object(structure, "JOIN", 10 ** 9):
+                charged = structure._parse(text, 10 ** 6)[1] + more
+            self.assertEqual(structure._parse(text, charged)[1], charged, msg=text[:12])
+            with self.assertRaises(structure.Unparsed, msg=text[:12]):
+                structure._parse(text, charged - 1)
+        part = "\\\n.abcdefghabcdefgh"      # issue 2317's text: 1,176 MiB in 48,000 tokens, now refused before ast.parse
+        with unittest.mock.patch.object(structure.ast, "parse") as parse, self.assertRaises(structure.Unparsed) as refused:
+            structure.parse(("import a" + part * 8000 + "\n") * 2)
+        self.assertEqual((str(refused.exception), parse.call_count), ("too many tokens", 0))
+
     def test_each_errortoken_is_charged_the_run_of_blanks_it_starts(self):
         # 3.9's tokens, given on any Python: 3.12 makes no ERRORTOKEN of a blank or a `?`.
         t, text = structure.tokenize, "x = (1 \t\f ?)" + "#" * 9 + "\n"

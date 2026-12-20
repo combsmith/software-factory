@@ -27,6 +27,7 @@ LINES = 'tests.test_harness.Structure.test_a_tokens_line_and_an_fstrings_fields_
 READ = 'tests.test_harness.Structure.test_each_line_read_and_each_digits_of_a_number_are_charged_as_tokens'
 MARKED = 'tests.test_harness.Structure.test_a_python_3_9_fstring_holding_a_long_run_of_combining_marks_is_refused'
 ERRORS = 'tests.test_harness.Structure.test_each_errortoken_is_charged_the_run_of_blanks_it_starts'
+PREFIXES = 'tests.test_harness.Structure.test_each_part_of_an_imported_dotted_name_is_charged_the_bytes_of_the_name_so_far'
 MUTANTS = [
     ("a token's line costs nothing", T, 'tokens += (token.type not in ENDS) + width // SCAN', 'tokens += (token.type not in ENDS)',
      (LINES,)),
@@ -403,4 +404,12 @@ MUTANTS = [
     ("a list of names is never read", T, '(value if isinstance(value, list) else [value])', '[value]', (REBOUND,)),
     ("no mention keeps a dotted import", T, '                        later.pop(first, None)\n', '                        pass\n',
      (REBOUND,)),
+    ("an imported dotted name's parts cost nothing beyond a token", T,
+     '                tokens += joined // JOIN if dot and importing else 0\n', '', (PREFIXES,)),
+    ("an imported dotted name's parts are charged at half the name so far", T, 'JOIN = 256\n', 'JOIN = 512\n', (PREFIXES,)),
+    ("an imported dotted name is charged only its last part", T, 'joined = joined + 1 + _bytes', 'joined = 1 + _bytes',
+     (PREFIXES,)),
+    ("every dotted name is charged as an import's", T, 'if dot and importing else 0', 'if dot else 0', (PREFIXES,)),
+    ("a dotted name after from is charged nothing", T, 'IMPORTS = ("import", "from")', 'IMPORTS = ("import",)', (PREFIXES,)),
+    ("an import charges the statements after it", T, 'count, importing = 0, False', 'count = 0', (PREFIXES,)),
 ]

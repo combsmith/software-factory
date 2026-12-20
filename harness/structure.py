@@ -76,6 +76,11 @@ CHAIN = 10      # parts of a dotted chain kept, at most, so that a long chain co
 # A module named by a path PATH holds is shorter than this: an import from a longer one binds nothing searched for, so
 # it is skipped before its name is joined to each name imported (issue 1877).
 MODULE = 200
+# Python's parser builds each prefix of an imported dotted name as a new string, all held till the name is done: one
+# name's memory grows with the square of its parts (issue 2317). Each part is charged a token for each this many bytes
+# of the name so far, so FILE_TOKENS hold the prefixes of the largest name to 128 MB.
+JOIN = 256
+IMPORTS = ("import", "from")
 TESTS = "tests/"
 HEAD = ("What this change touches in Python, read from the head by ast and never run; a caller is found by the names its"
         " imports bind, so one may be missed or named in error.\n")
@@ -98,6 +103,7 @@ def _bytes(text: str) -> int:
 def _parse(text: str, most: int) -> tuple:
     """(the tree, its tokens) of a text of at most `most` tokens. Raises Unparsed."""
     count, elifs, blanks, tokens, depth, line, own, width = 0, 0, 0, 0, 0, None, 0, 0
+    importing, dot, joined = False, False, 0
     flat = text.replace("\r\n", "\n").replace("\r", "\n")
     source, rest = io.StringIO(flat), [_bytes(flat)]
 
@@ -117,6 +123,11 @@ def _parse(text: str, most: int) -> tuple:
                 line, own = (token.start[0], len(token.line)), _bytes(token.line)
                 width = len(token.line) * (1 if token.line.isascii() else WIDE)
             tokens += (token.type not in ENDS) + width // SCAN
+            if token.type == tokenize.NAME:     # a part of a dotted name, charged the name read up to it
+                joined = joined + 1 + _bytes(token.string) if dot else _bytes(token.string)
+                tokens += joined // JOIN if dot and importing else 0
+                importing = importing or token.string in IMPORTS
+            dot = token.type == tokenize.OP and token.string == "."
             depth += (token.type == FSTRING[0]) - (token.type == FSTRING[1])
             if depth and token.type == tokenize.OP and token.string[:1] in ("{", "}", ":", "!"):
                 tokens += (rest[0] + own) // REST     # the lines not yet read, and its own
@@ -129,7 +140,7 @@ def _parse(text: str, most: int) -> tuple:
                     and not ("a" + token.string).isidentifier():
                 raise Unparsed("no Python")
             if token.type == tokenize.NEWLINE:
-                count = 0
+                count, importing = 0, False
             elif token.type == tokenize.OP and token.string not in FLAT \
                     or token.type == tokenize.NAME and keyword.iskeyword(token.string):
                 count += 1
