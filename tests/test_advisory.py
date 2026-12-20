@@ -1529,18 +1529,30 @@ class Parser(unittest.TestCase):
         clash = advice.usage_line(KIMI, chatted(said(), usage=dict(whole, nulled=7, reasoning_tokens=25, unnamed=1,
                                                                     completion_tokens_details={"unnamed": 2},
                                                                     completion_tokens_details_unnamed=9)))
-        self.assertEqual(clash.split()[6:], ["unnamed=4", "completion_tokens_details_unnamed=1"])
+        self.assertEqual(clash.split()[6:], ["flat=1", "unnamed=3", "completion_tokens_details_unnamed=1"])
         self.assertEqual([word.split("=")[0] for word in clash.split()].count("reasoning_tokens"), 1)
-        # Google's own names for its thinking are shown where they are plain; a dot, a line's end or a capital is not.
+        # Only a name the code knows is shown, as plain as any other is: a dot, a line's end or a capital is counted.
         answer = chatted(said(), usage=dict(whole, total_tokens=9000, thoughts_token_count=7500, **{
             "thoughts.count": 1, "Thoughts": 2, "thoughts\ncount": 3, "spoken": "words of the answer", "nested": {"a": 1},
             "completion_tokens_details": {"reasoning_tokens": 0, "Audio.Tokens": 4, "audio_tokens": 5}}))
         self.assertEqual(advice.usage_line(KIMI, answer),
                          "nulled=total_above prompt_tokens=1000 completion_tokens=500 total_tokens=9000 cached_tokens=absent "
-                         "reasoning_tokens=0 nested=not_count spoken=not_count thoughts_token_count=7500 unnamed=3 "
+                         "reasoning_tokens=0 thoughts_token_count=7500 flat=0 unnamed=5 "
                          "completion_tokens_details_audio_tokens=5 completion_tokens_details_unnamed=1")
         many = advice.usage_line(KIMI, chatted(said(), usage=dict(whole, **{"f%s" % c: 1 for c in "abcdefghij"})))
-        self.assertEqual(many.split()[6:], ["f%s=1" % c for c in "abcdefgh"] + ["unnamed=2"])
+        self.assertEqual(many.split()[6:], ["flat=0", "unnamed=10"])
+        # Each known name in its own order, not the answer's; a detail given flat is counted apart, never shown.
+        known = dict(whole, prompt_cache_miss_tokens=3, thoughts_token_count="many", completion_tokens_details_thinking=300,
+                     cached_content_token_count_all=4,
+                     completion_tokens_details={"text_tokens_all": 7, "text_tokens": 2, "audio_tokens": 1, "cached_tokens": 9})
+        self.assertEqual(advice.usage_line(KIMI, chatted(said(), usage=known)).split()[6:],
+                         ["thoughts_token_count=not_count", "prompt_cache_miss_tokens=3", "flat=1", "unnamed=1",
+                          "completion_tokens_details_audio_tokens=1", "completion_tokens_details_text_tokens=2",
+                          "completion_tokens_details_unnamed=2"])
+        self.assertEqual(advice.usage_line(TOLD, answered(said(), usage={"input_tokens": 9, "output_tokens": 5,
+                                                                         "input_tokens_details_cached": 1,
+                                                                         "prompt_tokens_details_cached": 1})).split()[6:],
+                         ["flat=1", "unnamed=1"])
         for line in (advice.usage_line(KIMI, answer), many):
             self.assertTrue(all(re.fullmatch(r"[a-z_]+=[a-z0-9_]+", word) for word in line.split()), line)
         # A read that did not end says nothing; one with no usage says so in codes.
