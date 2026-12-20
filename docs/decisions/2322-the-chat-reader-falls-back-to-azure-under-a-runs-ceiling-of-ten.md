@@ -1,4 +1,4 @@
-# 0000. The chat reader falls back to Azure under a Run's ceiling of ten
+# 2322. The chat reader falls back to Azure under a Run's ceiling of ten
 
 Status: accepted. 2026-12-19, the Maintainer, issue 2287, part 3 of 3. Extends decisions 2294 and 2304, and amends decision 2288's Worst case row.
 
