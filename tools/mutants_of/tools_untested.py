@@ -15,6 +15,7 @@ WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unre
           "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
+REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
@@ -375,9 +376,9 @@ MUTANTS = [
      "        walk.parse(new_text, rel)\n", "        ast.parse(new_text, rel)\n", DEEP_EDIT),
     ("an importer is read unbounded", "tools/untested.py",
      "            tree = walk.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
-     "        for named in imports(tree, package_of(name)).values():\n",
+     "        for named in imported(tree, package_of(name)):\n",
      "            tree = ast.parse(path.read_text())\n        except (SyntaxError, ValueError, OSError):\n            continue\n"
-     "        for named in imports(tree, package_of(name)).values():\n", DEEP_FILE),
+     "        for named in imported(tree, package_of(name)):\n", DEEP_FILE),
     ("a test module is read unbounded", "tools/untested.py",
      "                parsed[path.relative_to(root).as_posix()] = walk.parse(path.read_text())\n",
      "                parsed[path.relative_to(root).as_posix()] = ast.parse(path.read_text())\n", DEEP_FILE),
@@ -461,10 +462,10 @@ MUTANTS = [
     ("a file of mutants is skipped as data though code imports the folder", "tools/untested.py",
      "    if imported or not rel.startswith(DATA_FOLDER[0])", "    if not rel.startswith(DATA_FOLDER[0])", DATA_FILE),
     ("an import of the folder of mutants in code is passed over", "tools/untested.py",
-     'if any("mutants_of" in named.split(".") for named in found.values()):', "if False:", DATA_FILE),
+     'if any("mutants_of" in named.split(".") for named in found):', "if False:", DATA_FILE),
     ("an import of the folder of mutants from tools/ as the top folder is passed over", "tools/untested.py",
-     'if any("mutants_of" in named.split(".") for named in found.values()):',
-     'if any("tools.mutants_of" in _prefixes(named) for named in found.values()):', DATA_FILE),
+     'if any("mutants_of" in named.split(".") for named in found):',
+     'if any("tools.mutants_of" in _prefixes(named) for named in found):', DATA_FILE),
     ("a file that cannot be read is taken to import no file of mutants", "tools/untested.py",
      "        except (SyntaxError, ValueError, OSError):\n            return common, True\n",
      "        except (SyntaxError, ValueError, OSError):\n            continue\n", DATA_FILE),
@@ -472,6 +473,12 @@ MUTANTS = [
      'name.startswith(("tests/", DATA_FOLDER[0]))', "name.startswith(DATA_FOLDER[0])", DATA_FILE),
     ("a file outside the folder of mutants is skipped as data", "tools/untested.py",
      "    if imported or not rel.startswith(DATA_FOLDER[0]) or ", "    if imported or ", DATA_FILE),
+    ("an import of the folder of mutants is read through the name map", "tools/untested.py",
+     "            found.update(imports(one, package).values())\n", "            found.update(imports(tree, package).values())\n",
+     REUSED),
+    ("the names of one import of the folder of mutants are read through the name map", "tools/untested.py",
+     "            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)\n",
+     "            one = node\n", REUSED),
     ("a hunk of a file of mutants is no hunk a trailer may name", "tools/untested.py",
      "            read += listed\n", "            listed = listed\n", DATA_FILE),
 ]

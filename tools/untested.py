@@ -210,10 +210,10 @@ def data_files(tree: pathlib.Path) -> tuple:
         if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
             continue
         try:
-            found = imports(walk.parse(path.read_text()), package_of(name))
+            found = imported(walk.parse(path.read_text()), package_of(name))
         except (SyntaxError, ValueError, OSError):
             return common, True
-        if any("mutants_of" in named.split(".") for named in found.values()):
+        if any("mutants_of" in named.split(".") for named in found):
             return common, True
     return common, False
 
@@ -420,6 +420,17 @@ def imports(tree: ast.AST, package: str) -> dict:
     return bound
 
 
+def imported(tree: ast.AST, package: str) -> set:
+    """Every module an import in `tree` names, read one name of one import at a time: in `imports()`'s map, two imports
+    that bind one name keep only the last (issue 2321)."""
+    found = set()
+    for node in ast.walk(tree):
+        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():
+            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)
+            found.update(imports(one, package).values())
+    return found
+
+
 def reached(root: pathlib.Path, rel: str) -> set:
     """The dotted names of `rel`'s module and of every module outside tests/ that imports it, at any remove."""
     importers = {}
@@ -431,7 +442,7 @@ def reached(root: pathlib.Path, rel: str) -> set:
             tree = walk.parse(path.read_text())
         except (SyntaxError, ValueError, OSError):
             continue
-        for named in imports(tree, package_of(name)).values():
+        for named in imported(tree, package_of(name)):
             for prefix in _prefixes(named):
                 importers.setdefault(prefix, set()).add(module_of(name))
     found, todo = set(), [module_of(rel)]
