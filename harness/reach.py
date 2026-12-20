@@ -76,6 +76,7 @@ def _read(head: dict, path: str, most: int):
             chunks.append(chunk)
             size += len(chunk)
         head["bytes"] -= size     # a file refused is charged what was read of it, one byte past its bound (issue 2327)
+        head["cut"] = True
         return None
     except OSError:
         return None
@@ -192,7 +193,9 @@ def _parsed(head: dict, raw) -> tuple:
         return None, []
     except structure.Unparsed as err:
         head["tokens"] -= err.tokens
-        return None, None if err.msg in ("too many tokens", "too deep", "too long a number") else []
+        parsed = None, None if err.msg in ("too many tokens", "too deep", "too long a number") else []
+        head["cut"] = head.get("cut") or parsed[1] is None
+        return parsed
     head["tokens"] -= tokens
     return tree, _lines(source.replace("\r\n", "\n").replace("\r", "\n"))
 
@@ -581,18 +584,22 @@ def _sums(lines: list) -> list:
 def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None) -> tuple:
     """(the entries kept, in the fixed order, the most that fit `room`; the files of those dropped, each with kind,
     span and count, named as fit, the rest counted, within the room too). `head` is the head's folder, in `at`."""
+    # Or NONE alone, where nothing is reached and no search was cut; nothing at all only where no notice fits.
     changed = touched(diff)
     if not changed:
         return _none(room)
     paths, parsed, data = tuple(sorted(changed)), {}, {}
     index = _Paths(paths)
     read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
+    cut = False
     try:
         try:
             for rel in _files(read):
                 raw = _read(read, rel, structure.FILE_BYTES)
                 parsed[rel] = _parsed(read, raw)
                 data.update({rel: raw} if _data(rel) else {})
+                # past reach's bounds, told; a file of mutants by _mutants (issue 2350)
+                cut = read.pop("cut", False) and not _data(rel) or cut
         finally:
             _shut(read)     # before the files of mutants are opened, so one path of folders at most is open
         found = _tests(parsed, changed, index) + _mutants(parsed, data, frozenset(paths), read) + _checks(parsed, index)
@@ -613,7 +620,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
             left -= entry["cost"]
             continue
         _group(groups, entry)
-    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "files"}] * (read.get("walked") is False) + \
+    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "files"}] * (read.get("walked") is False or cut) + \
         [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
     if not found and not stopped:     # a search stopped or a head unnamed is not told as nothing reached
         return _none(room)

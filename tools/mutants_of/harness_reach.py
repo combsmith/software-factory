@@ -252,7 +252,7 @@ MUTANTS = [
     ("the reach selector tells no walk stopped at FILES found", REACH_PY,
      'head["walked"] = False     # FILES found', 'pass     # FILES found', SORTED),
     ("the reach selector tells no walk stopped", REACH_PY,
-     '[{"unnamed": "files"}] * (read.get("walked") is False)', '[]', WALKED),
+     '[{"unnamed": "files"}] * (read.get("walked") is False or cut)', '[{"unnamed": "files"}] * cut', WALKED),
     ("a change whose paths nothing reaches is told as no room", REACH_PY,
      '    if not found and not stopped:     # a search stopped or a head unnamed is not told as nothing reached\n'
      '        return _none(room)', '    if not found and not stopped:\n        return [], []', NONE),
@@ -262,4 +262,11 @@ MUTANTS = [
      'if task.carried(named(NONE)) <= room else', 'if task.carried(named(NONE)) <= room + 1 else', NONE),
     ("a search stopped is told as nothing reached", REACH_PY,
      '    if not found and not stopped:', '    if not found:', NONE),
+    ("a file read past reach's bounds is left untold", REACH_PY,
+     '                cut = read.pop("cut", False) and not _data(rel) or cut', '                read.pop("cut", False)',
+     NONE),
+    ("a file refused past its bytes is left untold", REACH_PY,
+     '        head["cut"] = True\n', '        pass\n', NONE),
+    ("a file refused past its tokens is left untold", REACH_PY,
+     'head["cut"] = head.get("cut") or parsed[1] is None', 'head["cut"] = head.get("cut")', NONE),
 ]

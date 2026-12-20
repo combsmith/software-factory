@@ -429,7 +429,8 @@ def reached(prompt: tuple, folder: steps.Folder, diff: str, least: int, code: st
     if two + size > least:
         shown.update(dropped=len(kept) + count, left_out="over_cap")
         return prompt
-    nothing = not kept and notices == reach.named(reach.NONE)     # its own code in the log (issue 2350)
+    # its own code in the log (issue 2350); no other group's notice is that text
+    nothing = not kept and notices == reach.named(reach.NONE)
     shown.update(bytes=size, kept=len(kept), dropped=count, left_out="none_reached" if nothing else "none")
     return told, data + part
 

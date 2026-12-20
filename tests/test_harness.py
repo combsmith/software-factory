@@ -5312,6 +5312,10 @@ class Reach(unittest.TestCase):
             self.assertEqual(reach.select(self.planted(REACHED), diff, notice - 1), ([], []), diff)
         with unittest.mock.patch.object(structure, "FILES", 1):     # a walk cut short is told so, never as none reached
             self.assertEqual(reach.select(self.planted(REACHED), lone, 10 ** 6)[1][0], {"unnamed": "files"})
+        unmutated = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_mod.py": TESTS})
+        for bound, most in (("FILE_BYTES", len(TESTS.encode()) - 1), ("TOKENS", 5)):     # nor a test unread past a bound
+            with unittest.mock.patch.object(structure, bound, most):
+                self.assertEqual(reach.select(unmutated, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}]), bound)
 
     def test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named(self):
         # The files dropped were named past the room: a head's long names could carry the text past it (issue 2327).
@@ -5346,13 +5350,14 @@ class Reach(unittest.TestCase):
         with unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(REACHED["tools/mutants_of/pkg_mod.py"]) - 1):
             kept, dropped = reach.select(planted, CHANGE, 10 ** 6)     # the runner's bound: untold
             with unittest.mock.patch.object(structure, "FILE_BYTES", len(REACHED["tools/mutants_of/pkg_mod.py"]) - 1):
-                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [])     # unread past it, untold too
+                # unread past it, untold too; tests/test_mod.py past it is told (issue 2350)
+                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "files"}])
         self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
         with unittest.mock.patch.object(structure, "FILES", len(REACHED) - 1):     # the file of mutants past it, told
             self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "files"}, {"unnamed": "mutants"}])
             with unittest.mock.patch.object(check_decisions, "DATA_BYTES", len(REACHED["tools/mutants_of/pkg_mod.py"]) - 1):
                 self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [{"unnamed": "files"}])     # past the runner's too
-        most = max(len(text) for text in REACHED.values())
+        most = max(len(text.encode()) for text in REACHED.values())     # no other file past it
         padded = REACHED["tools/mutants_of/common.py"] + "#" * most
         for extra, told in (({}, [{"unnamed": "mutants"}]), ({"tools/mutants_of/pkg_z.py": "#" * (len(padded) + 1)}, []),
                             ({"tools/mutants_of/pkg_z.py": "def (\n"}, [])):
@@ -5364,8 +5369,8 @@ class Reach(unittest.TestCase):
             with unittest.mock.patch.object(structure, bound, most):     # enough for the tests alone, all told
                 kept, _ = reach.select(planted, CHANGE, 10 ** 6)
             self.assertNotIn("tests/test_mod.py", {entry["path"] for entry in kept})
-            with unittest.mock.patch.object(structure, bound, 1):     # the files of mutants unread too, which is told
-                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6), ([], [{"unnamed": "mutants"}]))
+            with unittest.mock.patch.object(structure, bound, 1):     # every file unread, each kind told (issue 2350)
+                self.assertEqual(reach.select(planted, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}, {"unnamed": "mutants"}]))
         with unittest.mock.patch.object(structure, "CHAIN", 1):     # a chain is read only to its CHAIN parts
             self.assertNotIn("tests/test_far.py", {entry["path"] for entry in reach.select(planted, CHANGE, 10 ** 6)[0]})
         charged, real = [], structure._parse
@@ -5532,7 +5537,7 @@ class Reach(unittest.TestCase):
             planted = self.planted(dict(REACHED, **big))
             if bad:
                 pathlib.Path(planted, "tools/mutants_of", bad).write_text("MUTANTS = [\n")
-            with unittest.mock.patch.object(structure, "FILE_BYTES", max(len(text) for text in REACHED.values())):
+            with unittest.mock.patch.object(structure, "FILE_BYTES", max(len(text.encode()) for text in REACHED.values())):
                 self.assertEqual(reach.select(planted, CHANGE, 10 ** 6)[1], [] if bad else [{"unnamed": "mutants"}])
         # Read again as data, its bytes are charged to the head once more: with too few left, it names none.
         read = sum(len(text.encode()) for text in REACHED.values())
