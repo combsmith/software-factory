@@ -485,11 +485,22 @@ class Select(unittest.TestCase):
                  "class Dotted(unittest.TestCase):\n    def test_dotted(self):\n"
                  "        import pkg.calc as r, json as r\n        self.assertTrue(True)\n\n\n"
                  "class Apart(unittest.TestCase):\n    def test_apart(self):\n        self.assertTrue(True)\n")
+        # Dotted was found before too, through the dotted name `import pkg.calc` binds as well: it guards that binding.
         with tree({"pkg/other.py": "X = 1\n", "tests/test_bound.py": bound}) as at:
             selected = reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {})
             self.assertIn("tests.test_bound.First", selected)
             self.assertIn("tests.test_bound.Dotted", selected)
             self.assertNotIn("tests.test_bound.Apart", selected)
+
+    def test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module(self):
+        helper = "from pkg.calc import doubled\n"
+        relative = ("import unittest\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n"
+                    "        from . import helper as h\n        self.assertTrue(True)\n\n\n"
+                    "class Apart(unittest.TestCase):\n    def test_apart(self):\n        self.assertTrue(True)\n")
+        with tree({"tests/helper.py": helper, "tests/test_relative.py": relative}) as at:
+            selected = reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {})
+            self.assertIn("tests.test_relative.R", selected)
+            self.assertNotIn("tests.test_relative.Apart", selected)
 
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:

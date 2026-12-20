@@ -22,6 +22,7 @@ LAST = ("tests.test_reach_run.Select.test_a_removal_after_a_test_modules_last_cl
 BETWEEN = ("tests.test_reach_run.Select.test_a_removal_between_two_adjacent_classes_runs_the_module_whole",)
 SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reaches_both_modules",)
 TWICE = ("tests.test_reach_run.Select.test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module",)
+RELATIVE = ("tests.test_reach_run.Select.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
 MANY = ("tests.test_reach_run.Select.test_a_base_named_in_more_scopes_than_are_read_may_be_a_case",)
@@ -168,8 +169,10 @@ MUTANTS = [
      "        bound = imports(parsed, rel, every=True)\n", "        bound = {k: {v} for k, v in imports(parsed, rel).items()}\n",
      SCOPES),
     ("an import in a class that binds one name twice reaches only the later module", "tools/reach_run.py",
-     'imports(inner, "", every=True).values() for m in named',
-     '{k: {v} for k, v in imports(inner, "").items()}.values() for m in named', TWICE),
+     'imports(inner, rel, every=True).values() for m in named',
+     '{k: {v} for k, v in imports(inner, rel).items()}.values() for m in named', TWICE),
+    ("a relative import inside a class is read with no path", "tools/reach_run.py",
+     'imports(inner, rel, every=True)', 'imports(inner, "", every=True)', RELATIVE),
     # Issue 2139: a module of the tree bound alone to a base's name is no class.
     ("a module of the tree bound alone is a base that may be a TestCase", "tools/reach_run.py",
      "                elif not rest and named in under and not (", "                elif False and not (", BASES),

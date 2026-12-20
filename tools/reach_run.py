@@ -188,8 +188,9 @@ def _chain(node) -> str:
     return ".".join([node.id] + parts[::-1]) if isinstance(node, ast.Name) else ""
 
 
-def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
-    """Whether `node` uses a name of `names`, a dotted chain into `modules`, or a string naming a module or a file."""
+def _reaches(node: ast.AST, names: set, modules: set, data: tuple, rel: str) -> bool:
+    """Whether `node`, in the file `rel`, uses a name of `names`, a dotted chain into `modules`, or a string naming a module
+    or a file."""
     for inner in ast.walk(node):
         if isinstance(inner, ast.Name) and inner.id in names:
             return True
@@ -198,9 +199,9 @@ def _reaches(node: ast.AST, names: set, modules: set, data: tuple) -> bool:
             return True
         if isinstance(inner, ast.Constant) and inner.value in modules:
             return True
-        # Every module each name binds: one import may bind one name twice, the first module the reaching one (issue 2330).
+        # Every module each name binds, as `from pkg import a as r, b as r` binds r twice (issue 2330); relative to `rel`.
         if isinstance(inner, (ast.Import, ast.ImportFrom)) and any(
-                p in modules for named in imports(inner, "", every=True).values() for m in named for p in _prefixes(m)):
+                p in modules for named in imports(inner, rel, every=True).values() for m in named for p in _prefixes(m)):
             return True
     return bool(data) and _names_a_file(_strings(node), data)
 
@@ -359,10 +360,10 @@ def select(tree: pathlib.Path, changed: tuple, lines: dict) -> list:
         helpers, grown = set(edits), True
         while grown:
             more = {name for node in parsed.body if _defines(node) - helpers
-                    and _reaches(node, names | helpers, modules, data) for name in _defines(node)} - helpers
+                    and _reaches(node, names | helpers, modules, data, rel) for name in _defines(node)} - helpers
             grown, helpers = bool(more), helpers | more
         reaching |= {(rel, node.name) for node in parsed.body if isinstance(node, ast.ClassDef)
-                     and _reaches(node, names | helpers, modules, data)}
+                     and _reaches(node, names | helpers, modules, data, rel)}
     subclasses, todo = {}, list(reaching) + [ANY]    # a base that reaches a change carries it to its subclasses
     for key, found in bases.items():
         for base in found:
