@@ -322,13 +322,13 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
             pass
     answer, asks = asked(marked, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
+    result = advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS, undeleted_of(sent))
     if noted is not None:
         try:
             noted.append(advice.usage_line(told, answer))
         except Exception:       # NOSONAR the log line never changes the Result (record 2320)
             noted.append(None)
-    return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
-                       undeleted_of(sent))
+    return result
 
 
 def together(lanes: list, seconds=None) -> bool:

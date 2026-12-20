@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -232,7 +233,8 @@ def spent(cost) -> tuple:
 
 
 def undeleted(log: str) -> list:
-    return [line for line in log.splitlines() if " undeleted " in line]
+    """The log but its usage lines, which must each be one: no other line is let through unchecked."""
+    return [line for line in log.splitlines() if not re.fullmatch(r"harness\.advise: [a-z]+ usage( [a-z_]+=[a-z0-9_]+)+", line)]
 
 
 DOWN = {"status": 500, "headers": {"retry-after": "20"}, "body": {"error": {"code": "server_error"}}}

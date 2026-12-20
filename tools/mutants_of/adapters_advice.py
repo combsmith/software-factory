@@ -559,4 +559,7 @@ MUTANTS = [
      'else "missing" if asked is None or answered is None else', 'else "missing" if asked is None else', ADVICE_USAGE),
     ("the usage line names every other field", ADVICE,
      'OTHERS = 8 ', 'OTHERS = 80 ', ADVICE_USAGE),
+    ("a usage field named as one of the line's own words is shown", ADVICE,
+     '                   and name not in taken and NAMED.fullmatch(name))[:OTHERS]',
+     '                   and NAMED.fullmatch(name))[:OTHERS]', ADVICE_USAGE),
 ]

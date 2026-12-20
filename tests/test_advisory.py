@@ -1521,6 +1521,15 @@ class Parser(unittest.TestCase):
             self.assertEqual((line.split()[0], both), ("nulled=" + nulled, nulled == "counted"), more)
         self.assertEqual(advice.usage_line(TOLD, answered(said(), usage={"input_tokens": 0, "output_tokens": 5})).split()[0],
                          "nulled=prompt_none")
+        # Where two rules fire, the line names the first `_counts` tests, in its order.
+        for more, nulled in (({"prompt_tokens_details": {"cached_tokens": 1001}, "total_tokens": 9000}, "cached_above"),
+                             ({"total_tokens": 9000, "completion_tokens_details": {"reasoning_tokens": 501}}, "total_above")):
+            self.assertEqual(advice.usage_line(KIMI, chatted(said(), usage=dict(whole, **more))).split()[0], "nulled=" + nulled)
+        # A field named as one of the line's own words is counted, never shown twice.
+        clash = advice.usage_line(KIMI, chatted(said(), usage=dict(whole, nulled=7, reasoning_tokens=25, unnamed=1,
+                                                                    completion_tokens_details={"unnamed": 2})))
+        self.assertEqual(clash.split()[6:], ["unnamed=3", "completion_tokens_details_unnamed=1"])
+        self.assertEqual([word.split("=")[0] for word in clash.split()].count("reasoning_tokens"), 1)
         # Google's own names for its thinking are shown where they are plain; a dot, a line's end or a capital is not.
         answer = chatted(said(), usage=dict(whole, total_tokens=9000, thoughts_token_count=7500, **{
             "thoughts.count": 1, "Thoughts": 2, "thoughts\ncount": 3, "spoken": "words of the answer", "nested": {"a": 1},
