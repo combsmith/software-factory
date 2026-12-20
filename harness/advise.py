@@ -404,7 +404,7 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str, le
     return prompt if shown is None else reached(prompt, folder, diff, least, code, shown)
 
 
-def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown: dict) -> tuple:
+def reached(prompt: tuple, folder: steps.Folder, diff: str, least: int, code: str, shown: dict) -> tuple:
     """The prompt with what of the head the change reaches as a third part, where all fit `least` UTF-8 bytes; else
     as it was. `shown` is told the counts and why (record 2344)."""
     told, data = prompt
