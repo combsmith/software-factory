@@ -12,7 +12,7 @@ Status: accepted. 2026-12-19, the Solution Architect. Issue 2277, its second par
 | The named set | The tests its mutant lists give, and each test method of a module importing its module that reaches it | Written for it |
 | A pass | UNCHECKED, counted as `narrowed`, never warned of; a kill, FLAKY or ERROR stands | A kill needs one test (0166's `A kill`); part of the reach claims no survivor |
 | Fail closed | The reach runs where `tools/mutants_of/common.py` or a list is not data, code imports the folder, or a test is unparsable | Decision 2307's `Fail closed` |
-| The shares | At the desk on 2298's seven, the guard lifted at old heads: over budget or a 600 s ERROR on 72 of 95 hunks, then 25; killed 17, then 53; 9 passes now unchecked: NINE_FIGURE | Gates nothing; CI's first week confirms it on issue 589 |
+| The shares | At the desk on 2298's seven, the guard lifted at old heads: over budget or a 600 s ERROR on 72 of 95 hunks, then 25; killed 17, then 53; 9 now unchecked, all survivors on the whole suite | Gates nothing; CI's first week confirms it on issue 589 |
 | Limits | Kept by hand, it goes stale; an unlisted hub runs on its reach. A named run past `TIMEOUT` is an ERROR. If CI's first week shows ERRORs outside it, a later record deals the reach into parts | The desk is not CI |
 
 ## Why
