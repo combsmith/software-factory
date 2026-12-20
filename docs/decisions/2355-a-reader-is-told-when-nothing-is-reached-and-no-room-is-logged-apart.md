@@ -1,4 +1,4 @@
-# 9999. A reader is told when nothing is reached, and no room is logged apart
+# 2355. A reader is told when nothing is reached, and no room is logged apart
 
 Status: accepted. 2026-12-20, the Solution Architect, issue 2350, part of issue 2295. Extends decisions 2344 (its counts) and 2331 (the selector's notices).
 
