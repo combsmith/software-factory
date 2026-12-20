@@ -67,6 +67,7 @@ KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
 UNREACHED = "no test reaches it"
+UNEXPORTED = "git archive writes it other than as its blob"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
 
@@ -105,6 +106,28 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
         raise ValueError("the head could not be exported: %s" % err) from None
     if status or untar.returncode:
         raise ValueError("the head could not be exported: git archive %s, tar %s" % (status, untar.returncode))
+
+
+def exported(path: pathlib.Path, text: str) -> bool:
+    """Whether git archive wrote `path` as the blob `text` was read from: a plain file, not a link, of its bytes."""
+    return not path.is_symlink() and path.is_file() and path.read_bytes() == text.encode()
+
+
+def blob(root: pathlib.Path, head: str, rel: str):
+    """The bytes git holds for `rel` at `head`, read with no file of the head written; None where it holds no file.
+    A blob git names and cannot give is an error, never a file the change deletes."""
+    meta, _, path = git(root, "--literal-pathspecs", "ls-tree", "-z", head, "--", rel).split("\0")[0].partition("\t")
+    fields = meta.split()       # <mode> <type> <sha>, of `rel` alone; a folder, a submodule or a link holds no file
+    if path != rel or len(fields) != 3 or fields[0] not in ("100644", "100755"):
+        return None
+    try:
+        done = subprocess.run(["git", "cat-file", "blob", fields[2]], cwd=str(root), capture_output=True,
+                              timeout=SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise ValueError("git cat-file could not run: %s" % err) from None
+    if done.returncode != 0:
+        raise ValueError("git cat-file could not read %s: %d" % (rel, done.returncode))
+    return done.stdout
 
 
 def module_of(rel: str) -> str:
@@ -727,66 +750,91 @@ def covered(hunk: dict, spans: list) -> bool:
     return any(path == hunk["path"] and start <= min(lines) and max(lines) <= end for path, start, end in spans)
 
 
+def changed(root: pathlib.Path, base: str, head: str) -> dict:
+    """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
+    to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}."""
+    since = git(root, "merge-base", base, head).strip()
+    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "unparsed_head": 0,
+                                    "undecodable": 0}
+    texts = {}
+    for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
+        if not rel or rel.startswith(LEFT_OUT):
+            continue
+        if not SAFE.match(rel):
+            skipped["unsafe_path"] += 1
+            continue
+        held = blob(root, head, rel)
+        if held is None:
+            skipped["deleted"] += 1
+            continue
+        try:
+            head_text = held.decode()    # its line endings as git holds them, as `attempt` reads them
+        except UnicodeDecodeError:
+            skipped["undecodable"] += 1
+            continue
+        try:
+            base_text = git(root, "show", "%s:%s" % (since, rel))
+        except ValueError:
+            base_text = ""     # a file the change adds
+        diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
+        names = holds_data(rel)
+        data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
+        texts[rel] = (head_text, base_text)
+        try:
+            head_shape = shape(head_text)
+        except (SyntaxError, ValueError):
+            head_shape = None
+        for hunk in hunks(diff, rel):
+            read.append(hunk)
+            if is_data(hunk, *data):
+                skipped["data"] += 1
+                continue
+            hunk["text"] = "".join(revert(source_lines(head_text), source_lines(base_text), hunk))
+            if head_shape is None:
+                skipped["unparsed_head"] += 1
+                hunk.update(outcome="UNCHECKED", why="the head's file does not parse")
+                every.append(hunk)
+                continue
+            try:
+                if shape(hunk["text"]) == head_shape:
+                    skipped["same"] += 1
+                    continue
+            except (SyntaxError, ValueError):
+                pass
+            every.append(hunk)
+    return {"every": every, "read": read, "skipped": skipped, "texts": texts}
+
+
+def finish(root: pathlib.Path, head: str, change: dict) -> dict:
+    """What `change` holds that no test notices, once each hunk has its outcome, with the head commit's trailers read."""
+    # A trailer is held to every hunk of the change, those never run among them, so that one on a docstring is no problem.
+    spans, problems = read_trailers(trailers(root, head), change["read"])
+    for hunk in change["every"]:
+        hunk["covered"] = hunk["outcome"] in ("SURVIVED", "UNCHECKED") and covered(hunk, spans)
+        hunk.pop("text", None)
+    return {"hunks": change["every"], "problems": problems, "skipped": change["skipped"],
+            "trailers": len(spans) + len(problems)}
+
+
 def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, workers: int = None) -> dict:
     """What the change from the merge base of `base` and `head` to `head` holds that no test notices, read in `root`, a
     clone that holds both: {"hunks": each hunk, with its outcome, "problems": the trailers' problems, "counts": ...}."""
     run = run or bounded(deadline)
     workers = workers or min(os.cpu_count() or 1, mutants.WORKERS)
-    since = git(root, "merge-base", base, head).strip()
-    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "unparsed_head": 0,
-                                 "undecodable": 0}
+    change = changed(root, base, head)
+    every, texts = change["every"], change["texts"]
     with tempfile.TemporaryDirectory() as made:
         tree = pathlib.Path(made) / "head"
         tree.mkdir()
         export(root, head, tree)
-        texts = {}
-        for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
-            if not rel or rel.startswith(LEFT_OUT):
-                continue
-            if not SAFE.match(rel):
-                skipped["unsafe_path"] += 1
-                continue
-            target = tree / rel
-            if not target.is_file():
-                skipped["deleted"] += 1
-                continue
-            try:
-                head_text = target.read_bytes().decode()    # its line endings as they are, as `attempt` reads it
-            except UnicodeDecodeError:
-                skipped["undecodable"] += 1
-                continue
-            try:
-                base_text = git(root, "show", "%s:%s" % (since, rel))
-            except ValueError:
-                base_text = ""     # a file the change adds
-            diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
-            names = holds_data(rel)
-            data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
-            texts[rel] = (head_text, base_text)
-            try:
-                head_shape = shape(head_text)
-            except (SyntaxError, ValueError):
-                head_shape = None
-            for hunk in hunks(diff, rel):
-                read.append(hunk)
-                if is_data(hunk, *data):
-                    skipped["data"] += 1
-                    continue
-                hunk["text"] = "".join(revert(source_lines(head_text), source_lines(base_text), hunk))
-                if head_shape is None:
-                    skipped["unparsed_head"] += 1
-                    hunk.update(outcome="UNCHECKED", why="the head's file does not parse")
-                    every.append(hunk)
-                    continue
-                try:
-                    if shape(hunk["text"]) == head_shape:
-                        skipped["same"] += 1
-                        continue
-                except (SyntaxError, ValueError):
-                    pass
-                every.append(hunk)
-        tests = {rel: first_tests(tree, rel) for rel in texts}
-        guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in texts}
+        # A file the export writes other than as its blob (.gitattributes' export-ignore, export-subst, ident or eol) is
+        # never run: an edit of it would be an edit of bytes the tests never read.
+        apart = {rel for rel in texts if not exported(tree / rel, texts[rel][0])}
+        for hunk in every:
+            if hunk["path"] in apart and "outcome" not in hunk:
+                hunk.update(outcome="UNCHECKED", why=UNEXPORTED)
+        tests = {rel: first_tests(tree, rel) for rel in texts if rel not in apart}
+        guard = {rel: time.monotonic() <= deadline and importable(tree, module_of(rel)) for rel in tests}
         trees = mutants.Trees(tree, made)
 
         def run_edit(item: tuple) -> tuple:
@@ -829,12 +877,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
         for hunk in todo:
             if hunk["outcome"] in UNRUN:
                 hunk.update(outcome="UNCHECKED", why="%s: %s" % (hunk["outcome"], hunk["why"]))
-    # A trailer is held to every hunk of the change, those never run among them, so that one on a docstring is no problem.
-    spans, problems = read_trailers(trailers(root, head), read)
-    for hunk in every:
-        hunk["covered"] = hunk["outcome"] in ("SURVIVED", "UNCHECKED") and covered(hunk, spans)
-        hunk.pop("text", None)
-    return {"hunks": every, "problems": problems, "skipped": skipped, "trailers": len(spans) + len(problems)}
+    return finish(root, head, change)
 
 
 def counts(found: dict, seconds: float) -> dict:
