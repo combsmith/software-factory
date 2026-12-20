@@ -872,6 +872,19 @@ class Advise(unittest.TestCase):
                              ((block["host"], "g" * 32), block["model"], block["output_tokens"]), lens)
             self.assertIn(sent["body"]["reasoning_effort"], (block["effort"]["critical"], block["effort"]["elsewhere"]), lens)
 
+    def test_a_spent_credit_is_failed_after_one_ask_and_never_waited_for(self):  # issue 2363
+        # A 402, or an error coded `insufficient_quota` at any status and in either body shape, is `no_credit`: failed,
+        # asked once, with no wait though it names a short one and billed nothing (record 9999).
+        quota = {"error": {"code": "insufficient_quota"}}
+        for spent in (dict(LIMITED, body=quota), dict(LIMITED, body=[quota]), dict(LIMITED, status=400, body=quota),
+                      {"status": 402, "headers": {"retry-after": "20"}, "body": {}}):
+            self.assertEqual(advise.waited(spent, 600), None, spent)
+            results, azure_, clock = advised([spent, completion()])
+            self.assertEqual(codes(results), {"astra": ("failed", "no_credit", 0, 1), "kimi": ("completed", None, 0, 1)}, spent)
+            self.assertEqual((clock.slept, len(azure_.sent)), ([], 2), spent)
+        # A rate limit of any other code is still waited for.
+        self.assertEqual(advise.waited(LIMITED, 600), 20)
+
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.
         results, azure_, clock = advised([LIMITED, response(), LIMITED, LIMITED])
@@ -1814,7 +1827,8 @@ class Advise(unittest.TestCase):
         self.assertTrue(advise.calls({"reason": "rate_limited", "usage": {"asks": 2}}, nothing))
         self.assertFalse(advise.calls({"reason": "rate_limited", "usage": {"asks": 1}}, nothing[:2]))
         self.assertFalse(any(advise.calls({"reason": reason, "usage": {"asks": 2}}, nothing) for reason in (
-            None, "no_key", "budget", "rerun", "too_large", "refused", "cut_short", "unparsed", "not_the_model")))
+            None, "no_key", "no_credit", "budget", "rerun", "too_large", "refused", "cut_short", "unparsed", "not_the_model")))
+        self.assertFalse(advise.calls({"reason": "no_credit", "usage": {"asks": 1}}, nothing[:2]))
         self.assertTrue(advise.calls({"reason": "timed_out", "usage": {"asks": 0}}, []))
         self.assertFalse(advise.calls({"reason": "transport", "usage": {"asks": 2}}, nothing[:3]))
         self.assertTrue(advise.calls({"reason": "transport", "usage": {"asks": 1}}, ["create", advise.UNREACHED]))

@@ -24,7 +24,8 @@ import re
 
 from tools.jsonschema_lite import validate
 
-FAILED = ("unparsed", "not_the_model", "no_key", "transport")
+# `no_credit`: the host says the reader's credit or quota is spent, which no wait mends (record 9999).
+FAILED = ("unparsed", "not_the_model", "no_key", "no_credit", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
 # which asks no reader (the Solution Architect, 2026-11-28); `not_called` a fallback's not asked (record 2294).
 UNASKED = ("too_large", "budget", "no_key", "not_called", "timed_out", "transport", "rate_limited", "rerun")
@@ -214,11 +215,20 @@ def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undelete
 
 
 def _fault(body) -> str:
-    """The code of what Azure's own error says, where it says one this file knows: else None."""
+    """The code of what the host's own error says, where it says one this file knows: else None. A list of one object
+    holding `error`, as Google's chat answers a fault, is that object (record 9999)."""
+    if isinstance(body, list) and len(body) == 1 and isinstance(body[0], dict) and "error" in body[0]:
+        body = body[0]
     error = body.get("error") if isinstance(body, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
-    return {"content_filter": "refused", "context_length_exceeded": "too_large",
+    return {"content_filter": "refused", "context_length_exceeded": "too_large", "insufficient_quota": "no_credit",
             "rate_limit_exceeded": "rate_limited"}.get(code if isinstance(code, str) else None)
+
+
+def out_of_credit(answer) -> bool:
+    """Whether an answer says the reader's credit or quota is spent: a 402, or an error coded `insufficient_quota` at
+    any status. The one test `read` and the advise step's wait both use (record 9999)."""
+    return isinstance(answer, dict) and (answer.get("status") == 402 or _fault(answer.get("body")) == "no_credit")
 
 
 def _responses(body: dict) -> tuple:
@@ -382,7 +392,8 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted:
     reason, text = (None, None) if not known else _responses(body) if told["api"] == "responses" else _chat(body)
     spent = _usage(told, model, _counts(usage, names, ended and _silent(body, told["api"])), asks, seconds, undeleted)
     if not known:
-        reason = "rate_limited" if status == 429 else "no_key" if status in (401, 403) else _fault(body) or "transport"
+        reason = "no_credit" if out_of_credit(answer) else \
+            "rate_limited" if status == 429 else "no_key" if status in (401, 403) else _fault(body) or "transport"
         return _result(told, reason, [], [], 0, spent, schemas)
     if reason is None and model != told["model"]:
         reason = "not_the_model"

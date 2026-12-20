@@ -29,6 +29,7 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
 ADVISE_FALLBACK = ("tests.test_advise.Advise.test_a_fallback_is_asked_only_where_its_first_reader_was_not_reached_in_time",)
+ADVISE_CREDIT = ("tests.test_advise.Advise.test_a_spent_credit_is_failed_after_one_ask_and_never_waited_for",)
 ADVISE_FALLBACK_WAIT = ("tests.test_advise.Advise.test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends",)
 ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
 ADVISE_LANES = ("tests.test_advise.Advise.test_each_host_familys_readers_are_asked_in_a_lane_of_their_own",)
@@ -236,8 +237,13 @@ MUTANTS = [
      'seconds <= LONGEST_WAIT and seconds + POLL <= left',
      'seconds + POLL <= left', ADVISE_LIMIT),
     ('any answer that names a wait earns a second ask', 'harness/advise.py',
-     ' if unbilled(answer) else ""',
+     ' if asked else ""',
      '', ADVISE_LIMIT),
+    # Record 9999: a spent credit is no rate limit, and no wait mends it.
+    ('a spent credit is waited for and asked again', 'harness/advise.py',
+     ' and not advice.out_of_credit(answer)\n', '\n', ADVISE_CREDIT),
+    ('a spent credit calls its fallback', 'harness/advise.py',
+     ' and (reason in ("transport", "timed_out") or', ' and (reason in ("transport", "timed_out", "no_credit") or', ADVISE_FALLBACK),
     ('a rate limit is waited for though the wait leaves the ask after it less than POLL', 'harness/advise.py',
      'and seconds + POLL <= left',
      'and seconds <= left', ADVISE_LIMIT),
@@ -436,7 +442,7 @@ MUTANTS = [
     ("Kimi's cap leaves out its reasoning", 'harness/advise.py',
      '"max_completion_tokens": reader["output_tokens"]', '"max_tokens": reader["output_tokens"]', ADVISE_EACH),
     ('a 429 that counts its tokens as nought is not waited for', 'harness/advise.py',
-     'if unbilled(answer) else ""', 'if unbilled(answer) and not answer["body"].get("usage") else ""', ADVISE_LIMIT),
+     'asked = unbilled(answer) and', 'asked = unbilled(answer) and not answer["body"].get("usage") and', ADVISE_LIMIT),
     ('a 429 that counts its tokens below nought is asked again', 'harness/advise.py',
      'type(count) is int and count == 0 for', 'type(count) is int and count <= 0 for', ADVISE_LIMIT),
     ("a re-run's refusal yields to a missing key or a prompt too large", 'harness/advise.py',
