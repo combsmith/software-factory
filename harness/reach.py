@@ -117,7 +117,7 @@ def _parsed(head: dict, raw) -> tuple:
     """(the bytes `raw` of a file of the head parsed, its lines), or (None, []), or (None, None) where reach's own bound
     refused it; within the tokens left, charged to the head."""
     try:
-        source = raw.decode("utf-8")
+        source = raw.decode("utf-8-sig")     # a mark of UTF-8 first, which Python and the runner read past
         tree, tokens = structure._parse(source, min(structure.FILE_TOKENS, head["tokens"]))
     except (AttributeError, UnicodeDecodeError):    # AttributeError: no file read
         return None, []

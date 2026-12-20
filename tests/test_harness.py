@@ -5308,6 +5308,9 @@ class Reach(unittest.TestCase):
             with unittest.mock.patch.object(check_decisions, "DATA_BYTES", most):
                 kept, dropped = reach.select(self.planted(dict(REACHED, **files)), CHANGE, 10 ** 6)
             self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS[:3] + POINTERS[5:], []))
+        marked = reach.select(self.planted(dict(REACHED, **{"tools/mutants_of/pkg_mod.py": "\ufeff" + mutants,
+                                                               "tools/mutants_of/pkg_far.py": "\ufeffTARGETS = ()\nMUTANTS = []\n"})), CHANGE, 10 ** 6)
+        self.assertEqual(marked, reach.select(self.planted(REACHED), CHANGE, 10 ** 6))     # read past a mark, as the runner reads
         for text in ("MUTANTS = [\n", "MUTANTS = $\n", "X = '\udcff'\n"):     # no Python, which the runner refuses too
             planted = self.planted(REACHED)
             pathlib.Path(planted, "tools/mutants_of/pkg_bad.py").write_bytes(text.encode("utf-8", "surrogateescape"))

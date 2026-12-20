@@ -168,6 +168,7 @@ MUTANTS = [
      'head["unnamed"] = True     # reach', 'head["unnamed"] = False     # reach', BOUNDS),
     ("a file the runner refuses past DATA_BYTES is told as a head bound", REACH_PY,
      'len(data[rel])) > check_decisions.DATA_BYTES for rel in files', 'len(data[rel])) > 10 ** 9 for rel in files', BOUNDS),
+    ("a file of mutants marked as UTF-8 is refused", REACH_PY, 'raw.decode("utf-8-sig")', 'raw.decode("utf-8")', AS_RUN),
     ("a file of mutants past the bytes left is not told", REACH_PY,
      ' or len(raw) > head["bytes"]:', ':', AS_RUN),
     ("a drop notice is not charged to the room", REACH_PY, '        if told <= left:\n', '        if True:\n', TOLD),
