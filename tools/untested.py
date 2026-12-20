@@ -3,16 +3,16 @@
 "A changed line of Python that no test notices fails verify, unless the change says it keeps behaviour" (issue 589). The
 `untested` job runs this from a checkout of the base, never the head, as `commits` runs the base's tool: a change cannot
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
-`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but those of DATA in the mutants' files. A hunk whose
-module reads the same to Python with the hunk reverted, its docstrings and its annotations aside, changes nothing and
-is never run.
+`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
+tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
+its annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's own `attempt`,
-which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07: revert
-first, on every hunk). An edit that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE,
-and one killed only by an exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's
-every hunk together, and then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines;
-a hunk no edit of which runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
+which confirms a kill by two runs of the one test that failed (the Factory Builder's ruling 1 of 2026-11-07). An edit
+that does not parse is UNPARSABLE, one whose module will not import is UNIMPORTABLE, and one killed only by an
+exception in CRASH is CRASHED: none is a kill. Each falls back to the revert of its file's every hunk together, and
+then, for a hunk of more than LARGE added lines alone, to at most MOST mutants of those lines; a hunk no edit of which
+runs is UNCHECKED, and says why. The tests run are those that import the changed module, or a
 module that imports it; for a hunk in tools/, the classes that reach it (ruling 2), the slow ones last. Their pass is a
 survivor (#2277).
 
@@ -38,7 +38,7 @@ import sys
 import tempfile
 import time
 
-from tools import mutants, walk
+from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
 from tools.verify import SLOW
 
@@ -196,6 +196,44 @@ def holds_data(rel: str) -> tuple:
     plain = rel[len(DATA_FOLDER[0]):] not in ("common.py", "__init__.py") and re.fullmatch(
         r"[a-z_][a-z0-9_]*\.py", rel[len(DATA_FOLDER[0]):]) is not None
     return DATA[1] if rel == DATA[0] else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()
+
+
+def data_files(tree: pathlib.Path) -> tuple:
+    """(what the head's common.py binds, None where it is not data; whether a file outside tests/ imports the folder,
+    or cannot be read to tell), of `tree`, the head, read once a check."""
+    try:
+        common = check_decisions.data(check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
+    except check_decisions.NotData:
+        common = None
+    for path in walk.files(tree):
+        name = path.relative_to(tree).as_posix()
+        if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
+            continue
+        try:
+            found = imports(walk.parse(path.read_text()), package_of(name))
+        except (SyntaxError, ValueError, OSError):
+            return common, True
+        if any("mutants_of" in named.split(".") for named in found.values()):
+            return common, True
+    return common, False
+
+
+def data_file(tree: pathlib.Path, rel: str, common, imported: bool) -> bool:
+    """Whether `rel` is a file of tools/mutants_of/ that the base's check_decisions reads, and as data, in `tree`, the
+    head; never while `imported`, since code then reads the folder."""
+    if imported or not rel.startswith(DATA_FOLDER[0]) or not check_decisions.AREA.fullmatch(rel[len(DATA_FOLDER[0]):]):
+        return False
+    if rel == DATA_FOLDER[0] + "common.py":
+        return common is not None
+    try:
+        if rel == DATA_FOLDER[0] + "__init__.py":
+            return not check_decisions.data(check_decisions._bytes(tree / rel))
+        if common is None:
+            return False
+        check_decisions.data(check_decisions._bytes(tree / rel), common)
+    except check_decisions.NotData:
+        return False
+    return True
 
 
 def data_lines(text: str, names: tuple = DATA[1]) -> set:
@@ -750,12 +788,13 @@ def covered(hunk: dict, spans: list) -> bool:
     return any(path == hunk["path"] and start <= min(lines) and max(lines) <= end for path, start, end in spans)
 
 
-def changed(root: pathlib.Path, base: str, head: str) -> dict:
+def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict:
     """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
-    to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}."""
+    to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}; a file
+    `data_file_of` calls data is skipped."""
     since = git(root, "merge-base", base, head).strip()
-    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "unparsed_head": 0,
-                                    "undecodable": 0}
+    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "data_file": 0,
+                                    "unparsed_head": 0, "undecodable": 0}
     texts = {}
     for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
         if not rel or rel.startswith(LEFT_OUT):
@@ -777,6 +816,11 @@ def changed(root: pathlib.Path, base: str, head: str) -> dict:
         except ValueError:
             base_text = ""     # a file the change adds
         diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
+        if data_file_of is not None and data_file_of(rel, head_text):
+            listed = hunks(diff, rel)
+            read += listed
+            skipped["data_file"] += len(listed)
+            continue
         names = holds_data(rel)
         data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
         texts[rel] = (head_text, base_text)
@@ -821,12 +865,19 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
     clone that holds both: {"hunks": each hunk, with its outcome, "problems": the trailers' problems, "counts": ...}."""
     run = run or bounded(deadline)
     workers = workers or min(os.cpu_count() or 1, mutants.WORKERS)
-    change = changed(root, base, head)
-    every, texts = change["every"], change["texts"]
     with tempfile.TemporaryDirectory() as made:
         tree = pathlib.Path(made) / "head"
         tree.mkdir()
         export(root, head, tree)
+        shared = []
+
+        # A file of mutants the export writes otherwise is code.
+        def data_file_of(rel: str, text: str) -> bool:
+            if rel.startswith(DATA_FOLDER[0]) and not shared:
+                shared.append(data_files(tree))
+            return data_file(tree, rel, *(shared[0] if shared else (None, True))) and exported(tree / rel, text)
+        change = changed(root, base, head, data_file_of)
+        every, texts = change["every"], change["texts"]
         # A file the export writes other than as its blob (.gitattributes' export-ignore, export-subst, ident or eol) is
         # never run: an edit of it would be an edit of bytes the tests never read.
         apart = {rel for rel in texts if not exported(tree / rel, texts[rel][0])}

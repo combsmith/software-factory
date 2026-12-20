@@ -420,7 +420,8 @@ class Reverts(unittest.TestCase):
                            ("tools/mutants_of/2x.py", ()), ("tools/mutants_of/x2.py", ("MUTANTS",)), ("tools/mutants_of/_2x.py", ("MUTANTS",))):
             self.assertEqual(untested.holds_data(rel), names, rel)
         self.assertEqual(untested.data_lines("ISSUE = [\n    1,\n]\nMUTANTS = [\n    2,\n]\n", ("MUTANTS",)), {5})
-        listed = "ISSUE = [\n    ('q', True),\n]\nMUTANTS = [\n    ('a', 'b'),\n]\n"
+        # x.py holds code, so it is no file of data (issue 2291), and its lists alone are read so.
+        listed = "ISSUE = [\n    ('q', True),\n]\nMUTANTS = [\n    ('a', 'b'),\n]\n\n\ndef f():\n    pass\n"
         found = checked({"tools/__init__.py": "", "tools/mutants_of/__init__.py": "", "tools/mutants_of/x.py": listed},
                         {"tools/mutants_of/x.py": listed.replace("]\n", "    ('c', 'd'),\n]\n")})
         self.assertEqual((len(found["hunks"]), found["skipped"]["data"]), (1, 1))
@@ -430,6 +431,54 @@ class Reverts(unittest.TestCase):
                      {"new": 14, "new_n": 1, "old": 14, "old_n": 1}, {"new": 18, "new_n": 1, "old": 18, "old_n": 1},
                      {"new": 2, "new_n": 1, "old": 2, "old_n": 1}, {"new": 9, "new_n": 1, "old": 11, "old_n": 1}):
             self.assertFalse(untested.is_data(hunk, data, data), hunk)
+
+    def test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read(self):  # issue 2291
+        common = '"""Shared."""\nKILLS = ("tests.test_calc.Calc.test_the_bigger_is_given",)\n'
+        area = ('"""Mutants."""\nfrom tools.mutants_of.common import KILLS\n\nTARGETS = ("pkg/calc.py",)\nMUTANTS = [\n'
+                '    ("a", "pkg/calc.py", "a > b", "a >= b", KILLS),\n]\n')
+        alone = area.replace("from tools.mutants_of.common import KILLS\n", "").replace("KILLS)", common[22:-1] + ")")
+        folder = "tools/mutants_of/"
+        base = {"tools/__init__.py": "", folder + "__init__.py": '"""Data."""\n', folder + "common.py": common,
+                folder + "area.py": area, folder + "deep/area.py": area,
+                folder + "code.py": area + "\n\ndef f():\n    return 1\n",
+                folder + "Limits.py": 'MAX = 5\n', "tests/test_x.py": "from tools.mutants_of.common import KILLS\n",
+                "web/mutants_of_x/area.py": alone}   # data, in a folder as long as the folder of mutants, read after it
+        head = {rel: base[rel].replace("pkg/calc.py\",)", "pkg/calc.py\", \"pkg/other.py\")")
+                for rel in (folder + "deep/area.py", folder + "code.py")}
+        # The head's area.py needs a name the head's common.py alone binds.
+        head.update({folder + "area.py": area.replace("import KILLS", "import KILLS, MORE").replace("KILLS),", "MORE),"),
+                     folder + "common.py": common + 'MORE = ("tests.test_calc",)\n', folder + "Limits.py": 'MAX = 6\n',
+                     "web/mutants_of_x/area.py": alone.replace("calc.py\",)", "calc.py\", \"pkg/other.py\")"),
+                     folder + "__init__.py": '"""Data of mutants."""\n'})
+        code = sorted([folder + "Limits.py", folder + "code.py", folder + "deep/area.py", "web/mutants_of_x/area.py"])
+        every = sorted(code + [folder + "area.py", folder + "common.py"])     # __init__.py's docstring changes nothing
+        paths = lambda found: sorted({h["path"] for h in found["hunks"]})
+        for deadline in (float("inf"), float("-inf")):     # the budget spent or not
+            found = checked(base, head, "the change\n\nBehaviour-preserving: tools/mutants_of/area.py:2-2\n", deadline)
+            self.assertEqual(paths(found), code, deadline)
+            self.assertEqual((found["problems"], found["trailers"]), ([], 1))   # a trailer may name a hunk never read
+            self.assertEqual(found["skipped"]["data_file"], 4, deadline)
+            self.assertEqual(untested.counts(found, 0)["data_file"], 4)
+        # With common.py at the head no longer data, a file that imports it is read as code; __init__.py needs none.
+        unread = head[folder + "common.py"] + "\n\ndef g():\n    return 2\n"
+        found = checked(base, dict(head, **{folder + "common.py": unread}))
+        self.assertEqual(paths(found), sorted(code + [folder + "area.py", folder + "common.py"]))
+        # A package file that binds a name is code, as check_decisions holds it to its docstring.
+        found = checked(base, dict(head, **{folder + "__init__.py": '"""Data."""\nX = 1\n'}))
+        self.assertEqual(paths(found), sorted(code + [folder + "__init__.py"]))
+        # A file of mutants the export writes other than as its blob is code, never data.
+        found = checked(base, dict(head, **{".gitattributes": folder + "area.py text eol=crlf\n"}))
+        self.assertIn(folder + "area.py", paths(found))
+        # Code outside tests/ that imports the folder, in any form, or cannot be read to tell, makes it all code.
+        for rel, text in (("pkg/uses.py", "from tools.mutants_of.common import KILLS\n"),
+                          ("tools/uses.py", "from . import mutants_of\n"), ("pkg/broken.py", "def (\n"),
+                          ("tools/path.py", "import mutants_of.common\n")):     # tools/ on the path
+            found = checked(dict(base, **{rel: text}), head)
+            self.assertEqual(paths(found), every, rel)
+            self.assertEqual(found["skipped"]["data_file"], 0, rel)
+        root = pathlib.Path(__file__).resolve().parent.parent
+        # This repo's files of mutants are data.
+        self.assertTrue(untested.data_file(root, folder + "tools_untested.py", *untested.data_files(root)))
 
     def test_a_call_in_the_mutant_lists_is_data_only_of_the_modules_own_helpers(self):
         # Muse's read of #634: a call of a builtin or of another module's function may read the world, so the entry

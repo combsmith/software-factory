@@ -14,6 +14,7 @@ UNREACHED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unchec
 WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of",
           "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
+DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
 
@@ -438,4 +439,39 @@ MUTANTS = [
      "_reaches(top, near, modules, apart)", "_reaches(top, near, modules)", SLOW_HELD),
     ("a base's whole module is cut out of a slow class's reach", "tools/untested.py",
      '(_chain(inner) + ".").startswith(cut + ".")', '(_chain(inner) + ".").startswith(cut.split(".")[0] + ".")', SLOW_HELD),
+    ("a file of mutants that is data is read", "tools/untested.py",
+     "        if data_file_of is not None and data_file_of(rel, head_text):\n", "        if False:\n", DATA_FILE),
+    ("a file of mutants is skipped as data only within the budget", "tools/untested.py",
+     "            return data_file(tree, rel, *(shared[0] if shared else (None, True))) and exported(tree / rel, text)\n",
+     "            return time.monotonic() <= deadline and data_file(tree, rel, *(shared[0] if shared else (None, True))) and "
+     "exported(tree / rel, text)\n", DATA_FILE),
+    ("a file of mutants the export writes other than as its blob is data", "tools/untested.py",
+     " and exported(tree / rel, text)\n", "\n", DATA_FILE),
+    ("a file of mutants that is not data is skipped", "tools/untested.py",
+     "    except check_decisions.NotData:\n        return False\n", "    except check_decisions.NotData:\n        return True\n",
+     DATA_FILE),
+    ("a file of mutants not named as a module is skipped as data", "tools/untested.py",
+     "not check_decisions.AREA.fullmatch(rel[len(DATA_FOLDER[0]):])", '"/" in rel[len(DATA_FOLDER[0]):]', DATA_FILE),
+    ("a file of mutants is read with the base's common.py", "tools/untested.py",
+     'check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py")', 'check_decisions._bytes(ROOT / DATA_FOLDER[0] / "common.py")',
+     DATA_FILE),
+    ("a package file of mutants that binds a name is data", "tools/untested.py",
+     "            return not check_decisions.data(check_decisions._bytes(tree / rel))\n",
+     "            return check_decisions.data(check_decisions._bytes(tree / rel)) is not None\n", DATA_FILE),
+    ("a file of mutants is skipped as data though code imports the folder", "tools/untested.py",
+     "    if imported or not rel.startswith(DATA_FOLDER[0])", "    if not rel.startswith(DATA_FOLDER[0])", DATA_FILE),
+    ("an import of the folder of mutants in code is passed over", "tools/untested.py",
+     'if any("mutants_of" in named.split(".") for named in found.values()):', "if False:", DATA_FILE),
+    ("an import of the folder of mutants from tools/ as the top folder is passed over", "tools/untested.py",
+     'if any("mutants_of" in named.split(".") for named in found.values()):',
+     'if any("tools.mutants_of" in _prefixes(named) for named in found.values()):', DATA_FILE),
+    ("a file that cannot be read is taken to import no file of mutants", "tools/untested.py",
+     "        except (SyntaxError, ValueError, OSError):\n            return common, True\n",
+     "        except (SyntaxError, ValueError, OSError):\n            continue\n", DATA_FILE),
+    ("a test module's import of the folder of mutants keeps it from being data", "tools/untested.py",
+     'name.startswith(("tests/", DATA_FOLDER[0]))', "name.startswith(DATA_FOLDER[0])", DATA_FILE),
+    ("a file outside the folder of mutants is skipped as data", "tools/untested.py",
+     "    if imported or not rel.startswith(DATA_FOLDER[0]) or ", "    if imported or ", DATA_FILE),
+    ("a hunk of a file of mutants is no hunk a trailer may name", "tools/untested.py",
+     "            read += listed\n", "            listed = listed\n", DATA_FILE),
 ]
