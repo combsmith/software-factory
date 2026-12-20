@@ -335,7 +335,9 @@ def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
         raise Stop("records_unreadable")
     steps.write(folder, "applied.json", done)
     steps.write(folder, "outcome.json", ended)
-    return "applied, outcome %s" % (ended["outcome"] or "none")
+    # The Kernel's reason for not admitting the Run again, a code, is printed with it (issue 2316).
+    return "applied, outcome %s" % (ended["outcome"] or "none") + (", reasked %s" % done["reasked"]
+                                                                   if "reasked" in done else "")
 
 
 if __name__ == "__main__":

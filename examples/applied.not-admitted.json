@@ -1,0 +1,17 @@
+{
+  "schema": "applied/1",
+  "run": "r_01JA7Q",
+  "release": "factory/v0.3.1",
+  "reasked": "mergeable_unreadable",
+  "effects": [
+    {
+      "id": "e1",
+      "type": "submit_review",
+      "state": "refused",
+      "key": null,
+      "reason": "not_admitted"
+    }
+  ],
+  "findings": [],
+  "rulings": []
+}

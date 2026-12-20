@@ -1225,6 +1225,16 @@ class Apply(unittest.TestCase):
             code, _, ended, _ = self.go({"NEEDS": said})
             self.assertNotIn("engine_started", ended, said)
 
+    def test_apply_prints_the_reason_the_kernel_gave_when_it_no_longer_admits_the_run(self):  # issue 2316
+        def job(admit):
+            ended = apply_step._ended(admit["run"], admit["release"], ("superseded", "not_admitted"))
+            return dict(ended[0], reasked="mergeable_unreadable"), ended[1]
+        code, printed, ended, calls = self.go(job=job)
+        self.assertEqual((code, printed, calls["applied"]["reasked"]),
+                         (0, "applied, outcome superseded, reasked mergeable_unreadable\n", "mergeable_unreadable"))
+        code, printed, _, calls = self.go()
+        self.assertEqual((printed, "reasked" in calls["applied"]), ("applied, outcome none\n", False))
+
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()
         self.assertEqual((code, ended["outcome"]), (0, None), printed)
