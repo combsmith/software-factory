@@ -1,0 +1,32 @@
+# 0000. The advise step logs an answer's usage in counts and codes alone
+
+Status: accepted. 2026-12-20, the Solution Architect, ruled by the Factory Builder; issue 2302. Extends `docs/decisions/2293-a-reader-on-googles-host-is-tried-by-its-first-review-run.md`: its trial of the raw answer is this log line, not a workflow.
+
+## Decision
+
+For each read that ended, the advise step writes one line to its log, `harness.advise: <lens> usage <words>`, made by `adapters/advice.py`'s `usage_line`; trial P-113 reads it for the reader on Google's host.
+
+| What | Decided |
+|---|---|
+| The words | `nulled=` the rule of `_counts` that fired, or `counted`; the prompt, completion and total counts; the cached and reasoning details; eight other fields at most of each object, then `unnamed=` the rest |
+| A value | A whole count, or a closed code: `absent`, `not_count` |
+| A name | Shown only if it matches `[a-z][a-z_]{0,39}` whole; any other, with a dot, a capital or a line's end, is counted in `unnamed` |
+| Where it goes | The step's stderr alone: no Decision, Result, record or Kernel input reads it |
+| A read that did not end | No line |
+
+Limits:
+- The line holds no output count's split that the answer does not name: a thinking count it leaves out shows only by `total_tokens` or `reasoning_tokens`, so the thinking test is one-sided, and a count at or below P-112's bound is "not shown by this Run".
+- Trial P-112 failed: the first completed read held no counts and no cost, so route (b) of record 2293 is owed and is P-113, after a Release.
+- The log is read through the Maintainer's login; no check holds that a Run's log is kept until P-113 is read.
+
+## Why
+
+A second holder of the key is refused (decisions 0035, 2293), so a one-off workflow was rejected again; the served Release's own step is the only caller that may see the raw answer. Counts, codes and names a pattern holds carry no text from outside, so the line reaches no decision and leaks no answer.
+
+## Boundaries
+
+| Boundary | Check |
+|---|---|
+| The line names a usage field only if the pattern holds it whole | `adapters/advice.py`, `tests/test_advisory.py::Parser.test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone`; mutant: "a usage field's name is told by its start alone" |
+| The line holds no value but a count or a code | `adapters/advice.py`, `tests/test_advisory.py::Parser.test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone`; mutant: "a usage value of any kind is shown" |
+| Each read that ended logs its line, and no other read does | `harness/advise.py`, `tests/test_advise.py::Advise.test_each_read_that_ended_logs_its_usage_line_and_a_read_that_did_not_logs_none`; mutant: "the step logs a usage line for a read that did not end" |

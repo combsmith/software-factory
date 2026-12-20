@@ -1,6 +1,7 @@
 """The mutants of `harness/advise.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/advise.py",)
+ADVISE_USAGE = ("tests.test_advise.Advise.test_each_read_that_ended_logs_its_usage_line_and_a_read_that_did_not_logs_none",)
 ADVISE_HANDED = ('tests.test_advise.Advise.test_the_step_hands_on_the_runs_cost_before_its_first_ask_and_again_as_it_ends',)
 ADVISE_EACH = ("tests.test_advise.Advise.test_each_reader_configured_is_asked_once_with_no_tool_and_its_result_written",)
 ADVISE_PROMPT = ("tests.test_advise.Advise.test_the_rules_and_the_diff_follow_the_instruction_as_data",)
@@ -713,4 +714,9 @@ MUTANTS = [
     ("a key the transport refuses unsent is a key", 'harness/advise.py',
      '    if not secret.isascii() or any(not c.isprintable() or c == " " for c in secret):\n', '    if False:\n',
      ADVISE_FALLBACK),
+    # Issue 2302: each read that ended logs its usage line, and a read that did not logs none.
+    ("the step logs no usage line", 'harness/advise.py',
+     'if noted and noted[0] is not None:', 'if False:', ADVISE_USAGE),
+    ("the step logs a usage line for a read that did not end", 'harness/advise.py',
+     'if noted and noted[0] is not None:', 'if noted:', ADVISE_USAGE),
 ]

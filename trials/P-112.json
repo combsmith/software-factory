@@ -1,0 +1,93 @@
+{
+  "schema": "trial/1",
+  "trial": "P-112",
+  "question": "When the Factory's review Run asks the advisory reader on Google's host through its chat API, which model does the answer name, what usage counts and cost does the Result hold, and does the output count hold the model's thinking tokens? (issue 2302)",
+  "pass": "Stated before the run, on 2026-12-19 at 23:09Z, from issue 2302 and the Limits of decisions 1893 and 2293, no review Run on factory/v0.1.27 having asked the reader yet. The trial is the `carbon` Result in the `advice` artifact of the first review Run on factory/v0.1.27 whose read of that reader ended in an answer; a Result `incomplete` for quota, budget or time is recorded and the next Run is taken. Pass if that Result validates as `advice/1`, is `completed`, names an `answering_model`, and holds whole input and output counts and a cost; and if its output count is above the bytes its answer could hold, the texts' bytes plus 1,000 for each Finding and 2,000 for the answer's frame, since a token is at least one byte, so the output count holds the thinking tokens. A completed read with counts also shows that Google's `total_tokens`, where given, is not above the two counts, since `adapters/advice.py` drops both counts when it is. A fail means route (b) is owed, a trial of the raw answer by its own workflow: a `not_the_model` with no `answering_model`, or a completed read with no counts. The test of thinking is one-sided: an output count at or below that bound is recorded as thinking not shown by this Run, never as not counted, since a few thinking tokens fit under it. Recorded, deciding nothing: the echoed name against the pin, the seconds, the cost against the two counts at $4 and $20 a million, and the Run's `advice-cost`. Every value comes from the Run's artifacts, read through the Maintainer's login; no session reads the key, and the texts are kept as their length and sha256 alone. Result: fail. The trial's Result is Run 50555350780's: completed, reason null, 0 findings, one ask in 143.6 s, answering_model gemini-4-carbon, the pin exactly; but input_tokens, output_tokens and cost_usd are all null, a completed read with no counts, so route (b) is owed. The read before it, Run 50554056248's, ended cut_short in 259.1 s with the same name and null counts too. Which rule of adapters/advice.py's _counts dropped the counts the Result cannot say: a count absent, a count of nought, total_tokens above the two, or a cached or reasoning count above its own. Thinking is not shown by this Run either way. Recorded, deciding nothing: Runs 50554419733 and 50555742802 asked no reader (budget, 0 asks); Run 50551888469 wrote no advice; each null cost was counted at the reader's worst case (decision 1939).",
+  "repo": null,
+  "ran_at": "2026-12-19T23:30:51Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the Factory's advise step in its review Run, which alone holds the reader's key on a GitHub runner; no session read, printed or handled it"
+        },
+        "via": "rest",
+        "call": "POST /v1beta/openai/chat/completions (act chat) on Google's host, reader carbon at effort high, by the advise step of review Run 50554056248 (created 2026-12-19T23:30:51Z, factory/v0.1.27) of pull request 2288; the raw answer is not kept by the step, so what is kept is the Result it wrote, the advice artifact's advice.carbon.json (sha256:0b6ce67dfd70b2218988e3ed64314af021bfbcd2bc704626e02a68b68dee13ec), and the Run's advice-cost.json: {\"asks\": 3, \"attempt\": 1, \"cost_usd\": 2.438234, \"release\": \"factory/v0.1.27\", \"run\": \"r_9ZGW9Y8VHGFE8P777SG6\", \"schema\": \"advice-cost/1\"}",
+        "headers": {},
+        "body": "<the Run's prompt, not kept>"
+      },
+      "response": {
+        "status": "<not kept by the step; the read ended, since the Result names the model that answered>",
+        "headers": {},
+        "body": {
+          "findings": [],
+          "lens": "carbon",
+          "off_change": 0,
+          "reason": "cut_short",
+          "release": "factory/v0.1.27",
+          "run": "r_9ZGW9Y8VHGFE8P777SG6",
+          "schema": "advice/1",
+          "status": "incomplete",
+          "texts": [],
+          "usage": {
+            "answering_model": "gemini-4-carbon",
+            "api": "chat",
+            "asks": 1,
+            "cost_usd": null,
+            "deployment": "gemini-4-carbon",
+            "effort": "high",
+            "model": "gemini-4-carbon",
+            "seconds": 259.1,
+            "undeleted": 0
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "subscription",
+          "name": "the Factory's advise step in its review Run, which alone holds the reader's key on a GitHub runner; no session read, printed or handled it"
+        },
+        "via": "rest",
+        "call": "POST /v1beta/openai/chat/completions (act chat) on Google's host, reader carbon at effort high, by the advise step of review Run 50555350780 (created 2026-12-19T23:44:33Z, factory/v0.1.27) of pull request 2315; the raw answer is not kept by the step, so what is kept is the Result it wrote, the advice artifact's advice.carbon.json (sha256:c1a8a191715bf388d9374973ba4270a0fef82b3d26cdc7e353588599d7834852), and the Run's advice-cost.json: {\"asks\": 3, \"attempt\": 1, \"cost_usd\": 3.389374, \"release\": \"factory/v0.1.27\", \"run\": \"r_M8292KK8NC31YX344265\", \"schema\": \"advice-cost/1\"}",
+        "headers": {},
+        "body": "<the Run's prompt, not kept>"
+      },
+      "response": {
+        "status": "<not kept by the step; the read ended, since the Result names the model that answered>",
+        "headers": {},
+        "body": {
+          "findings": [],
+          "lens": "carbon",
+          "off_change": 0,
+          "reason": null,
+          "release": "factory/v0.1.27",
+          "run": "r_M8292KK8NC31YX344265",
+          "schema": "advice/1",
+          "status": "completed",
+          "texts": [],
+          "usage": {
+            "answering_model": "gemini-4-carbon",
+            "api": "chat",
+            "asks": 1,
+            "cost_usd": null,
+            "deployment": "gemini-4-carbon",
+            "effort": "high",
+            "model": "gemini-4-carbon",
+            "seconds": 143.6,
+            "undeleted": 0
+          }
+        }
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].response.body.usage.input_tokens",
+    "exchanges[0].response.body.usage.output_tokens",
+    "exchanges[1].response.body.usage.input_tokens",
+    "exchanges[1].response.body.usage.output_tokens"
+  ],
+  "verdict": "fail"
+}

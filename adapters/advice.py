@@ -62,6 +62,9 @@ SUMMED = re.compile(re.escape(SUMMARY).replace("%d", "([0-9]{1,3})"))
 # The reasons a chat completion's one choice may say it ended for: any other has not ended.
 ENDINGS = ("stop", "length", "content_filter", "tool_calls", "function_call")
 LARGEST = 4 * 1024 * 1024   # the bytes of a Result's file `apply` reads: one larger is not taken
+# A usage field's name the advise step's log may show: no dot, slash, `@`, `%`, capital or line's end (decision 0035).
+NAMED = re.compile(r"[a-z][a-z_]{0,39}")
+OTHERS = 8              # the other fields of one usage object the log names; the rest are counted
 
 
 def _count(value):
@@ -92,6 +95,45 @@ def _counts(usage: dict, names: tuple, silent: bool) -> tuple:
             or _over(_detail(usage, names[1], "reasoning_tokens"), answered):
         return None, None
     return asked, answered
+
+
+def _coded(holder: dict, name: str):
+    return "absent" if name not in holder else _count(holder[name]) if _count(holder[name]) is not None else "not_count"
+
+
+def _others(holder: dict, prefix: str, known: tuple) -> list:
+    named = sorted(name for name in holder if type(name) is str and name not in known and NAMED.fullmatch(name))
+    unnamed = sum(1 for name in holder if name not in known) - len(named[:OTHERS])
+    return ["%s%s=%s" % (prefix, name, _coded(holder, name)) for name in named[:OTHERS]] + ["%sunnamed=%d" % (prefix, unnamed)]
+
+
+def usage_line(told: dict, answer) -> str | None:
+    """An ended read's usage as `name=value` words, for the log alone: the rule of `_counts` that fired, counts or codes."""
+    if not has_ended(told, answer):
+        return None
+    body = answer["body"]
+    usage = body.get("usage")
+    if not isinstance(usage, dict):
+        return "nulled=missing usage=" + ("absent" if "usage" not in body else "not_count")
+    first, second = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
+    details = [usage.get(name + "_details") for name in (first, second)]
+    details = [held if isinstance(held, dict) else {} for held in details]
+    asked, answered, total = _count(usage.get(first)), _count(usage.get(second)), usage.get("total_tokens")
+    nulled = "prompt_none" if asked == 0 else "answer_none" if answered == 0 and not _silent(body, told["api"]) \
+        else "cached_above" if _over(details[0].get("cached_tokens"), asked) \
+        else "total_above" if asked is not None and answered is not None and _over(total, asked + answered) \
+        else "reasoning_above" if _over(details[1].get("reasoning_tokens"), answered) \
+        else "missing" if asked is None or answered is None else "counted"
+    words = ["nulled=" + nulled] + ["%s=%s" % (name, _coded(usage, name)) for name in (first, second, "total_tokens")]
+    words += ["cached_tokens=%s" % _coded(details[0], "cached_tokens"),
+              "reasoning_tokens=%s" % _coded(details[1], "reasoning_tokens")]
+    known = (first, second, "total_tokens") + tuple(name + "_details" for name in (first, second)
+                                                     if isinstance(usage.get(name + "_details"), dict))
+    words += _others(usage, "", known)
+    for name, held, kept in ((first, details[0], "cached_tokens"), (second, details[1], "reasoning_tokens")):
+        if isinstance(usage.get(name + "_details"), dict):
+            words += _others(held, name + "_details_", (kept,))
+    return " ".join(words)
 
 
 def _usage(told: dict, model, tokens: tuple, asks: int, seconds, undeleted: int) -> dict:

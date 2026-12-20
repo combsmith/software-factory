@@ -9,6 +9,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -1504,6 +1505,41 @@ class Parser(unittest.TestCase):
             self.assertEqual([result["usage"][name] for name in ("cost_usd", "input_tokens", "output_tokens")],
                              [None, None, None], at)
             self.assertEqual(result["usage"]["answering_model"], told["model"] if at == 2 else None, at)
+
+
+    def test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone(self):
+        whole = {"prompt_tokens": 1000, "completion_tokens": 500}
+        for more, nulled in (({}, "counted"), ({"prompt_tokens": 0}, "prompt_none"), ({"completion_tokens": 0}, "answer_none"),
+                             ({"prompt_tokens_details": {"cached_tokens": 1001}}, "cached_above"),
+                             ({"total_tokens": 9000}, "total_above"), ({"total_tokens": 1500}, "counted"),
+                             ({"completion_tokens_details": {"reasoning_tokens": 501}}, "reasoning_above"),
+                             ({"completion_tokens": None}, "missing"), ({"prompt_tokens": "1000"}, "missing")):
+            answer = chatted(said(), usage=dict(whole, **more))
+            spent = read(answer, KIMI)["usage"]
+            line = advice.usage_line(KIMI, answer)
+            both = None not in (spent["input_tokens"], spent["output_tokens"])
+            self.assertEqual((line.split()[0], both), ("nulled=" + nulled, nulled == "counted"), more)
+        self.assertEqual(advice.usage_line(TOLD, answered(said(), usage={"input_tokens": 0, "output_tokens": 5})).split()[0],
+                         "nulled=prompt_none")
+        # Google's own names for its thinking are shown where they are plain; a dot, a line's end or a capital is not.
+        answer = chatted(said(), usage=dict(whole, total_tokens=9000, thoughts_token_count=7500, **{
+            "thoughts.count": 1, "Thoughts": 2, "thoughts\ncount": 3, "spoken": "words of the answer", "nested": {"a": 1},
+            "completion_tokens_details": {"reasoning_tokens": 0, "Audio.Tokens": 4, "audio_tokens": 5}}))
+        self.assertEqual(advice.usage_line(KIMI, answer),
+                         "nulled=total_above prompt_tokens=1000 completion_tokens=500 total_tokens=9000 cached_tokens=absent "
+                         "reasoning_tokens=0 nested=not_count spoken=not_count thoughts_token_count=7500 unnamed=3 "
+                         "completion_tokens_details_audio_tokens=5 completion_tokens_details_unnamed=1")
+        many = advice.usage_line(KIMI, chatted(said(), usage=dict(whole, **{"f%s" % c: 1 for c in "abcdefghij"})))
+        self.assertEqual(many.split()[6:], ["f%s=1" % c for c in "abcdefgh"] + ["unnamed=2"])
+        for line in (advice.usage_line(KIMI, answer), many):
+            self.assertTrue(all(re.fullmatch(r"[a-z_]+=[a-z0-9_]+", word) for word in line.split()), line)
+        # A read that did not end says nothing; one with no usage says so in codes.
+        self.assertIsNone(advice.usage_line(KIMI, dict(chatted(said()), status=500)))
+        self.assertIsNone(advice.usage_line(KIMI, chatted(said(), ended="running")))
+        self.assertEqual(advice.usage_line(KIMI, chatted(said(), usage="many")), "nulled=missing usage=not_count")
+        unsaid = chatted(said())
+        del unsaid["body"]["usage"]
+        self.assertEqual(advice.usage_line(KIMI, unsaid), "nulled=missing usage=absent")
 
 
 class Held(unittest.TestCase):
