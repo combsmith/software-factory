@@ -1,11 +1,12 @@
 """What of the head a change reaches, for a reader to read beside the diff (issue 2310; issue 2295, part 1).
 
-`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or reaches,
-by its rule copied, not imported; then the mutant entries of each changed target, read by tools/check_decisions.py's
-`data`; then each check's statements naming a changed path. An entry is a pointer: path, line span, kind and what
-matched; with `bodies`, its lines too, numbered. It is kept whole while it fits `room`, as the Task carries it; the
-files of those dropped are named, GROUPS of a kind, then counted. Each file is read by its name, through no link,
-within harness/structure.py's bounds, and parsed, never imported or run (decision 0138).
+`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or
+reaches, by its rule copied, not imported, those edited first; then the mutant entries of each changed target, read
+by tools/check_decisions.py's `data`; then each check's statements naming a changed path. An entry is a pointer:
+path, line span, kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits
+`room`, as the Task carries it; the files of those dropped are named, GROUPS of a kind, then counted. Each file is
+read by its name, through no link, within harness/structure.py's bounds, and parsed, never imported or run (decision
+0138).
 """
 from __future__ import annotations
 
@@ -397,7 +398,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
     finally:
         os.close(read["root"])
     kept, groups = [], {}
-    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), e["path"], e["start"])):
+    # The edited test classes lead, as the reader is most likely to need them (issue 2295).
+    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), e["matched"] != "edited", e["path"], e["start"])):
         if not bodies:
             del entry["body"]
         if task.carried(shown(entry)) <= room:
