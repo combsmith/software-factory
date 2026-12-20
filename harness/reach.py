@@ -1,6 +1,6 @@
 """What of the head a change reaches, for a reader to read beside the diff (issue 2310; issue 2295, part 1).
 
-`select(head, diff, room, bodies)` names, in a fixed order, the test classes tools/reach_run.py runs first or
+`select(head, diff, room, bodies, at)` names, in a fixed order, the test classes tools/reach_run.py runs first or
 reaches, by its rule copied, not imported, those edited first; then the mutant entries of each changed target, read
 by tools/check_decisions.py's `data`; then each check's statements naming a changed path. An entry is a pointer:
 path, line span, kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits
@@ -517,15 +517,15 @@ def _sums(lines: list) -> list:
     return sums
 
 
-def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
+def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None) -> tuple:
     """(the entries kept, in the fixed order, the most that fit `room`; the files of those dropped, each with kind,
-    span and count, named as fit, the rest counted, within the room too). `head` is the unpacked head's folder."""
+    span and count, named as fit, the rest counted, within the room too). `head` is the head's folder, in `at`."""
     changed = touched(diff)
     if not changed:
         return [], []
     paths, parsed, data = tuple(sorted(changed)), {}, {}
     index = _Paths(paths)
-    read = {"root": os.open(head, FOLDER), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
+    read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
     try:
         for rel in _files(read):
             raw = _read(read, rel, structure.FILE_BYTES)
@@ -537,9 +537,9 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
     kept, groups, sums, left = [], {}, {}, room
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
     found.sort(key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"]))
-    for at, entry in enumerate(found):
+    for place, entry in enumerate(found):
         lines = parsed[entry["path"]][1]
-        entry["cost"], entry["at"] = task.carried(pointer(entry)), at
+        entry["cost"], entry["at"] = task.carried(pointer(entry)), place
         if bodies:     # the cost of its numbered lines, from each file's sums, so that no body is made to be measured
             counted = sums[entry["path"]] = sums.get(entry["path"]) or _sums(lines)
             entry["cost"] += counted[entry["end"]] - counted[entry["start"] - 1]

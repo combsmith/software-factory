@@ -40,6 +40,8 @@ ADVISE_REACH_OUT = ("tests.test_advise.Advise."
                     "test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read",)
 ADVISE_TWICE = ("tests.test_advise.Advise."
                 "test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes",)
+ADVISE_HELD = ("tests.test_advise.Advise."
+               "test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -761,4 +763,8 @@ MUTANTS = [
      'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room - len(notices), code)', ADVISE_TWICE),
     ("a selector that tells nothing is sent as nothing reached", 'harness/advise.py',
      '    if not part:\n        return prompt\n', '', ADVISE_REACH_OUT),
+    # Issue 2345: the head is read through the held task folder, not its path.
+    ("the third part reads the head by the task folder's path", 'harness/advise.py',
+     'reach.select("head", diff, room, True, at=folder.fd)',
+     'reach.select(os.path.join(folder, "head"), diff, room, True)', ADVISE_HELD),
 ]
