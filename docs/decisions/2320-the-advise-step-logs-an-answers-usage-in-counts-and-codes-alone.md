@@ -1,4 +1,4 @@
-# 0000. The advise step logs an answer's usage in counts and codes alone
+# 2320. The advise step logs an answer's usage in counts and codes alone
 
 Status: accepted. 2026-12-20, the Solution Architect, ruled by the Factory Builder; issue 2302. Extends `docs/decisions/2293-a-reader-on-googles-host-is-tried-by-its-first-review-run.md`: its trial of the raw answer is this log line, not a workflow.
 

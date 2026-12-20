@@ -602,7 +602,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 try:
                     if result["usage"]["undeleted"]:
                         print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
-                    # What the answer said of its tokens, in counts and codes alone: never its text (record 2302).
+                    # What the answer said of its tokens, in counts and codes alone: never its text (record 2320).
                     if noted and noted[0] is not None:
                         print("harness.advise: %s usage %s" % (lens, noted[0]), file=sys.stderr)
                 except Exception:       # NOSONAR a stderr that cannot be written loses no Result
