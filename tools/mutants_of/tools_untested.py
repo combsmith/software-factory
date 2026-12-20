@@ -15,6 +15,7 @@ WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unre
           "tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed")
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
+TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice",)
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
@@ -479,6 +480,8 @@ MUTANTS = [
     ("the names of one import of the folder of mutants are read through the name map", "tools/untested.py",
      "            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)\n",
      "            one = node\n", REUSED),
+    ("a test module's import that binds a name twice is read through the name map", "tools/untested.py",
+     'for m in imported(inner, "")):', 'for m in imports(inner, "").values()):', TWICE),
     ("a hunk of a file of mutants is no hunk a trailer may name", "tools/untested.py",
      "            read += listed\n", "            listed = listed\n", DATA_FILE),
 ]

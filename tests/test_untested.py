@@ -748,6 +748,11 @@ class FirstTests(unittest.TestCase):
             self.assertTrue(untested.data_files(self.root)[1], reused)
             self.assertIn("pkg.uses", untested.reached(self.root, "tools/mutants_of/common.py"), reused)
 
+    def test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice(self):  # issue 2321
+        tree(self.root, {"tests/test_twice.py": "import unittest\n\n\nclass Twice(unittest.TestCase):\n"
+                                                "    def test_a(self):\n        import kernel.rule as r, json as r\n"})
+        self.assertIn("tests.test_twice", untested.first_tests(self.root, "kernel/rule.py"))
+
     def test_a_relative_import_in_a_test_module_starts_from_the_tests_package(self):
         tree(self.root, {"kernel/helper.py": "def f():\n    pass\n", "tests/helper.py": "def f():\n    pass\n",
                          "tests/test_local.py": "import unittest\nfrom .helper import f\n"})
