@@ -10,6 +10,7 @@ Status: accepted. 2026-12-20, the Factory Builder, under the Maintainer's pre-ap
 | Its named set | Its mutant lists' tests and those reaching it, as 2341's; a new mutant lists the two `Verify` tests that alone killed 1561's revert, so they join it | Without them that kill is lost; with them it takes 177 s, not 742 s |
 | The shares | At the desk, on 1555, 1561, 1564, 1570, 1574, 1604, 1825, 1831 and 1946: kills 12, then 13; ERRORs 4, then 0; UNCHECKED 0, then 3; a pass of the named set took 174 s | No kill is lost, and each run ends well within `TIMEOUT` |
 | The three UNCHECKED | 1564 and 1570, each a cap moved in `SHRINKING`, and 1946's hunk at line 303 | 1570's mutant survives the whole suite, 2428 tests, so its ERROR hid a survivor, not a kill |
+| Not here | `tools/check_trials.py`'s named set, 81 tests, takes 239 s alone, under 600 s (issue 2347's comment 7886290411), so it needs no record. CI's week since e08925c01 is read on issue 2277, its part B | Issue 2347 asks for both |
 | Limits | 2341's. A narrowed pass is a row of the summary, with no warning, so a survivor here is seen only there | A 600 s ERROR had no warning either |
 
 ## Why
