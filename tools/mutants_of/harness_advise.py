@@ -38,6 +38,8 @@ ADVISE_DEADLINE = ("tests.test_advise.Advise.test_lanes_that_never_end_are_waite
 ADVISE_REACH = ("tests.test_advise.Advise.test_with_the_reach_flag_on_each_reader_is_shown_what_the_change_reaches_after_the_diff",)
 ADVISE_REACH_OUT = ("tests.test_advise.Advise."
                     "test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read",)
+ADVISE_TWICE = ("tests.test_advise.Advise."
+                "test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes",)
 MUTANTS = [
     # Decision 0224: the advise step asks each advisory reader once and writes its Result.
     ('a reader is asked with no word from the pass', 'harness/advise.py',
@@ -740,9 +742,21 @@ MUTANTS = [
     ("the selector is asked with no room left", 'harness/advise.py',
      '    if room <= 0:\n        return prompt\n', '    if room < 0:\n        return prompt\n', ADVISE_REACH_OUT),
     ("a third part over the least cap is sent", 'harness/advise.py',
-     '    if len((told + data).encode("utf-8")) + size > least:', '    if False:', ADVISE_REACH_OUT),
+     '    if two + size > least:', '    if False:', ADVISE_REACH_OUT),
     ("a head the selector cannot read leaves no reader asked", 'harness/advise.py',
      '        shown["left_out"] = "fault"\n        return prompt\n', '        raise\n', ADVISE_REACH_OUT),
     ("a missing head is told as a fault", 'harness/advise.py',
      '        shown["left_out"] = "no_head"', '        shown["left_out"] = "fault"', ADVISE_REACH_OUT),
+    ("the two parts are counted as characters", 'harness/advise.py',
+     '    two = len((told + data).encode("utf-8"))', '    two = len(told + data)', ADVISE_REACH_OUT),
+    ("the selector is asked twice where the first fits", 'harness/advise.py',
+     '        if two + len(part.encode("utf-8")) > least:', '        if True:', ADVISE_TWICE),
+    ("the first pass's overflow is counted in characters", 'harness/advise.py',
+     '        if two + len(part.encode("utf-8")) > least:', '        if two + len(part) > least:', ADVISE_TWICE),
+    ("no second pass where the notices overflow", 'harness/advise.py',
+     '        if two + len(part.encode("utf-8")) > least:', '        if False:', ADVISE_TWICE),
+    ("the second pass is given the same room", 'harness/advise.py',
+     'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room, code)', ADVISE_TWICE),
+    ("the notices are counted as characters in the second pass", 'harness/advise.py',
+     'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room - len(notices), code)', ADVISE_TWICE),
 ]

@@ -1,6 +1,6 @@
 # 2344. The reach flag adds a third part within the least reader's cap
 
-Status: accepted. 2026-12-20, the Solution Architect, issue 2295, part 2. Extends decision 2331: its flag, its room and its counts. The flag stays off until the desk replay is measured.
+Status: accepted. 2026-12-20, the Solution Architect, issue 2295, part 2. Extends decision 2331: its flag, its room and its counts, and amends its Room row. The flag stays off until the desk replay is measured.
 
 ## Decision
 
@@ -8,18 +8,18 @@ With `advisory_reach` true in `config/harness.json`, `harness/advise.py` gives e
 
 | What | Decided |
 |---|---|
-| The flag | A boolean beside `advisory`, held by `schemas/harness.schema.json`; absent, false or any other value adds nothing. The committed file holds false |
-| The part | `harness/reach.py`'s `select` with bodies, inside the Run's code markers, kept entries then drop notices |
-| The room | The least valid `prompt_characters` among the readers, less the UTF-8 bytes of the two parts and the third part's markers. One prompt serves every reader |
-| Left out whole | No room: the selector is not asked. Over the least cap, a missing head, or a fault in the selector: the two parts alone, as decision 0224 gives them. It never costs a reader its read |
-| The counts | One stderr line a Run, with the flag on: `harness.advise: reach bytes= kept= dropped= left_out=`, in counts and one code, as decision 2320's line. No Decision, Result or the Controller reads it |
-| The instruction | `roles/pr-review/advisory-reader.md` names the third part, and a broken test or mutant as a finding on the changed file |
+| The flag | A boolean, held by `schemas/harness.schema.json`; absent or any other value adds nothing. The committed file holds false |
+| The part | `harness/reach.py`'s `select` with bodies, between the Run's code markers: kept entries, then drop notices |
+| The room | The least valid `prompt_characters`, less the UTF-8 bytes of the two parts and the markers. One prompt serves every reader. Where the notices overflow it, the selector is asked once more, less their bytes; never a third time |
+| Left out whole | No room asks no selector. Still over the cap, a missing head, or a fault in the selector or its text: the two parts alone. No reader loses its read |
+| The counts | One stderr line for a Run whose prompt is built, with the flag on: `harness.advise: reach bytes= kept= dropped= left_out=`, as decision 2320's line. Nothing else reads it |
+| The instruction | `roles/pr-review/advisory-reader.md` names the third part and, where it is given, a broken test or mutant as a finding |
 
-Limits: one small cap starves the part for every reader; the guard leaves the part out whole rather than trimming it; no check holds that a Run's log is kept.
+Limits: one small cap starves the part for every reader; the part is left out whole, never trimmed; no check holds that a Run's log is kept; the selector opens the head by its path, not the held folder, so the flag stays off until issue 2345 lands.
 
 ## Why
 
-Decision 2331 left the flag, the room and the counts to this part. One prompt keeps one select a Run; per-reader prompts would cost a select each, for caps that are equal today. The guard holds "never `too_large`" in the advise step, whatever the selector's notices add. The Controller should not read the counts, so they stay out of `advice-cost/1`.
+One prompt keeps a Run to one select, or two; the caps are equal today. The selector holds no room for its notices, and reserving their worst case would starve the part, since a head's paths have no bound. The second ask and the guard hold "never `too_large`" whatever the notices add. The Controller should not read the counts, so they stay out of `advice-cost/1`.
 
 ## Boundaries
 
@@ -31,3 +31,4 @@ Decision 2331 left the flag, the room and the counts to this part. One prompt ke
 | No room asks no selector | `harness/advise.py`, `tests/test_advise.py::Advise.test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read`; mutant: "the selector is asked with no room left" |
 | A part over the least cap is left out | `harness/advise.py`, `tests/test_advise.py::Advise.test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read`; mutant: "a third part over the least cap is sent" |
 | A fault in the selector leaves each reader asked | `harness/advise.py`, `tests/test_advise.py::Advise.test_the_third_part_is_left_out_whole_where_it_has_no_room_overflows_or_its_head_cannot_be_read`; mutant: "a head the selector cannot read leaves no reader asked" |
+| Notices over the room ask the selector once more, less their bytes | `harness/advise.py`, `tests/test_advise.py::Advise.test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes`; mutant: "the second pass is given the same room" |

@@ -306,7 +306,7 @@
       "maximum": 10000
     },
     "advisory_reach": {
-      "description": "Whether each advisory reader is shown, after the diff, what of the head the change reaches (record 2331), within the least reader's prompt_characters. Absent or false, it is not. The committed file holds it false until a desk replay is measured.",
+      "description": "Whether each advisory reader is shown, after the diff, what of the head the change reaches (records 2331 and 2344), within the least reader's prompt_characters. Absent or false, it is not. The committed file holds it false until a desk replay is measured.",
       "type": "boolean"
     },
     "advisory_hand_over": {

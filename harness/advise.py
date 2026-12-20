@@ -409,14 +409,14 @@ def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown:
     as it was. `shown` is told the counts and why (record 2344)."""
     told, data = prompt
     shown.update(bytes=0, kept=0, dropped=0, left_out="no_room")
-    room = least - len((told + data + REACHED % {"code": code, "reach": ""}).encode("utf-8"))
+    two = len((told + data).encode("utf-8"))
+    room = least - two - len((REACHED % {"code": code, "reach": ""}).encode("utf-8"))
     if room <= 0:
         return prompt
     try:
-        kept, dropped = reach.select(os.path.join(folder, "head"), diff, room, True)
-        count = sum(group.get("count", group.get("more", 0)) for group in dropped)
-        body = "".join(reach.shown(entry) for entry in kept) + "".join(reach.named(group) for group in dropped)
-        part = REACHED % {"code": code, "reach": body or "(none was reached)"}
+        kept, count, notices, part = third(folder, diff, room, code)
+        if two + len(part.encode("utf-8")) > least:     # once more, less what the notices took
+            kept, count, notices, part = third(folder, diff, room - len(notices.encode("utf-8")), code)
         size = len(part.encode("utf-8"))
     except FileNotFoundError:
         shown["left_out"] = "no_head"
@@ -424,11 +424,20 @@ def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown:
     except Exception:       # NOSONAR a head the selector cannot read gives the two parts alone
         shown["left_out"] = "fault"
         return prompt
-    if len((told + data).encode("utf-8")) + size > least:
+    if two + size > least:
         shown.update(dropped=len(kept) + count, left_out="over_cap")
         return prompt
     shown.update(bytes=size, kept=len(kept), dropped=count, left_out="none")
     return told, data + part
+
+
+def third(folder: str, diff: str, room: int, code: str) -> tuple:
+    """(the entries kept, the count dropped, their notices, the third part) of the head's reach within `room`."""
+    kept, dropped = reach.select(os.path.join(folder, "head"), diff, room, True)
+    notices = "".join(reach.named(group) for group in dropped)
+    body = "".join(reach.shown(entry) for entry in kept) + notices
+    count = sum(group.get("count", group.get("more", 0)) for group in dropped)
+    return kept, count, notices, REACHED % {"code": code, "reach": body or "(none was reached)"}
 
 
 def counted(sent: list, usage, reader, finished: bool) -> tuple:
