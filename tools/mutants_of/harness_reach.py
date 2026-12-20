@@ -29,6 +29,7 @@ SEEDED = ('tests.test_harness.Reach.test_a_match_is_the_same_whatever_the_hash_s
 LOOKED = ('tests.test_harness.Reach.test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read',)
 HELD = ("tests.test_advise.Advise."
         "test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path",)
+WALKED = ('tests.test_harness.Reach.test_the_walk_opens_each_folder_once_and_stops_past_what_a_head_holds',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -171,7 +172,7 @@ MUTANTS = [
     ("a file of mutants is read while common.py is past reach's bounds", REACH_PY,
      'names = None if rel == common else names', 'names = names', BOUNDS),
     ("the head-bounds notice is not written", REACH_PY,
-     ' + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '', AS_RUN),
+     '\n        [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '\n        []', AS_RUN),
     ("a file the runner refuses as not Python is told as a head bound", REACH_PY,
      'None if err.msg in ("too many tokens", "too deep", "too long a number") else []', 'None', AS_RUN),
     ("a file of mutants with a long number is refused", REACH_PY, ', "too long a number")', ')', AS_RUN),
@@ -219,4 +220,14 @@ MUTANTS = [
      '[parts[-1] + "\\n"] * bool(parts[-1])', '[parts[-1]] * bool(parts[-1])', ENDED),
     ("the reach selector matches the modules a name binds in the order of their hashes", REACH_PY,
      'for each in sorted(m) for p in', 'for each in m for p in', SEEDED),
+    ("the reach selector opens each folder of its walk from the head's root", REACH_PY,
+     'child = os.open(name, FOLDER, dir_fd=fd)', 'child = _open(head["root"], folder + [name], FOLDER)', WALKED),
+    ("the reach selector charges no name its walk lists", REACH_PY, 'head["members"] -= 1\n', 'head["members"] -= 0\n', WALKED),
+    ("the reach selector walks one name past the members a head holds", REACH_PY,
+     'if head["members"] < 0 or len(folder) >= PARTS:', 'if head["members"] < -1 or len(folder) >= PARTS:', WALKED),
+    ("the reach selector walks a folder deeper than a head holds", REACH_PY,
+     'if head["members"] < 0 or len(folder) >= PARTS:', 'if head["members"] < 0 or len(folder) > PARTS:', WALKED),
+    ("the reach selector walks on past its bound", REACH_PY, 'if inner and "walked" not in head:', 'if inner:', WALKED),
+    ("the reach selector tells no walk stopped", REACH_PY,
+     '[{"unnamed": "files"}] * (read.get("walked") is False)', '[]', WALKED),
 ]

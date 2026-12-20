@@ -5131,6 +5131,20 @@ class Reach(unittest.TestCase):
         kept, _ = reach.select(self.planted(REACHED), header + "old mode 100644\nnew mode 100755\n", 10 ** 6)
         self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS)
 
+    def test_the_walk_opens_each_folder_once_and_stops_past_what_a_head_holds(self):
+        planted = self.planted(dict(REACHED, **{"/".join(["d"] * 30) + "/x.txt": ""}))     # 14 names, and 31 more
+        for members, opens, walked, files in ((reach.MEMBERS, 34, None, sorted(REACHED)), (5, 1, False, [])):
+            head = {"root": os.open(planted, reach.FOLDER)}
+            self.addCleanup(os.close, head["root"])
+            with unittest.mock.patch.object(reach, "MEMBERS", members), \
+                    unittest.mock.patch.object(reach.os, "open", wraps=os.open) as opened:
+                found = reach._files(head)
+            self.assertEqual((opened.call_count, head.get("walked"), found), (opens, walked, files))     # one open a folder
+        for members, parts, told in ((45, 31, []), (44, 31, [{"unnamed": "files"}]), (45, 30, [{"unnamed": "files"}])):
+            with unittest.mock.patch.object(reach, "MEMBERS", members), unittest.mock.patch.object(reach, "PARTS", parts):
+                kept, dropped = reach.select(planted, CHANGE, 10 ** 6)
+            self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (POINTERS, told))
+
     def test_a_diff_is_read_for_each_path_it_changes_and_the_heads_lines_it_touches(self):
         added = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1,2 @@\n+a\n+b\n"
         gone = "diff --git a/g.py b/g.py\ndeleted file mode 100644\n--- a/g.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"

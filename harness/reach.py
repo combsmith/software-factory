@@ -15,6 +15,7 @@ import os
 import re
 
 from harness import structure, task
+from harness.head import MEMBERS, PARTS
 from tools import check_decisions
 
 # The kinds of entry, in the order they are named.
@@ -102,16 +103,42 @@ def _listed(head: dict, parts: list, every: bool = False) -> list:
 
 
 def _files(head: dict) -> list:
-    """The head's Python files, sorted: at most harness/structure.py's FILES."""
-    found, todo = [], [[]]
-    while todo and len(found) <= structure.FILES:
-        folder = todo.pop()
-        for name, inner in _listed(head, folder):
-            if inner:
-                todo.append(folder + [name])
-            elif name.endswith(".py"):
-                found.append("/".join(folder + [name]))
+    """The head's Python files, sorted: at most structure.FILES. Each folder is opened once, from its parent, through no
+    link; each name listed is charged to head.py's MEMBERS. Past them, or PARTS deep, the walk stops, told (issue 2349)."""
+    found, head["members"] = [], MEMBERS
+    _walk(head, os.dup(head["root"]), [], found)
     return sorted(found)[:structure.FILES]
+
+
+def _walk(head: dict, fd: int, folder: list, found: list) -> None:
+    """Add to `found` the Python files in and below the folder `fd`, `folder`, the last first, until FILES are found
+    or the walk stops; `fd` is closed."""
+    try:
+        if len(found) > structure.FILES:
+            return
+        listed = []
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                head["members"] -= 1
+                if head["members"] < 0 or len(folder) >= PARTS:     # more than a head holds, or deeper than it writes
+                    head["walked"] = False
+                    return
+                if PLAIN.fullmatch(entry.name) and (entry.is_dir(follow_symlinks=False) or
+                                                    entry.is_file(follow_symlinks=False)):
+                    listed.append((entry.name, entry.is_dir(follow_symlinks=False)))
+        listed.sort()
+        found += ["/".join(folder + [name]) for name, inner in listed if not inner and name.endswith(".py")]
+        for name, inner in reversed(listed):     # as a stack of the folders to list was popped
+            if inner and "walked" not in head:
+                try:
+                    child = os.open(name, FOLDER, dir_fd=fd)
+                except OSError:
+                    continue
+                _walk(head, child, folder + [name], found)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
 
 
 def _lines(text: str) -> list:
@@ -549,7 +576,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
             left -= entry["cost"]
             continue
         _group(groups, entry)
-    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
+    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "files"}] * (read.get("walked") is False) + \
+        [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
     while True:     # a kept entry is given up, the last first, only where the counts of those dropped do not fit
         told = sum(task.carried(named(group)) for group in _dropped(groups, 0) + stopped)
         if told <= left or not kept:
