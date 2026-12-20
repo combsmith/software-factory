@@ -4880,7 +4880,7 @@ REACHED = {
     "tools/mutants_of/common.py": 'NAMED = ("tests.test_mod.Named",)\n',
     "tools/mutants_of/pkg_mod.py": ('from tools.mutants_of.common import NAMED\n\nMOD = "pkg/mod.py"\nTARGETS = (MOD,)\n'
                                     'MUTANTS = [\n    ("one", MOD, "x", "y", NAMED),\n    ("two", "pkg/other.py", "x", "y", NAMED),\n'
-                                    '    (["listed"], MOD, "x", "y", NAMED),\n'
+                                    '    ("three", "pkg/other.py", "x", "y", NAMED),\n'
                                     '] + [("built %s" % n, MOD, "x", "y", NAMED) for n in ("1",)]\n'),
     "tools/mutants_of/pkg_far.py": "TARGETS = ()\nA = " + " + ".join(["()"] * 1500) + "\nMUTANTS = []\n",
     "tools/check_mod.py": 'HELD = ("pkg/mod.py",)\n\n\ndef run():\n    return []\n',
@@ -5015,6 +5015,9 @@ class Reach(unittest.TestCase):
         os.symlink(str(outside), os.path.join(head_, "tests", "inner"))
         os.mkfifo(os.path.join(head_, "tests", "test_fifo.py"))
         self.assertEqual(reach.select(head_, CHANGE, 10 ** 6), ([], []))
+        os.symlink(self.planted(REACHED), head_ + "-link")     # nor is the head itself read through a link (issue 2327)
+        with self.assertRaises(OSError):
+            reach.select(head_ + "-link", CHANGE, 10 ** 6)
         read = {"root": os.open(head_, os.O_RDONLY | os.O_DIRECTORY), "bytes": 10 ** 6}
         self.addCleanup(os.close, read["root"])
         self.assertEqual([reach._read(read, path, 10 ** 6) for path in (
@@ -5074,6 +5077,136 @@ class Reach(unittest.TestCase):
             reach.select(planted, CHANGE, 10 ** 6)
         with unittest.mock.patch.object(structure, "TOKENS", sum(charged)):     # each file is parsed once
             self.assertEqual([reach.pointer(entry) for entry in reach.select(planted, CHANGE, 10 ** 6)[0]], POINTERS)
+
+    def test_a_file_refused_past_the_bytes_left_is_charged_what_was_read_of_it(self):
+        planted = self.planted({"a.py": "x = 1\n" * 20000, "b.py": "x = 1\n"})
+        read = {"root": os.open(planted, reach.FOLDER), "bytes": 5}
+        self.addCleanup(os.close, read["root"])
+        asked, real = [], os.read
+
+        def counted(fd, most):
+            asked.append(most)
+            return real(fd, most)
+        with unittest.mock.patch.object(os, "read", counted):
+            self.assertEqual((reach._read(read, "a.py", 10 ** 6), read["bytes"], asked), (None, -1, [6]))
+            self.assertEqual((reach._read(read, "b.py", 10 ** 6), asked), (None, [6]))
+        read["bytes"] = 6
+        self.assertEqual((reach._read(read, "b.py", 10 ** 6), read["bytes"]), (b"x = 1\n", 0))
+
+    def test_entries_sharing_a_span_are_measured_from_its_lines_once(self):
+        # Copied for each entry, 1000 built over 200 KB of list took 226 MiB (issue 2318); each names its own path.
+        mutants = ('TARGETS = ("pkg/mod.py",)\nMUTANTS = [\n'
+                   + "".join('    ("pad %d", "pkg/other.py", "x", "y", ()),\n' % at for at in range(400))
+                   + ('] + [("built %s" % n, "pkg/m%s.py" % n, "x", "y", ()) for n in ('
+                      + ", ".join('"%d"' % at for at in range(50)) + ')') * 2 + ']\n')     # each span and path named once
+        change = "".join("diff --git a/pkg/m%d.py b/pkg/m%d.py\n--- a/pkg/m%d.py\n+++ b/pkg/m%d.py\n@@ -1 +1 @@\n-x\n+y\n"
+                         % ((at,) * 4) for at in range(50))
+        planted = self.planted({"pkg/mod.py": MOD, "tools/mutants_of/pkg_mod.py": mutants})
+        measured, real = [], task.carried
+
+        def counted(text):
+            measured.append(len(text))
+            return real(text)
+        with unittest.mock.patch.object(task, "carried", counted):
+            kept, dropped = reach.select(planted, change, 10 ** 4, bodies=True)
+        self.assertEqual((kept, dropped), ([], [{"kind": "mutant", "path": "tools/mutants_of/pkg_mod.py", "start": 2,
+                                                 "end": 403, "count": 50}]))
+        self.assertLess(sum(measured), 3 * len(mutants))
+        whole, _ = reach.select(planted, change, 10 ** 9, bodies=True)
+        self.assertEqual(len(whole), 50)
+        told = reach.named({"kind": "mutant", "path": "tools/mutants_of/pkg_mod.py", "start": 2, "end": 403, "count": 49})
+        kept, _ = reach.select(planted, change, task.carried(reach.shown(whole[0]) + told), bodies=True)
+        self.assertEqual([reach.shown(entry) for entry in kept], [reach.shown(whole[0])])
+
+    def test_strings_are_matched_to_the_changed_paths_as_before_within_a_bound_of_steps(self):
+        def oracle(strings, paths):     # reach's rule before issue 2318, which compared each string with each path
+            pieces, lasts = {piece for text in strings for piece in text.split("/")}, {}
+            for rel in paths:
+                lasts.setdefault(rel.rpartition("/")[2], set()).add("/" + rel)
+            ends = {rel[1:] for text in strings for rel in lasts.get(text.rpartition("/")[2], ())
+                    if text.endswith(rel) or text == rel[1:]}
+            for rel in paths:
+                folders, _, last = rel.rpartition("/")
+                if rel in ends or not rel.endswith(".py") and last in strings \
+                        or rel.endswith(".py") and folders and last in pieces and all(p in pieces for p in folders.split("/")):
+                    return rel
+            return None
+        parts = ("a", "b", "x.py", "x.txt", "", "a.py")
+        names = sorted({"/".join(chosen) for chosen in [(a,) for a in parts] + [(a, b) for a in parts for b in parts]
+                        + [(a, b, c) for a in parts for b in parts for c in parts]})
+        strings = [set(names[at::97][:4]) for at in range(97)] + [{name} for name in names]
+        for paths in (tuple(names[::7]), tuple(names[3::11]), ("a/x.py", "x.txt", "b/a/x.txt"), ("",)):
+            for each in strings:
+                self.assertEqual(reach._Paths(paths).first(each), oracle(each, paths), (each, paths))
+                self.assertEqual(reach._Paths(paths).first(each, files=True),
+                                 oracle(each, tuple(rel for rel in paths if not rel.endswith(".py"))), (each, paths))
+        real = tuple(sorted(str(path.relative_to(ROOT)) for path in walk.files(ROOT, "harness")))
+        for rel in ("tools/check_decisions.py", "tools/check_context.py", "tests/test_harness.py"):
+            tree = ast.parse((ROOT / rel).read_text())
+            index = reach._Paths(real)
+            for node in tree.body:
+                self.assertEqual(index.first(reach._strings(node)), oracle(reach._strings(node), real))
+            self.assertFalse(index.stopped)
+        # Every string and path sharing a last part, compared each with each, took 19 s; it stops at MATCHES, named.
+        paths = tuple("d%04d/x.py" % at for at in range(2000))
+        check = "".join("A%d = ('e%d/x.py', 'x.py')\n" % (at, at) for at in range(300))
+        planted = self.planted({"tools/check_many.py": check})
+        diff = "".join("diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-a\n+b\n" % ((rel,) * 4) for rel in paths)
+        with unittest.mock.patch.object(reach, "MATCHES", 10 ** 5):
+            kept, dropped = reach.select(planted, diff, 10 ** 6)
+        self.assertEqual((kept, dropped), ([], [{"stopped": 10 ** 5}]))
+        self.assertEqual(reach.named(dropped[0]), "stopped naming changed paths by strings after 100000 steps\n")
+        with unittest.mock.patch.object(reach, "MATCHES", 10 ** 7):
+            kept, dropped = reach.select(planted, diff.replace("d0007/x.py", "e0/x.py"), 10 ** 6)
+        self.assertEqual(([reach.pointer(entry) for entry in kept], dropped), (["tools/check_many.py:1-1 check e0/x.py\n"], []))
+
+    def test_the_names_a_test_class_may_use_are_gathered_once_a_module(self):
+        tests = "import unittest\n\nfrom pkg import mod\n" + "".join(
+            "\n\nclass C%d(unittest.TestCase):\n    def test_it(self):\n        pass\n" % at for at in range(3))
+        given, real = [], reach._reaches
+
+        def kept(node, names, modules, paths):
+            given.append(names)
+            return real(node, names, modules, paths)
+        with unittest.mock.patch.object(reach, "_reaches", kept):
+            reach.select(self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_c.py": tests}), CHANGE, 10 ** 6)
+        self.assertEqual((len(given), len({id(names) for names in given})), (6, 2))
+
+    def test_a_definition_binding_many_names_is_carried_once(self):
+        # A chain of 3000 names was carried 3000 times over: 9 s (issue 2327).
+        chained = " = ".join("a%d" % at for at in range(300)) + " = mod.chosen\n"
+        tests = "import unittest\n\nfrom pkg import mod\n" + chained + "\n\nclass C(unittest.TestCase):\n" \
+                "    def test_it(self):\n        a299()\n"
+        planted = self.planted({"pkg/__init__.py": "", "pkg/mod.py": MOD, "tests/test_c.py": tests})
+        asked, real = [], reach._defines
+
+        def counted(node):
+            asked.append(node)
+            return real(node)
+        with unittest.mock.patch.object(reach, "_defines", counted):
+            kept, _ = reach.select(planted, CHANGE, 10 ** 6)
+        self.assertEqual([reach.pointer(entry) for entry in kept], ["tests/test_c.py:7-9 test a299\n"])
+        self.assertLess(len(asked), 20)
+
+    def test_a_file_of_mutants_is_read_from_its_bytes_as_the_runner_reads_it(self):
+        mutants = REACHED["tools/mutants_of/pkg_mod.py"]
+        plain = mutants.replace(' + [("built %s" % n, MOD, "x", "y", NAMED) for n in ("1",)]', '')     # formatting nothing
+        refused = mutants.replace('    ("three",', '    (["listed"], "pkg/mod.py", "x", "y", NAMED),\n    ("three",')
+        padded = REACHED["tools/mutants_of/common.py"] + "#" * (len(mutants) + 50)
+        own = mutants.replace("from tools.mutants_of.common import NAMED", 'NAMED = ("tests.test_mod.Named",)')
+        for files, most in (({"tools/mutants_of/pkg_mod.py": plain.replace("\n", "\r\n")}, len(plain)),     # larger on disk
+                            ({"tools/mutants_of/pkg_mod.py": refused}, 10 ** 6),     # the runner refuses it whole
+                            ({"tools/mutants_of/common.py": padded, "tools/mutants_of/pkg_mod.py": own}, len(mutants) + 50)):
+            with unittest.mock.patch.object(check_decisions, "DATA_BYTES", most):
+                kept, _ = reach.select(self.planted(dict(REACHED, **files)), CHANGE, 10 ** 6)
+            self.assertEqual([reach.pointer(entry) for entry in kept], POINTERS[:3] + POINTERS[5:])
+        # Read again as data, its bytes are charged to the head once more: with too few left, it names none.
+        read = sum(len(text.encode()) for text in REACHED.values())
+        common = len(REACHED["tools/mutants_of/common.py"])
+        for left, count in ((common + len(mutants) - 1, 0), (common + len(mutants), 2)):
+            with unittest.mock.patch.object(structure, "BYTES", read + left):
+                kept, _ = reach.select(self.planted(REACHED), CHANGE, 10 ** 6)
+            self.assertEqual(sum(entry["kind"] == "mutant" for entry in kept), count)
 
 
 if __name__ == "__main__":
