@@ -286,8 +286,9 @@ def _chain(node) -> str:
     return ".".join(([node.id] + parts[::-1])[:structure.CHAIN]) if isinstance(node, ast.Name) else ""
 
 
-def _reaches(node, names: set, modules: set, paths: _Paths):
-    """What `node` uses of `names`, a chain into `modules`, a string or an import naming one, or a changed file."""
+def _reaches(node, names: set, modules: set, paths: _Paths, rel: str):
+    """What `node`, in the file `rel`, uses of `names`, a chain into `modules`, a string or an import naming one, or a
+    changed file."""
     held = {id(inner.value) for inner in ast.walk(node) if isinstance(inner, ast.Attribute)}
     for inner in ast.walk(node):
         if isinstance(inner, ast.Name) and inner.id in names:
@@ -298,7 +299,8 @@ def _reaches(node, names: set, modules: set, paths: _Paths):
         if isinstance(inner, ast.Constant) and inner.value in modules:
             return inner.value
         if isinstance(inner, (ast.Import, ast.ImportFrom)):
-            for module in (p for m in imports(inner, "").values() for each in m for p in _prefixes(each)):
+            # Every module each name binds, relative to `rel` (issue 2330).
+            for module in (p for m in imports(inner, rel).values() for each in m for p in _prefixes(each)):
                 if module in modules:
                     return module
     return paths.first(_strings(node))
@@ -331,6 +333,8 @@ def _tests(parsed: dict, changed: dict, paths: _Paths) -> list:
     """The classes of each test module that tools/reach_run.py runs first, as edited, or as reaching a change."""
     trees = {rel: tree for rel, (tree, _) in parsed.items() if tree is not None}
     modules, entries = reached(trees, tuple(sorted(changed)), paths), []
+    # Built once, not for each star import; a package is matched to CHAIN parts, as every chain is.
+    packages = {p for r in modules for p in _prefixes(r.rpartition(".")[0]) if p}
     for rel in sorted(rel for rel in trees if _test(rel) and module_of(rel).rpartition(".")[2] not in SLOW):
         tree = parsed[rel][0]
         classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
@@ -340,13 +344,16 @@ def _tests(parsed: dict, changed: dict, paths: _Paths) -> list:
         whole = rel in changed and (not edited or any(at not in owner or at + 1 in edited and owner.get(at + 1) is not
                                                       owner[at] for at in edited))
         edits = {node.name for node in classes if rel in changed and (whole or spans[node] & edited)}
-        names = {name for name, named in imports(tree, rel).items()
-                 if any(p in modules for m in named for p in _prefixes(m))}
+        bound = imports(tree, rel)
+        names = {name for name, named in bound.items() if any(p in modules for m in named for p in _prefixes(m))}
+        # A star import of a reached module, or of a package with a reached submodule its __all__ may name, may bind
+        # any name a class uses: each class is reached (issue 2336).
+        star = "*" in names or any(m.endswith(".*") and m[:-2] in packages for m in bound.get("*", ()))
         helpers, todo, users, carried = set(), list(edits), {}, set()
         for node in tree.body:
             for name in {inner.id for inner in ast.walk(node) if isinstance(inner, ast.Name)} if _defines(node) else ():
                 users.setdefault(name, []).append(node)
-            todo += _defines(node) if _defines(node) and _reaches(node, names, modules, paths) else ()
+            todo += _defines(node) if _defines(node) and _reaches(node, names, modules, paths, rel) else ()
         while todo:     # a helper reaching a change, or an edited class, carries it to whatever names it, each once
             name = todo.pop()
             if name not in helpers:
@@ -356,7 +363,7 @@ def _tests(parsed: dict, changed: dict, paths: _Paths) -> list:
                 todo += [each for node in fresh for each in _defines(node)]
         reaching = names | helpers
         for node in classes:
-            matched = "edited" if node.name in edits else _reaches(node, reaching, modules, paths)
+            matched = "edited" if node.name in edits else "*" if star else _reaches(node, reaching, modules, paths, rel)
             if matched:
                 entries.append(_entry(rel, node, "test", matched, node.name in edits))
     return entries

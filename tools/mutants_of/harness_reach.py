@@ -14,6 +14,10 @@ MATCHED = ('tests.test_harness.Reach.test_strings_are_matched_to_the_changed_pat
 GATHERED = ('tests.test_harness.Reach.test_the_names_a_test_class_may_use_are_gathered_once_a_module',)
 CARRIED = ('tests.test_harness.Reach.test_a_definition_binding_many_names_is_carried_once',)
 AS_RUN = ('tests.test_harness.Reach.test_a_file_of_mutants_is_read_from_its_bytes_as_the_runner_reads_it',)
+# tools/reach_run.py's rule as issues 2330 and 2336 changed it (issue 2340).
+TWICE = ('tests.test_harness.Reach.test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module',)
+RELATIVE = ('tests.test_harness.Reach.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module',)
+STAR = ('tests.test_harness.Reach.test_a_star_import_of_a_changed_module_reaches_each_class_of_the_test_module',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -123,7 +127,15 @@ MUTANTS = [
     ("a Python file is named where only files of data are asked for", REACH_PY,
      'end in self.order and not (files and end.endswith(".py"))', 'end in self.order', MATCHED),
     ("the names a class may use are gathered for each class", REACH_PY,
-     '_reaches(node, reaching, modules, paths)', '_reaches(node, names | helpers, modules, paths)', GATHERED),
+     '_reaches(node, reaching, modules, paths, rel)', '_reaches(node, names | helpers, modules, paths, rel)', GATHERED),
+    ("the reach selector reads only the later module an import in a class binds a name to", REACH_PY,
+     'imports(inner, rel).values() for each in m ', 'imports(inner, rel).values() for each in sorted(m)[-1:] ', TWICE),
+    ("the reach selector reads a relative import inside a class with no path", REACH_PY,
+     'imports(inner, rel).values()', 'imports(inner, "").values()', RELATIVE),
+    ("the reach selector shows only the classes that name what a star import binds", REACH_PY,
+     'else "*" if star else ', 'else ', STAR),
+    ("the reach selector skips a star import of a package above a reached module", REACH_PY,
+     'm[:-2] in packages', 'm[:-2] in modules', STAR),
     ("a definition is carried again for each name it binds", REACH_PY,
      'fresh = [node for node in users.get(name, ()) if id(node) not in carried]', 'fresh = list(users.get(name, ()))',
      CARRIED),
