@@ -4,9 +4,9 @@
 reaches, by its rule copied, not imported, those edited first; then the mutant entries of each changed target, read
 by tools/check_decisions.py's `data`; then each check's statements naming a changed path. An entry is a pointer:
 path, line span, kind and what matched; with `bodies`, its lines too, numbered. It is kept whole while it fits
-`room`, as the Task carries it; the files of those dropped are named, GROUPS of a kind, then counted. Each file is
-read by its name, through no link, within harness/structure.py's bounds, and parsed, never imported or run (decision
-0138).
+`room`, as the Task carries it; the files of those dropped are counted by kind within it, then named, at most
+GROUPS of a kind, as room is left. Each file is read by its name, through no link, within harness/structure.py's
+bounds, and parsed, never imported or run (decision 0138).
 """
 from __future__ import annotations
 
@@ -74,13 +74,25 @@ def _read(head: dict, path: str, most: int):
         os.close(fd)
 
 
-def _listed(head: dict, parts: list) -> list:
-    """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none."""
+def _a_file(entry) -> bool:
+    """Whether `entry` is a file or a link to one, as pathlib, and tools/walk.py, read it: not where its stat fails."""
+    try:
+        return entry.is_file()
+    except OSError:     # a link to itself, say; where pathlib would raise (EACCES), the rest is read, the safer side
+        return False
+
+
+def _listed(head: dict, parts: list, every: bool = False) -> list:
+    """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none. Where
+    `every`, the regular files and links to one, as tools/walk.py lists them, each with whether a link (a stat, no
+    open)."""
     fd = _open(head["root"], parts, FOLDER) if parts else os.dup(head["root"])
     if fd is None:
         return []
     try:
         with os.scandir(fd) as entries:
+            if every:
+                return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
             return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in entries if PLAIN.fullmatch(e.name)
                           and (e.is_dir(follow_symlinks=False) or e.is_file(follow_symlinks=False)))
     except OSError:
@@ -110,16 +122,16 @@ def _lines(text: str) -> list:
 
 
 def _parsed(head: dict, raw) -> tuple:
-    """(the bytes `raw` of a file of the head parsed, its lines), or (None, []); within the tokens left, charged to the
-    head."""
+    """(the bytes `raw` of a file of the head parsed, its lines), or (None, []), or (None, None) where reach's own bound
+    refused it; within the tokens left, charged to the head."""
     try:
-        source = raw.decode("utf-8")
+        source = raw.decode("utf-8-sig")     # a mark of UTF-8 first, which Python and the runner read past
         tree, tokens = structure._parse(source, min(structure.FILE_TOKENS, head["tokens"]))
     except (AttributeError, UnicodeDecodeError):    # AttributeError: no file read
         return None, []
     except structure.Unparsed as err:
         head["tokens"] -= err.tokens
-        return None, []
+        return None, None if err.msg in ("too many tokens", "too deep", "too long a number") else []
     head["tokens"] -= tokens
     return tree, _lines(source.replace("\r\n", "\n").replace("\r", "\n"))
 
@@ -375,11 +387,20 @@ def _data(rel: str) -> bool:
     return folder == FOLDER_OF_MUTANTS and check_decisions.AREA.fullmatch(name) is not None and name != "__init__.py"
 
 
+def _size(head: dict, rel: str) -> int:
+    """The size on disk of the head's file `rel`, or 0 where it opens no file."""
+    fd = _open(head["root"], rel.split("/"), FILE)
+    if fd is None:
+        return 0
+    try:
+        return os.fstat(fd).st_size
+    finally:
+        os.close(fd)
+
+
 def _bound(head: dict, raw, common: dict = None) -> dict:
-    """What the bytes `raw` of a file of mutants bind, read as tools/mutants.py reads them: refused past DATA_BYTES as
-    they lie on disk, and read again within the bytes left, charged to the head; else None."""
-    if raw is None or len(raw) > min(check_decisions.DATA_BYTES, head["bytes"]):
-        return None
+    """What the bytes `raw` of a file of mutants, within DATA_BYTES as they lie on disk and the bytes left, bind, read
+    as tools/mutants.py reads them and charged to the head again; else None."""
     head["bytes"] -= len(raw)
     try:
         return check_decisions.data(raw, common)
@@ -389,22 +410,41 @@ def _bound(head: dict, raw, common: dict = None) -> dict:
 
 def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
     """Each mutant entry of a changed target, as the runner reads its file, from the bytes already read; spanning its
-    own lines where its description is written out, else its list's. A file the runner refuses names none."""
-    entries = []
-    common = _bound(head, data[FOLDER_OF_MUTANTS + "/common.py"]) if FOLDER_OF_MUTANTS + "/common.py" in data else {}
-    if common is None:     # as the runner, which runs none while common.py is unread
+    own lines where its description is written out, else its list's. None while any file of mutants is refused."""
+    common, bound = FOLDER_OF_MUTANTS + "/common.py", {}
+    listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"), True)}
+    if any(link for rel, link in listed.items() if _data(rel)):
+        return []     # a link to a file: the runner runs none
+    files = sorted((rel for rel in listed if _data(rel)), key=lambda rel: (rel != common, rel))     # common first
+    if any((_size(head, rel) if data.get(rel) is None else len(data[rel])) > check_decisions.DATA_BYTES for rel in files):
+        return []     # the runner refuses it, whatever reach read, and runs none
+    names = {}
+    for rel in files:
+        raw = data.get(rel)
+        if raw is None or parsed[rel][1] is None or len(raw) > head["bytes"]:
+            head["unnamed"] = True     # reach's own bound: past FILES, the tokens or bytes left, too deep or long
+            names = None if rel == common else names
+            continue
+        readable = parsed[rel][0] is not None or rel == common
+        if readable and names is None:
+            continue     # common.py unbound: the rest is read only for what the runner refuses without it
+        bound[rel] = _bound(head, raw, None if rel == common else names) if readable else None
+        if bound[rel] is None or rel != common and not check_decisions._a_file_of_mutants(bound[rel]):
+            head["unnamed"] = False
+            return []     # as the runner, which runs none while any file of mutants is unread (tools/mutants.py)
+        names = bound[rel] if rel == common else names
+    if head.get("unnamed"):
         return []
-    for rel in sorted(data):
-        tree = parsed[rel][0]
-        bound = _bound(head, data[rel], common) if tree is not None and not rel.endswith("/common.py") else None
-        if bound is None or not check_decisions._a_file_of_mutants(bound) \
-                or not any(mutant[1] in paths for mutant in bound["MUTANTS"]):     # each a tuple of five, as it holds
+    entries = []
+    for rel in sorted(bound):
+        mutants, tree = bound[rel].get("MUTANTS", ()), parsed[rel][0]     # each a tuple of five, as it holds
+        if rel == common or not any(mutant[1] in paths for mutant in mutants):
             continue
         written = {node.elts[0].value: node for node in ast.walk(tree) if isinstance(node, ast.Tuple) and node.elts
                    and isinstance(node.elts[0], ast.Constant) and isinstance(node.elts[0].value, str)}
         whole = next((node for node in tree.body if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "MUTANTS" for target in node.targets)), tree.body[-1])
-        named = dict.fromkeys((written.get(mutant[0], whole), mutant[1]) for mutant in bound["MUTANTS"] if mutant[1] in paths)
+        named = dict.fromkeys((written.get(mutant[0], whole), mutant[1]) for mutant in mutants if mutant[1] in paths)
         entries += [_entry(rel, node, "mutant", matched) for node, matched in named]     # each span and path once
     return entries
 
@@ -441,7 +481,7 @@ def _sums(lines: list) -> list:
 
 def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
     """(the entries kept, in the fixed order, the most that fit `room`; the files of those dropped, each with kind,
-    span and count, GROUPS of a kind, then the rest counted). `head` is the unpacked head's folder."""
+    span and count, named as fit, the rest counted, within the room too). `head` is the unpacked head's folder."""
     changed = touched(diff)
     if not changed:
         return [], []
@@ -458,9 +498,10 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
         os.close(read["root"])
     kept, groups, sums, left = [], {}, {}, room
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
-    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"])):
+    found.sort(key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"]))
+    for at, entry in enumerate(found):
         lines = parsed[entry["path"]][1]
-        entry["cost"] = task.carried(pointer(entry))
+        entry["cost"], entry["at"] = task.carried(pointer(entry)), at
         if bodies:     # the cost of its numbered lines, from each file's sums, so that no body is made to be measured
             counted = sums[entry["path"]] = sums.get(entry["path"]) or _sums(lines)
             entry["cost"] += counted[entry["end"]] - counted[entry["start"] - 1]
@@ -470,14 +511,29 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
             left -= entry["cost"]
             continue
         _group(groups, entry)
-    kept = [{key: value for key, value in entry.items() if key != "cost"} for entry in kept]
-    return kept, _dropped(groups, GROUPS) + [{"stopped": MATCHES}] * index.stopped
+    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
+    while True:     # a kept entry is given up, the last first, only where the counts of those dropped do not fit
+        told = sum(task.carried(named(group)) for group in _dropped(groups, 0) + stopped)
+        if told <= left or not kept:
+            break
+        while kept and left < told:
+            left += kept[-1]["cost"]
+            _group(groups, kept.pop())
+    if told > left:     # none told
+        return [], []
+    costs = {(group["kind"], group["path"]): task.carried(named(group)) for group in _dropped(groups, len(groups))}
+    for most in range(GROUPS, -1, -1):     # then as many files of each kind named as fit, else each kind counted
+        dropped = _dropped(groups, most) + stopped
+        told = sum(costs.get((group.get("kind"), group.get("path"))) or task.carried(named(group)) for group in dropped)
+        if told <= left:
+            return [{key: value for key, value in entry.items() if key not in ("cost", "at")} for entry in kept], dropped
 
 
 def _group(groups: dict, entry: dict) -> None:
     group = groups.setdefault((entry["kind"], entry["path"]), dict(entry, count=0))
-    # the least start: the edited classes lead, out of line order
+    # the least start: the edited classes lead, out of line order; a kept entry given up comes back to its place
     group["start"], group["end"] = min(group["start"], entry["start"]), max(group["end"], entry["end"])
+    group["at"] = min(group["at"], entry["at"])
     group["count"] += 1
 
 
@@ -486,13 +542,15 @@ def _dropped(groups: dict, most: int) -> list:
     dropped = []
     for kind in KINDS:
         files = [{key: group[key] for key in ("kind", "path", "start", "end", "count")}
-                 for (of, _), group in groups.items() if of == kind]
+                 for (of, _), group in sorted(groups.items(), key=lambda item: item[1]["at"]) if of == kind]
         dropped += files[:most] + [{"kind": kind, "more": sum(g["count"] for g in files[most:]),
                                     "files": len(files) - most}] * (len(files) > most)
     return dropped
 
 
 def named(group: dict) -> str:
+    if "unnamed" in group:
+        return "%s not named: head bounds\n" % group["unnamed"]
     if "stopped" in group:
         return "stopped naming changed paths by strings after %d steps\n" % group["stopped"]
     if "more" in group:
