@@ -759,4 +759,6 @@ MUTANTS = [
      'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room, code)', ADVISE_TWICE),
     ("the notices are counted as characters in the second pass", 'harness/advise.py',
      'third(folder, diff, room - len(notices.encode("utf-8")), code)', 'third(folder, diff, room - len(notices), code)', ADVISE_TWICE),
+    ("a selector that tells nothing is sent as nothing reached", 'harness/advise.py',
+     '    if not part:\n        return prompt\n', '', ADVISE_REACH_OUT),
 ]

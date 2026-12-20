@@ -409,6 +409,8 @@ class Advise(unittest.TestCase):
         unshown = mock.patch.object(advise.reach, "shown", side_effect=KeyError)     # a fault past the selector's
         for caps, patch, made, said in (
                 ({"astra": least, "kimi": least}, contextlib.nullcontext(), {}, "bytes=0 kept=0 dropped=0 left_out=no_room"),
+                # Room for no notice: the selector tells nothing, and the reader is not told that nothing is reached.
+                ({"astra": least + 20, "kimi": least + 20}, contextlib.nullcontext(), {}, "bytes=0 kept=0 dropped=0 left_out=no_room"),
                 ({}, contextlib.nullcontext(), {"head": None}, "bytes=0 kept=0 dropped=0 left_out=no_head"),
                 ({}, broken, {}, "bytes=0 kept=0 dropped=0 left_out=fault"),
                 ({}, unshown, {}, "bytes=0 kept=0 dropped=0 left_out=fault"),
@@ -417,6 +419,10 @@ class Advise(unittest.TestCase):
                 codes_, data, log = reach_read(reaching(**caps), **made)
             # Each reader is still asked, with the two parts it would be asked with the flag off.
             self.assertEqual((codes_, data, log), (BOTH, whole, ["harness.advise: reach " + said]), said)
+        # No room asks no selector, the two parts counted in bytes.
+        with mock.patch.object(advise.reach, "select", wraps=advise.reach.select) as select:
+            reach_read(reaching(astra=least, kimi=least))
+        self.assertEqual(select.call_count, 0)
 
     def test_where_the_notices_overflow_the_room_the_selector_is_asked_once_more_less_their_bytes(self):
         code = bytes(16).hex()

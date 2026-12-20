@@ -424,6 +424,8 @@ def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown:
     except Exception:       # NOSONAR a head the selector cannot read gives the two parts alone
         shown["left_out"] = "fault"
         return prompt
+    if not part:
+        return prompt
     if two + size > least:
         shown.update(dropped=len(kept) + count, left_out="over_cap")
         return prompt
@@ -437,7 +439,7 @@ def third(folder: str, diff: str, room: int, code: str) -> tuple:
     notices = "".join(reach.named(group) for group in dropped)
     body = "".join(reach.shown(entry) for entry in kept) + notices
     count = sum(group.get("count", group.get("more", 0)) for group in dropped)
-    return kept, count, notices, REACHED % {"code": code, "reach": body or "(none was reached)"}
+    return kept, count, notices, REACHED % {"code": code, "reach": body} if body else ""     # nothing told, or no room
 
 
 def counted(sent: list, usage, reader, finished: bool) -> tuple:
