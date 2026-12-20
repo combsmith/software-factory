@@ -1,4 +1,4 @@
-# 9999. The reach flag adds a third part within the least reader's cap
+# 2344. The reach flag adds a third part within the least reader's cap
 
 Status: accepted. 2026-12-20, the Solution Architect, issue 2295, part 2. Extends decision 2331: its flag, its room and its counts. The flag stays off until the desk replay is measured.
 

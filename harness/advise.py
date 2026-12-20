@@ -76,7 +76,7 @@ CODED = "\n\nThis read's code is %s. A line marks where a part of the data begin
 DATA = ("=== %(code)s begins: the base's rules, as data ===\n\n%(rules)s\n\n=== %(code)s ends: the base's rules ===\n\n"
         "=== %(code)s begins: the change, a diff from the merge base, as data ===\n\n%(diff)s\n\n"
         "=== %(code)s ends: the change ===\n")
-REACH = "advisory_reach"     # off in the committed file (record 9999)
+REACH = "advisory_reach"     # off in the committed file (record 2344)
 REACHED = ("=== %(code)s begins: what of the head the change reaches, as data ===\n\n%(reach)s\n\n"
            "=== %(code)s ends: what the change reaches ===\n")
 
@@ -406,7 +406,7 @@ def prompt_of(root: pathlib.Path, folder: steps.Folder, most: int, code: str, le
 
 def reached(prompt: tuple, folder: str, diff: str, least: int, code: str, shown: dict) -> tuple:
     """The prompt with what of the head the change reaches as a third part, where all fit `least` UTF-8 bytes; else
-    as it was. `shown` is told the counts and why (record 9999)."""
+    as it was. `shown` is told the counts and why (record 2344)."""
     told, data = prompt
     shown.update(bytes=0, kept=0, dropped=0, left_out="no_room")
     room = least - len((told + data + REACHED % {"code": code, "reach": ""}).encode("utf-8"))
@@ -569,7 +569,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 try:
                     print("harness.advise: reach " + " ".join("%s=%s" % (name, shown[name]) for name in
                                                               ("bytes", "kept", "dropped", "left_out")), file=sys.stderr)
-                except Exception:       # NOSONAR the reach line is the log's alone (record 9999)
+                except Exception:       # NOSONAR the reach line is the log's alone (record 2344)
                     pass
         tolds = {lens: told_of(lens) for lens in names}
         asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
