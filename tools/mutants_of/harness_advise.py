@@ -727,6 +727,8 @@ MUTANTS = [
      'if noted and noted[0] is not None:', 'if False:', ADVISE_USAGE),
     ("the step logs a usage line for a read that did not end", 'harness/advise.py',
      'if noted and noted[0] is not None:', 'if noted:', ADVISE_USAGE),
+    ("the usage line is built after the Result is read", 'harness/advise.py',
+     '    if noted is not None:       # before the Result', '    if noted is not None and advice.read(told, answer, asks, 0, shared.SCHEMAS):  #', ADVISE_USAGE),
     ("a fault in the usage line fails the read", 'harness/advise.py',
      '        except Exception:       # NOSONAR the log line never changes the Result (record 2320)\n            noted.append(None)',
      '        except ZeroDivisionError:\n            noted.append(None)', ADVISE_USAGE),

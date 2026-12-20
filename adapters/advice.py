@@ -62,9 +62,11 @@ SUMMED = re.compile(re.escape(SUMMARY).replace("%d", "([0-9]{1,3})"))
 # The reasons a chat completion's one choice may say it ended for: any other has not ended.
 ENDINGS = ("stop", "length", "content_filter", "tool_calls", "function_call")
 LARGEST = 4 * 1024 * 1024   # the bytes of a Result's file `apply` reads: one larger is not taken
-# A usage field's name the advise step's log may show: no dot, slash, `@`, `%`, capital or line's end (decision 0035).
-NAMED = re.compile(r"[a-z][a-z_]{0,39}")
-OTHERS = 8              # the other fields of one usage object the log names; the rest are counted
+# The other usage fields the log names, in this order; any other is counted, so no outside name reaches it (issue
+# 2333). Google's, then DeepSeek's; a details object's are OpenAI's, as tools/check_trials.py's KEY_COUNTS.
+KNOWN = ("thoughts_token_count", "cached_content_token_count", "tool_use_prompt_token_count",
+         "prompt_cache_hit_tokens", "prompt_cache_miss_tokens")
+KNOWN_DETAILS = ("audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens", "image_tokens")
 
 
 def _count(value):
@@ -82,19 +84,26 @@ def _detail(usage: dict, name: str, key: str):
     return details.get(key) if isinstance(details, dict) else None
 
 
+def _rule(usage: dict, names: tuple, silent: bool) -> tuple:
+    """`(code, asked, answered)`: the first rule that fired, or `missing` or `counted`, and `_counts`' counts."""
+    asked, answered = _count(usage.get(names[0])), _count(usage.get(names[1]))
+    total = usage.get("total_tokens")
+    for code, fired in (("prompt_none", asked == 0), ("answer_none", answered == 0 and not silent),
+                        ("cached_above", _over(_detail(usage, names[0], "cached_tokens"), asked)),
+                        ("total_above", asked is not None and answered is not None and _over(total, asked + answered)),
+                        ("reasoning_above", _over(_detail(usage, names[1], "reasoning_tokens"), answered))):
+        if fired:
+            return code, None, None
+    return "missing" if asked is None or answered is None else "counted", asked, answered
+
+
 def _counts(usage: dict, names: tuple, silent: bool) -> tuple:
     """`(asked, answered)`, the tokens of a read that ended, each a whole count or None. A count that contradicts
     itself is not known, neither of its two, so that the cost is not and is never lower than what was billed: a prompt
     of no tokens, an answer of no tokens from any read but one a content filter ended with no words, a total above the
     two, cached input above the input or reasoning above the output it is part of, each told with the other count or
     without it. A total below the two is priced at their sum, the higher figure, which errs toward the ceiling."""
-    asked, answered = _count(usage.get(names[0])), _count(usage.get(names[1]))
-    total = usage.get("total_tokens")
-    if asked == 0 or (answered == 0 and not silent) or _over(_detail(usage, names[0], "cached_tokens"), asked) \
-            or (asked is not None and answered is not None and _over(total, asked + answered)) \
-            or _over(_detail(usage, names[1], "reasoning_tokens"), answered):
-        return None, None
-    return asked, answered
+    return _rule(usage, names, silent)[1:]
 
 
 def _coded(holder: dict, name: str):
@@ -102,11 +111,10 @@ def _coded(holder: dict, name: str):
     return "absent" if name not in holder else "not_count" if count is None else count
 
 
-def _others(holder: dict, prefix: str, known: tuple, taken: tuple, starts: tuple = ()) -> list:
-    # A name the line already writes, `taken` or one under a details prefix in `starts`, is counted, never shown.
-    named = sorted(name for name in holder if type(name) is str and name not in known
-                   and name not in taken and not name.startswith(starts) and NAMED.fullmatch(name))[:OTHERS]
-    unnamed = sum(1 for name in holder if name not in known) - len(named)
+def _others(holder: dict, prefix: str, written: tuple, known: tuple) -> list:
+    # Each `known` name given, in order, then a count of the others the line does not write.
+    named = [name for name in known if name in holder]
+    unnamed = sum(1 for name in holder if name not in written) - len(named)
     return ["%s%s=%s" % (prefix, name, _coded(holder, name)) for name in named] + ["%sunnamed=%d" % (prefix, unnamed)]
 
 
@@ -121,22 +129,19 @@ def usage_line(told: dict, answer) -> str | None:
     first, second = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
     details = [usage.get(name + "_details") for name in (first, second)]
     details = [held if isinstance(held, dict) else {} for held in details]
-    asked, answered, total = _count(usage.get(first)), _count(usage.get(second)), usage.get("total_tokens")
-    nulled = "prompt_none" if asked == 0 else "answer_none" if answered == 0 and not _silent(body, told["api"]) \
-        else "cached_above" if _over(details[0].get("cached_tokens"), asked) \
-        else "total_above" if asked is not None and answered is not None and _over(total, asked + answered) \
-        else "reasoning_above" if _over(details[1].get("reasoning_tokens"), answered) \
-        else "missing" if asked is None or answered is None else "counted"
-    words = ["nulled=" + nulled] + ["%s=%s" % (name, _coded(usage, name)) for name in (first, second, "total_tokens")]
+    words = ["nulled=" + _rule(usage, (first, second), _silent(body, told["api"]))[0]]
+    words += ["%s=%s" % (name, _coded(usage, name)) for name in (first, second, "total_tokens")]
     words += ["cached_tokens=%s" % _coded(details[0], "cached_tokens"),
               "reasoning_tokens=%s" % _coded(details[1], "reasoning_tokens")]
-    known = (first, second, "total_tokens") + tuple(name + "_details" for name in (first, second)
-                                                     if isinstance(usage.get(name + "_details"), dict))
-    words += _others(usage, "", known, ("nulled", "unnamed", "cached_tokens", "reasoning_tokens"),
-                     (first + "_details_", second + "_details_"))
+    written = (first, second, "total_tokens") + tuple(name + "_details" for name in (first, second)
+                                                       if isinstance(usage.get(name + "_details"), dict))
+    # A detail given flat, not in its object, is counted apart, never shown (issue 2333).
+    flat = [name for name in usage if type(name) is str and name.startswith((first + "_details_", second + "_details_"))]
+    others = _others(usage, "", written + tuple(flat), KNOWN)
+    words += others[:-1] + ["flat=%d" % len(flat)] + others[-1:]
     for name, held, kept in ((first, details[0], "cached_tokens"), (second, details[1], "reasoning_tokens")):
         if isinstance(usage.get(name + "_details"), dict):
-            words += _others(held, name + "_details_", (kept,), ("unnamed",))
+            words += _others(held, name + "_details_", (kept,), KNOWN_DETAILS)
     return " ".join(words)
 
 
