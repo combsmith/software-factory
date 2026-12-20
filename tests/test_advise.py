@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -229,6 +230,11 @@ def codes(results: dict) -> dict:
 def spent(cost) -> tuple:
     cost = getattr(cost, "cost", cost)      # the stand-in's, or the document
     return cost["asks"], cost["cost_usd"]
+
+
+def undeleted(log: str) -> list:
+    """The log but its usage lines, which must each be one: no other line is let through unchecked."""
+    return [line for line in log.splitlines() if not re.fullmatch(r"harness\.advise: [a-z]+ usage( [a-z_]+=[a-z0-9_]+)+", line)]
 
 
 DOWN = {"status": 500, "headers": {"retry-after": "20"}, "body": {"error": {"code": "server_error"}}}
@@ -947,6 +953,22 @@ class Advise(unittest.TestCase):
             _, azure_, _ = advised([response(state, ""), completion()])
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create", "chat"], state)
 
+    def test_each_read_that_ended_logs_its_usage_line_and_a_read_that_did_not_logs_none(self):
+        line = "nulled=counted %s=1000 %s=500 total_tokens=absent cached_tokens=absent reasoning_tokens=absent unnamed=0"
+        with mock.patch("sys.stderr", io.StringIO()) as said_:
+            results, _, _ = advised([response(), completion()])
+        self.assertEqual((codes(results), sorted(said_.getvalue().splitlines())), (BOTH, [
+            "harness.advise: astra usage " + line % ("input_tokens", "output_tokens"),
+            "harness.advise: kimi usage " + line % ("prompt_tokens", "completion_tokens")]))
+        with mock.patch("sys.stderr", io.StringIO()) as said_:
+            results, _, _ = advised([dict(DOWN, status=400), completion()])
+        self.assertEqual([line.split()[1] for line in said_.getvalue().splitlines() if " usage " in line], ["kimi"])
+        # A fault in the line is the log's alone: the Results stand, and no line is written.
+        with mock.patch("sys.stderr", io.StringIO()) as said_, \
+                mock.patch.object(advise.advice, "usage_line", side_effect=RuntimeError("no")):
+            results, _, _ = advised([response(), completion()])
+        self.assertEqual((codes(results), [line for line in said_.getvalue().splitlines() if " usage " in line]), (BOTH, []))
+
     def test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted(self):  # 1051
         # Whatever its end, a response created is deleted once, by its own id, after all else sent for it, on its own
         # Live that waits DELETE_WAIT, past the turn if need be; a cancelled one is never read again.
@@ -1001,7 +1023,7 @@ class Advise(unittest.TestCase):
             with mock.patch("sys.stderr", io.StringIO()) as said_:
                 results, azure_, _ = advised([response(ident="resp_9"), completion()], deletes=[answer])
             self.assertEqual((results["astra"]["usage"]["undeleted"], len(azure_.removed)), (1, 1), answer)
-            self.assertEqual(said_.getvalue(), "harness.advise: astra undeleted 1\n", answer)
+            self.assertEqual(undeleted(said_.getvalue()), ["harness.advise: astra undeleted 1"], answer)
             for field in ("status", "reason", "findings"):
                 self.assertEqual(results["astra"][field], held["astra"][field], answer)
             self.assertEqual(dict(results["astra"]["usage"], undeleted=0), held["astra"]["usage"], answer)
@@ -1009,8 +1031,8 @@ class Advise(unittest.TestCase):
         # A create never answered has no id to delete: it is counted, never sent a delete.
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, azure_, _ = advised([azure.Unanswered("down"), completion()])
-        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], said_.getvalue()),
-                         ([], 1, "harness.advise: astra undeleted 1\n"))
+        self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], undeleted(said_.getvalue())),
+                         ([], 1, ["harness.advise: astra undeleted 1"]))
         # A rate limit's refusal clears its own create alone, never the one sent after it.
         results, _, _ = advised([LIMITED, response(ident="resp_9"), completion()], deletes=[DOWN])
         self.assertEqual((codes(results)["astra"][3], results["astra"]["usage"]["undeleted"]), (2, 1))

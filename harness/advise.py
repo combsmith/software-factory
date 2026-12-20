@@ -267,9 +267,9 @@ def calls(result, sent: list) -> bool:
 
 
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
-        sleep, ended: list) -> dict:
+        sleep, ended: list, noted: list | None = None) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
-    the caller that must count them."""
+    the caller that must count them; `noted`, the usage line of an answer that ended, for the log alone."""
     began = clock()
     why = refusal(reader, prompt, barred, key)
     if why is not None:
@@ -322,8 +322,13 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
         except Exception:       # NOSONAR a delete not confirmed is counted in the Result, never its status
             pass
     answer, asks = asked(marked, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
-    return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
-                       undeleted_of(sent))
+    result = advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS, undeleted_of(sent))
+    if noted is not None:
+        try:
+            noted.append(advice.usage_line(told, answer))
+        except Exception:       # NOSONAR the log line never changes the Result (record 2320)
+            noted.append(None)
+    return result
 
 
 def together(lanes: list, seconds=None) -> bool:
@@ -566,7 +571,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             return calls(*answered.get(first, (None, [])))
 
         def read(lens: str, later: list) -> None:
-            sent, ended, told, began = [], [], tolds[lens], clock()
+            sent, ended, noted, told, began = [], [], [], tolds[lens], clock()
             if told is None:
                 return
             spent = [sent, None, readers[lens]]
@@ -583,7 +588,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     result = advice.unasked(told, "timed_out", 0, lasted(began, clock), shared.SCHEMAS)
                 else:
                     result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
-                                 reached, clock, sleep, ended)
+                                 reached, clock, sleep, ended, noted)
             except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
@@ -600,6 +605,9 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 try:
                     if result["usage"]["undeleted"]:
                         print("harness.advise: %s undeleted %d" % (lens, result["usage"]["undeleted"]), file=sys.stderr)
+                    # What the answer said of its tokens, in counts and codes alone: never its text (record 2320).
+                    if noted and noted[0] is not None:
+                        print("harness.advise: %s usage %s" % (lens, noted[0]), file=sys.stderr)
                 except Exception:       # NOSONAR a stderr that cannot be written loses no Result
                     pass
                 # `apply` takes none larger, so none is written: the artifact holds bounded files alone.

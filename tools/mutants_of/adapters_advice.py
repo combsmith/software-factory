@@ -6,6 +6,7 @@ ADVICE_READ = ("tests.test_advisory.Parser.test_an_answer_is_a_read_only_when_it
 ADVICE_AGREE = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 ADVICE_COST = ("tests.test_advisory.Parser.test_a_result_says_what_the_read_cost_and_a_read_never_asked_says_why",)
 ADVICE_HELD = ("tests.test_advisory.Held.test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run",)
+ADVICE_USAGE = ("tests.test_advisory.Parser.test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone",)
 ADVICE_TRIAL = ("tests.test_advisory.Parser.test_what_azure_answered_in_its_trial_is_read_as_the_trial_recorded",)
 
 TARGETS = ("adapters/advice.py",)
@@ -547,4 +548,17 @@ MUTANTS = [
     ("an answer of any status has ended", ADVICE,
      '    known = isinstance(body, dict) and answer.get("status") == 200\n', '    known = isinstance(body, dict)\n',
      ('tests.test_advise.Advise.test_a_reader_that_gives_no_cost_counts_its_own_worst_case',)),
+    # Issue 2302: the advise step's usage line holds counts, codes and plain names alone, and the rule `_counts` used.
+    ("a usage field's name of any characters is shown", ADVICE,
+     ' and NAMED.fullmatch(name))', ')', ADVICE_USAGE),
+    ("a usage field's name is told by its start alone", ADVICE,
+     'NAMED.fullmatch(name)', 'NAMED.match(name)', ADVICE_USAGE),
+    ("a usage value of any kind is shown", ADVICE,
+     'else "not_count" if count is None else count', 'else holder[name]', ADVICE_USAGE),
+    ("the usage line calls a read with no output count counted", ADVICE,
+     'else "missing" if asked is None or answered is None else', 'else "missing" if asked is None else', ADVICE_USAGE),
+    ("the usage line names every other field", ADVICE,
+     'OTHERS = 8 ', 'OTHERS = 80 ', ADVICE_USAGE),
+    ("a usage field named as one of the line's own words is shown", ADVICE,
+     ' and name not in taken and not name.startswith(starts) and', ' and', ADVICE_USAGE),
 ]
