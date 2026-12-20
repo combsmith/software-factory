@@ -6,6 +6,7 @@ AZURE_KEY = ("tests.test_advisory.Transport.test_the_azure_transport_takes_its_k
 AZURE_BOUND = ("tests.test_advisory.Transport.test_the_azure_transport_bounds_every_answer_in_size_and_time",)
 AZURE_FRAMED = ("tests.test_advisory.Transport.test_the_azure_transport_reads_only_an_answer_framed_as_azure_frames_one",)
 AZURE = "adapters/azure.py"
+AZURE_UNREACHED = ("tests.test_advisory.Transport.test_only_a_request_none_of_whose_bytes_was_written_is_unreached",)
 AZURE_TRICKLE = ("tests.test_advisory.Transport.test_an_azure_answer_that_trickles_ends_at_its_whole_deadline",)
 AZURE_BEDROCK = ("tests.test_advisory.Transport.test_a_bedrock_host_is_asked_a_chat_alone_under_a_bearer_key",)
 AZURE_GOOGLE = ("tests.test_advisory.Transport.test_a_google_host_is_asked_a_chat_alone_at_its_own_path_under_a_bearer_key",)
@@ -389,4 +390,12 @@ MUTANTS = [
      '        if self._shut and self._readers <= 0:\n', '        if self._shut:\n', AZURE_TRICKLE),
     ("an Azure answer's reader leaves its connection open", AZURE,
      '            self._timed.close(reader=1)\n', '            pass\n', AZURE_TRICKLE),
+    # Record 2304: only a request none of whose bytes was written is Unreached, through the transport's own raise.
+    ("a connection that fails is not Unreached", AZURE,
+     '            raise Unreached("the reader\'s host could not be reached") from None\n', '            raise\n',
+     AZURE_UNREACHED),
+    ("a refusal loses Unreached through the transport's raise", AZURE,
+     '            kind = type(err)\n', '', AZURE_UNREACHED),
+    ("a request written and not answered is Unreached", AZURE,
+     '        kind = Unanswered       #', '        kind = Unreached       #', AZURE_UNREACHED),
 ]

@@ -34,7 +34,29 @@ FOUND = {"severity": "major", "category": "functional", "criterion": "PR-3", "fi
 
 
 def config() -> dict:
-    return json.loads((ROOT / "config" / "harness.json").read_text())
+    """The live configuration with Kimi moved to Astra's Azure host, as these tests expect (the live file asks Bedrock,
+    issue 2285), under a deployment apart from its model's name, so a test tells which it is asked by."""
+    harness = json.loads((ROOT / "config" / "harness.json").read_text())
+    harness["readers"]["kimi"].update(host=harness["readers"]["astra"]["host"], deployment="kimi-deployment")
+    return harness
+
+
+WRITTEN_FOR = ("astra", "kimi")     # the readers these tests answer for, whatever else the configuration adds
+
+
+def setUpModule() -> None:
+    """RELEASE: a Release whose readers are WRITTEN_FOR's, asked where a test calls the step itself."""
+    global RELEASE
+    where = tempfile.mkdtemp()
+    unittest.addModuleCleanup(shutil.rmtree, where)
+    RELEASE = release_of(pathlib.Path(where), lambda changed: None)
+
+
+def written_for(changed: dict) -> dict:
+    """`changed` with only the readers of WRITTEN_FOR, so that a reader added to the configuration asks no test here."""
+    changed["readers"] = {lens: changed["readers"][lens] for lens in WRITTEN_FOR}
+    changed["advisory"] = [lens for lens in changed["advisory"] if lens in WRITTEN_FOR or lens not in config()["readers"]]
+    return changed
 
 
 def said(*findings) -> str:
@@ -57,6 +79,9 @@ def completion(text: str = None) -> dict:
 
 FIRST = {"GITHUB_RUN_ATTEMPT": "1"}
 KEYED = dict(FIRST, ADVISORY_AZURE_KEY="k" * 32)
+# The Bedrock key beside the Azure one, and one the transport would refuse unsent (a space inside).
+FAKE, SPACED = "b" * 32, "b" * 16 + " " + "b" * 15
+BEDROCKED = dict(KEYED, ADVISORY_BEDROCK_KEY=FAKE)
 LIMITED = {"status": 429, "headers": {"retry-after": "20"}, "body": {"error": {"code": "rate_limit_exceeded"}}}
 
 
@@ -136,7 +161,7 @@ def release_of(base: pathlib.Path, readers) -> pathlib.Path:
     (root / "config").mkdir(parents=True)
     (root / "roles" / "pr-review").mkdir(parents=True)
     shutil.copy(ROOT / "roles" / "pr-review" / "advisory-reader.md", root / "roles" / "pr-review")
-    changed = config()
+    changed = written_for(config())
     readers(changed)
     (root / "config" / "harness.json").write_text(json.dumps(changed))
     return root
@@ -162,7 +187,7 @@ def advised(answers, env=None, first: bool = False, readers=None, mid: bool = Fa
             attempt = {name: said for name, said in (KEYED if env is None else env).items() if name == ATTEMPT}
             unasked.job([NAME, "advice"], attempt, base=base, release=lambda: "factory/v0.3.1")
             stand_in.before = cost_in(base)
-        root = ROOT if readers is None else release_of(base, readers)
+        root = release_of(base, readers or (lambda changed: None))
         written = advise.job("task", "advice", KEYED if env is None else env, root=root, base=base, transport=stand_in,
                              clock=clock, sleep=clock.sleep, **({} if noise is None else {"noise": noise}),
                              **({} if apart is None else {"apart": apart}))
@@ -208,6 +233,17 @@ def spent(cost) -> tuple:
 
 DOWN = {"status": 500, "headers": {"retry-after": "20"}, "body": {"error": {"code": "server_error"}}}
 BOTH = {"astra": ("completed", None, 1, 1), "kimi": ("completed", None, 0, 1)}
+
+
+BEDROCK = "bedrock-runtime.us-west-2.amazonaws.com"
+
+
+def FELL(changed: dict) -> None:
+    """Kimi on Bedrock, and its fallback `kimiazure` on Azure after astra, last in `advisory` (record 2294)."""
+    readers = changed["readers"]
+    readers["kimiazure"] = dict(readers["kimi"], deployment="kimi-azure", fallback_of="kimi")
+    readers["kimi"].update(host=BEDROCK, deployment="kimi-bedrock")
+    changed["advisory"].append("kimiazure")
 
 
 class Advise(unittest.TestCase):
@@ -338,7 +374,7 @@ class Advise(unittest.TestCase):
 
     def test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling(self):
         astra, kimi = (advise.worst_of(config()["readers"][lens]) for lens in ("astra", "kimi"))
-        self.assertEqual((astra, kimi), (4.78, 1.173))      # each prompt's bound at a token a byte, and its output cap
+        self.assertEqual((astra, kimi), (4.78, 2.04))      # each prompt's bound at a token a byte, and its output cap
 
         def ceiling(figure, order=("coderabbit", "astra", "kimi")):
             def changed(harness: dict) -> None:
@@ -350,9 +386,9 @@ class Advise(unittest.TestCase):
             return changed
         refused = ("incomplete", "budget", 0, 0)
         # Both together exactly at the ceiling are asked; a millionth under it, the second is refused and never counted.
-        results, azure_, _ = advised([response(), completion()], readers=ceiling(5.953), mid=True)
+        results, azure_, _ = advised([response(), completion()], readers=ceiling(6.82), mid=True)
         self.assertEqual(codes(results), BOTH)
-        results, azure_, _ = advised([response()], readers=ceiling(5.952999), mid=True)
+        results, azure_, _ = advised([response()], readers=ceiling(6.819999), mid=True)
         self.assertEqual((codes(results)["astra"][0], codes(results)["kimi"]), ("completed", refused))
         self.assertEqual(([sent["act"] for sent in azure_.sent], [seen["asks"] for seen in azure_.seen]), (["create"], [2]))
         self.assertEqual(spent(azure_), (1, results["astra"]["usage"]["cost_usd"]))
@@ -370,7 +406,7 @@ class Advise(unittest.TestCase):
         results, _, _ = advised([response()], readers=keyless)
         self.assertEqual((codes(results)["kimi"], codes(results)["astra"][0]), (("failed", "no_key", 0, 0), "completed"))
         def first_keyless(harness: dict) -> None:
-            ceiling(1.173)(harness)
+            ceiling(2.04)(harness)
             harness["readers"]["astra"]["host"] = "bedrock-runtime.us-west-2.amazonaws.com"
         results, _, _ = advised([completion()], readers=first_keyless)
         self.assertEqual((codes(results)["astra"], codes(results)["kimi"][0]), (("failed", "no_key", 0, 0), "completed"))
@@ -554,7 +590,7 @@ class Advise(unittest.TestCase):
             folder(base)
             os.link(base / "task" / "diff", base / "elsewhere")
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual(stand_in.sent, [])
         # Nor one at the Run's name, its record or its facts: the step stops, and makes nothing before the facts.
         for name in ("run", "record.json", "facts.json"):
@@ -563,7 +599,7 @@ class Advise(unittest.TestCase):
                 folder(base, linked=(name,))
                 stand_in = Azure([response(), completion()])
                 with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in)
                 self.assertEqual(stand_in.made, [], name)
                 self.assertEqual(os.path.exists(base / "advice"), name == "facts.json", name)
         # Nor a record past its bound, though its first bytes hold the whole record; one of its bound is read.
@@ -577,9 +613,9 @@ class Advise(unittest.TestCase):
                 with mock.patch.object(advise, "JSON_MOST", len(held) + 10):
                     if past:
                         with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                            advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                            advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in)
                     else:
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                        advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
                 self.assertEqual(len(stand_in.sent), 0 if past else 2, past)
         # Nor one past 64 bytes, though it strips to a Run's name; 64 bytes are read (`folder` adds a newline).
         for run, stops in ((RUN.ljust(63), False), (RUN.ljust(64), True)):
@@ -589,9 +625,9 @@ class Advise(unittest.TestCase):
                 stand_in = Azure([response(), completion()])
                 if stops:
                     with self.assertRaisesRegex(steps.Stop, "^file_unreadable$"):
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                        advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in)
                 else:
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                    advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 self.assertEqual(len(stand_in.sent) > 0, not stops, run)
         # A diff or rules past every reader's bound is refused having read one byte past the largest, never the whole.
         real, read = advise.bytes_in, []
@@ -662,6 +698,30 @@ class Advise(unittest.TestCase):
                                      apart=one_by_one)
         self.assertEqual((codes(results)["kimi"][0], [made[:2] for made in azure_.made]),
                          ("completed", [(config()["readers"]["astra"]["host"], azure_key), (bedrock, bedrock_key)]))
+
+    def test_the_shipped_readers_fit_the_runs_ceiling_and_each_on_googles_host_is_asked_as_configured(self):
+        # The pin above leaves the shipped configuration unasked here, so it is held on its own: every reader it names
+        # fits the Run's ceiling together, and none is refused for its cost alone (decision 1881).
+        shipped = config()
+        readers = [shipped["readers"][lens] for lens in shipped["advisory"] if lens in shipped["readers"]]
+        self.assertEqual(advise.within(shipped["advisory_ceiling_usd_per_run"], readers), len(readers))
+        # A reader shipped on Google's host is asked a chat of its own pin, effort and output cap, under Google's key.
+        google = azure.family("generativelanguage.googleapis.com")
+        self.assertTrue(any(azure.family(block["host"]) == google for block in readers))
+        for lens, block in shipped["readers"].items():
+            if azure.family(block["host"]) != google:
+                continue
+
+            def alone(changed: dict, lens=lens, block=block) -> None:
+                changed["readers"], changed["advisory"] = {lens: block}, [lens]
+            answer = completion()
+            answer["body"]["model"] = block["model"]
+            results, azure_, _ = advised([answer], readers=alone, env=dict(FIRST, ADVISORY_GOOGLE_KEY="g" * 32))
+            self.assertEqual(codes(results), {lens: ("completed", None, 0, 1)}, lens)
+            (sent,), (made,) = azure_.sent, azure_.made
+            self.assertEqual((made[:2], sent["body"]["model"], sent["body"]["max_completion_tokens"]),
+                             ((block["host"], "g" * 32), block["model"], block["output_tokens"]), lens)
+            self.assertIn(sent["body"]["reasoning_effort"], (block["effort"]["critical"], block["effort"]["elsewhere"]), lens)
 
     def test_a_rate_limit_is_waited_for_once(self):
         # The wait a rate limit names, once; a second rate limit is the Result, and nothing is asked in a loop.
@@ -817,7 +877,7 @@ class Advise(unittest.TestCase):
                     raise OSError("disk full")
             stand_in, clock = Azure([response(), completion()]), Clock()
             with mock.patch.object(steps, "write", swapped):
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual([lens for lens, _ in written], ["kimi"])
             self.assertEqual(os.listdir(base / "sibling"), ["advice.astra.json"])
             self.assertEqual((base / "sibling" / "advice.astra.json").read_text(), "{}")
@@ -830,9 +890,12 @@ class Advise(unittest.TestCase):
         self.assertEqual((codes(results), len(azure_.sent)), (BOTH, 2))
 
     def test_each_readers_turn_ends_where_only_the_shares_of_the_readers_after_it_are_left(self):  # trial P-78
-        # The readers share the step's WHOLE seconds, each configured reader's share summed, asked one after another.
-        shares = {lens: reader["share"] for lens, reader in config()["readers"].items()}
-        self.assertEqual(advise.WHOLE, sum(shares.values()))
+        # Each host family's readers share the step's WHOLE seconds, their shares summed, asked one after another.
+        lanes = {}
+        for reader in config()["readers"].values():
+            lanes[azure.family(reader["host"])] = lanes.get(azure.family(reader["host"]), 0) + reader["share"]
+        self.assertEqual(lanes[azure.family(config()["readers"]["astra"]["host"])], advise.WHOLE)
+        self.assertLessEqual(max(lanes.values()), advise.WHOLE)
         self.assertEqual(advise.turn_of([{"share": 540}], 1440.0), 900.0)
         self.assertEqual(advise.turn_of([{"share": 300}, {"share": 200}], 1000.0), 500.0)
         self.assertEqual(advise.turn_of([], 1440.0), 1440.0)       # the last runs to the step's end
@@ -998,13 +1061,13 @@ class Advise(unittest.TestCase):
             # A step stopped from outside while a reader is asked has counted the ask, at a cost not known.
             folder(base)
             with self.assertRaises(KeyboardInterrupt):
-                advise.job("task", "advice", KEYED, base=base, transport=Azure([KeyboardInterrupt()]))
+                advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=Azure([KeyboardInterrupt()]))
             self.assertEqual(spent(cost_in(base)), (1, None))
             # And one stopped at a rate limit's second ask has counted both.
             shutil.rmtree(base / "advice")
             clock = Clock()
             with self.assertRaises(KeyboardInterrupt):
-                advise.job("task", "advice", KEYED, base=base, transport=Azure([LIMITED, KeyboardInterrupt()]), clock=clock,
+                advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=Azure([LIMITED, KeyboardInterrupt()]), clock=clock,
                            sleep=clock.sleep)
             self.assertEqual(spent(cost_in(base)), (2, None))
         with tempfile.TemporaryDirectory() as where:
@@ -1012,13 +1075,13 @@ class Advise(unittest.TestCase):
             # A Run whose id is none is not named: nothing is made for it.
             folder(base, run="a run")
             with self.assertRaisesRegex(steps.Stop, "^run_unnamed$"):
-                advise.job("task", "advice", FIRST, base=base)
+                advise.job("task", "advice", FIRST, base=base, root=RELEASE)
             self.assertEqual(os.listdir(base), ["task"])
             # A Run that is named and whose facts cannot be read asked nobody, and says so.
             (base / "task" / "run").write_text(RUN + "\n")
             (base / "task" / "facts.json").unlink()
             with self.assertRaises(steps.Stop):
-                advise.job("task", "advice", FIRST, base=base)
+                advise.job("task", "advice", FIRST, base=base, root=RELEASE)
             self.assertEqual((os.listdir(base / "advice"), spent(cost_in(base))), (["advice-cost.json"], (0, 0)))
             # A folder there is taken only holding the first step's file alone, saying no ask and no cost: an earlier
             # start may have asked (the Factory Builder, 2026-12-02).
@@ -1051,7 +1114,7 @@ class Advise(unittest.TestCase):
                     (base / "advice" / "advice-cost.json.new").write_text("{}")
                 try:
                     with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                        advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                        advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 finally:
                     for made in held:
                         os.close(made)
@@ -1061,16 +1124,16 @@ class Advise(unittest.TestCase):
             (base / "beyond" / "advice" / "advice-cost.json").write_text(json.dumps(zero))
             os.symlink(base / "beyond", base / "through")
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                advise.job("task", "through/advice", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                advise.job("task", "through/advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.made, (base / "elsewhere").read_text()), ([], json.dumps(zero)))
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is a new one made through a link above it
-                advise.job("task", "through/new", KEYED, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                advise.job("task", "through/new", KEYED, base=base, root=RELEASE, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
             self.assertFalse(os.path.lexists(base / "beyond" / "new"))
             # One whose file says no ask and no cost, in 4096 bytes, is taken, and the file is replaced whole: nothing is
             # left beside it.
             cost.write_text(json.dumps(zero).ljust(4096))
             stand_in, clock = Azure([response(), completion()]), Clock()
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual((cost_in(base)["asks"], sorted(os.listdir(base / "advice"))[0]), (2, "advice-cost.json"))
             self.assertEqual(len(os.listdir(base / "advice")), 5)
         # The file is replaced whole and follows no link at its name: a link put there is replaced, not written through.
@@ -1250,7 +1313,7 @@ class Advise(unittest.TestCase):
             record = {"status": "completed", "advisory_attempt": azure_.cost["attempt"], "advisory_asks": azure_.cost["asks"],
                       "advisory_cost_usd": azure_.cost["cost_usd"]}
             self.assertEqual(advisory.counted(record, worst), (attempt - 1) * worst, said)
-            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), attempt * worst)
+            self.assertEqual(advisory.counted(dict(record, advisory_asks=2, advisory_cost_usd=None), worst), worst + (attempt - 1) * worst)
         # A re-run is a re-run's though the pass told it no; and with no first step's file it still writes its nought.
         results, azure_, _ = advised([], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"), ask=False)
         self.assertEqual((codes(results), azure_.cost, azure_.sent), (rerun, dict(nought, attempt=2), []))
@@ -1270,7 +1333,7 @@ class Advise(unittest.TestCase):
                 folder(base)
                 stand_in = Azure([response(), completion()])
                 with self.assertRaisesRegex(steps.Stop, "^attempt_unreadable$"):
-                    advise.job("task", "advice", env, base=base, transport=stand_in)
+                    advise.job("task", "advice", env, base=base, root=RELEASE, transport=stand_in)
                 self.assertEqual((os.listdir(base), stand_in.made), (["task"], []), env)
 
     def test_an_ask_is_counted_as_it_is_sent_and_never_as_configured(self):
@@ -1287,7 +1350,7 @@ class Advise(unittest.TestCase):
             clock = Clock()
             stand_in = Once([response(), completion()], lambda: stand_in.seen.append(cost_in(base)))
             stand_in.seen = []
-            advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+            advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
             kimi = json.loads((base / "advice" / "advice.kimi.json").read_text())
             astra = json.loads((base / "advice" / "advice.astra.json").read_text())
             self.assertEqual([seen["asks"] for seen in stand_in.seen], [4])     # the most it set out to send
@@ -1333,7 +1396,7 @@ class Advise(unittest.TestCase):
                 folder(base)
                 planted, once = base / "advice" / ("advice.astra." + kind), []  # put there once the step took its folder
                 stand_in, clock = Azure([response(), completion()], lambda: once or once.append(planted.write_text("{}"))), Clock()
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
                 self.assertEqual(([lens for lens, _ in written], len(stand_in.sent)), (["kimi"], 2))
                 self.assertEqual(sorted(name for name in os.listdir(base / "advice") if name.startswith("advice.astra")),
                                  [planted.name])
@@ -1352,7 +1415,7 @@ class Advise(unittest.TestCase):
             folder(base)
             stand_in, clock = Azure([response(), completion()]), Clock()
             with mock.patch.object(steps, "write", full):
-                written = advise.job("task", "advice", KEYED, base=base, transport=stand_in, clock=clock, sleep=clock.sleep)
+                written = advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in, clock=clock, sleep=clock.sleep)
             self.assertEqual(([lens for lens, _ in written], cost_in(base)["asks"]), (["kimi"], 2))
             self.assertEqual([name for name in os.listdir(base / "advice") if name.startswith("advice.astra")], [])
 
@@ -1391,11 +1454,11 @@ class Advise(unittest.TestCase):
                 make()
                 for out in ("advice", "advice/"):       # a link is not taken, whether OUT ends in a slash or not
                     with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                        advise.job("task", out, FIRST, base=base)
+                        advise.job("task", out, FIRST, base=base, root=RELEASE)
                 self.assertEqual(os.listdir(base / "there"), ["advice-cost.json"])
                 (base / "advice").unlink()
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):     # nor is one made by a name not plain
-                advise.job("task", "advice/", FIRST, base=base)
+                advise.job("task", "advice/", FIRST, base=base, root=RELEASE)
             self.assertFalse(os.path.lexists(base / "advice"))
             # Nor a folder that holds anything but the first step's file, a Result or a link planted there among them,
             # nor the task's own folder; and nothing is asked.
@@ -1408,10 +1471,10 @@ class Advise(unittest.TestCase):
                 (base / "advice" / "x").rmdir()
                 plant()
                 with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                    advise.job("task", "advice", KEYED, base=base, transport=stand_in)
+                    advise.job("task", "advice", KEYED, base=base, root=RELEASE, transport=stand_in)
                 shutil.rmtree(base / "advice")
             with self.assertRaisesRegex(steps.Stop, "^out_exists$"):
-                advise.job("task", "task", KEYED, base=base, transport=stand_in)
+                advise.job("task", "task", KEYED, base=base, root=RELEASE, transport=stand_in)
             self.assertEqual(stand_in.made, [])
 
     def test_the_step_closes_on_a_lane_that_has_not_ended_and_writes_nothing_after(self):  # issue 1846
@@ -1499,6 +1562,126 @@ class Advise(unittest.TestCase):
         self.assertEqual(waits(0, None), (False, [0], 0))
         self.assertEqual(waits(0, 0, 0), (True, [0, 0], 0))
 
+    def test_a_fallback_is_asked_only_where_its_first_reader_was_not_reached_in_time(self):  # records 2294, 2304
+        env, kimi = BEDROCKED, config()["readers"]["kimi"]
+        astra, billed = config()["readers"]["astra"]["deployment"], dict(LIMITED, body={"usage": {"prompt_tokens": 9}})
+        unreached, faulted = advise.azure.Unreached("x"), dict(completion(), body={"error": LIMITED["body"]["error"]})
+
+        def by(answers: dict):
+            return lambda request: (answers[request["body"]["model"]].pop(0) if request["act"] in ("create", "chat")
+                                    else response())
+
+        def first_bedrock(answers: dict, **made) -> tuple:
+            results, stand_in, _ = advised(by(dict({astra: [response()]}, **answers)), env=made.pop("env", env),
+                                           readers=made.pop("readers", FELL),
+                                           apart=made.pop("apart", lambda lanes, _: [lane() for lane in reversed(lanes)]),
+                                           **made)
+            return codes(results), [request["body"]["model"] for request in stand_in.sent], stand_in
+        # A first not reached, or rate limited at its second ask by 429s that billed nothing, calls its fallback.
+        for first in ([unreached], [LIMITED, LIMITED], [LIMITED, unreached]):
+            found, sent, _ = first_bedrock({"kimi-bedrock": list(first), "kimi-azure": [completion()]})
+            self.assertEqual((found["kimiazure"], sent[-1]), (("completed", None, 0, 1), "kimi-azure"), first)
+        # One that may have bought anything does not: answered, a 5xx or another 4xx, a 429 that billed, a request
+        # written and not answered, or a fault in a 200's body. The fallback asks nothing.
+        for first in ([completion()], [billed], [response("incomplete", "")], [DOWN], [dict(DOWN, status=400)],
+                      [TimeoutError()], [LIMITED, billed], [LIMITED, faulted], [LIMITED, TimeoutError()]):
+            found, sent, _ = first_bedrock({"kimi-bedrock": list(first), "kimi-azure": [completion()]})
+            self.assertEqual((found["kimiazure"], "kimi-azure" in sent), (("incomplete", "not_called", 0, 0), False), first)
+        found, _, _ = first_bedrock({"kimi-bedrock": [completion()]})
+        self.assertEqual(found["kimi"], ("completed", None, 0, 1))
+        # A first out of time calls it: its turn spent before it is asked, the fallback has its own.
+        clock = Clock()
+        found, sent, _ = first_bedrock({"kimi-azure": [completion()]}, clock=clock,
+                                       noise=lambda n: setattr(clock, "now", 901.0) or b"0" * n)
+        self.assertEqual((found["kimi"][:2], found["kimiazure"], sent), (("incomplete", "timed_out"),
+                                                                          ("completed", None, 0, 1), ["kimi-azure"]))
+        # A read not reached after a create answered is no ask not reached: the response may still bill.
+        def polled(changed: dict) -> None:
+            changed["readers"]["astrab"] = dict(changed["readers"]["kimi"], host=BEDROCK, deployment="astra-bedrock",
+                                                fallback_of="astra")
+            changed["advisory"].append("astrab")
+
+        def answers(request: dict):
+            if request["act"] == "read":
+                raise unreached
+            return {"create": response("in_progress", ""), "chat": completion()}.get(request["act"], response())
+        results, stand_in, _ = advised(answers, env=env, readers=polled, apart=lambda lanes, _: [lane() for lane in lanes])
+        self.assertEqual((codes(results)["astra"][:2], codes(results)["astrab"]),
+                         (("failed", "transport"), ("incomplete", "not_called", 0, 0)))
+        # A key the transport would refuse unsent is none: no fault the fallback stands in for.
+        found, sent, _ = first_bedrock({"kimi-bedrock": [completion()], "kimi-azure": [completion()]},
+                                       env=dict(env, ADVISORY_BEDROCK_KEY=SPACED))
+        self.assertEqual((found["kimi"], found["kimiazure"], sent), (("failed", "no_key", 0, 0),
+                                                                     ("incomplete", "not_called", 0, 0), [astra]))
+        # A first with no key is not to be asked, so neither is its fallback, which reserves nothing.
+        found, sent, stand_in = first_bedrock({}, env=KEYED, mid=True)
+        self.assertEqual((found["kimi"], found["kimiazure"], sent), (("failed", "no_key", 0, 0),
+                                                                     ("incomplete", "not_called", 0, 0), [astra]))
+        self.assertEqual([seen["asks"] for seen in stand_in.seen], [2])
+        # With both to be asked, the before-file counts two asks for each of the three.
+        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, mid=True)
+        self.assertEqual(stand_in.seen[0]["asks"], 6)
+        # The first's turn leaves its fallback's share, set apart from its own: it waits no longer than the rest.
+        def smaller(changed: dict) -> None:
+            FELL(changed)
+            changed["readers"]["kimi"].update(seconds=1400)
+            changed["readers"]["kimiazure"].update(share=300)
+        _, _, stand_in = first_bedrock({"kimi-bedrock": [completion()]}, readers=smaller)
+        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK], [advise.WHOLE - 300])
+
+        # So does a turn before it in its lane: the first is never left less than its own share (record 2304).
+        def ahead(changed: dict) -> None:
+            smaller(changed)
+            changed["readers"]["ahead"] = dict(changed["readers"]["kimi"], deployment="ahead", seconds=1400)
+            changed["advisory"].insert(0, "ahead")
+            changed["advisory_ceiling_usd_per_run"] = 100
+        _, _, stand_in = first_bedrock({"ahead": [completion()], "kimi-bedrock": [completion()]}, readers=ahead,
+                                       apart=lambda lanes, _: [lane() for lane in lanes])     # Bedrock's lane first
+        self.assertEqual([made[2] for made in stand_in.made if made[0] == BEDROCK][0],
+                         advise.WHOLE - kimi["share"] - 300)
+        nothing = ["chat", advise.UNBILLED, "chat", advise.UNBILLED]
+        self.assertTrue(advise.calls({"reason": "rate_limited", "usage": {"asks": 2}}, nothing))
+        self.assertFalse(advise.calls({"reason": "rate_limited", "usage": {"asks": 1}}, nothing[:2]))
+        self.assertFalse(any(advise.calls({"reason": reason, "usage": {"asks": 2}}, nothing) for reason in (
+            None, "no_key", "budget", "rerun", "too_large", "refused", "cut_short", "unparsed", "not_the_model")))
+        self.assertTrue(advise.calls({"reason": "timed_out", "usage": {"asks": 0}}, []))
+        self.assertFalse(advise.calls({"reason": "transport", "usage": {"asks": 2}}, nothing[:3]))
+        self.assertTrue(advise.calls({"reason": "transport", "usage": {"asks": 1}}, ["create", advise.UNREACHED]))
+
+    def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
+        env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]
+        waiting, clock = threading.Event(), Clock()
+
+        class Told(threading.Event):
+            """A reader's end, telling when a fallback's turn waits on it, so no test need sleep."""
+            def wait(self, timeout=None):
+                waiting.set()
+                return super().wait(timeout)
+
+        def by(request: dict):
+            if request["act"] not in ("create", "chat"):
+                return response()
+            model = request["body"]["model"]
+            if model == "kimi-bedrock":
+                waiting.wait(5)     # the first's lane ends once the fallback's turn waits on it
+                raise advise.azure.Unreached("x")
+            return response() if model == astra else completion()
+        # Lanes at once: the fallback waits for the first's Result, then is asked.
+        class Threads:
+            Thread, Lock, Event = threading.Thread, threading.Lock, Told
+        with mock.patch.object(advise, "threading", Threads):
+            results, azure_, _ = advised(by, env=env, readers=FELL)
+        self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("failed", "transport"),
+                                                                                     ("completed", None, 0, 1)))
+        # A first with no Result by the fallback's turn's end leaves it out of time, unasked.
+
+        def late(request: dict):
+            clock.now = advise.WHOLE - 1.5      # a second and a half of the fallback's turn left
+            return response()
+        results, azure_, _ = advised(late, env=env, readers=FELL, clock=clock, apart=one_by_one)
+        self.assertEqual(codes(results)["kimiazure"][:2], ("incomplete", "timed_out"))
+        self.assertNotIn("kimi-azure", [request["body"]["model"] for request in azure_.sent])
+
     def test_a_result_larger_than_apply_takes_is_not_written(self):  # issue 1846
         # A Result of exactly LARGEST bytes is written; one a byte longer is that reader's loss alone, its ask counted.
         results, _, _ = advised([response(), completion()])
@@ -1531,7 +1714,7 @@ class Advise(unittest.TestCase):
             os.chdir(where)
             clock, stand_in = Clock(), Azure([response(), completion()])
             output = base / "output"
-            with mock.patch.object(advise, "job", lambda t, o, e: job(t, o, e, base=base, transport=stand_in,
+            with mock.patch.object(advise, "job", lambda t, o, e: job(t, o, e, base=base, root=RELEASE, transport=stand_in,
                                                                        clock=clock, sleep=clock.sleep)), \
                     mock.patch.object(sys, "stdout", io.StringIO()):
                 self.assertEqual(advise.main(["task", "advice"], dict(KEYED, GITHUB_OUTPUT=str(output))), 0)
@@ -1588,7 +1771,7 @@ class Advise(unittest.TestCase):
                 with contextlib.ExitStack() as stack:
                     if stops:
                         stack.enter_context(self.assertRaises(stops))
-                    advise.job("task", "advice", dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)), base=base,
+                    advise.job("task", "advice", dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT=str(output)), base=base, root=RELEASE,
                                transport=stand_in, clock=clock, sleep=clock.sleep)     # as in a workflow
                 worst = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": cost_in(base)["release"],
                          "asks": 4, "cost_usd": None}
@@ -1605,7 +1788,7 @@ class Advise(unittest.TestCase):
             folder(base)
             stand_in = Azure([response(), completion()])
             with self.assertRaises(OSError):
-                advise.job("task", "advice", dict(KEYED, GITHUB_OUTPUT=where), base=base, transport=stand_in,
+                advise.job("task", "advice", dict(KEYED, GITHUB_OUTPUT=where), base=base, root=RELEASE, transport=stand_in,
                            clock=Clock(), sleep=Clock().sleep)
             self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))     # nor is the file written
         for env in (dict(KEYED, GITHUB_ACTIONS="true"), dict(KEYED, GITHUB_ACTIONS="true", GITHUB_OUTPUT="")):
@@ -1613,7 +1796,7 @@ class Advise(unittest.TestCase):
                 base, stand_in = pathlib.Path(where), Azure([response(), completion()])
                 folder(base)
                 with self.assertRaises(OSError):
-                    advise.job("task", "advice", env, base=base, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
+                    advise.job("task", "advice", env, base=base, root=RELEASE, transport=stand_in, clock=Clock(), sleep=Clock().sleep)
                 self.assertEqual((stand_in.sent, os.listdir(base / "advice")), ([], []))
 
 

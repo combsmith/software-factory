@@ -87,6 +87,13 @@ class Real:
         return got
 
 
+class Refused:
+    """An opener whose host refused it: an error of urllib's, as one raised after the request was written would be."""
+
+    def open(self, fullurl, data=None, timeout=None):
+        raise azure.urllib.error.URLError(ConnectionResetError())
+
+
 class Refuses:
     """The opener of every transport a test makes and hands no stand-in: it raises, so that no test reaches the network,
     even by mistake."""
@@ -485,6 +492,23 @@ class Transport(unittest.TestCase):
             for lines, body in ((b"Content-Length: 2\r\n", b"{}"), (b"Transfer-Encoding: chunked\r\n", b"2\r\n{}\r\n0\r\n\r\n")):
                 got = live(Real(b"HTTP/1.1 %s\r\nContent-Type: application/json\r\n%s\r\n%s" % (status, lines, body)))
                 self.assertEqual(got.send(azure.read(ID))["body"], {}, lines)
+
+    def test_only_a_request_none_of_whose_bytes_was_written_is_unreached(self):  # record 2304
+        for failed in (ConnectionRefusedError("no route to %s" % HOST), azure.socket.timeout(), azure.ssl.SSLError(),
+                       azure.Unanswered("an answer not whole within the seconds its wait was given")):
+            with mock.patch.object(azure.http.client.HTTPSConnection, "connect", mock.Mock(side_effect=failed)):
+                with self.assertRaises(azure.Unreached) as refused:
+                    azure.Live(HOST, KEY, 30).send(azure.create(ASKED))
+            self.assertNotIn(HOST, str(refused.exception))
+            self.assertIsNone(refused.exception.__context__)
+        # Once connected, what fails is not: a request written may be billed, whether or not it was answered.
+        for raw in (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{}", b""):
+            with wired(Real(raw)), self.assertRaises(azure.Unanswered) as refused:
+                azure.Live(HOST, KEY, 30).send(azure.create(ASKED))
+            self.assertIs(type(refused.exception), azure.Unanswered)
+        with self.assertRaises(azure.Unanswered) as refused:
+            live(Refused()).send(azure.create(ASKED))
+        self.assertIs(type(refused.exception), azure.Unanswered)
 
     def test_the_azure_transport_reads_no_more_of_a_connection_than_an_answer_may_hold(self):
         # A chunk's size of -1, or a trailer without end, reads no more than the bound and a frame's allowance.
