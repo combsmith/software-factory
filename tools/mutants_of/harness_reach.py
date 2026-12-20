@@ -18,12 +18,13 @@ AS_RUN = ('tests.test_harness.Reach.test_a_file_of_mutants_is_read_from_its_byte
 TWICE = ('tests.test_harness.Reach.test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module',)
 RELATIVE = ('tests.test_harness.Reach.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module',)
 STAR = ('tests.test_harness.Reach.test_a_star_import_of_a_changed_module_reaches_each_class_of_the_test_module',)
+TOLD = ('tests.test_harness.Reach.test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
 MUTANTS = [
     ("a mutant entry of a changed target is not selected", REACH_PY,
-     'bound["MUTANTS"] if mutant[1] in paths)', 'bound["MUTANTS"] if False)', SELECTED),
+     'for mutant in mutants if mutant[1] in paths)', 'for mutant in mutants if False)', SELECTED),
     ("a mutant entry not written out spans no list of its own", REACH_PY,
      'written.get(mutant[0], whole)', 'written.get(mutant[0], tree.body[0])', SELECTED),
     ("a test module importing a changed module at a remove is not reached", REACH_PY,
@@ -37,8 +38,7 @@ MUTANTS = [
     ("the checks are not read", REACH_PY,
      ' + _checks(parsed, index)\n', '\n', SELECTED),
     ("the entries are named in the order they were found", REACH_PY,
-     'for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"])):',
-     'for entry in found:', SELECTED),
+     '    found.sort(key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"]))\n', '', SELECTED),
     ("an edited test class is named in its file's order, after classes a change reaches", REACH_PY,
      ' not e["edited"],', '', SELECTED),
     ("a class the head's helper named edited leads as an edited one", REACH_PY,
@@ -142,12 +142,32 @@ MUTANTS = [
     ("a file of mutants is measured once its newlines are normalised", REACH_PY,
      'if raw is None or len(raw) > min(', 'if raw is None or len(raw.replace(b"\\r\\n", b"\\n")) > min(', AS_RUN),
     ("a file the runner refuses whole names entries", REACH_PY,
-     '        if bound is None or not check_decisions._a_file_of_mutants(bound) \\\n', '        if bound is None \\\n',
-     AS_RUN),
+     'rel != common and not check_decisions._a_file_of_mutants(bound[rel])', 'False', AS_RUN),
+    ("a file of mutants refused leaves the others read", REACH_PY,
+     '            return []     # as the runner', '            bound.pop(rel)     # as the runner', AS_RUN),
+    ("a link among the files of mutants is read as no file", REACH_PY,
+     '_listed(head, FOLDER_OF_MUTANTS.split("/"), True)', '_listed(head, FOLDER_OF_MUTANTS.split("/"))', AS_RUN),
     ("a file of mutants read again as data is not charged", REACH_PY, '    head["bytes"] -= len(raw)\n', '', AS_RUN),
     ("a last part names the latest of the paths ending in it", REACH_PY,
      'self.lasts.setdefault(last, rel)', 'self.lasts[last] = rel', MATCHED),
     ("each span and path is named as often as listed", REACH_PY, 'named = dict.fromkeys(', 'named = list(', SHARED),
     ("a file of mutants is read while common.py is refused", REACH_PY,
-     '    if common is None:     # as the runner', '    if False:     # as the runner', AS_RUN),
+     'sorted(data) if names is not None else ()', 'sorted(data)', AS_RUN),
+    ("the head-bounds notice is not written", REACH_PY,
+     ' + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '', AS_RUN),
+    ("a file the runner refuses as not Python is told as a head bound", REACH_PY,
+     'None if err.msg in ("too many tokens", "too deep") else []', 'None', AS_RUN),
+    ("a link or folder named like a file of mutants is told as a head bound", REACH_PY,
+     'head["unnamed"] = not all(missing)', 'head["unnamed"] = True', AS_RUN),
+    ("a file of mutants past the file cap is not told", REACH_PY,
+     'head["unnamed"] = not all(missing)', 'head["unnamed"] = False', BOUNDS),
+    ("a file the runner refuses past DATA_BYTES is told as a head bound", REACH_PY,
+     'raw is not None and len(raw) <= check_decisions.DATA_BYTES', 'raw is not None', BOUNDS + AS_RUN),
+    ("a file unread past DATA_BYTES is told as a head bound", REACH_PY,
+     '_size(head, rel) <= check_decisions.DATA_BYTES', 'True', BOUNDS),
+    ("a drop notice is not charged to the room", REACH_PY, '        if told <= left:\n', '        if True:\n', TOLD),
+    ("counts that do not fit the room are told past it", REACH_PY,
+     '<= room else ([], [])', '<= 10 ** 9 else ([], [])', TOLD),
+    ("a kept entry given up is named after the files dropped before it", REACH_PY,
+     'sorted(groups.items(), key=lambda item: item[1]["at"])', 'groups.items()', SELECTED),
 ]
