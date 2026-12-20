@@ -29,6 +29,10 @@ SEEDED = ('tests.test_harness.Reach.test_a_match_is_the_same_whatever_the_hash_s
 LOOKED = ('tests.test_harness.Reach.test_a_mutant_is_matched_by_lookups_not_by_each_tuple_read',)
 HELD = ("tests.test_advise.Advise."
         "test_the_third_part_reads_the_head_of_the_held_task_folder_not_a_link_put_at_its_path",)
+WALKED = ('tests.test_harness.Reach.test_the_walk_opens_each_folder_once_and_stops_past_what_a_head_holds',)
+DEEP = ('tests.test_harness.Reach.test_the_reads_open_each_folder_once_and_close_it_on_a_deep_head',)
+SORTED = ('tests.test_harness.Reach.test_the_walk_keeps_the_first_files_as_their_paths_sort_and_tells_the_rest',)
+UNOPENED = ('tests.test_harness.Reach.test_a_file_or_folder_the_reads_cannot_open_is_told_and_its_folders_closed',)
 REACH_PY = 'harness/reach.py'
 
 TARGETS = (REACH_PY,)
@@ -96,8 +100,7 @@ MUTANTS = [
     ("a file that is no regular file is read", REACH_PY,
      '        if not os.path.isfile(fd):\n            return None\n', '', LINK),
     ("a name holding a NUL stops the read", REACH_PY,
-     '    except (OSError, ValueError):\n        return None\n    finally:\n        for fd in opened:',
-     '    except OSError:\n        return None\n    finally:\n        for fd in opened:', LINK),
+     '    except GONE + (ValueError,):\n        return None', '    except GONE:\n        return None', LINK),
     ("an entry over the room is kept", REACH_PY,
      '        if entry["cost"] <= left:\n', '        if True:\n', ROOM),
     ("an entry that fills the room exactly is dropped", REACH_PY,
@@ -159,7 +162,7 @@ MUTANTS = [
     ("a file of mutants refused leaves the others read", REACH_PY,
      '            return []     # as the runner', '            bound.pop(rel)     # as the runner', AS_RUN),
     ("a link among the files of mutants is read as no file", REACH_PY,
-     '_listed(head, FOLDER_OF_MUTANTS.split("/"), True)', '_listed(head, FOLDER_OF_MUTANTS.split("/"))', AS_RUN),
+     'PLAIN.fullmatch(e.name) and _a_file(e))', 'PLAIN.fullmatch(e.name) and e.is_file(follow_symlinks=False))', AS_RUN),
     ("a file of mutants read again as data is not charged", REACH_PY, '    head["bytes"] -= len(raw)\n', '', AS_RUN),
     ("a last part names the latest of the paths ending in it", REACH_PY,
      'self.lasts.setdefault(last, rel)', 'self.lasts[last] = rel', MATCHED),
@@ -171,7 +174,7 @@ MUTANTS = [
     ("a file of mutants is read while common.py is past reach's bounds", REACH_PY,
      'names = None if rel == common else names', 'names = names', BOUNDS),
     ("the head-bounds notice is not written", REACH_PY,
-     ' + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '', AS_RUN),
+     '\n        [{"unnamed": "mutants"}] * bool(read.get("unnamed"))', '\n        []', AS_RUN),
     ("a file the runner refuses as not Python is told as a head bound", REACH_PY,
      'None if err.msg in ("too many tokens", "too deep", "too long a number") else []', 'None', AS_RUN),
     ("a file of mutants with a long number is refused", REACH_PY, ', "too long a number")', ')', AS_RUN),
@@ -219,4 +222,33 @@ MUTANTS = [
      '[parts[-1] + "\\n"] * bool(parts[-1])', '[parts[-1]] * bool(parts[-1])', ENDED),
     ("the reach selector matches the modules a name binds in the order of their hashes", REACH_PY,
      'for each in sorted(m) for p in', 'for each in m for p in', SEEDED),
+    ("the reach selector opens each folder of its walk from the head's root", REACH_PY,
+     'fd = os.open(name, FOLDER, dir_fd=at)', 'fd = _open(head, folder, FOLDER) if folder else os.dup(at)',
+     WALKED),
+    ("the reach selector takes a folder it cannot open, out of descriptors, as gone", REACH_PY,
+     '    except GONE:\n        pass\n    except OSError:', '    except OSError:\n        pass\n    except GONE:', WALKED),
+    ("the reach selector opens the folders of each file it reads from the head's root", REACH_PY,
+     'while shared < min(len(stack), len(folder)) and', 'while False and', DEEP),
+    ("the reach selector leaves the folders of its reads open", REACH_PY,
+     '_shut(read)     # before', 'pass     # before', DEEP),
+    ("the reach selector takes a name that is no folder now as a folder it cannot open", REACH_PY,
+     'GONE = (FileNotFoundError, NotADirectoryError)', 'GONE = (FileNotFoundError,)', WALKED),
+    ("the reach selector tells no file or folder its reads cannot open", REACH_PY,
+     'head["walked"] = False     # out of descriptors, say: a file', 'pass     # out of descriptors, say: a file', UNOPENED),
+    ("the reach selector charges no name its walk lists", REACH_PY, 'head["members"] -= 1\n', 'head["members"] -= 0\n', WALKED),
+    ("the reach selector walks one name past the members a head holds", REACH_PY,
+     'if head["members"] < 0 or len(folder) >= PARTS:', 'if head["members"] < -1 or len(folder) >= PARTS:', WALKED),
+    ("the reach selector walks a folder deeper than a head holds", REACH_PY,
+     'if head["members"] < 0 or len(folder) >= PARTS:', 'if head["members"] < 0 or len(folder) > PARTS:', WALKED),
+    ("the reach selector walks on past its bound", REACH_PY, 'if "walked" in head:', 'if False:', WALKED),
+    ("the reach selector walks the last folder first", REACH_PY, 'in sorted(listed):', 'in sorted(listed, reverse=True):',
+     SORTED),
+    ("the reach selector walks a folder in the order of its name, not of its paths", REACH_PY,
+     '(entry.name + "/" * inner,', '(entry.name,', SORTED),
+    ("the reach selector keeps a file past FILES found", REACH_PY,
+     'len(found) >= structure.FILES:', 'len(found) > structure.FILES:', SORTED),
+    ("the reach selector tells no walk stopped at FILES found", REACH_PY,
+     'head["walked"] = False     # FILES found', 'pass     # FILES found', SORTED),
+    ("the reach selector tells no walk stopped", REACH_PY,
+     '[{"unnamed": "files"}] * (read.get("walked") is False)', '[]', WALKED),
 ]

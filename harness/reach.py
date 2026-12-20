@@ -15,6 +15,7 @@ import os
 import re
 
 from harness import structure, task
+from harness.head import MEMBERS, PARTS
 from tools import check_decisions
 
 # The kinds of entry, in the order they are named.
@@ -31,19 +32,24 @@ SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")     # tools/ve
 PLAIN = re.compile(r"[\w.-]+", re.A)
 FOLDER_OF_MUTANTS = "tools/mutants_of"
 NOT_DATA = (check_decisions.NotData, SyntaxError, ValueError, RecursionError, MemoryError)
+GONE = (FileNotFoundError, NotADirectoryError)     # a name gone since listed, or no folder: a link raced in, unfollowed
 
 
-def _open(at: int, parts: list, flags: int):
-    """An open descriptor of the name `parts` under the folder `at`, each part one name through no link, or None."""
+def _open(head: dict, parts: list, flags: int, at: int = None):
+    """An open descriptor of the name `parts` under the head's folder `at`, else its root, each part one name through
+    no link, or None; where it fails but as GONE, that is told, as a walk stopped (issue 2349)."""
     if not parts or any(part in ("", ".", "..") for part in parts):
         return None
-    opened = []
+    at, opened = head["root"] if at is None else at, []
     try:
         for part in parts[:-1]:
             at = os.open(part, FOLDER, dir_fd=at)
             opened.append(at)
         return os.open(parts[-1], flags, dir_fd=at)
-    except (OSError, ValueError):
+    except GONE + (ValueError,):
+        return None
+    except OSError:
+        head["walked"] = False     # out of descriptors, say: a file is not lost untold
         return None
     finally:
         for fd in opened:
@@ -52,7 +58,9 @@ def _open(at: int, parts: list, flags: int):
 
 def _read(head: dict, path: str, most: int):
     """The bytes of the regular file `path` of the head, or None past `most` or the bytes left, charged to the head."""
-    fd = _open(head["root"], path.split("/"), FILE)
+    parts = path.split("/")
+    at = _at(head, parts[:-1])
+    fd = None if at is None else _open(head, parts[-1:], FILE, at)
     if fd is None:
         return None
     try:
@@ -74,6 +82,34 @@ def _read(head: dict, path: str, most: int):
         os.close(fd)
 
 
+def _at(head: dict, folder: list):
+    """The head's folder `folder` opened, or None: the stack of the last one read is kept to the parts both share,
+    the rest opened one name at a time, so sorted reads open each folder once (issue 2349)."""
+    stack, shared = head.setdefault("stack", []), 0
+    while shared < min(len(stack), len(folder)) and stack[shared][0] == folder[shared]:
+        shared += 1
+    while len(stack) > shared:
+        os.close(stack.pop()[1])
+    for part in folder[shared:]:
+        fd = _open(head, [part], FOLDER, stack[-1][1] if stack else None)
+        if fd is None:
+            return None
+        stack.append((part, fd))
+    return stack[-1][1] if stack else head["root"]
+
+
+def _shut(head: dict) -> None:
+    """Close the folders the reads hold, the deepest first, each though one before it fails; the first failure is raised."""
+    stack, failed = head.get("stack", []), []
+    while stack:
+        try:
+            os.close(stack.pop()[1])
+        except OSError as error:
+            failed.append(error)
+    if failed:
+        raise failed[0]
+
+
 def _a_file(entry) -> bool:
     """Whether `entry` is a file or a link to one, as pathlib, and tools/walk.py, read it: not where its stat fails."""
     try:
@@ -82,19 +118,15 @@ def _a_file(entry) -> bool:
         return False
 
 
-def _listed(head: dict, parts: list, every: bool = False) -> list:
-    """[(name, whether a folder)] of the plain names in the head's folder `parts`, through no link; [] for none. Where
-    `every`, the regular files and links to one, as tools/walk.py lists them, each with whether a link (a stat, no
-    open)."""
-    fd = _open(head["root"], parts, FOLDER) if parts else os.dup(head["root"])
+def _listed(head: dict, parts: list) -> list:
+    """[(name, whether a link)] of the regular files, and links to one, with plain names in the head's folder `parts`,
+    reached through no link, as tools/walk.py lists them (a stat, no open); [] for none."""
+    fd = _open(head, parts, FOLDER)
     if fd is None:
         return []
     try:
         with os.scandir(fd) as entries:
-            if every:
-                return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
-            return sorted((e.name, e.is_dir(follow_symlinks=False)) for e in entries if PLAIN.fullmatch(e.name)
-                          and (e.is_dir(follow_symlinks=False) or e.is_file(follow_symlinks=False)))
+            return sorted((e.name, e.is_symlink()) for e in entries if PLAIN.fullmatch(e.name) and _a_file(e))
     except OSError:
         return []
     finally:
@@ -102,16 +134,44 @@ def _listed(head: dict, parts: list, every: bool = False) -> list:
 
 
 def _files(head: dict) -> list:
-    """The head's Python files, sorted: at most harness/structure.py's FILES."""
-    found, todo = [], [[]]
-    while todo and len(found) <= structure.FILES:
-        folder = todo.pop()
-        for name, inner in _listed(head, folder):
-            if inner:
-                todo.append(folder + [name])
-            elif name.endswith(".py"):
-                found.append("/".join(folder + [name]))
-    return sorted(found)[:structure.FILES]
+    """The head's Python files, sorted: the first structure.FILES. Each folder is opened once, from its parent, through
+    no link; each name listed is charged to head.py's MEMBERS. Past them, PARTS deep or FILES, the walk stops, told."""
+    found, head["members"] = [], MEMBERS
+    _walk(head, head["root"], ".", [], found)
+    return found
+
+
+def _walk(head: dict, at: int, name: str, folder: list, found: list) -> None:
+    """Add to `found` the Python files in and below `name` of the folder `at`, the head's `folder`, in the order their
+    paths sort, until the walk stops; a folder that fails to open but as GONE stops it."""
+    try:
+        fd = os.open(name, FOLDER, dir_fd=at)
+        try:
+            listed = []
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    head["members"] -= 1
+                    if head["members"] < 0 or len(folder) >= PARTS:     # more than a head holds, or a name it refuses
+                        head["walked"] = False
+                        return
+                    inner = entry.is_dir(follow_symlinks=False)
+                    if PLAIN.fullmatch(entry.name) and (inner or entry.is_file(follow_symlinks=False)):
+                        listed.append((entry.name + "/" * inner, entry.name, inner))     # "a-b" sorts before "a/"
+            for _, part, inner in sorted(listed):
+                if "walked" in head:
+                    break
+                if inner:
+                    _walk(head, fd, part, folder + [part], found)
+                elif part.endswith(".py") and len(found) >= structure.FILES:
+                    head["walked"] = False     # FILES found, and one more
+                elif part.endswith(".py"):
+                    found.append("/".join(folder + [part]))
+        finally:
+            os.close(fd)
+    except GONE:
+        pass
+    except OSError:     # out of descriptors, say: a subtree is not lost untold
+        head["walked"] = False
 
 
 def _lines(text: str) -> list:
@@ -395,7 +455,7 @@ def _data(rel: str) -> bool:
 
 def _size(head: dict, rel: str) -> int:
     """The size on disk of the head's file `rel`, or 0 where it opens no file."""
-    fd = _open(head["root"], rel.split("/"), FILE)
+    fd = _open(head, rel.split("/"), FILE)
     if fd is None:
         return 0
     try:
@@ -418,7 +478,7 @@ def _mutants(parsed: dict, data: dict, paths: frozenset, head: dict) -> list:
     """Each mutant entry of a changed target, as the runner reads its file, from the bytes already read; spanning its
     own lines where its description is written out, else its list's. None while any file of mutants is refused."""
     common, bound = FOLDER_OF_MUTANTS + "/common.py", {}
-    listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"), True)}
+    listed = {FOLDER_OF_MUTANTS + "/" + name: link for name, link in _listed(head, FOLDER_OF_MUTANTS.split("/"))}
     if any(link for rel, link in listed.items() if _data(rel)):
         return []     # a link to a file: the runner runs none
     files = sorted((rel for rel in listed if _data(rel)), key=lambda rel: (rel != common, rel))     # common first
@@ -527,10 +587,13 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
     index = _Paths(paths)
     read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
     try:
-        for rel in _files(read):
-            raw = _read(read, rel, structure.FILE_BYTES)
-            parsed[rel] = _parsed(read, raw)
-            data.update({rel: raw} if _data(rel) else {})
+        try:
+            for rel in _files(read):
+                raw = _read(read, rel, structure.FILE_BYTES)
+                parsed[rel] = _parsed(read, raw)
+                data.update({rel: raw} if _data(rel) else {})
+        finally:
+            _shut(read)     # before the files of mutants are opened, so one path of folders at most is open
         found = _tests(parsed, changed, index) + _mutants(parsed, data, frozenset(paths), read) + _checks(parsed, index)
     finally:
         os.close(read["root"])
@@ -549,7 +612,8 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
             left -= entry["cost"]
             continue
         _group(groups, entry)
-    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
+    stopped = [{"stopped": MATCHES}] * index.stopped + [{"unnamed": "files"}] * (read.get("walked") is False) + \
+        [{"unnamed": "mutants"}] * bool(read.get("unnamed"))
     while True:     # a kept entry is given up, the last first, only where the counts of those dropped do not fit
         told = sum(task.carried(named(group)) for group in _dropped(groups, 0) + stopped)
         if told <= left or not kept:
