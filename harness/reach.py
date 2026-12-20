@@ -288,9 +288,10 @@ def _start(node) -> int:
     return min([node.lineno] + [above.lineno for above in getattr(node, "decorator_list", ())])
 
 
-def _entry(path: str, node, kind: str, matched: str, lines: list) -> dict:
+def _entry(path: str, node, kind: str, matched: str, lines: list, edited: bool = False) -> dict:
+    """`edited` is the selector's own, never `matched`, which may name what the head chose (issue 2295)."""
     return {"path": path, "start": _start(node), "end": node.end_lineno, "kind": kind, "matched": matched,
-            "body": "".join(lines[_start(node) - 1:node.end_lineno])}
+            "edited": edited, "body": "".join(lines[_start(node) - 1:node.end_lineno])}
 
 
 def _tests(parsed: dict, changed: dict) -> list:
@@ -321,7 +322,7 @@ def _tests(parsed: dict, changed: dict) -> list:
         for node in classes:
             matched = "edited" if node.name in edits else _reaches(node, names | helpers, modules, data)
             if matched:
-                entries.append(_entry(rel, node, "test", matched, lines))
+                entries.append(_entry(rel, node, "test", matched, lines, node.name in edits))
     return entries
 
 
@@ -399,7 +400,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False) -> tuple:
         os.close(read["root"])
     kept, groups = [], {}
     # The edited test classes lead, as the reader is most likely to need them (issue 2295).
-    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), e["matched"] != "edited", e["path"], e["start"])):
+    for entry in sorted(found, key=lambda e: (KINDS.index(e["kind"]), not e["edited"], e["path"], e["start"])):
         if not bodies:
             del entry["body"]
         if task.carried(shown(entry)) <= room:
