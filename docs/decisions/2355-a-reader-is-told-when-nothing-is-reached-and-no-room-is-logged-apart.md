@@ -13,7 +13,7 @@ Where nothing in the head reaches the paths a change touches, `harness/reach.py`
 | Nothing told | `select` gives no entry and no notice only where even its notices have no room |
 | The counts | `harness/advise.py` logs `left_out=none_reached` where the notice alone is sent; else as decision 2344 |
 
-Limits: with `advisory_reach` off nothing changes, as decision 2344's flag test holds. The log cannot tell an empty diff from one whose paths nothing reaches.
+Limits: with `advisory_reach` off nothing changes, as decision 2344's flag test holds. The log cannot tell an empty diff from one whose paths nothing reaches. A file of mutants a fault leaves unread is told as files beside its mutants notice: telling more is safe.
 
 ## Why
 
@@ -33,5 +33,6 @@ The selector gave nothing in two cases: no room, and nothing reached. The step l
 | Every refusal but no Python is told | `harness/reach.py`, `tests/test_harness.py::Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room`; mutant: "only reach's old three bounds are told" |
 | A file of another encoding is told | `harness/reach.py`, `tests/test_harness.py::Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room`; mutant: "a file of another encoding is left untold" |
 | A cut is told whatever file is walked last | `harness/reach.py`, `tests/test_harness.py::Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room`; mutant: "a cut is forgotten at the next file" |
+| A file a fault leaves unread is told | `harness/reach.py`, `tests/test_harness.py::Reach.test_nothing_reached_is_told_within_the_room_and_a_select_that_tells_nothing_had_no_room`; mutant: "a file unread by a fault is left untold" |
 | Nothing reached is logged as `none_reached` | `harness/advise.py`, `tests/test_advise.py::Advise.test_where_nothing_is_reached_each_reader_is_told_so_within_the_room`; mutant: "nothing reached is logged as a part sent" |
 | A search cut short is logged as a part sent | `harness/advise.py`, `tests/test_advise.py::Advise.test_where_nothing_is_reached_each_reader_is_told_so_within_the_room`; mutant: "a search stopped is logged as nothing reached" |

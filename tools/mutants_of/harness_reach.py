@@ -276,4 +276,6 @@ MUTANTS = [
      'cut = read.pop("cut", False) and not _data(rel) or cut', 'cut = read.pop("cut", False) and not _data(rel)', NONE),
     ("a file of another encoding is left untold", REACH_PY,
      '        head["cut"] = True\n        return None, []', '        return None, []', NONE),
+    ("a file unread by a fault is left untold", REACH_PY,
+     '        head["walked"] = False     # unread, told\n', '', NONE),
 ]

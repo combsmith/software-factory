@@ -5323,6 +5323,8 @@ class Reach(unittest.TestCase):
         pathlib.Path(latin, "tests").mkdir()
         pathlib.Path(latin, "tests/test_x.py").write_bytes("# coding: latin-1\nx = '\xe9'\n".encode("latin-1"))
         self.assertEqual(reach.select(latin, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}]))
+        with unittest.mock.patch.object(reach.os, "read", side_effect=OSError):     # nor a file a fault left unread
+            self.assertEqual(reach.select(unmutated, CHANGE, 10 ** 6), ([], [{"unnamed": "files"}]))
 
     def test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named(self):
         # The files dropped were named past the room: a head's long names could carry the text past it (issue 2327).
