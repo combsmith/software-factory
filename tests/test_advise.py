@@ -960,6 +960,11 @@ class Advise(unittest.TestCase):
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, _, _ = advised([dict(DOWN, status=400), completion()])
         self.assertEqual([line.split()[1] for line in said_.getvalue().splitlines() if " usage " in line], ["kimi"])
+        # A fault in the line is the log's alone: the Results stand, and no line is written.
+        with mock.patch("sys.stderr", io.StringIO()) as said_, \
+                mock.patch.object(advise.advice, "usage_line", side_effect=RuntimeError("no")):
+            results, _, _ = advised([response(), completion()])
+        self.assertEqual((codes(results), [line for line in said_.getvalue().splitlines() if " usage " in line]), (BOTH, []))
 
     def test_each_response_stored_is_deleted_once_by_its_own_id_and_one_not_known_deleted_is_counted(self):  # 1051
         # Whatever its end, a response created is deleted once, by its own id, after all else sent for it, on its own

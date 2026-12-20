@@ -554,7 +554,7 @@ MUTANTS = [
     ("a usage field's name is told by its start alone", ADVICE,
      'NAMED.fullmatch(name)', 'NAMED.match(name)', ADVICE_USAGE),
     ("a usage value of any kind is shown", ADVICE,
-     'else _count(holder[name]) if _count(holder[name]) is not None else "not_count"', 'else holder[name]', ADVICE_USAGE),
+     'else "not_count" if count is None else count', 'else holder[name]', ADVICE_USAGE),
     ("the usage line calls a read with no output count counted", ADVICE,
      'else "missing" if asked is None or answered is None else', 'else "missing" if asked is None else', ADVICE_USAGE),
     ("the usage line names every other field", ADVICE,

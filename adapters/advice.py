@@ -98,7 +98,8 @@ def _counts(usage: dict, names: tuple, silent: bool) -> tuple:
 
 
 def _coded(holder: dict, name: str):
-    return "absent" if name not in holder else _count(holder[name]) if _count(holder[name]) is not None else "not_count"
+    count = _count(holder[name]) if name in holder else None
+    return "absent" if name not in holder else "not_count" if count is None else count
 
 
 def _others(holder: dict, prefix: str, known: tuple) -> list:

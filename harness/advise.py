@@ -267,7 +267,7 @@ def calls(result, sent: list) -> bool:
 
 
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
-        sleep, ended: list, noted: list = None) -> dict:
+        sleep, ended: list, noted: list | None = None) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
     the caller that must count them; `noted`, the usage line of an answer that ended, for the log alone."""
     began = clock()
@@ -323,7 +323,10 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
             pass
     answer, asks = asked(marked, reader, body_of(reader, told["effort"], prompt), until, clock, sleep, remove)
     if noted is not None:
-        noted.append(advice.usage_line(told, answer))
+        try:
+            noted.append(advice.usage_line(told, answer))
+        except Exception:       # NOSONAR the log line never changes the Result (record 2320)
+            noted.append(None)
     return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS,
                        undeleted_of(sent))
 
