@@ -404,7 +404,7 @@ MUTANTS = [
      '        kind, why = Unanswered, "unnamed"       #', '        kind, why = Unreached, "unnamed"       #', AZURE_UNREACHED),
     # Record 2371: an Unanswered request names why by a listed code, kept through the transport's raise.
     ("a refusal loses its why through the transport's raise", AZURE,
-     '            why = getattr(err, "why", "unnamed")\n', '            why = "unnamed"\n', AZURE_COPY),
+     '            why = getattr(err, "why", "unnamed")\n', '            why = "unnamed"\n', AZURE_WHY),
     # Issue 2372: a copied code is kept only where listed whole, and each site is driven to its code.
     ("an unlisted code is copied through the transport's raise", AZURE,
      '            why = why if type(why) is str and why in WHYS else "unnamed"', '            why = why', AZURE_COPY),

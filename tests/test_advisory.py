@@ -574,6 +574,18 @@ class Transport(unittest.TestCase):
                              (azure.http.client.RemoteDisconnected(said), "cut"), (RecursionError(said), "broken")):
             self.assertEqual(why(lambda: live(Raising(failed)).send(azure.read(ID))), want, failed)
         self.assertEqual(why(lambda: live(Refused()).send(azure.read(ID))), "cut")
+        # The transport's own refusals keep their code through its raise.
+        redirect = azure.urllib.error.HTTPError("https://x", 302, "x", {}, io.BytesIO())
+        too_large = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 9999999999\r\n\r\n{}"
+        self.assertEqual([why(lambda: live(Raising(redirect)).send(azure.read(ID))),
+                          why(lambda: live(Real(too_large)).send(azure.read(ID))),
+                          why(lambda: live(host=BEDROCK).send(azure.create(ASKED))),
+                          why(lambda: live().send({"act": "read"}))], ["redirect", "too_large", "unbuilt", "unbuilt"])
+        clock = [0]
+        sock = mock.Mock()
+        with mock.patch.object(azure, "monotonic", lambda: clock.pop() if clock else 1000), \
+                mock.patch.object(azure.http.client.HTTPSConnection, "connect", lambda c: setattr(c, "sock", sock)):
+            self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), "timeout")
 
     def test_each_refusal_names_its_kinds_code_where_it_is_raised(self):  # issue 2372
         # Each raise site is driven by an input it refuses, and its code read off what the caller is handed.

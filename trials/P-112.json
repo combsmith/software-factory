@@ -84,10 +84,10 @@
     }
   ],
   "removed": [
-    "exchanges[0].response.body.usage.input_tokens",
-    "exchanges[0].response.body.usage.output_tokens",
-    "exchanges[1].response.body.usage.input_tokens",
-    "exchanges[1].response.body.usage.output_tokens"
+    "exchanges[0].response.body.usage.input_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
+    "exchanges[0].response.body.usage.output_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
+    "exchanges[1].response.body.usage.input_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
+    "exchanges[1].response.body.usage.output_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)"
   ],
   "verdict": "fail"
 }
