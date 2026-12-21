@@ -12,7 +12,7 @@ Each `Unanswered` the second transport raises names why, one code of `WHYS` to a
 | `timeout` | A wait run out: the deadline passed, or a timeout of the socket's, bare or wrapped by urllib |
 | `cut` | A connection ended, TLS's close too, or an answer http.client could not read, bare or wrapped |
 | `broken` | Any other fault the transport did not raise itself |
-| Where a code is set | At each raise site in `adapters/azure.py`, every one, and kept through the transport's own raise; never its cause or its sentence |
+| Where a code is set | At each raise site in `adapters/azure.py`, every one, and kept through the transport's own raise where listed whole; never its cause or its sentence |
 | `Unreached` | Names no code: decision 2304 defines it whole |
 | On the line | Shown where it is text and listed whole; else `unnamed` |
 | Who reads it | The log alone: no Result, fallback or ledger |
@@ -25,7 +25,7 @@ Limits:
 - `timeout` cannot tell the reader's own seconds from a wait its turn shortened.
 - `cut` holds every answer http.client could not read, a malformed one too, not only one ended early.
 - `broken` is mixed; a Run it leaves a question open in splits it by class.
-- An `Unanswered` raised outside the file shows `unnamed`.
+- An `Unanswered` made outside the file shows `unnamed` unless it names a listed code as exact text.
 
 ## Boundaries
 
@@ -33,6 +33,8 @@ Limits:
 |---|---|
 | Every raise site names a listed code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a raise site names no why" |
 | Each raise site names its kind's code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refused key is named broken" |
+| Each raise site, driven by an input it refuses, hands its kind's code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_each_refusal_names_its_kinds_code_where_it_is_raised`; mutant: "two refusals of a frame swap places" |
+| A copied code is kept only where listed whole | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_a_refusal_raised_again_keeps_its_code_only_where_it_is_listed_whole`; mutant: "an unlisted code is copied through the transport's raise" |
 | A refusal's code survives the transport's raise | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refusal loses its why through the transport's raise" |
 | The raise carries the code it read | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "the transport's raise drops the code" |
 | A passed deadline is `timeout` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a deadline passed is named broken" |

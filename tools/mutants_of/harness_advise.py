@@ -266,6 +266,8 @@ MUTANTS = [
      '            words.append("why=" + (why if type(why) is str and why in azure.WHYS else "unnamed"))\n', '', ADVISE_WHY),
     ('a why the line does not list is shown', 'harness/advise.py', ' and why in azure.WHYS else "unnamed"',
      ' else "unnamed"', ADVISE_WHY),
+    ('a listed code before timeout is shown unnamed', 'harness/advise.py', 'and why in azure.WHYS else',
+     'and why in azure.WHYS[5:] else', ADVISE_WHY),
     ('a why is known by its start', 'harness/advise.py', 'and why in azure.WHYS else',
      'and any(why.startswith(w) for w in azure.WHYS) else', ADVISE_WHY),
     ('a why of a kind of text is shown', 'harness/advise.py', 'type(why) is str and why in azure.WHYS',

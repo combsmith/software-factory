@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import re
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -573,18 +574,95 @@ class Transport(unittest.TestCase):
                              (azure.http.client.RemoteDisconnected(said), "cut"), (RecursionError(said), "broken")):
             self.assertEqual(why(lambda: live(Raising(failed)).send(azure.read(ID))), want, failed)
         self.assertEqual(why(lambda: live(Refused()).send(azure.read(ID))), "cut")
-        # The transport's own refusals keep their code through its raise.
-        redirect = azure.urllib.error.HTTPError("https://x", 302, "x", {}, io.BytesIO())
-        too_large = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 9999999999\r\n\r\n{}"
-        self.assertEqual([why(lambda: live(Raising(redirect)).send(azure.read(ID))),
-                          why(lambda: live(Real(too_large)).send(azure.read(ID))),
-                          why(lambda: live(host=BEDROCK).send(azure.create(ASKED))),
-                          why(lambda: live().send({"act": "read"}))], ["redirect", "too_large", "unbuilt", "unbuilt"])
-        clock = [0]
-        sock = mock.Mock()
-        with mock.patch.object(azure, "monotonic", lambda: clock.pop() if clock else 1000), \
-                mock.patch.object(azure.http.client.HTTPSConnection, "connect", lambda c: setattr(c, "sock", sock)):
-            self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), "timeout")
+
+    def test_each_refusal_names_its_kinds_code_where_it_is_raised(self):  # issue 2372
+        # Each raise site is driven by an input it refuses, and its code read off what the caller is handed.
+        cap, sent = azure.LARGEST + azure.FRAMING, azure.urllib.request.Request("https://%s%s" % (HOST, azure.RESPONSES))
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n%s\r\n"
+        chunked, whole = head % b"Transfer-Encoding: chunked\r\n", head % b"Content-Length: 2\r\n"
+
+        def headers(lines: bytes):
+            return azure.http.client.parse_headers(io.BytesIO(lines + b"\r\n"))
+
+        class Moved:
+            def open(self, fullurl, data=None, timeout=None):
+                raise azure.urllib.error.HTTPError(fullurl.full_url, 302, "x", {}, io.BytesIO(b""))
+
+        class Large:
+            def open(self, fullurl, data=None, timeout=None):
+                raise azure.urllib.error.HTTPError(fullurl.full_url, 500, "x", {"Transfer-Encoding": "chunked"},
+                                                   io.BytesIO(b"x" * (azure.LARGEST + 1)))
+
+        class Items(list):
+            pass
+
+        def drained():
+            capped = azure._Capped(io.BytesIO(b"x" * (cap + 10)))
+            while capped.read(azure.CHUNK):
+                pass
+        cases = (
+            ("redirect", lambda: azure._NoRedirect().redirect_request(sent, None, 302, "Found", {}, "https://x/")),
+            ("redirect", lambda: live(Moved()).send(azure.create(ASKED))),
+            ("unbuilt", lambda: azure.request("send", None, ASKED)),
+            ("unbuilt", lambda: azure.wire({"act": "read"})),
+            ("unbuilt", lambda: live(Capture()).send(azure.create({"a": list(range(azure.WALK))}))),
+            ("unbuilt", lambda: live(Capture()).send(azure.create({"a": Items()}))),
+            ("unbuilt", lambda: live(Capture()).send(azure.create({"1": "b", 1: "a"}))),
+            ("unbuilt", lambda: live(host=BEDROCK).send(azure.create(ASKED))),
+            ("config", lambda: azure.Live("example.com", KEY, 30)),
+            ("config", lambda: azure.Live(HOST, "a key", 30)),
+            ("config", lambda: azure.Live(HOST, KEY, 0)),
+            ("framing", lambda: azure._framed(headers(b"Content-Length: 2\r\nno colon\r\nContent-Length: 3\r\n"))),
+            ("framing", lambda: azure._framed(headers(b"Content-Length: 2\r\nContent-Length: 2\r\n"))),
+            ("framing", lambda: azure._framed(headers(b"Transfer-Encoding: gzip\r\n"))),
+            ("too_large", lambda: azure._framed(headers(b"Content-Length: %d\r\n" % (azure.LARGEST + 1)))),
+            ("too_large", drained),
+            ("framing", lambda: live(Real(chunked + b"2\r\n{}XX0\r\n\r\n")).send(azure.read(ID))),
+            ("framing", lambda: live(Real(chunked + b"0x2\r\n{}\r\n0\r\n\r\n")).send(azure.read(ID))),
+            ("framing", lambda: live(Real(whole[:-2])).send(azure.read(ID))),
+            ("framing", lambda: live(Real(whole + b"{}", azure.http.client.HTTPResponse)).send(azure.read(ID))),
+            ("framing", lambda: live(Real(whole + b"{")).send(azure.read(ID))),
+            ("too_large", lambda: live(Large()).send(azure.create(ASKED))),
+            ("timeout", lambda: azure._left(azure.monotonic() - 1)))
+        made, init = [], azure.Unanswered.__init__
+
+        def recorded(refusal, *args, why="unnamed"):
+            made.append(sys._getframe(1).f_lineno)
+            init(refusal, *args, why=why)
+        sites = set()
+        for want, refused in cases:
+            made.clear()
+            with mock.patch.object(azure.Unanswered, "__init__", recorded), self.assertRaises(azure.Unanswered) as got:
+                refused()
+            self.assertEqual(got.exception.why, want, made)
+            sites.add(made[0])
+        # Every refusal the file builds is one of them: none is built apart from its raise, nor left undriven.
+        tree = ast.parse(pathlib.Path(azure.__file__).read_text(encoding="utf-8"))
+        self.assertEqual(sites, {node.exc.lineno for node in ast.walk(tree) if isinstance(node, ast.Raise)
+                                 and isinstance(node.exc, ast.Call) and isinstance(node.exc.func, ast.Name)
+                                 and node.exc.func.id == "Unanswered"})
+
+    def test_a_refusal_raised_again_keeps_its_code_only_where_it_is_listed_whole(self):  # issue 2372
+        class Text(str):
+            pass
+
+        class Raising:
+            def __init__(self, failed):
+                self.failed = failed
+
+            def open(self, fullurl, data=None, timeout=None):
+                raise self.failed
+        bare = azure.Unanswered("said by a stand-in")
+        del bare.why
+        for why, want in (("timeout", "timeout"), ("framing", "framing"), ("nope", "unnamed"), ("time", "unnamed"),
+                          (Text("timeout"), "unnamed"), (None, "unnamed"), (3, "unnamed")):
+            with self.assertRaises(azure.Unanswered) as refused:
+                live(Raising(azure.Unanswered("said by a stand-in", why=why))).send(azure.read(ID))
+            self.assertIs(type(refused.exception.why), str, why)
+            self.assertEqual(refused.exception.why, want, why)
+        with self.assertRaises(azure.Unanswered) as refused:
+            live(Raising(bare)).send(azure.read(ID))
+        self.assertEqual(refused.exception.why, "unnamed")
 
     def test_the_azure_transport_reads_no_more_of_a_connection_than_an_answer_may_hold(self):
         # A chunk's size of -1, or a trailer without end, reads no more than the bound and a frame's allowance.
