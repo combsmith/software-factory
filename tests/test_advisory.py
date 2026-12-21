@@ -649,7 +649,8 @@ class Transport(unittest.TestCase):
             # The first refusal built is the site's, and its code is the one the caller is handed.
             self.assertEqual((made[0][1], got.exception.why), (want, want), made)
             sites.add(made[0][0])
-        # Every refusal the file builds is one of them and is built in its raise: none apart from it, none undriven.
+        # Every Unanswered the file builds by that name is one of them, built in its raise: none apart, none undriven.
+        # The send's raise again, by an if-expression, and Unreached's raise are held by the copy test and by Unreached's.
         tree = ast.parse(pathlib.Path(azure.__file__).read_text(encoding="utf-8"))
         built = {node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                  and node.func.id == "Unanswered"}
@@ -670,7 +671,8 @@ class Transport(unittest.TestCase):
         del bare.why
         self.assertEqual(azure.WHYS, ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken"))
         for why, want in tuple((code, code) for code in azure.WHYS) + (
-                ("nope", "unnamed"), ("time", "unnamed"), ("timeouts", "unnamed"), (Text("timeout"), "unnamed"), (None, "unnamed"), (3, "unnamed")):
+                ("nope", "unnamed"), ("time", "unnamed"), ("timeouts", "unnamed"),
+                (Text("timeout"), "unnamed"), (None, "unnamed"), (3, "unnamed")):
             with self.assertRaises(azure.Unanswered) as refused:
                 live(Raising(azure.Unanswered("said by a stand-in", why=why))).send(azure.read(ID))
             self.assertIs(type(refused.exception.why), str, why)
