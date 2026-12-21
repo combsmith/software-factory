@@ -922,7 +922,7 @@ class Schemas(unittest.TestCase):
     def test_an_advisory_result_holds_codes_and_findings_that_are_advisory_annotations(self):
         # advice/1 is the file the advise step ends in. Its Findings are each a finding/1, and of one kind alone: an
         # advisory source, on an annotation whose key is the Finding's own id, uncategorised and with no criterion.
-        for name in ("advice", "advice.rate-limited", "advice.over-the-days-ceiling"):
+        for name in ("advice", "advice.rate-limited", "advice.over-the-days-ceiling", "advice.no-credit"):
             result = loaded("examples/%s.json" % name)
             self.assertEqual(jsonschema_lite.validate(result, SCHEMAS["advice"], schemas=SCHEMAS), [], name)
             for finding in result["findings"]:
@@ -968,11 +968,11 @@ class Schemas(unittest.TestCase):
                             ("an-id-made-of-text", "$.findings[0].id"),
                             ("a-finding-that-carries-its-text", "$.findings[0]")):
             self.assertEqual(wrong("advice", name), [place], name)
-        # The reasons are the design's ten, a re-run's and a fallback's not called (record 2294), and no other, and a
-        # reader's words lie under `body` alone.
+        # The reasons are the design's ten, a re-run's, a fallback's not called (record 2294) and a spent credit (record
+        # 2365), and no other, and a reader's words lie under `body` alone.
         self.assertEqual(SCHEMAS["advice"]["properties"]["reason"]["enum"],
                          [None, "too_large", "cut_short", "unparsed", "not_the_model", "rate_limited", "refused",
-                          "timed_out", "no_key", "not_called", "transport", "budget", "rerun"])
+                          "timed_out", "no_key", "no_credit", "not_called", "transport", "budget", "rerun"])
         whole = loaded("examples/advice.json")
         for path, value in ((("texts", 0, "id"), "a title"), (("texts", 0, "body"), ""), (("texts", 0, "category"), "style"),
                             (("findings", 0, "surface", "key"), "PRRT_kw7"), (("findings", 0, "content_id"), "5d0c"),
@@ -1010,7 +1010,8 @@ class Schemas(unittest.TestCase):
                             ("a-key-not-its-findings-id", "$.findings[0]"), ("a-finding-of-another-lens", "$.findings[0]"),
                             ("a-text-of-another-finding", "$.texts"), ("two-findings-of-one-id", "$.findings"),
                             ("a-finding-of-another-reader", "$.findings[0]"), ("findings-of-two-contents", "$.findings"),
-                            ("more-findings-told-of-than-an-answer-holds", "$.off_change")):
+                            ("more-findings-told-of-than-an-answer-holds", "$.off_change"),
+                            ("a-spent-credit-on-an-incomplete-read", "$.status")):
             found = loaded("examples/invalid/advice.%s.json" % name)
             self.assertEqual(wrong("advice", name), [], name)
             self.assertEqual([problem.split(":")[0] for problem in advice.unsuited(found)], [place], name)
@@ -1202,6 +1203,16 @@ class Parser(unittest.TestCase):
             ({"status": 400, "headers": {}, "body": {"error": {"code": "context_length_exceeded"}}}, "too_large"),
             ({"status": 400, "headers": {}, "body": {"error": {"code": "another"}}}, "transport"),
             ({"status": 400, "headers": {}, "body": {"error": {"code": ["content_filter"]}}}, "transport"),
+            # A spent credit is `no_credit`: a 402, or its code at any status, even 429; a fault in a list of one, as
+            # Google's chat answers one, is that fault (record 2365).
+            ({"status": 402, "headers": {}, "body": {}}, "no_credit"), ({"status": 402, "headers": {}, "body": "Pay."}, "no_credit"),
+            ({"status": 429, "headers": {}, "body": {"error": {"code": "insufficient_quota"}}}, "no_credit"),
+            ({"status": 400, "headers": {}, "body": [{"error": {"code": "insufficient_quota"}}]}, "no_credit"),
+            ({"status": 400, "headers": {}, "body": [{"error": {"code": "content_filter"}}]}, "refused"),
+            ({"status": 400, "headers": {}, "body": [{"error": {"code": "content_filter"}}, {}]}, "transport"),
+            ({"status": 400, "headers": {}, "body": [{"code": "content_filter"}]}, "transport"),
+            ({"status": 429, "headers": {}, "body": [{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}]}, "rate_limited"),
+            (answered(said(), status="failed", error={"code": "insufficient_quota"}), "no_credit"),
             (answered(said(), status="failed", error={"code": "rate_limit_exceeded"}), "rate_limited"),
             # A response that says it completed and says beside it that it did not is not a read.
             (answered(said(), error={"code": "server_error"}), "transport"),
@@ -1263,7 +1274,7 @@ class Parser(unittest.TestCase):
                       + answered(said())["body"]["output"][1:]), "unparsed"),
         ]
         for answer, reason in cases:
-            status = "failed" if reason in ("unparsed", "not_the_model", "no_key", "transport") else "incomplete"
+            status = "failed" if reason in ("unparsed", "not_the_model", "no_key", "no_credit", "transport") else "incomplete"
             self.assertEqual(outcome(answer), (status, reason, 0), (reason, answer))
         chats = [(chatted(said(), ended="length"), "cut_short"), (chatted(said(), ended="content_filter"), "refused"),
                  (chatted(said(), ended="tool_calls"), "unparsed"), (chatted(said(), ended=None), "unparsed"),

@@ -53,6 +53,7 @@
         "refused",
         "timed_out",
         "no_key",
+        "no_credit",
         "not_called",
         "transport",
         "budget",
