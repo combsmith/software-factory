@@ -85,26 +85,39 @@ def _detail(usage: dict, name: str, key: str):
     return details.get(key) if isinstance(details, dict) else None
 
 
-def _rule(usage: dict, names: tuple, silent: bool) -> tuple:
-    """`(code, asked, answered)`: the first rule that fired, or `missing` or `counted`, and `_counts`' counts."""
+def _rule(usage: dict, names: tuple, silent: bool, thinking=None) -> tuple:
+    """`(code, asked, answered)`: the first rule that fired, or `missing` or `counted`, and `_counts`' counts. Where
+    only an answer of none or a total above the two fired, `thinking` caps `derived`: the total less the prompt."""
     asked, answered = _count(usage.get(names[0])), _count(usage.get(names[1]))
     total = usage.get("total_tokens")
-    for code, fired in (("prompt_none", asked == 0), ("answer_none", answered == 0 and not silent),
-                        ("cached_above", _over(_detail(usage, names[0], "cached_tokens"), asked)),
-                        ("total_above", asked is not None and answered is not None and _over(total, asked + answered)),
-                        ("reasoning_above", _over(_detail(usage, names[1], "reasoning_tokens"), answered))):
-        if fired:
-            return code, None, None
+    fired = [code for code, fired in (
+        ("prompt_none", asked == 0), ("answer_none", answered == 0 and not silent),
+        ("cached_above", _over(_detail(usage, names[0], "cached_tokens"), asked)),
+        ("total_above", asked is not None and answered is not None and _over(total, asked + answered)),
+        ("reasoning_above", _over(_detail(usage, names[1], "reasoning_tokens"), answered))) if fired]
+    whole = _count(total)
+    if fired and set(fired) <= {"answer_none", "total_above"} and type(thinking) is int and asked is not None \
+            and whole is not None and asked < whole <= asked + thinking:
+        return "derived", asked, whole - asked
+    if fired:
+        return fired[0], None, None
     return "missing" if asked is None or answered is None else "counted", asked, answered
 
 
-def _counts(usage: dict, names: tuple, silent: bool) -> tuple:
+def thinking_cap(told: dict):
+    """The output cap of a reader whose host counts its thinking in its total alone, Google's chat (trial P-113), else
+    None (record 2368)."""
+    cap = told.get("output_tokens")
+    return cap if (told.get("family"), told.get("api")) == ("google", "chat") and type(cap) is int else None
+
+
+def _counts(usage: dict, names: tuple, silent: bool, thinking=None) -> tuple:
     """`(asked, answered)`, the tokens of a read that ended, each a whole count or None. A count that contradicts
     itself is not known, neither of its two, so that the cost is not and is never lower than what was billed: a prompt
     of no tokens, an answer of no tokens from any read but one a content filter ended with no words, a total above the
     two, cached input above the input or reasoning above the output it is part of, each told with the other count or
     without it. A total below the two is priced at their sum, the higher figure, which errs toward the ceiling."""
-    return _rule(usage, names, silent)[1:]
+    return _rule(usage, names, silent, thinking)[1:]
 
 
 def _coded(holder: dict, name: str):
@@ -130,7 +143,7 @@ def usage_line(told: dict, answer) -> str | None:
     first, second = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
     details = [usage.get(name + "_details") for name in (first, second)]
     details = [held if isinstance(held, dict) else {} for held in details]
-    words = ["nulled=" + _rule(usage, (first, second), _silent(body, told["api"]))[0]]
+    words = ["nulled=" + _rule(usage, (first, second), _silent(body, told["api"]), thinking_cap(told))[0]]
     words += ["%s=%s" % (name, _coded(usage, name)) for name in (first, second, "total_tokens")]
     words += ["cached_tokens=%s" % _coded(details[0], "cached_tokens"),
               "reasoning_tokens=%s" % _coded(details[1], "reasoning_tokens")]
@@ -390,7 +403,8 @@ def read(told: dict, answer: dict, asks: int, seconds, schemas: dict, undeleted:
     names = ("input_tokens", "output_tokens") if told["api"] == "responses" else ("prompt_tokens", "completion_tokens")
     model = body.get("model") if ended else None      # one that has not answered names no model that did
     reason, text = (None, None) if not known else _responses(body) if told["api"] == "responses" else _chat(body)
-    spent = _usage(told, model, _counts(usage, names, ended and _silent(body, told["api"])), asks, seconds, undeleted)
+    counts = _counts(usage, names, ended and _silent(body, told["api"]), thinking_cap(told))
+    spent = _usage(told, model, counts, asks, seconds, undeleted)
     if not known:
         reason = "no_credit" if out_of_credit(answer) else \
             "rate_limited" if status == 429 else "no_key" if status in (401, 403) else _fault(body) or "transport"

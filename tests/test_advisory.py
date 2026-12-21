@@ -1518,6 +1518,44 @@ class Parser(unittest.TestCase):
             self.assertEqual(result["usage"]["answering_model"], told["model"] if at == 2 else None, at)
 
 
+    def test_googles_chat_answer_is_counted_as_its_total_less_its_prompt_and_no_other_hosts_is(self):  # issue 2361
+        # Google's chat counts its thinking in the total alone (trial P-113): where only an answer of none or a total above
+        # the two fired, the answer is the total less the prompt, up to the cap (record 2368).
+        google = dict(KIMI, family="google", output_tokens=64000, usd_per_million={"input": 4, "output": 20})
+
+        def counted(usage: dict, told: dict = google, ended: str = "length") -> tuple:
+            answer = chatted(said(), ended=ended, usage=usage)
+            spent = read(answer, told)["usage"]
+            return advice.usage_line(told, answer).split()[0], spent["input_tokens"], spent["output_tokens"]
+        trial = {"prompt_tokens": 9393, "completion_tokens": 0, "total_tokens": 42161}
+        self.assertEqual(counted(trial), ("nulled=derived", 9393, 32768))
+        self.assertEqual(read(chatted(said(), ended="length", usage=trial), google)["usage"]["cost_usd"], 0.692932)
+        for usage, rule, counts in (
+                ({"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 9000}, "derived", (1000, 8000)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 65000}, "derived", (1000, 64000)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 65001}, "answer_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 65001}, "total_above", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 1001}, "derived", (1000, 1)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 1000}, "answer_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0}, "answer_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 9000.0}, "answer_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": "9000"}, "answer_none", (None, None)),
+                ({"completion_tokens": 0, "total_tokens": 9000}, "answer_none", (None, None)),
+                ({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 9000}, "prompt_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 0, "total_tokens": 9000,
+                  "prompt_tokens_details": {"cached_tokens": 1001}}, "answer_none", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 9000,
+                  "completion_tokens_details": {"reasoning_tokens": 501}}, "total_above", (None, None)),
+                ({"prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500}, "counted", (1000, 500))):
+            self.assertEqual(counted(usage), ("nulled=" + rule,) + counts, usage)
+        # No other host's count, nor Google's elsewhere or uncapped, is derived (1939).
+        for told in (KIMI, dict(google, family="azure"), dict(google, family="bedrock"), dict(google, api="responses"),
+                     dict(google, output_tokens=None), dict(google, output_tokens=64000.0)):
+            self.assertEqual(advice.thinking_cap(told), None, told)
+            if told["api"] == "chat":
+                self.assertEqual(counted(trial, told), ("nulled=answer_none", None, None), told)
+        self.assertEqual(advice.thinking_cap(google), 64000)
+
     def test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone(self):
         whole = {"prompt_tokens": 1000, "completion_tokens": 500}
         for more, nulled in (({}, "counted"), ({"prompt_tokens": 0}, "prompt_none"), ({"completion_tokens": 0}, "answer_none"),

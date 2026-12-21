@@ -7,6 +7,7 @@ ADVICE_AGREE = ("tests.test_advisory.Schemas.test_an_advisory_results_status_fin
 ADVICE_COST = ("tests.test_advisory.Parser.test_a_result_says_what_the_read_cost_and_a_read_never_asked_says_why",)
 ADVICE_HELD = ("tests.test_advisory.Held.test_apply_takes_a_result_by_its_digest_and_holds_it_to_the_admitted_run",)
 ADVICE_USAGE = ("tests.test_advisory.Parser.test_the_usage_line_names_the_rule_that_drops_the_counts_in_counts_codes_and_plain_names_alone",)
+ADVICE_DERIVED = ("tests.test_advisory.Parser.test_googles_chat_answer_is_counted_as_its_total_less_its_prompt_and_no_other_hosts_is",)
 ADVICE_TRIAL = ("tests.test_advisory.Parser.test_what_azure_answered_in_its_trial_is_read_as_the_trial_recorded",)
 
 TARGETS = ("adapters/advice.py",)
@@ -203,9 +204,9 @@ MUTANTS = [
     ('an answer refused with no tokens is not priced', ADVICE,
      'answered == 0 and not silent)', 'answered == 0)', ADVICE_COST),
     ('a count that contradicts itself keeps its input', ADVICE,
-     '            return code, None, None\n', '            return code, asked, None\n', ADVICE_COST),
+     '        return fired[0], None, None\n', '        return fired[0], asked, None\n', ADVICE_COST),
     ('a count that contradicts itself keeps its output', ADVICE,
-     '            return code, None, None\n', '            return code, None, answered\n', ADVICE_COST),
+     '        return fired[0], None, None\n', '        return fired[0], None, answered\n', ADVICE_COST),
     ('a count below nought is a count', ADVICE,
      'type(value) is int and 0 <= value <= COUNTED', 'type(value) is int and value <= COUNTED', ADVICE_COST),
     ('a model that is no text is weighed as one', ADVICE,
@@ -581,4 +582,27 @@ MUTANTS = [
     ("a fault in a list of one is not read", ADVICE,
      '        body = body[0]\n', '        pass\n', ADVICE_READ),
     ("a list of more than one fault is read as its first", ADVICE, ' and len(body) == 1 and', ' and', ADVICE_READ),
+    # Record 2368: Google's chat answer is its total less its prompt, where only that contradiction fired, under its cap.
+    ("a host that counts its thinking in its total is never derived", ADVICE,
+     'type(thinking) is int and asked is not None', 'False and asked is not None', ADVICE_DERIVED),
+    ("any host's answer is derived", ADVICE,
+     '(told.get("family"), told.get("api")) == ("google", "chat") and ', '', ADVICE_DERIVED),
+    ("Google's answer on any API is derived", ADVICE,
+     '(told.get("family"), told.get("api")) == ("google", "chat")', 'told.get("family") == "google"', ADVICE_DERIVED),
+    ("a cap of any kind caps a derived answer", ADVICE, ' and type(cap) is int else None', ' else None', ADVICE_DERIVED),
+    ("a derived answer past the cap is counted", ADVICE, 'asked < whole <= asked + thinking', 'asked < whole', ADVICE_DERIVED),
+    ("a total no more than the prompt is derived", ADVICE, 'asked < whole <= asked', 'asked <= whole <= asked', ADVICE_DERIVED),
+    ("an answer derived beside another rule is counted", ADVICE,
+     'set(fired) <= {"answer_none", "total_above"}', 'set(fired) & {"answer_none", "total_above"}', ADVICE_DERIVED),
+    ("a total above the two is never derived", ADVICE,
+     'set(fired) <= {"answer_none", "total_above"}', 'set(fired) <= {"answer_none"}', ADVICE_DERIVED),
+    ("an answer of none is never derived", ADVICE,
+     'set(fired) <= {"answer_none", "total_above"}', 'set(fired) <= {"total_above"}', ADVICE_DERIVED),
+    ("a total of any kind is derived from", ADVICE, '    whole = _count(total)\n', '    whole = total\n', ADVICE_DERIVED),
+    ("the derived answer is the whole total", ADVICE, 'return "derived", asked, whole - asked', 'return "derived", asked, whole',
+     ADVICE_DERIVED),
+    ("the usage line never says derived", ADVICE,
+     '_silent(body, told["api"]), thinking_cap(told))[0]]', '_silent(body, told["api"]))[0]]', ADVICE_DERIVED),
+    ("a read is never derived", ADVICE,
+     'ended and _silent(body, told["api"]), thinking_cap(told))', 'ended and _silent(body, told["api"]))', ADVICE_DERIVED),
 ]
