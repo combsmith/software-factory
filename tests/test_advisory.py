@@ -518,10 +518,17 @@ class Transport(unittest.TestCase):
         sites = [node.exc for node in ast.walk(tree) if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
                  and isinstance(node.exc.func, ast.Name) and node.exc.func.id == "Unanswered"]
         self.assertEqual(len(sites), 23)
+        # And the code of its kind, read from its sentence: framing is what no other kind names.
+        kinds = (("redirect", "redirect"), ("configuration names", "config"), ("key is one", "config"),
+                 ("wait's limit", "config"), ("not sent", "unbuilt"), ("builds one", "unbuilt"),
+                 ("completion's create", "unbuilt"), ("chat completion alone", "unbuilt"), ("over %d", "too_large"),
+                 ("within the seconds", "timeout"))
         for site in sites:
             whys = [k.value for k in site.keywords if k.arg == "why"]
+            said = next(node.value for node in ast.walk(site.args[0]) if isinstance(node, ast.Constant))
             self.assertTrue(len(whys) == 1 and isinstance(whys[0], ast.Constant) and whys[0].value in azure.WHYS,
                             site.lineno)
+            self.assertEqual(whys[0].value, next((code for words, code in kinds if words in said), "framing"), said)
         self.assertNotIn("unnamed", azure.WHYS)
         self.assertEqual((azure.Unanswered("x").why, azure.Unreached("x").why), ("unnamed", "unnamed"))
 

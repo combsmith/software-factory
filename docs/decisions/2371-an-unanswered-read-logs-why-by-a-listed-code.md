@@ -32,6 +32,7 @@ Limits:
 | Boundary | Check |
 |---|---|
 | Every raise site names a listed code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a raise site names no why" |
+| Each raise site names its kind's code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refused key is named broken" |
 | A refusal's code survives the transport's raise | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refusal loses its why through the transport's raise" |
 | The raise carries the code it read | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "the transport's raise drops the code" |
 | A passed deadline is `timeout` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a deadline passed is named broken" |

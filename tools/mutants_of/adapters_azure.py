@@ -417,4 +417,9 @@ MUTANTS = [
      'its wait was given; it is refused, not kept")', AZURE_WHY),
     ('a deadline passed is named broken', AZURE, 'its wait was given; it is refused, not kept", why="timeout")',
      'its wait was given; it is refused, not kept", why="broken")', AZURE_WHY),
+    ('a refused key is named broken', AZURE, '"a key is one word, given by the caller", why="config")',
+     '"a key is one word, given by the caller", why="broken")', AZURE_WHY),
+    ('an answer of other than its length is named broken', AZURE,
+     'other than the length it said; it is refused, not kept", why="framing")',
+     'other than the length it said; it is refused, not kept", why="broken")', AZURE_WHY),
 ]
