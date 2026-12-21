@@ -1192,13 +1192,54 @@ class Advise(unittest.TestCase):
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, azure_, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], sorted(said_.getvalue().splitlines())),
-                         ([], 1, ["harness.advise: astra undeleted 1", KIMI_USED]))
+                         ([], 1, ["harness.advise: astra transport act=create raised=Unanswered",
+                                  "harness.advise: astra undeleted 1", KIMI_USED]))
         # A rate limit's refusal clears its own create alone, never the one sent after it.
         results, _, _ = advised([LIMITED, response(ident="resp_9"), completion()], deletes=[DOWN])
         self.assertEqual((codes(results)["astra"][3], results["astra"]["usage"]["undeleted"]), (2, 1))
         with mock.patch.object(sys, "stderr", Unwritable()):        # its log line, unwritten, loses no Result
             results, _, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual(codes(results), {"astra": ("failed", "transport", 0, 1), "kimi": ("completed", None, 0, 1)})
+
+    def test_a_transport_failure_logs_its_last_ask_its_fault_and_what_raised_in_codes_alone(self):  # issue 2366
+        class Odd(Exception):
+            pass
+
+        def logged(answers, **patched) -> tuple:
+            with mock.patch("sys.stderr", io.StringIO()) as said_, \
+                    (mock.patch.object(advise.advice, **patched) if patched else contextlib.nullcontext()):
+                results, _, _ = advised(answers)
+            return ({lens: result["reason"] for lens, result in results.items()},
+                    [line for line in said_.getvalue().splitlines() if " transport " in line])
+        hidden = {"error": {"code": "server_error", "message": "said by the host"}}
+        polled = [response("queued", "", ident="resp_9"), azure.Unanswered("down"), response("cancelled", "")]
+        for name, answers, patched, want in (
+                ("refused", [dict(DOWN, status=400, body=hidden), completion()], {},
+                 ["astra transport act=create status=400 state=absent code=server_error"]),
+                ("a poll, not its cancel", polled + [completion()], {}, ["astra transport act=read raised=Unanswered"]),
+                ("not reached", [azure.Unreached("x"), completion()], {}, ["astra transport act=create raised=Unreached"]),
+                ("Python's", [RuntimeError("x"), completion()], {}, ["astra transport act=create raised=RuntimeError"]),
+                ("no one's", [Odd("x"), completion()], {}, ["astra transport act=create raised=other"]),
+                ("chat", [response(), dict(completion(), body=hidden)], {},
+                 ["kimi transport act=chat status=200 code=server_error"]),
+                ("its own code", [dict(DOWN, status=402), completion()], {}, []),
+                ("read raised", [dict(DOWN, status=400), completion()],
+                 {"attribute": "read", "side_effect": RuntimeError("no")},
+                 ["astra transport act=create status=400 state=absent code=server_error raised=RuntimeError",
+                  "kimi transport act=chat status=200 code=absent raised=RuntimeError"]),
+                ("line raised", [dict(DOWN, status=400), completion()],
+                 {"attribute": "fault_line", "side_effect": RuntimeError("no")}, ["astra transport act=create"])):
+            reasons, lines = logged(answers, **patched)
+            self.assertEqual(sorted(lines), ["harness.advise: " + line for line in want], name)
+            self.assertEqual(sorted(lens for lens, reason in reasons.items() if reason == "transport"),
+                             [line.split()[0] for line in want], name)
+            self.assertFalse(any("said by" in line for line in lines), name)
+        # Nothing sent: no act.
+        with mock.patch("sys.stderr", io.StringIO()) as said_, mock.patch.object(advise, "one", side_effect=KeyError("x")):
+            advised([response(), completion()])
+        self.assertEqual(sorted(said_.getvalue().splitlines()), ["harness.advise: astra transport act=absent raised=KeyError",
+                                                                 "harness.advise: kimi transport act=absent raised=KeyError"])
+        self.assertEqual(advise.fault_words(["create", advise.UNBILLED, "read", "cancel"], [None, "x"], None), "act=read")
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}

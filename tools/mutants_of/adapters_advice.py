@@ -2,6 +2,7 @@
 
 ADVICE = "adapters/advice.py"
 ADVICE_FOUND = ("tests.test_advisory.Parser.test_a_readers_findings_become_advisory_findings_whose_ids_are_not_of_their_text",)
+ADVICE_FAULTS = ("tests.test_advisory.Parser.test_a_faults_line_shows_its_status_state_and_a_listed_code_alone",)
 ADVICE_READ = ("tests.test_advisory.Parser.test_an_answer_is_a_read_only_when_it_completed_whole_from_the_pinned_model_and_parses",)
 ADVICE_AGREE = ("tests.test_advisory.Schemas.test_an_advisory_results_status_findings_and_texts_agree_as_the_parser_builds_them",)
 ADVICE_COST = ("tests.test_advisory.Parser.test_a_result_says_what_the_read_cost_and_a_read_never_asked_says_why",)
@@ -571,6 +572,22 @@ MUTANTS = [
      'else "not_count" if count is None else count', 'else holder[name]', ADVICE_USAGE),
     ("the usage line calls a read with no output count counted", ADVICE,
      'return "missing" if asked is None or answered is None else', 'return "missing" if asked is None else', ADVICE_USAGE),
+    # Record 2369: a transport failure's line shows a whole status, a listed state and a listed code alone.
+    ("a code the line does not list is shown", ADVICE, 'known = [code for code in said if code in FAULTS]', 'known = said',
+     ADVICE_FAULTS),
+    ("a code is known by its start", ADVICE, 'said if code in FAULTS]', 'said if code.startswith(FAULTS)]', ADVICE_FAULTS),
+    ("a code is known by a part", ADVICE, 'said if code in FAULTS]', 'said if any(code in known for known in FAULTS)]',
+     ADVICE_FAULTS),
+    ("a code that is no string is read", ADVICE, 'if type(error.get(name)) is str]', 'if error.get(name) is not None]',
+     ADVICE_FAULTS),
+    ("only an error's code is read", ADVICE, 'for name in ("code", "status", "type")', 'for name in ("code",)', ADVICE_FAULTS),
+    ("a status past 599 is shown", ADVICE, '100 <= status <= 599', '100 <= status', ADVICE_FAULTS),
+    ("a status under 100 is shown", ADVICE, '100 <= status <= 599', '0 <= status <= 599', ADVICE_FAULTS),
+    ("a status that is no number is shown", ADVICE, 'if type(status) is int and 100', 'if 100', ADVICE_FAULTS),
+    ("a state the line does not list is shown", ADVICE, '(state if state in STATES else',
+     '(state if type(state) is str else', ADVICE_FAULTS),
+    ("a chat answer shows a state", ADVICE, '    if told["api"] == "responses":\n        state =',
+     '    if True:\n        state =', ADVICE_FAULTS),
     # Record 2365: a spent credit is its own failure, read before a 429 is a rate limit, in either body shape.
     ("a spent credit is read as a rate limit", ADVICE,
      '"no_credit" if out_of_credit(answer) else \\\n', '"no_credit" if out_of_credit(answer) and status != 429 else \\\n',

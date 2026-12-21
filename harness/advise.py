@@ -140,6 +140,19 @@ def read_end(ended: list, clock):
     return lambda: ended[0] if ended else clock()
 
 
+def fault_words(sent: list, faulted: list, raised) -> str:
+    """A transport failure's words for the log: the last ask or poll sent, never a cancel; its answer's fault, where
+    one came; and the class of what was raised, ours or Python's alone, else `other` (record 2369)."""
+    acts = [act for act in sent if act in ("create", "read", "chat")]
+    words = ["act=" + (acts[-1] if acts else "absent")] + [said for said in faulted[:1] if said is not None]
+    if raised is not None:
+        kind = "Unreached" if isinstance(raised, azure.Unreached) else "Unanswered" \
+            if isinstance(raised, azure.Unanswered) else type(raised).__name__ \
+            if type(raised).__module__ == "builtins" else "other"
+        words.append("raised=" + kind)
+    return " ".join(words)
+
+
 def asks_of(sent: list) -> int:
     """The asks among what was sent, each counted when sent, since a request not answered may still be billed."""
     return min(2, sum(act in ("create", "chat") for act in sent))
@@ -271,9 +284,9 @@ def calls(result, sent: list) -> bool:
 
 
 def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent: list, transport, clock,
-        sleep, ended: list, noted: list | None = None) -> dict:
+        sleep, ended: list, noted: list | None = None, faulted: list | None = None) -> dict:
     """One reader's Result. `sent` is given each request's act as it is sent, and `ended` where its delete began, for
-    the caller that must count them; `noted`, the usage line of an answer that ended, for the log alone."""
+    the caller that must count them; `noted` and `faulted`, an answer's usage line and fault, for the log alone."""
     began = clock()
     why = refusal(reader, prompt, barred, key)
     if why is not None:
@@ -331,6 +344,11 @@ def one(reader: dict, told: dict, prompt: tuple, barred, key, until: float, sent
             noted.append(advice.usage_line(told, answer))
         except Exception:       # NOSONAR the log line never changes the Result (record 2354)
             noted.append(None)
+    if faulted is not None:     # so too the fault's words, which the caller writes for a transport failure alone
+        try:
+            faulted.append(advice.fault_line(told, answer))
+        except Exception:       # NOSONAR the log line never changes the Result (record 2369)
+            faulted.append(None)
     return advice.read(told, answer, asks, lasted(began, read_end(ended, clock)), shared.SCHEMAS, undeleted_of(sent))
 
 
@@ -624,7 +642,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
             return calls(*answered.get(first, (None, [])))
 
         def read(lens: str, later: list) -> None:
-            sent, ended, noted, told, began = [], [], [], tolds[lens], clock()
+            sent, ended, noted, faulted, told, began = [], [], [], [], tolds[lens], clock()
+            raised = None
             if told is None:
                 return
             spent = [sent, None, readers[lens]]
@@ -641,8 +660,9 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     result = advice.unasked(told, "timed_out", 0, lasted(began, clock), shared.SCHEMAS)
                 else:
                     result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
-                                 reached, clock, sleep, ended, noted)
-            except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's
+                                 reached, clock, sleep, ended, noted, faulted)
+            except Exception as err:    # NOSONAR whatever one reader's read raises is that reader's Result, no other's
+                raised = err
                 try:
                     result = advice.unasked(told, "transport", asks_of(sent), lasted(began, read_end(ended, clock)),
                                             shared.SCHEMAS, undeleted_of(sent))
@@ -661,6 +681,10 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                     # What the answer said of its tokens, in counts and codes alone: never its text (record 2354).
                     if noted and noted[0] is not None:
                         print("harness.advise: %s usage %s" % (lens, noted[0]), file=sys.stderr)
+                    # Why a read failed with no code of its own, in codes alone (record 2369).
+                    if result["reason"] == "transport":
+                        print("harness.advise: %s transport %s" % (lens, fault_words(sent, faulted, raised)),
+                              file=sys.stderr)
                 except Exception:       # NOSONAR a stderr that cannot be written loses no Result
                     pass
                 # `apply` takes none larger, so none is written: the artifact holds bounded files alone.

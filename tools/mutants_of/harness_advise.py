@@ -8,6 +8,7 @@ ADVISE_PROMPT = ("tests.test_advise.Advise.test_the_rules_and_the_diff_follow_th
 ADVISE_NOTASKED = ("tests.test_advise.Advise.test_a_reader_is_not_asked_without_the_days_yes_a_key_or_a_prompt_that_fits",)
 ADVISE_GOOGLE = ("tests.test_advise.Advise.test_a_google_quota_or_rate_limit_answer_is_rate_limited_and_holds_up_no_other_reader",)
 ADVISE_KEYS = ("tests.test_advise.Advise.test_each_familys_key_goes_to_its_own_host_alone",)
+ADVISE_TRANSPORT = ("tests.test_advise.Advise.test_a_transport_failure_logs_its_last_ask_its_fault_and_what_raised_in_codes_alone",)
 ADVISE_RUNNING = ("tests.test_advise.Advise.test_a_response_still_running_when_its_readers_share_is_spent_is_cancelled",)
 ADVISE_UNSAID = ("tests.test_advise.Advise.test_a_run_that_asks_no_longer_says_that_no_reader_was_asked",)
 ADVISE_FAULT = ("tests.test_advise.Advise.test_a_fault_in_one_reader_is_that_readers_alone",)
@@ -116,11 +117,11 @@ MUTANTS = [
      'min(2, sum(act in ("create", "chat") for act in sent))',
      'min(1, sum(act in ("create", "chat") for act in sent))', ADVISE_COST),
     ('a reader Azure does not answer stops the step', 'harness/advise.py',
-     "            except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's\n",
-     '            except KeyError:\n', ADVISE_RUNNING),
+     "            except Exception as err:    # NOSONAR whatever one reader's read raises is that reader's Result, no other's\n",
+     '            except KeyError as err:\n', ADVISE_RUNNING),
     ('a fault no one foresaw in one reader stops the step', 'harness/advise.py',
-     "            except Exception:       # NOSONAR whatever one reader's read raises is that reader's Result, and no other's\n",
-     '            except azure.Unanswered:\n', ADVISE_FAULT),
+     "            except Exception as err:    # NOSONAR whatever one reader's read raises is that reader's Result, no other's\n",
+     '            except azure.Unanswered as err:\n', ADVISE_FAULT),
     ('the first reader may take the whole step', 'harness/advise.py',
      'turn = turn_of(later, until)',
      'turn = until', ADVISE_RUNNING),
@@ -239,6 +240,25 @@ MUTANTS = [
     ('any answer that names a wait earns a second ask', 'harness/advise.py',
      ' if waitable else ""',
      '', ADVISE_LIMIT),
+    # Record 2369: a transport failure logs its last ask, its answer's fault and what raised, in codes alone.
+    ('a transport failure logs no line', 'harness/advise.py', '                    if result["reason"] == "transport":\n',
+     '                    if False:\n', ADVISE_TRANSPORT),
+    ('any failure logs a transport line', 'harness/advise.py', '                    if result["reason"] == "transport":\n',
+     '                    if result["reason"] is not None:\n', ADVISE_TRANSPORT),
+    ('a cancel is the act', 'harness/advise.py', 'if act in ("create", "read", "chat")]',
+     'if act in ("create", "read", "chat", "cancel")]', ADVISE_TRANSPORT),
+    ('the first ask is the act', 'harness/advise.py', '"act=" + (acts[-1] if acts', '"act=" + (acts[0] if acts', ADVISE_TRANSPORT),
+    ("a class of no one's is named", 'harness/advise.py', 'if type(raised).__module__ == "builtins" else "other"',
+     'if True else "other"', ADVISE_TRANSPORT),
+    ('an unreached host is told as unanswered', 'harness/advise.py',
+     '"Unreached" if isinstance(raised, azure.Unreached) else ', '', ADVISE_TRANSPORT),
+    ('what raised is not logged', 'harness/advise.py', '                raised = err\n', '                pass\n',
+     ADVISE_TRANSPORT),
+    ("an answer's fault is not logged", 'harness/advise.py', 'faulted.append(advice.fault_line(told, answer))',
+     'faulted.append(None)', ADVISE_TRANSPORT),
+    ("a fault in the transport line loses the Result", 'harness/advise.py',
+     '        except Exception:       # NOSONAR the log line never changes the Result (record 2369)\n',
+     '        except KeyError:\n', ADVISE_TRANSPORT),
     # Record 2365: a spent credit is no rate limit, and no wait mends it.
     ('a spent credit is waited for and asked again', 'harness/advise.py',
      ' and not advice.out_of_credit(answer)\n', '\n', ADVISE_CREDIT),
