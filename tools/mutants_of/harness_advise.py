@@ -8,6 +8,7 @@ ADVISE_PROMPT = ("tests.test_advise.Advise.test_the_rules_and_the_diff_follow_th
 ADVISE_NOTASKED = ("tests.test_advise.Advise.test_a_reader_is_not_asked_without_the_days_yes_a_key_or_a_prompt_that_fits",)
 ADVISE_GOOGLE = ("tests.test_advise.Advise.test_a_google_quota_or_rate_limit_answer_is_rate_limited_and_holds_up_no_other_reader",)
 ADVISE_KEYS = ("tests.test_advise.Advise.test_each_familys_key_goes_to_its_own_host_alone",)
+ADVISE_WHY = ("tests.test_advise.Advise.test_an_unanswered_read_logs_why_by_a_code_the_transport_lists_whole",)
 ADVISE_TRANSPORT = ("tests.test_advise.Advise.test_a_transport_failure_logs_its_last_ask_its_fault_and_what_raised_in_codes_alone",)
 ADVISE_RUNNING = ("tests.test_advise.Advise.test_a_response_still_running_when_its_readers_share_is_spent_is_cancelled",)
 ADVISE_UNSAID = ("tests.test_advise.Advise.test_a_run_that_asks_no_longer_says_that_no_reader_was_asked",)
@@ -259,6 +260,18 @@ MUTANTS = [
     ("a fault in the transport line loses the Result", 'harness/advise.py',
      '        except Exception:       # NOSONAR the log line never changes the Result (record 2369)\n',
      '        except KeyError:\n', ADVISE_TRANSPORT),
+    # Record 2371: an Unanswered read logs why by a code the transport lists whole.
+    ("an Unanswered's why is left out", 'harness/advise.py',
+     '        if kind == "Unanswered":\n            why = getattr(raised, "why", None)\n'
+     '            words.append("why=" + (why if type(why) is str and why in azure.WHYS else "unnamed"))\n', '', ADVISE_WHY),
+    ('a why the line does not list is shown', 'harness/advise.py', ' and why in azure.WHYS else "unnamed"',
+     ' else "unnamed"', ADVISE_WHY),
+    ('a why is known by its start', 'harness/advise.py', 'and why in azure.WHYS else',
+     'and any(why.startswith(w) for w in azure.WHYS) else', ADVISE_WHY),
+    ('a why of a kind of text is shown', 'harness/advise.py', 'type(why) is str and why in azure.WHYS',
+     'isinstance(why, str) and why in azure.WHYS', ADVISE_WHY),
+    ('Unreached shows a why', 'harness/advise.py', '        if kind == "Unanswered":\n',
+     '        if kind in ("Unanswered", "Unreached"):\n', ADVISE_WHY),
     # Record 2365: a spent credit is no rate limit, and no wait mends it.
     ('a spent credit is waited for and asked again', 'harness/advise.py',
      ' and not advice.out_of_credit(answer)\n', '\n', ADVISE_CREDIT),

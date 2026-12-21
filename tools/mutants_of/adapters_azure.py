@@ -13,11 +13,13 @@ AZURE_GOOGLE = ("tests.test_advisory.Transport.test_a_google_host_is_asked_a_cha
 AZURE_GOOGLE_EFFORT = ("tests.test_advisory.Transport.test_a_google_host_is_sent_its_highest_effort_for_max_and_every_other_effort_unchanged",)
 AZURE_ASKS = ("tests.test_advisory.Transport.test_the_azure_transport_asks_four_requests_and_no_other",)
 
+AZURE_WHY = ("tests.test_advisory.Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone",)
+
 TARGETS = ("adapters/azure.py",)
 MUTANTS = [
     # Decision 0224: the second transport, what an advisory Lens's reader is asked through.
     ('the Azure transport sends whatever it is asked', AZURE,
-     '    if not (made or named):\n        raise Unanswered("the transport sends a response\'s create, read, cancel and delete and a chat completion\'s create alone")\n',
+     '    if not (made or named):\n        raise Unanswered("the transport sends a response\'s create, read, cancel and delete and a chat completion\'s create alone", why="unbuilt")\n',
      '', AZURE_ASKS),
     ('the Azure transport creates with no body', AZURE,
      ' and type(body) is dict and len(body) > 0\n',
@@ -244,12 +246,12 @@ MUTANTS = [
      'or not key.isascii() or any(', 'or any(', AZURE_KEY),
     ("a redirect's Location is read before it is refused", AZURE,
      '    def http_error_302(self, req, fp, code, msg, headers):\n        if fp is not None:\n            fp.close()\n'
-     '        raise Unanswered("the reader\'s host answered %d, a redirect; the transport follows none" % code)\n\n'
+     '        raise Unanswered("the reader\'s host answered %d, a redirect; the transport follows none" % code, why="redirect")\n\n'
      '    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302\n\n'
      '    def redirect_request(self, req, fp, code, msg, headers, newurl):\n'
      '        return self.http_error_302(req, fp, code, msg, headers)\n',
      '    def redirect_request(self, req, fp, code, msg, headers, newurl):\n        if fp is not None:\n            fp.close()\n'
-     '        raise Unanswered("the reader\'s host answered %d, a redirect; the transport follows none" % code)\n', AZURE_KEY),
+     '        raise Unanswered("the reader\'s host answered %d, a redirect; the transport follows none" % code, why="redirect")\n', AZURE_KEY),
     ("a redirect's answer is left open when it is refused", AZURE,
      '    def http_error_302(self, req, fp, code, msg, headers):\n        if fp is not None:\n            fp.close()\n',
      '    def http_error_302(self, req, fp, code, msg, headers):\n', AZURE_KEY),
@@ -397,5 +399,27 @@ MUTANTS = [
     ("a refusal loses Unreached through the transport's raise", AZURE,
      '            kind = type(err)\n', '', AZURE_UNREACHED),
     ("a request written and not answered is Unreached", AZURE,
-     '        kind = Unanswered       #', '        kind = Unreached       #', AZURE_UNREACHED),
+     '        kind, why = Unanswered, "unnamed"       #', '        kind, why = Unreached, "unnamed"       #', AZURE_UNREACHED),
+    # Record 2371: an Unanswered request names why by a listed code, kept through the transport's raise.
+    ("a refusal loses its why through the transport's raise", AZURE, '            why = err.why\n', '', AZURE_WHY),
+    ("the transport's raise drops the code", AZURE, '(refused, why=why) from None', '(refused) from None', AZURE_WHY),
+    ('a timeout is named broken', AZURE,
+     '    if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):\n        return "timeout"\n', '',
+     AZURE_WHY),
+    ('a cut connection is named broken', AZURE,
+     '    if any(isinstance(each, (ConnectionError, http.client.HTTPException, ssl.SSLEOFError, ssl.SSLZeroReturnError))\n'
+     '           for each in seen):\n        return "cut"\n', '', AZURE_WHY),
+    ('a TLS connection closed is named broken', AZURE, ', ssl.SSLEOFError, ssl.SSLZeroReturnError))', '))', AZURE_WHY),
+    ("a fault urllib wrapped is named by urllib's class alone", AZURE,
+     '    seen = (err, getattr(err, "reason", None)) if isinstance(err, urllib.error.URLError) else (err,)\n',
+     '    seen = (err,)\n', AZURE_WHY),
+    ('a raise site names no why', AZURE, 'its wait was given; it is refused, not kept", why="timeout")',
+     'its wait was given; it is refused, not kept")', AZURE_WHY),
+    ('a deadline passed is named broken', AZURE, 'its wait was given; it is refused, not kept", why="timeout")',
+     'its wait was given; it is refused, not kept", why="broken")', AZURE_WHY),
+    ('a refused key is named broken', AZURE, '"a key is one word, given by the caller", why="config")',
+     '"a key is one word, given by the caller", why="broken")', AZURE_WHY),
+    ('an answer of other than its length is named broken', AZURE,
+     'other than the length it said; it is refused, not kept", why="framing")',
+     'other than the length it said; it is refused, not kept", why="broken")', AZURE_WHY),
 ]

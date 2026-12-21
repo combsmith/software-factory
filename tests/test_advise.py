@@ -1192,7 +1192,7 @@ class Advise(unittest.TestCase):
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, azure_, _ = advised([azure.Unanswered("down"), completion()])
         self.assertEqual((azure_.removed, results["astra"]["usage"]["undeleted"], sorted(said_.getvalue().splitlines())),
-                         ([], 1, ["harness.advise: astra transport act=create raised=Unanswered",
+                         ([], 1, ["harness.advise: astra transport act=create raised=Unanswered why=unnamed",
                                   "harness.advise: astra undeleted 1", KIMI_USED]))
         # A rate limit's refusal clears its own create alone, never the one sent after it.
         results, _, _ = advised([LIMITED, response(ident="resp_9"), completion()], deletes=[DOWN])
@@ -1216,7 +1216,7 @@ class Advise(unittest.TestCase):
         for name, answers, patched, want in (
                 ("refused", [dict(DOWN, status=400, body=hidden), completion()], {},
                  ["astra transport act=create status=400 state=absent code=server_error"]),
-                ("a poll, not its cancel", polled + [completion()], {}, ["astra transport act=read raised=Unanswered"]),
+                ("a poll, not its cancel", polled + [completion()], {}, ["astra transport act=read raised=Unanswered why=unnamed"]),
                 ("not reached", [azure.Unreached("x"), completion()], {}, ["astra transport act=create raised=Unreached"]),
                 ("Python's", [RuntimeError("x"), completion()], {}, ["astra transport act=create raised=RuntimeError"]),
                 ("no one's", [Odd("x"), completion()], {}, ["astra transport act=create raised=other"]),
@@ -1240,6 +1240,24 @@ class Advise(unittest.TestCase):
         self.assertEqual(sorted(said_.getvalue().splitlines()), ["harness.advise: astra transport act=absent raised=KeyError",
                                                                  "harness.advise: kimi transport act=absent raised=KeyError"])
         self.assertEqual(advise.fault_words(["create", advise.UNBILLED, "read", "cancel"], [None, "x"], None), "act=read")
+
+    def test_an_unanswered_read_logs_why_by_a_code_the_transport_lists_whole(self):  # issue 2370
+        class Text(str):
+            pass
+        for why, want in (("timeout", "timeout"), ("cut", "cut"), ("broken", "broken"), ("unnamed", "unnamed"),
+                          ("time", "unnamed"), ("timeouts", "unnamed"), (Text("timeout"), "unnamed"), (None, "unnamed"),
+                          (3, "unnamed")):
+            raised = azure.Unanswered("said by the transport", why=why)
+            self.assertEqual(advise.fault_words(["create"], [], raised), "act=create raised=Unanswered why=" + want, why)
+        # Unreached names no code, and no error of another's is read for one.
+        odd = RuntimeError("x")
+        odd.why = "timeout"
+        self.assertEqual([advise.fault_words(["create"], [], azure.Unreached("x", why="timeout")),
+                          advise.fault_words(["chat"], [], odd)], ["act=create raised=Unreached", "act=chat raised=RuntimeError"])
+        with mock.patch("sys.stderr", io.StringIO()) as said_:
+            advised([azure.Unanswered("said by the transport", why="timeout"), completion()])
+        self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
+                         ["harness.advise: astra transport act=create raised=Unanswered why=timeout"])
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}

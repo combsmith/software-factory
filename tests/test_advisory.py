@@ -4,6 +4,7 @@ Nothing here reaches the network: the live transport is held by what it refuses 
 stand-in opener was handed."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 import json
@@ -510,6 +511,80 @@ class Transport(unittest.TestCase):
         with self.assertRaises(azure.Unanswered) as refused:
             live(Refused()).send(azure.create(ASKED))
         self.assertIs(type(refused.exception), azure.Unanswered)
+
+    def test_an_unanswered_request_names_why_by_a_listed_code_alone(self):  # issue 2370
+        # Every refusal this file raises names a code of WHYS where it is raised; one made elsewhere is `unnamed`.
+        tree = ast.parse(pathlib.Path(azure.__file__).read_text(encoding="utf-8"))
+        sites = [node.exc for node in ast.walk(tree) if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
+                 and isinstance(node.exc.func, ast.Name) and node.exc.func.id == "Unanswered"]
+        self.assertEqual(len(sites), 23)
+        # And the code of its kind, read from its sentence: framing is what no other kind names.
+        kinds = (("redirect", "redirect"), ("configuration names", "config"), ("key is one", "config"),
+                 ("wait's limit", "config"), ("not sent", "unbuilt"), ("builds one", "unbuilt"),
+                 ("completion's create", "unbuilt"), ("chat completion alone", "unbuilt"), ("over %d", "too_large"),
+                 ("within the seconds", "timeout"))
+        for site in sites:
+            whys = [k.value for k in site.keywords if k.arg == "why"]
+            said = next(node.value for node in ast.walk(site.args[0]) if isinstance(node, ast.Constant))
+            self.assertTrue(len(whys) == 1 and isinstance(whys[0], ast.Constant) and whys[0].value in azure.WHYS,
+                            site.lineno)
+            self.assertEqual(whys[0].value, next((code for words, code in kinds if words in said), "framing"), said)
+        self.assertNotIn("unnamed", azure.WHYS)
+        self.assertEqual((azure.Unanswered("x").why, azure.Unreached("x").why), ("unnamed", "unnamed"))
+
+        class Failing(Real):        # a socket that fails as it is read, or as the request is written
+            def __init__(self, failed, writing=False):
+                super().__init__(b"")
+                self.failed, self.writing = failed, writing
+
+            def makefile(self, mode):
+                wire = mock.Mock()
+                wire.readline.side_effect = wire.read.side_effect = wire.readinto.side_effect = self.failed
+                return wire
+
+            def sendall(self, data):
+                if self.writing:
+                    raise self.failed
+
+        class Raising:
+            def __init__(self, failed):
+                self.failed = failed
+
+            def open(self, fullurl, data=None, timeout=None):
+                raise self.failed
+
+        def why(send) -> str:
+            with self.assertRaises(azure.Unanswered) as refused:
+                send()
+            self.assertIsNone(refused.exception.__context__)
+            return refused.exception.why
+        timeout, said = azure.socket.timeout("said by the host"), "said by the host"
+        for failed, want in ((timeout, "timeout"), (TimeoutError(said), "timeout"), (ConnectionResetError(said), "cut"),
+                             (azure.http.client.IncompleteRead(b""), "cut"), (azure.ssl.SSLEOFError(said), "cut"),
+                             (azure.ssl.SSLZeroReturnError(said), "cut"), (azure.ssl.SSLError(said), "broken"),
+                             (ValueError(said), "broken")):
+            with wired(Failing(failed)):
+                self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), want, failed)
+        # A fault in writing the request reaches the transport wrapped by urllib: it is named by the class it wraps.
+        for failed, want in ((timeout, "timeout"), (ConnectionResetError(said), "cut"), (OSError(said), "broken")):
+            with wired(Failing(failed, writing=True)):
+                self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), want, failed)
+        for failed, want in ((azure.urllib.error.URLError(timeout), "timeout"), (azure.urllib.error.URLError(said), "broken"),
+                             (azure.http.client.RemoteDisconnected(said), "cut"), (RecursionError(said), "broken")):
+            self.assertEqual(why(lambda: live(Raising(failed)).send(azure.read(ID))), want, failed)
+        self.assertEqual(why(lambda: live(Refused()).send(azure.read(ID))), "cut")
+        # The transport's own refusals keep their code through its raise.
+        redirect = azure.urllib.error.HTTPError("https://x", 302, "x", {}, io.BytesIO())
+        too_large = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 9999999999\r\n\r\n{}"
+        self.assertEqual([why(lambda: live(Raising(redirect)).send(azure.read(ID))),
+                          why(lambda: live(Real(too_large)).send(azure.read(ID))),
+                          why(lambda: live(host=BEDROCK).send(azure.create(ASKED))),
+                          why(lambda: live().send({"act": "read"}))], ["redirect", "too_large", "unbuilt", "unbuilt"])
+        clock = [0]
+        sock = mock.Mock()
+        with mock.patch.object(azure, "monotonic", lambda: clock.pop() if clock else 1000), \
+                mock.patch.object(azure.http.client.HTTPSConnection, "connect", lambda c: setattr(c, "sock", sock)):
+            self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), "timeout")
 
     def test_the_azure_transport_reads_no_more_of_a_connection_than_an_answer_may_hold(self):
         # A chunk's size of -1, or a trailer without end, reads no more than the bound and a frame's allowance.

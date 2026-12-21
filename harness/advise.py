@@ -142,7 +142,7 @@ def read_end(ended: list, clock):
 
 def fault_words(sent: list, faulted: list, raised) -> str:
     """A transport failure's words for the log: the last ask or poll sent, never a cancel; its answer's fault, where
-    one came; and the class of what was raised, ours or Python's alone, else `other` (record 2369)."""
+    one came; what raised, ours or Python's, else `other`; and an Unanswered's listed code (records 2369, 2371)."""
     acts = [act for act in sent if act in ("create", "read", "chat")]
     words = ["act=" + (acts[-1] if acts else "absent")] + [said for said in faulted[:1] if said is not None]
     if raised is not None:
@@ -150,6 +150,9 @@ def fault_words(sent: list, faulted: list, raised) -> str:
             if isinstance(raised, azure.Unanswered) else type(raised).__name__ \
             if type(raised).__module__ == "builtins" else "other"
         words.append("raised=" + kind)
+        if kind == "Unanswered":
+            why = getattr(raised, "why", None)
+            words.append("why=" + (why if type(why) is str and why in azure.WHYS else "unnamed"))
     return " ".join(words)
 
 
