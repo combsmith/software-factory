@@ -72,8 +72,17 @@ SIZE = re.compile(rb"[0-9A-Fa-f]{1,8}(?:;%s(?:=%s)?)*\r\n" % (TOKEN, TOKEN))
 TRAILER = re.compile(rb"(?:%s:[^\r\n]*)?\r\n" % TOKEN)     # a trailer's line: a name, a colon and a value, or its end
 
 
+# Why a request went unanswered, one code to a kind of failure, for the log alone (record 9999). `unnamed` is no
+# member: it is the default, and what the log shows for a code not listed.
+WHYS = ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken")
+
+
 class Unanswered(Exception):
-    """A request the transport will not send, or one Azure did not answer whole."""
+    """A request the transport will not send, or one Azure did not answer whole; `why` is its code of WHYS."""
+
+    def __init__(self, *args, why="unnamed"):
+        super().__init__(*args)
+        self.why = why
 
 
 class Unreached(Unanswered):
@@ -86,7 +95,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def http_error_302(self, req, fp, code, msg, headers):
         if fp is not None:
             fp.close()
-        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % code)
+        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % code, why="redirect")
 
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
@@ -112,7 +121,7 @@ def request(act: str, ident, body) -> dict:
     named = type(act) is str and act in ("read", "cancel", "delete") and type(ident) is str and IDENT.fullmatch(ident) is not None \
         and body is None
     if not (made or named):
-        raise Unanswered("the transport sends a response's create, read, cancel and delete and a chat completion's create alone")
+        raise Unanswered("the transport sends a response's create, read, cancel and delete and a chat completion's create alone", why="unbuilt")
     return {"act": act, "id": ident, "body": body}
 
 
@@ -146,7 +155,7 @@ def wire(req) -> tuple:
     """`(verb, path, body)` as a request is sent: the only verbs and paths this transport writes. A request not built
     as `request` builds one is refused, whoever made it."""
     if not isinstance(req, dict) or set(req) != {"act", "id", "body"}:
-        raise Unanswered("a request is its act, its id and its body, as this file builds one")
+        raise Unanswered("a request is its act, its id and its body, as this file builds one", why="unbuilt")
     req = request(req["act"], req["id"], req["body"])
     if req["act"] == "create":
         return "POST", RESPONSES, req["body"]
@@ -165,15 +174,15 @@ def _framed(headers):
     thousands of digits and read to the end; and an answer of neither frame ends only where its connection does. A
     line of the headers http.client could not read, as one with no colon, hides those after it, a second length too."""
     if getattr(headers, "defects", None):
-        raise Unanswered("an answer whose headers could not all be read; it is refused, not read")
+        raise Unanswered("an answer whose headers could not all be read; it is refused, not read", why="framing")
     lengths = [v for k, v in headers.items() if k.lower() == "content-length"]
     if len(lengths) > 1 or (lengths and not LENGTH.fullmatch(lengths[0])):
-        raise Unanswered("an answer that says more than one length, or one not of digits alone; it is refused, not read")
+        raise Unanswered("an answer that says more than one length, or one not of digits alone; it is refused, not read", why="framing")
     coded = [v.lower() for k, v in headers.items() if k.lower() == "transfer-encoding"]
     if (lengths and coded) or (not lengths and coded != ["chunked"]):
-        raise Unanswered("an answer of both frames, or not chunked alone nor of a length; it is refused, not read")
+        raise Unanswered("an answer of both frames, or not chunked alone nor of a length; it is refused, not read", why="framing")
     if lengths and int(lengths[0]) > LARGEST:
-        raise Unanswered("an answer that says a length over %d bytes; it is refused, not read" % LARGEST)
+        raise Unanswered("an answer that says a length over %d bytes; it is refused, not read" % LARGEST, why="too_large")
     return int(lengths[0]) if lengths else None
 
 
@@ -191,7 +200,7 @@ class _Capped:
     def _most(self, asked) -> int:
         most = self._left if asked is None or asked < 0 else min(asked, self._left)
         if most == 0 and asked != 0:
-            raise Unanswered("an answer over %d bytes with its frame; it is refused, not cut short" % (LARGEST + FRAMING))
+            raise Unanswered("an answer over %d bytes with its frame; it is refused, not cut short" % (LARGEST + FRAMING), why="too_large")
         return most
 
     def _took(self, got):
@@ -201,7 +210,7 @@ class _Capped:
             data = min(len(got), self._due)
             rest = bytes(got[data:])
             if not self._end.startswith(rest):
-                raise Unanswered("an answer whose chunks are not framed as Azure frames them; it is refused, not kept")
+                raise Unanswered("an answer whose chunks are not framed as Azure frames them; it is refused, not kept", why="framing")
             self._due, self._end = self._due - data, self._end[len(rest):]
         return got
 
@@ -213,7 +222,7 @@ class _Capped:
         self._left -= len(line)
         if self._chunked:
             if not (TRAILER if self._trailer else SIZE).fullmatch(line):
-                raise Unanswered("an answer whose chunks are not framed as Azure frames them; it is refused, not kept")
+                raise Unanswered("an answer whose chunks are not framed as Azure frames them; it is refused, not kept", why="framing")
             if not self._trailer:
                 size = int(line.split(b";")[0], 16)
                 self._trailer, self._due, self._end = size == 0, size, b"\r\n" if size else b""
@@ -243,14 +252,14 @@ class _Response(http.client.HTTPResponse):
     def begin(self):
         super().begin()
         if self.fp._last != b"\r\n":
-            raise Unanswered("an answer whose headers end before the line that closes them; it is refused, not read")
+            raise Unanswered("an answer whose headers end before the line that closes them; it is refused, not read", why="framing")
         self.fp._chunked = self.chunked
 
 
 def _left(due) -> float:
     left = due - monotonic()
     if left <= 0:
-        raise Unanswered("an answer not whole within the seconds its wait was given; it is refused, not kept")
+        raise Unanswered("an answer not whole within the seconds its wait was given; it is refused, not kept", why="timeout")
     return left
 
 
@@ -346,7 +355,7 @@ def _capped(got):
     if not isinstance(held, http.client.HTTPResponse):
         return _Capped(got)
     if not isinstance(held.fp, _Capped):
-        raise Unanswered("an answer not read through the transport's own response; it is refused, not read")
+        raise Unanswered("an answer not read through the transport's own response; it is refused, not read", why="framing")
     return got
 
 
@@ -394,13 +403,13 @@ def _named(value, left):
     shares the empty tuple, and equal constant tuples, between places a body holds them."""
     left[0] -= 1
     if left[0] < 0:
-        raise Unanswered("a body of more than %d values; it is not sent" % WALK)
+        raise Unanswered("a body of more than %d values; it is not sent" % WALK, why="unbuilt")
     if isinstance(value, (dict, list, tuple)):
         if type(value) not in (dict, list, tuple):
-            raise Unanswered("a body that holds a kind of dict, list or tuple; it is not sent")
+            raise Unanswered("a body that holds a kind of dict, list or tuple; it is not sent", why="unbuilt")
         if type(value) is dict:
             if any(type(k) is not str for k in value):
-                raise Unanswered("a body whose object names a member by other than text; it is not sent")
+                raise Unanswered("a body whose object names a member by other than text; it is not sent", why="unbuilt")
             value = value.values()
         for each in value:
             _named(each, left)
@@ -414,12 +423,23 @@ def _bounded(stream, length) -> bytes:
             # The bytes read, counted here and never taken from the stream, which an error may not forward, against the
             # length the answer said, where it said one.
             if length is not None and size != length:
-                raise Unanswered("an answer of other than the length it said; it is refused, not kept")
+                raise Unanswered("an answer of other than the length it said; it is refused, not kept", why="framing")
             return b"".join(parts)
         size += len(part)
         if size > LARGEST:
-            raise Unanswered("an answer over %d bytes; it is refused, not cut short" % LARGEST)
+            raise Unanswered("an answer over %d bytes; it is refused, not cut short" % LARGEST, why="too_large")
         parts.append(part)
+
+
+def _why(err) -> str:
+    """The code of a fault the transport did not raise: by its class, and its reason's where urllib wrapped one, never
+    their text; a timeout first, since it is an OSError."""
+    seen = (err, getattr(err, "reason", None)) if isinstance(err, urllib.error.URLError) else (err,)
+    if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):
+        return "timeout"
+    if any(isinstance(each, (ConnectionError, http.client.HTTPException)) for each in seen):
+        return "cut"
+    return "broken"
 
 
 def _context() -> ssl.SSLContext:
@@ -438,11 +458,11 @@ class Live:
 
     def __init__(self, host: str, key: str, seconds: int):
         if not family(host):
-            raise Unanswered("the reader's host is one of Azure's, Bedrock's or Google's, for a model's API, as the configuration names it")
+            raise Unanswered("the reader's host is one of Azure's, Bedrock's or Google's, for a model's API, as the configuration names it", why="config")
         if type(key) is not str or not key or not key.isascii() or any(not c.isprintable() or c == " " for c in key):
-            raise Unanswered("a key is one word, given by the caller")
+            raise Unanswered("a key is one word, given by the caller", why="config")
         if type(seconds) is not int or not 1 <= seconds <= LONGEST:
-            raise Unanswered("a wait's limit is a whole number of seconds, from 1 to %d" % LONGEST)
+            raise Unanswered("a wait's limit is a whole number of seconds, from 1 to %d" % LONGEST, why="config")
         self._host, self._family, self._key, self._seconds = host, family(host), key, seconds
         # No proxy from the environment, and no redirect: the request and its key go to the host named, or nowhere. The
         # context is made here, so that a default context replaced elsewhere cannot send the key to a host unverified.
@@ -457,11 +477,11 @@ class Live:
         name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key),
                        "google": ("Authorization", "Bearer " + self._key)}[self._family]
         headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
-        kind = Unanswered       # only a request not written stays Unreached through the raise below
+        kind, why = Unanswered, "unnamed"       # only a request not written stays Unreached through the raise below
         try:
             verb, path, body = wire(req)
             if self._family != "azure" and path != CHAT:
-                raise Unanswered("the reader's host is asked a chat completion alone")
+                raise Unanswered("the reader's host is asked a chat completion alone", why="unbuilt")
             if self._family == "google":
                 path = GOOGLE_CHAT
             data = None
@@ -480,19 +500,21 @@ class Live:
             except urllib.error.HTTPError as err:
                 with err:
                     if err.code in REDIRECTS:
-                        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % err.code)
+                        raise Unanswered("the reader's host answered %d, a redirect; the transport follows none" % err.code, why="redirect")
                     said = _framed(err.headers)
                     return _answer(err.code, err.headers, _bounded(_capped(err), said))
         except Unanswered as err:
             refused = str(err)
             kind = type(err)
+            why = err.why
         except (urllib.error.URLError, OSError, ValueError, TypeError, RecursionError,
                 http.client.HTTPException) as err:
             refused = "the reader's host could not be reached, or its answer was cut short: %s" % type(err).__name__
+            why = _why(err)
         # Raised once every handler has ended, from nothing and with no context, so that no error that holds the key or
         # the address rides along as its context or its cause, nor one its caller was handling when it called.
         try:
-            raise (Unreached if kind is Unreached else Unanswered)(refused) from None
+            raise (Unreached if kind is Unreached else Unanswered)(refused, why=why) from None
         except Unanswered as refusal:
             refusal.__context__ = None
             raise
