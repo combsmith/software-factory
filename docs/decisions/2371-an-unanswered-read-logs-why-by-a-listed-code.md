@@ -25,7 +25,7 @@ Limits:
 - `timeout` cannot tell the reader's own seconds from a wait its turn shortened.
 - `cut` holds every answer http.client could not read, a malformed one too, not only one ended early.
 - `broken` is mixed; a Run it leaves a question open in splits it by class.
-- An `Unanswered` made outside the file shows `unnamed` unless it names a listed code as exact text.
+- An `Unanswered` raised outside the file shows `unnamed`.
 
 ## Boundaries
 
