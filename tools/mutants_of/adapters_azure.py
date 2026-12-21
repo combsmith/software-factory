@@ -400,7 +400,7 @@ MUTANTS = [
      '            kind = type(err)\n', '', AZURE_UNREACHED),
     ("a request written and not answered is Unreached", AZURE,
      '        kind, why = Unanswered, "unnamed"       #', '        kind, why = Unreached, "unnamed"       #', AZURE_UNREACHED),
-    # Record 9999: an Unanswered request names why by a listed code, kept through the transport's raise.
+    # Record 2371: an Unanswered request names why by a listed code, kept through the transport's raise.
     ("a refusal loses its why through the transport's raise", AZURE, '            why = err.why\n', '', AZURE_WHY),
     ("the transport's raise drops the code", AZURE, '(refused, why=why) from None', '(refused) from None', AZURE_WHY),
     ('a timeout is named broken', AZURE,

@@ -260,7 +260,7 @@ MUTANTS = [
     ("a fault in the transport line loses the Result", 'harness/advise.py',
      '        except Exception:       # NOSONAR the log line never changes the Result (record 2369)\n',
      '        except KeyError:\n', ADVISE_TRANSPORT),
-    # Record 9999: an Unanswered read logs why by a code the transport lists whole.
+    # Record 2371: an Unanswered read logs why by a code the transport lists whole.
     ("an Unanswered's why is left out", 'harness/advise.py',
      '        if kind == "Unanswered":\n            why = getattr(raised, "why", None)\n'
      '            words.append("why=" + (why if type(why) is str and why in azure.WHYS else "unnamed"))\n', '', ADVISE_WHY),

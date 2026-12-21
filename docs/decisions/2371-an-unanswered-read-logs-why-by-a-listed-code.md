@@ -1,4 +1,4 @@
-# 9999. An unanswered read logs why by a listed code
+# 2371. An unanswered read logs why by a listed code
 
 Status: accepted. 2026-12-20, the Solution Architect, issue 2370. Extends decision 2369 and answers its second limit; leaves decision 2304 as it is.
 

@@ -72,7 +72,7 @@ SIZE = re.compile(rb"[0-9A-Fa-f]{1,8}(?:;%s(?:=%s)?)*\r\n" % (TOKEN, TOKEN))
 TRAILER = re.compile(rb"(?:%s:[^\r\n]*)?\r\n" % TOKEN)     # a trailer's line: a name, a colon and a value, or its end
 
 
-# Why a request went unanswered, one code to a kind of failure, for the log alone (record 9999). `unnamed` is no
+# Why a request went unanswered, one code to a kind of failure, for the log alone (record 2371). `unnamed` is no
 # member: it is the default, and what the log shows for a code not listed.
 WHYS = ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken")
 
