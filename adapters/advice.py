@@ -214,13 +214,18 @@ def unasked(told: dict, reason: str, asks: int, seconds, schemas: dict, undelete
     return _result(told, reason, [], [], 0, _usage(told, None, (None, None), asks, seconds, undeleted), schemas)
 
 
-def _fault(body) -> str:
-    """The code of what the host's own error says, where it says one this file knows: else None. A list of one object
-    holding `error`, as Google's chat answers a fault, is that object (record 2365)."""
+def _error(body) -> dict:
+    """The host's own error object, or an empty one. A list of one object holding `error`, as Google's chat answers a
+    fault, is that object (record 2365)."""
     if isinstance(body, list) and len(body) == 1 and isinstance(body[0], dict) and "error" in body[0]:
         body = body[0]
     error = body.get("error") if isinstance(body, dict) else None
-    code = error.get("code") if isinstance(error, dict) else None
+    return error if isinstance(error, dict) else {}
+
+
+def _fault(body) -> str:
+    """The code of what the host's own error says, where it says one this file knows: else None."""
+    code = _error(body).get("code")
     return {"content_filter": "refused", "context_length_exceeded": "too_large", "insufficient_quota": "no_credit",
             "rate_limit_exceeded": "rate_limited"}.get(code if isinstance(code, str) else None)
 
@@ -229,6 +234,33 @@ def out_of_credit(answer) -> bool:
     """Whether an answer says the reader's credit or quota is spent: a 402, or an error coded `insufficient_quota` at
     any status. The one test `read` and the advise step's wait both use (record 2365)."""
     return isinstance(answer, dict) and (answer.get("status") == 402 or _fault(answer.get("body")) == "no_credit")
+
+
+# The error codes a transport line shows, each as a host's own documents give it at `error.code`, `.status` or `.type`:
+# OpenAI's and Azure's, then Google's. Any other is `unnamed`, so no outside text reaches the log (record 2369).
+FAULTS = ("content_filter", "context_length_exceeded", "insufficient_quota", "rate_limit_exceeded", "server_error",
+          "invalid_prompt", "invalid_api_key", "model_not_found", "invalid_request_error", "authentication_error",
+          "permission_error", "not_found_error", "rate_limit_error", "DeploymentNotFound", "INVALID_ARGUMENT",
+          "FAILED_PRECONDITION", "PERMISSION_DENIED", "NOT_FOUND", "RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE",
+          "DEADLINE_EXCEEDED", "UNAUTHENTICATED", "CANCELLED")
+STATES = ("completed", "incomplete", "failed", "cancelled", "queued", "in_progress")     # a response's, the log shows
+
+
+def fault_line(told: dict, answer) -> str:
+    """An answer's status, a response's state and the host's error code, as `name=value` words for the log alone:
+    each a whole status or a listed code, else `absent`, `not_count` or `unnamed` (record 2369)."""
+    held = answer if isinstance(answer, dict) else {}
+    status, body = held.get("status"), held.get("body")
+    words = ["status=" + ("absent" if "status" not in held else str(status)
+                          if type(status) is int and 100 <= status <= 599 else "not_count")]
+    if told["api"] == "responses":
+        state = body.get("status") if isinstance(body, dict) else None
+        words.append("state=" + (state if state in STATES else
+                                 "absent" if not isinstance(body, dict) or "status" not in body else "unnamed"))
+    error = _error(body)
+    said = [error.get(name) for name in ("code", "status", "type") if type(error.get(name)) is str]
+    known = [code for code in said if code in FAULTS]
+    return " ".join(words + ["code=" + (known[0] if known else "unnamed" if said else "absent")])
 
 
 def _responses(body: dict) -> tuple:

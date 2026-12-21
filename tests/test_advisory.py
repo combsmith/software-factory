@@ -1575,6 +1575,44 @@ class Parser(unittest.TestCase):
         self.assertEqual(advice.usage_line(KIMI, unsaid), "nulled=missing usage=absent")
 
 
+    def test_a_faults_line_shows_its_status_state_and_a_listed_code_alone(self):  # issue 2366
+        # Codes alone: a whole status, a response's listed state, and the first listed code of the error's code,
+        # status or type. Any other string is `unnamed`, so no text from outside reaches the log (record 2369).
+        secret = "sk-said-by-the-host"
+        for told, answer, line in (
+                (TOLD, {"status": 500, "body": {"error": {"code": "server_error", "message": secret}}},
+                 "status=500 state=absent code=server_error"),
+                (TOLD, {"status": 200, "body": {"status": "failed", "error": {"code": secret}}},
+                 "status=200 state=failed code=unnamed"),
+                (TOLD, {"status": 200, "body": {"status": secret}}, "status=200 state=unnamed code=absent"),
+                (TOLD, {"status": 200, "body": {"status": ["failed"]}}, "status=200 state=unnamed code=absent"),
+                (TOLD, {"status": 200, "body": "failed"}, "status=200 state=absent code=absent"),
+                (KIMI, {"status": 429, "body": [{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}]},
+                 "status=429 code=RESOURCE_EXHAUSTED"),
+                (KIMI, {"status": 400, "body": {"error": {"code": secret, "type": "invalid_request_error"}}},
+                 "status=400 code=invalid_request_error"),
+                (KIMI, {"status": 400, "body": {"error": {"code": "server_errors"}}}, "status=400 code=unnamed"),
+                (KIMI, {"status": 400, "body": {"error": {"code": "server"}}}, "status=400 code=unnamed"),
+                (KIMI, {"status": 400, "body": {"error": {"code": None}}}, "status=400 code=absent"),
+                (KIMI, {"status": 500, "body": {"error": {"code": 500}}}, "status=500 code=absent"),
+                (KIMI, {"status": 400, "body": [{"error": {"code": "server_error"}}] * 2}, "status=400 code=absent"),
+                (KIMI, {"status": True, "body": {}}, "status=not_count code=absent"),
+                (KIMI, {"status": 99, "body": {}}, "status=not_count code=absent"),
+                (KIMI, {"status": 100, "body": {}}, "status=100 code=absent"),
+                (KIMI, {"status": 599, "body": {}}, "status=599 code=absent"),
+                (KIMI, {"status": 600, "body": {}}, "status=not_count code=absent"),
+                (KIMI, {"status": "500", "body": {}}, "status=not_count code=absent"),
+                (KIMI, {"body": {}}, "status=absent code=absent"),
+                (KIMI, None, "status=absent code=absent")):
+            self.assertEqual(advice.fault_line(told, answer), line, answer)
+        self.assertEqual(advice.STATES, ("completed", "incomplete", "failed", "cancelled", "queued", "in_progress"))
+        self.assertTrue(all(code.replace("_", "").isalnum() for code in advice.FAULTS))
+        # The shared read of a host's error keeps `_fault`'s reasons as they were.
+        self.assertEqual([read({"status": 400, "body": body}, KIMI)["reason"] for body in (
+            [{"error": {"code": "content_filter"}}], {"error": {"code": "context_length_exceeded"}}, {"error": "x"})],
+            ["refused", "too_large", "transport"])
+
+
 class Held(unittest.TestCase):
     ADMIT = {"run": TOLD["run"], "release": TOLD["release"], "content_id": TOLD["content_id"]}
 
