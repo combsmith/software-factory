@@ -1260,7 +1260,7 @@ class Advise(unittest.TestCase):
                 advised([azure.Unanswered("said by the transport", why=code), completion()])
             self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
                              ["harness.advise: astra transport act=create raised=Unanswered why=" + code], code)
-        self.assertEqual(len(azure.WHYS), 8)
+        self.assertEqual(azure.WHYS, ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken"))
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}

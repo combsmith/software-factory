@@ -666,8 +666,9 @@ class Transport(unittest.TestCase):
                 raise self.failed
         bare = azure.Unanswered("said by a stand-in")
         del bare.why
-        for why, want in (("timeout", "timeout"), ("framing", "framing"), ("nope", "unnamed"), ("time", "unnamed"),
-                          (Text("timeout"), "unnamed"), (None, "unnamed"), (3, "unnamed")):
+        self.assertEqual(azure.WHYS, ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken"))
+        for why, want in tuple((code, code) for code in azure.WHYS) + (
+                ("nope", "unnamed"), ("time", "unnamed"), (Text("timeout"), "unnamed"), (None, "unnamed"), (3, "unnamed")):
             with self.assertRaises(azure.Unanswered) as refused:
                 live(Raising(azure.Unanswered("said by a stand-in", why=why))).send(azure.read(ID))
             self.assertIs(type(refused.exception.why), str, why)
