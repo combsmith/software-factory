@@ -14,6 +14,8 @@ AZURE_GOOGLE_EFFORT = ("tests.test_advisory.Transport.test_a_google_host_is_sent
 AZURE_ASKS = ("tests.test_advisory.Transport.test_the_azure_transport_asks_four_requests_and_no_other",)
 
 AZURE_WHY = ("tests.test_advisory.Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone",)
+AZURE_SITES = ("tests.test_advisory.Transport.test_each_refusal_names_its_kinds_code_where_it_is_raised",)
+AZURE_COPY = ("tests.test_advisory.Transport.test_a_refusal_raised_again_keeps_its_code_only_where_it_is_listed_whole",)
 
 TARGETS = ("adapters/azure.py",)
 MUTANTS = [
@@ -401,7 +403,30 @@ MUTANTS = [
     ("a request written and not answered is Unreached", AZURE,
      '        kind, why = Unanswered, "unnamed"       #', '        kind, why = Unreached, "unnamed"       #', AZURE_UNREACHED),
     # Record 2371: an Unanswered request names why by a listed code, kept through the transport's raise.
-    ("a refusal loses its why through the transport's raise", AZURE, '            why = err.why\n', '', AZURE_WHY),
+    ("a refusal loses its why through the transport's raise", AZURE,
+     '            why = getattr(err, "why", "unnamed")\n', '            why = "unnamed"\n', AZURE_WHY),
+    # Issue 2372: a copied code is kept only where listed whole, and each site is driven to its code.
+    ("an unlisted code is copied through the transport's raise", AZURE,
+     '            why = why if type(why) is str and why in WHYS else "unnamed"', '            why = why', AZURE_COPY),
+    ("a copied code of a kind of text is kept", AZURE, 'why = why if type(why) is str and why in WHYS',
+     'why = why if isinstance(why, str) and why in WHYS', AZURE_COPY),
+    ("a copied code of a later kind is dropped", AZURE, 'why = why if type(why) is str and why in WHYS else',
+     'why = why if type(why) is str and why in WHYS[:6] else', AZURE_COPY),
+    ("a listed code is renamed", AZURE, '"timeout", "cut", "broken")', '"timeout", "severed", "broken")', AZURE_COPY),
+    ("a refusal with no code is copied by its attribute", AZURE, 'why = getattr(err, "why", "unnamed")',
+     'why = err.why', AZURE_COPY),
+    ("two refusals of a frame swap places", AZURE,
+     '        raise Unanswered("an answer of both frames, or not chunked alone nor of a length; it is refused, not read", why="framing")\n'
+     '    if lengths and int(lengths[0]) > LARGEST:\n'
+     '        raise Unanswered("an answer that says a length over %d bytes; it is refused, not read" % LARGEST, why="too_large")\n',
+     '        raise Unanswered("an answer that says a length over %d bytes; it is refused, not read" % LARGEST, why="too_large")\n'
+     '    if lengths and int(lengths[0]) > LARGEST:\n'
+     '        raise Unanswered("an answer of both frames, or not chunked alone nor of a length; it is refused, not read", why="framing")\n',
+     AZURE_SITES),
+    ("a refusal is built apart from its raise", AZURE,
+     '        raise Unanswered("an answer whose headers could not all be read; it is refused, not read", why="framing")\n',
+     '        refused = Unanswered("an answer whose headers could not all be read; it is refused, not read", why="framing")\n'
+     '        raise refused\n', AZURE_SITES),
     ("the transport's raise drops the code", AZURE, '(refused, why=why) from None', '(refused) from None', AZURE_WHY),
     ('a timeout is named broken', AZURE,
      '    if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):\n        return "timeout"\n', '',

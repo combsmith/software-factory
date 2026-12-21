@@ -1244,9 +1244,9 @@ class Advise(unittest.TestCase):
     def test_an_unanswered_read_logs_why_by_a_code_the_transport_lists_whole(self):  # issue 2370
         class Text(str):
             pass
-        for why, want in (("timeout", "timeout"), ("cut", "cut"), ("broken", "broken"), ("unnamed", "unnamed"),
-                          ("time", "unnamed"), ("timeouts", "unnamed"), (Text("timeout"), "unnamed"), (None, "unnamed"),
-                          (3, "unnamed")):
+        for why, want in tuple((code, code) for code in azure.WHYS) + (
+                ("unnamed", "unnamed"), ("time", "unnamed"), ("timeouts", "unnamed"), (Text("timeout"), "unnamed"),
+                (None, "unnamed"), (3, "unnamed")):
             raised = azure.Unanswered("said by the transport", why=why)
             self.assertEqual(advise.fault_words(["create"], [], raised), "act=create raised=Unanswered why=" + want, why)
         # Unreached names no code, and no error of another's is read for one.
@@ -1254,10 +1254,13 @@ class Advise(unittest.TestCase):
         odd.why = "timeout"
         self.assertEqual([advise.fault_words(["create"], [], azure.Unreached("x", why="timeout")),
                           advise.fault_words(["chat"], [], odd)], ["act=create raised=Unreached", "act=chat raised=RuntimeError"])
-        with mock.patch("sys.stderr", io.StringIO()) as said_:
-            advised([azure.Unanswered("said by the transport", why="timeout"), completion()])
-        self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
-                         ["harness.advise: astra transport act=create raised=Unanswered why=timeout"])
+        # Each listed code reaches the step's own log line whole.
+        for code in azure.WHYS:
+            with mock.patch("sys.stderr", io.StringIO()) as said_:
+                advised([azure.Unanswered("said by the transport", why=code), completion()])
+            self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
+                             ["harness.advise: astra transport act=create raised=Unanswered why=" + code], code)
+        self.assertEqual(azure.WHYS, ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken"))
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
         nothing = {"schema": "advice-cost/1", "run": RUN, "attempt": 1, "release": "factory/v0.3.1", "asks": 0, "cost_usd": 0}

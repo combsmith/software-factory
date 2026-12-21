@@ -507,7 +507,8 @@ class Live:
         except Unanswered as err:
             refused = str(err)
             kind = type(err)
-            why = err.why
+            why = getattr(err, "why", "unnamed")
+            why = why if type(why) is str and why in WHYS else "unnamed"    # a stand-in's code is copied only if listed whole
         except (urllib.error.URLError, OSError, ValueError, TypeError, RecursionError,
                 http.client.HTTPException) as err:
             refused = "the reader's host could not be reached, or its answer was cut short: %s" % type(err).__name__

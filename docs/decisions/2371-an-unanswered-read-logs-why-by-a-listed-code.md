@@ -33,6 +33,8 @@ Limits:
 |---|---|
 | Every raise site names a listed code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a raise site names no why" |
 | Each raise site names its kind's code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refused key is named broken" |
+| Each raise site, driven by an input it refuses, hands its kind's code | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_each_refusal_names_its_kinds_code_where_it_is_raised`; mutant: "two refusals of a frame swap places" |
+| A copied code is kept only where listed whole | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_a_refusal_raised_again_keeps_its_code_only_where_it_is_listed_whole`; mutant: "an unlisted code is copied through the transport's raise" |
 | A refusal's code survives the transport's raise | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a refusal loses its why through the transport's raise" |
 | The raise carries the code it read | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "the transport's raise drops the code" |
 | A passed deadline is `timeout` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a deadline passed is named broken" |
