@@ -90,11 +90,11 @@ def _rule(usage: dict, names: tuple, silent: bool, thinking=None) -> tuple:
     only an answer of none or a total above the two fired, `thinking` caps `derived`: the total less the prompt."""
     asked, answered = _count(usage.get(names[0])), _count(usage.get(names[1]))
     total = usage.get("total_tokens")
-    fired = [code for code, fired in (
+    fired = [code for code, hit in (
         ("prompt_none", asked == 0), ("answer_none", answered == 0 and not silent),
         ("cached_above", _over(_detail(usage, names[0], "cached_tokens"), asked)),
         ("total_above", asked is not None and answered is not None and _over(total, asked + answered)),
-        ("reasoning_above", _over(_detail(usage, names[1], "reasoning_tokens"), answered))) if fired]
+        ("reasoning_above", _over(_detail(usage, names[1], "reasoning_tokens"), answered))) if hit]
     whole = _count(total)
     if fired and set(fired) <= {"answer_none", "total_above"} and type(thinking) is int and asked is not None \
             and whole is not None and asked < whole <= asked + thinking:
@@ -113,10 +113,10 @@ def thinking_cap(told: dict):
 
 def _counts(usage: dict, names: tuple, silent: bool, thinking=None) -> tuple:
     """`(asked, answered)`, the tokens of a read that ended, each a whole count or None. A count that contradicts
-    itself is not known, neither of its two, so that the cost is not and is never lower than what was billed: a prompt
-    of no tokens, an answer of no tokens from any read but one a content filter ended with no words, a total above the
-    two, cached input above the input or reasoning above the output it is part of, each told with the other count or
-    without it. A total below the two is priced at their sum, the higher figure, which errs toward the ceiling."""
+    itself is not known, neither of its two, so that the cost is never below the bill: a prompt of no tokens, an answer
+    of no tokens from any read but one a content filter ended with no words, a total above the two, cached input above
+    the input or reasoning above the output it is part of, each told with the other count or without it, save Google's
+    chat answer derived from its total (record 2368). A total below the two is priced at their sum, the higher figure."""
     return _rule(usage, names, silent, thinking)[1:]
 
 
