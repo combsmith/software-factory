@@ -412,6 +412,8 @@ MUTANTS = [
      'why = why if isinstance(why, str) and why in WHYS', AZURE_COPY),
     ("a copied code of a later kind is dropped", AZURE, 'why = why if type(why) is str and why in WHYS else',
      'why = why if type(why) is str and why in WHYS[:6] else', AZURE_COPY),
+    ("a copied code that begins as a listed one is kept", AZURE, 'why = why if type(why) is str and why in WHYS else',
+     'why = why if type(why) is str and any(why.startswith(code) for code in WHYS) else', AZURE_COPY),
     ("a listed code is renamed", AZURE, '"timeout", "cut", "broken")', '"timeout", "severed", "broken")', AZURE_COPY),
     ("a refusal with no code is copied by its attribute", AZURE, 'why = getattr(err, "why", "unnamed")',
      'why = err.why', AZURE_COPY),

@@ -1260,6 +1260,12 @@ class Advise(unittest.TestCase):
                 advised([azure.Unanswered("said by the transport", why=code), completion()])
             self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
                              ["harness.advise: astra transport act=create raised=Unanswered why=" + code], code)
+        # A code the transport does not list reaches the step's line as unnamed.
+        for code in ("timeouts", Text("timeout")):
+            with mock.patch("sys.stderr", io.StringIO()) as said_:
+                advised([azure.Unanswered("said by the transport", why=code), completion()])
+            self.assertEqual([line for line in said_.getvalue().splitlines() if " transport " in line],
+                             ["harness.advise: astra transport act=create raised=Unanswered why=unnamed"], code)
         self.assertEqual(azure.WHYS, ("redirect", "unbuilt", "config", "framing", "too_large", "timeout", "cut", "broken"))
 
     def test_a_run_that_asks_no_longer_says_that_no_reader_was_asked(self):
