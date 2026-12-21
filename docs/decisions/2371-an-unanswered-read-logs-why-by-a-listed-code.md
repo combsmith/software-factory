@@ -10,7 +10,7 @@ Each `Unanswered` the second transport raises names why, one code of `WHYS` to a
 |---|---|
 | `redirect`, `unbuilt`, `config`, `framing`, `too_large` | The transport's own refusals: a redirect; a request or body it will not send; a host, key or wait it is not given; an answer not framed as it reads one; one past its bound |
 | `timeout` | A wait run out: the deadline passed, or a timeout of the socket's, bare or wrapped by urllib |
-| `cut` | A connection ended, or an answer http.client could not read, bare or wrapped |
+| `cut` | A connection ended, TLS's close too, or an answer http.client could not read, bare or wrapped |
 | `broken` | Any other fault the transport did not raise itself |
 | Where a code is set | At each raise site in `adapters/azure.py`, every one, and kept through the transport's own raise; never its cause or its sentence |
 | `Unreached` | Names no code: decision 2304 defines it whole |
@@ -23,6 +23,7 @@ Run 50699928300 failed a reader on the Responses API at 448 seconds, partway thr
 
 Limits:
 - `timeout` cannot tell the reader's own seconds from a wait its turn shortened.
+- `cut` holds every answer http.client could not read, a malformed one too, not only one ended early.
 - `broken` is mixed; a Run it leaves a question open in splits it by class.
 - An `Unanswered` raised outside the file shows `unnamed`.
 
@@ -36,6 +37,7 @@ Limits:
 | A passed deadline is `timeout` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a deadline passed is named broken" |
 | A socket's timeout is `timeout` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a timeout is named broken" |
 | A connection ended is `cut` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a cut connection is named broken" |
+| A TLS connection closed is `cut` | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a TLS connection closed is named broken" |
 | A fault urllib wrapped is named by what it wraps | `adapters/azure.py`, `tests/test_advisory.py::Transport.test_an_unanswered_request_names_why_by_a_listed_code_alone`; mutant: "a fault urllib wrapped is named by urllib's class alone" |
 | A code the line does not list is `unnamed` | `harness/advise.py`, `tests/test_advise.py::Advise.test_an_unanswered_read_logs_why_by_a_code_the_transport_lists_whole`; mutant: "a why the line does not list is shown" |
 | A code is known only whole | `harness/advise.py`, `tests/test_advise.py::Advise.test_an_unanswered_read_logs_why_by_a_code_the_transport_lists_whole`; mutant: "a why is known by its start" |

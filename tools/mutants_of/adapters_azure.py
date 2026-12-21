@@ -407,8 +407,9 @@ MUTANTS = [
      '    if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):\n        return "timeout"\n', '',
      AZURE_WHY),
     ('a cut connection is named broken', AZURE,
-     '    if any(isinstance(each, (ConnectionError, http.client.HTTPException)) for each in seen):\n        return "cut"\n',
-     '', AZURE_WHY),
+     '    if any(isinstance(each, (ConnectionError, http.client.HTTPException, ssl.SSLEOFError, ssl.SSLZeroReturnError))\n'
+     '           for each in seen):\n        return "cut"\n', '', AZURE_WHY),
+    ('a TLS connection closed is named broken', AZURE, ', ssl.SSLEOFError, ssl.SSLZeroReturnError))', '))', AZURE_WHY),
     ("a fault urllib wrapped is named by urllib's class alone", AZURE,
      '    seen = (err, getattr(err, "reason", None)) if isinstance(err, urllib.error.URLError) else (err,)\n',
      '    seen = (err,)\n', AZURE_WHY),

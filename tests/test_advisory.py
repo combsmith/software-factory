@@ -553,7 +553,8 @@ class Transport(unittest.TestCase):
             return refused.exception.why
         timeout, said = azure.socket.timeout("said by the host"), "said by the host"
         for failed, want in ((timeout, "timeout"), (TimeoutError(said), "timeout"), (ConnectionResetError(said), "cut"),
-                             (azure.http.client.IncompleteRead(b""), "cut"), (azure.ssl.SSLError(said), "broken"),
+                             (azure.http.client.IncompleteRead(b""), "cut"), (azure.ssl.SSLEOFError(said), "cut"),
+                             (azure.ssl.SSLZeroReturnError(said), "cut"), (azure.ssl.SSLError(said), "broken"),
                              (ValueError(said), "broken")):
             with wired(Failing(failed)):
                 self.assertEqual(why(lambda: azure.Live(HOST, KEY, 30).send(azure.read(ID))), want, failed)

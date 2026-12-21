@@ -437,7 +437,8 @@ def _why(err) -> str:
     seen = (err, getattr(err, "reason", None)) if isinstance(err, urllib.error.URLError) else (err,)
     if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):
         return "timeout"
-    if any(isinstance(each, (ConnectionError, http.client.HTTPException)) for each in seen):
+    if any(isinstance(each, (ConnectionError, http.client.HTTPException, ssl.SSLEOFError, ssl.SSLZeroReturnError))
+           for each in seen):
         return "cut"
     return "broken"
 
