@@ -420,6 +420,10 @@ MUTANTS = [
      '    if lengths and int(lengths[0]) > LARGEST:\n'
      '        raise Unanswered("an answer of both frames, or not chunked alone nor of a length; it is refused, not read", why="framing")\n',
      AZURE_SITES),
+    ("a refusal is built apart from its raise", AZURE,
+     '        raise Unanswered("an answer whose headers could not all be read; it is refused, not read", why="framing")\n',
+     '        refused = Unanswered("an answer whose headers could not all be read; it is refused, not read", why="framing")\n'
+     '        raise refused\n', AZURE_SITES),
     ("the transport's raise drops the code", AZURE, '(refused, why=why) from None', '(refused) from None', AZURE_WHY),
     ('a timeout is named broken', AZURE,
      '    if any(isinstance(each, (TimeoutError, socket.timeout)) for each in seen):\n        return "timeout"\n', '',
