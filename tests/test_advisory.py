@@ -1574,7 +1574,6 @@ class Parser(unittest.TestCase):
         del unsaid["body"]["usage"]
         self.assertEqual(advice.usage_line(KIMI, unsaid), "nulled=missing usage=absent")
 
-
     def test_a_faults_line_shows_its_status_state_and_a_listed_code_alone(self):  # issue 2366
         # Codes alone: a whole status, a response's listed state, and the first listed code of the error's code,
         # status or type. Any other string is `unnamed`, so no text from outside reaches the log (record 2369).

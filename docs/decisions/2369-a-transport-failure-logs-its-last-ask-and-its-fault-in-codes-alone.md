@@ -12,10 +12,10 @@ For each read whose Result is `transport`, the advise step logs `harness.advise:
 | `status=` | The answer's HTTP status, a whole number from 100 to 599; else `not_count`, or `absent` where none came |
 | `state=` | A response's state, on the Responses API alone, where `STATES` lists it; else `unnamed`, or `absent` |
 | `code=` | The first of the error's `code`, `status` and `type` that `FAULTS` lists, read as `_fault` reads one; else `unnamed` where one was a string, or `absent` |
-| `raised=` | Where nothing came back: `Unreached`, `Unanswered`, a class of Python's own, else `other` |
+| `raised=` | Where the read raised, answer or none: `Unreached`, `Unanswered`, a class of Python's own, else `other` |
 | When it is built | Before the answer is read into a Result, so a fault in the read loses no line |
 | Where it goes | The step's stderr alone, as decision 2354's line |
-| A fault in the line | The Result stands; the line keeps what was built |
+| A fault in the line | The Result stands |
 
 ## Why
 
