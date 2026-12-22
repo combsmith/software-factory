@@ -540,7 +540,8 @@
           "level": "read",
           "needs": [
             "read:records.runs",
-            "read:records.artifacts"
+            "read:records.artifacts",
+            "read:grant.runs"
           ]
         },
         "actions_variables": {
@@ -549,10 +550,17 @@
             "read:pass.pause"
           ]
         },
+        "administration": {
+          "level": "read",
+          "needs": [
+            "read:grant.settings"
+          ]
+        },
         "checks": {
           "level": "read",
           "needs": [
-            "read:facts.checks"
+            "read:facts.checks",
+            "read:grant.checks"
           ]
         },
         "contents": {
@@ -560,6 +568,12 @@
           "needs": [
             "effect:push_commits",
             "read:facts.content_id"
+          ]
+        },
+        "deployments": {
+          "level": "read",
+          "needs": [
+            "read:grant.deployments"
           ]
         },
         "issues": {
@@ -571,7 +585,8 @@
         "metadata": {
           "level": "read",
           "needs": [
-            "read:facts.item"
+            "read:facts.item",
+            "read:grant.rules"
           ]
         },
         "pull_requests": {
@@ -579,6 +594,12 @@
           "needs": [
             "effect:open_pull_request",
             "read:facts.state"
+          ]
+        },
+        "statuses": {
+          "level": "read",
+          "needs": [
+            "read:grant.statuses"
           ]
         }
       }
