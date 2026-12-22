@@ -958,12 +958,14 @@ class Job(unittest.TestCase):
             (root / untested.OUTCOMES).mkdir(parents=True)
             elsewhere.mkdir()
             (elsewhere / "kept").write_text("kept\n")
-            (root / untested.OUTCOMES / untested.OUTCOMES_FILE).symlink_to(elsewhere / "kept")
             given = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40}
-            found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
+
+            def check(*args):       # the head's tests leave a link where the outcomes go
+                (root / untested.OUTCOMES / untested.OUTCOMES_FILE).symlink_to(elsewhere / "kept")
+                return {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
-                with mock.patch.object(untested, "check", lambda *args: found):
+                with mock.patch.object(untested, "check", check):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
                 written = root / untested.OUTCOMES / untested.OUTCOMES_FILE
                 self.assertFalse(written.is_symlink())
