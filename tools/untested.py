@@ -1071,8 +1071,9 @@ def outcomes_folder(root: pathlib.Path) -> int:
     finally:
         os.close(at)
     try:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(OUTCOMES_FILE, dir_fd=folder)
+        for name in (OUTCOMES_FILE, PART):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=folder)
     except OSError:
         os.close(folder)
         raise
@@ -1086,9 +1087,15 @@ def written(found: dict, base: str, head: str, at: int) -> None:
                 "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
     with contextlib.suppress(FileNotFoundError):
         os.unlink(PART, dir_fd=at)
-    fd = os.open(PART, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
-    with os.fdopen(fd, "w") as out:
-        out.write(json.dumps(document, sort_keys=True) + "\n")
+    try:
+        fd = os.open(PART, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
+        with os.fdopen(fd, "w") as out:
+            out.write(json.dumps(document, sort_keys=True) + "\n")
+    except BaseException:
+        for name in (PART, OUTCOMES_FILE):     # a failed write leaves no file, nor one the head's tests left
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=at)
+        raise
     os.replace(PART, OUTCOMES_FILE, src_dir_fd=at, dst_dir_fd=at)     # whole or not at all; a link there is replaced
 
 

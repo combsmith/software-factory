@@ -862,8 +862,9 @@ class Outcomes(unittest.TestCase):
     def test_outcomes_that_fail_as_they_are_written_leave_no_file_behind(self):
         hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": "killed", "why": "", "by": "revert",
                 "tried": [object()]}     # no JSON holds it: the write fails once the file is open
+        (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")     # as the head's tests may
         self.assertRaises(TypeError, untested.written, {"hunks": [hunk]}, self.base, self.head, self.at)
-        self.assertNotIn(untested.OUTCOMES_FILE, os.listdir(self.folder / untested.OUTCOMES))
+        self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [])
 
     def test_a_hunk_past_the_line_numbers_the_outcomes_hold_is_skipped_as_unsafe(self):
         made, root, base, head = change({"pkg/a.py": "a = 1\nb = 1\nc = 1\n"}, {"pkg/a.py": "a = 2\nb = 1\nc = 2\n"})
@@ -969,6 +970,7 @@ class Job(unittest.TestCase):
                 self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
                 with mock.patch.object(untested, "check", lambda *args: found):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
+                self.assertTrue((root / untested.OUTCOMES / untested.OUTCOMES_FILE).is_file())
 
                 def fetch(*args):
                     raise subprocess.CalledProcessError(128, "git")
@@ -1021,14 +1023,15 @@ class Job(unittest.TestCase):
             self.assertEqual(kept.read_text(), "kept\n")
 
     def test_the_outcomes_folder_is_closed_when_it_cannot_be_cleared(self):
-        closed, close = [], os.close
+        opened, closed, open_, close = [], [], os.open, os.close
 
         def unlink(*args, **named):
             raise PermissionError("held")
         with tempfile.TemporaryDirectory() as made, mock.patch.object(untested.os, "unlink", unlink), \
+                mock.patch.object(untested.os, "open", lambda *args, **named: opened.append(open_(*args, **named)) or opened[-1]), \
                 mock.patch.object(untested.os, "close", lambda fd: closed.append(fd) or close(fd)):
             self.assertRaises(PermissionError, untested.outcomes_folder, pathlib.Path(made))
-        self.assertEqual(len(closed), 2)
+        self.assertEqual((len(opened), sorted(closed)), (2, sorted(opened)))
 
     def test_a_survivor_is_warned_of_on_its_lines_and_told_its_trailer(self):
         found = {"hunks": [{"path": "pkg/a.py", "new": 4, "new_n": 2, "removes": False, "outcome": "SURVIVED", "why": "",
