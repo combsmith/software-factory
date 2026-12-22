@@ -7,6 +7,7 @@ import io
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -856,10 +857,16 @@ class Halves(unittest.TestCase):
     def verdict(self) -> dict:
         return untested.verdict(self.root, self.base, self.head, self.folder)
 
-    def test_the_verdict_from_the_heads_outcomes_is_what_one_run_finds(self):
+    def run_tests(self, root, base, head) -> dict:
+        """The head's tests run, and their outcomes written as one artifact in the verdict's folder."""
         place = self.folder / "untested-outcomes-pr"
         place.mkdir()
-        tested = untested.head_tests(self.root, self.base, self.head, float("inf"), place)
+        at = os.open(place, untested.FOLDER)
+        self.addCleanup(os.close, at)
+        return untested.head_tests(root, base, head, float("inf"), at)
+
+    def test_the_verdict_from_the_heads_outcomes_is_what_one_run_finds(self):
+        tested = self.run_tests(self.root, self.base, self.head)
         said = self.verdict()
         self.assertEqual(outcomes(said), outcomes(tested))
         self.assertEqual(outcomes(said), [("pkg/calc.py", 6, "killed", "revert"), ("pkg/calc.py", 12, "SURVIVED", "revert")])
@@ -872,9 +879,7 @@ class Halves(unittest.TestCase):
                                         {"pkg/lone.py": "x = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
                                          ".gitattributes": "pkg/calc.py export-ignore\n"})
         self.addCleanup(made.cleanup)
-        place = self.folder / "untested-outcomes-pr"
-        place.mkdir()
-        tested = untested.head_tests(root, base, head, float("inf"), place)
+        tested = self.run_tests(root, base, head)
         said = untested.verdict(root, base, head, self.folder)
         self.assertEqual(sorted((h["path"], h["why"], h["by"]) for h in said["hunks"]),
                          [("pkg/calc.py", untested.UNEXPORTED, "export"), ("pkg/lone.py", untested.UNREACHED, "revert")])
@@ -889,9 +894,7 @@ class Halves(unittest.TestCase):
                                         {"tools/mutants_of/area.py": area.replace('.py",)', '.py", "pkg/x.py")'),
                                          "pkg/calc.py": CALC.replace("x * 2", "x * 3")})
         self.addCleanup(made.cleanup)
-        place = self.folder / "untested-outcomes-pr"
-        place.mkdir()
-        tested = untested.head_tests(root, base, head, float("inf"), place)
+        tested = self.run_tests(root, base, head)
         said = untested.verdict(root, base, head, self.folder)
         self.assertEqual([h["path"] for h in said["hunks"]], ["pkg/calc.py"])
         self.assertEqual((said["unread"], counted(said)["data_file"]), ([], 1))
@@ -959,11 +962,12 @@ class Halves(unittest.TestCase):
                 (place / untested.OUTCOMES_FILE).unlink()
                 place.rmdir()
         counted_not = self.given()
-        for given in ({"mutants": 6}, {"ran": 5}, {"ran": 7, "mutants": 6}):
+        for given, wrong in (({"mutants": 6}, "it does not hold to"), ({"ran": 5}, "it does not hold to"),
+                             ({"ran": 7, "mutants": 6}, "it says more mutants ran than there were")):
             with self.subTest(given):
                 counted_not["outcomes"][1] = dict(self.given()["outcomes"][1], why="mutants_ran", **given)
                 place = handed(self.folder, "untested-outcomes-pr", counted_not)
-                self.assertIn("it says mutants ran and not how many", self.verdict()["unread"][0])
+                self.assertIn(wrong, self.verdict()["unread"][0])
                 (place / untested.OUTCOMES_FILE).unlink()
                 place.rmdir()
         counted_not["outcomes"][1].update(ran=6, mutants=6)
@@ -1023,6 +1027,10 @@ class Halves(unittest.TestCase):
         handed(self.folder, "outcomes", b"{")
         said = self.verdict()
         self.assertEqual((said["unread"], counted(said)["not_back"]), ([], 0))
+        linked = pathlib.Path(tempfile.mkdtemp()) / "outcomes"
+        self.addCleanup(shutil.rmtree, linked.parent)
+        linked.symlink_to(self.folder)       # the folder itself through a link: nothing in it is read
+        self.assertEqual(counted(untested.verdict(self.root, self.base, self.head, linked))["not_back"], 2)
 
     def test_two_artifacts_that_give_one_hunk_are_both_left_unread(self):
         given = self.given()

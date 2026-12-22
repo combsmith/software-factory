@@ -22,8 +22,8 @@ names no changed line, or a path the change does not touch, or that cannot be re
 
 For its first month it is advisory (ruling 2): it reads a pull request and no merge group, it says what it found in the
 job's log, its summary and a warning on each survivor's lines, and it exits 0 whatever it finds or misses. Its
-last line, `untested/1` and its counts, is what the weekly list in issue 589 is made from. Given BASE_SHA, HEAD_SHA
-and EVENT, it runs whole or as MODES' halves.
+last line, `untested/1` and its counts, makes the weekly list in issue 589. Given BASE_SHA, HEAD_SHA and EVENT, it
+runs whole or as MODES' halves.
 """
 from __future__ import annotations
 
@@ -1158,8 +1158,8 @@ def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict
             return "it gives an outcome of a hunk the verdict did not read to run", {}
         if key in found:
             return "it gives one hunk two outcomes", {}
-        if entry["why"] == "mutants_ran" and not 0 <= entry.get("ran", -1) <= entry.get("mutants", -1):
-            return "it says mutants ran and not how many", {}
+        if entry["why"] == "mutants_ran" and entry["ran"] > entry["mutants"]:     # the schema holds that both are given
+            return "it says more mutants ran than there were", {}
         found[key] = entry
     return "", found
 
@@ -1178,7 +1178,7 @@ def outcome_schema() -> dict:
 def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict = None) -> tuple:
     """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
     Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
-    if not folder.is_dir():
+    if folder.is_symlink() or not folder.is_dir():
         return {}, []
     schema = outcome_schema() if schema is None else schema
     given, unread = {}, []
