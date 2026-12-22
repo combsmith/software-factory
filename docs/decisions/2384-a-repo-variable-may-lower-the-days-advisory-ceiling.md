@@ -1,6 +1,6 @@
-# 0000. A repo variable may lower the day's advisory ceiling
+# 2384. A repo variable may lower the day's advisory ceiling
 
-Status: accepted. 2026-12-22, the Solution Architect, after the Maintainer asked that the day's ceiling be easy to adjust; issue 2381, "controller: the advisory day ceiling can only change with a new Release". Amends the Spend rows of decisions 0243 and 0224; both stand in all else.
+Status: accepted. 2026-12-22, the Solution Architect; issue 2381, "controller: the advisory day ceiling can only change with a new Release". Amends the Spend rows of decisions 0243 and 0224, which stand in all else.
 
 ## Decision
 
@@ -21,7 +21,7 @@ Limits:
 
 ## Why
 
-A figure in `config/harness.json` changes only with a Release. A variable is changed in a minute, and lowering spend is safe, so only lowering is allowed. A variable that cannot be read could be any figure, so it fails closed.
+The Maintainer asked that the day's ceiling be easy to adjust, and a figure in `config/harness.json` changes only with a Release. A variable is changed in a minute, and lowering spend is safe, so only lowering is allowed. A variable that cannot be read could be any figure, so it fails closed.
 
 ## Boundaries
 
