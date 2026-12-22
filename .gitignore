@@ -402,3 +402,4 @@ actionlint.tar.gz
 __pycache__/
 *.pyc
 /corpus/
+/untested-outcomes/

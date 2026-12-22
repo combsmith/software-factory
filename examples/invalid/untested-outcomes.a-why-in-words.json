@@ -1,0 +1,17 @@
+{
+  "schema": "untested-outcomes/1",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "outcomes": [
+    {
+      "path": "kernel/rule.py",
+      "old": 90,
+      "old_n": 2,
+      "new": 135,
+      "new_n": 3,
+      "outcome": "UNCHECKED",
+      "why": "the budget ran out before this run began",
+      "by": "revert"
+    }
+  ]
+}

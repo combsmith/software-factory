@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "untested-outcomes/1: the outcome of each hunk the head's tests ran for tools/untested.py, as the half that runs them hands it to the half that gives the verdict (issue 2278). The verdict takes an outcome only of a hunk it read itself, by its path and the start and count of its lines on each side, of the base and head it was given; anything else leaves the artifact unread. Every string is a code: the verdict prints its own sentence for each `why`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "base",
+    "head",
+    "outcomes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "untested-outcomes/1"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "head": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "outcomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "old",
+          "old_n",
+          "new",
+          "new_n",
+          "outcome",
+          "why",
+          "by"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9_./-]+\\.py$"
+          },
+          "old": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "old_n": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "new": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "new_n": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "outcome": {
+            "enum": [
+              "killed",
+              "SURVIVED",
+              "FLAKY",
+              "ERROR",
+              "STALE",
+              "UNCHECKED"
+            ]
+          },
+          "why": {
+            "enum": [
+              "none",
+              "over_budget",
+              "unparsable",
+              "unimportable",
+              "crashed",
+              "timed_out",
+              "run_failed",
+              "flaky",
+              "stale",
+              "mutants_ran",
+              "no_test_reaches",
+              "unexported",
+              "narrowed"
+            ]
+          },
+          "by": {
+            "enum": [
+              "revert",
+              "file",
+              "mutants",
+              "export"
+            ]
+          },
+          "tried": {
+            "type": "array",
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "file",
+                "mutants"
+              ]
+            }
+          },
+          "mutants": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "ran": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    }
+  }
+}
