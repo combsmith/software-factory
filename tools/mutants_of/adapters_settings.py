@@ -326,10 +326,10 @@ MUTANTS = [
     ("a run named twice is read", 'adapters/settings.py',
      ' and run["id"] not in ids):', '):', RUNS_READ + PAGES_READ),
     ("a run's id is never kept", 'adapters/settings.py', '        ids.add(run["id"])\n', '', RUNS_READ + PAGES_READ),
-    # Issue 2281: P-115's last page of runs names its first page and no next, a link the fake's last page never gives.
+    # Issue 2281: P-115 pins GitHub's two real pages, next and last on the first, prev and first on the last.
     ("a last page of runs that names any link is cut", 'adapters/settings.py',
      '    if _more(got):   # a next page past the count', '    if got["headers"].get("link"):   # a next page past the count',
-     REPLAY),
+     RUNS_NEXT + REPLAY),
     ("a run with no id is read", 'adapters/settings.py',
      '                and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):',
      '                and run.get("id") not in ids):', RUNS_READ),

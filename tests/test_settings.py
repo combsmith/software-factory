@@ -85,19 +85,18 @@ class Paths:
         return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
 
 
-class Recorded:
-    """Answers each path a trial asked as GitHub answered it there, its link header with it, and raises for the rest."""
+class Recorded(github.Replay):
+    """A trial's exchanges replayed by `github.Replay`, each once, in order, method and Accept matched; it keeps what
+    was asked."""
 
     def __init__(self, trial: str):
-        found = json.loads((ROOT / "trials" / (trial + ".json")).read_text())["exchanges"]
-        self.answers = {e["request"]["call"].split(" ")[1]: e["response"] for e in found}
+        self.exchanges = json.loads((ROOT / "trials" / (trial + ".json")).read_text())["exchanges"]
+        super().__init__(self.exchanges)
         self.asked = []
 
     def send(self, req):
         self.asked.append((req["method"], req["path"]))
-        if req["path"] not in self.answers:
-            raise github.Unanswered("not this path")
-        return copy.deepcopy(self.answers[req["path"]])
+        return super().send(req)
 
 
 def page_of(at: int) -> str:
@@ -663,7 +662,7 @@ class WorkflowRuns(unittest.TestCase):
     def test_a_commits_actions_runs_are_read_on_both_pages_as_p115_recorded_them(self):
         # Issue 2281: P-115's commit of 101 runs, read in the canary on two pages; the last names its first, and no next.
         pages = Recorded("P-115")
-        asked = min(pages.answers)                  # the first page's path: the second is it and `&page=2`
+        asked = pages.exchanges[0]["request"]["call"].split(" ")[1]   # the second page is it and `&page=2`
         repo, sha = "/".join(asked.split("/")[2:4]), asked.split("head_sha=")[1].split("&")[0]
         workflow = ".github/workflows/p115-runs.yml"
         self.assertEqual(settings.workflow_runs(pages, repo, sha),
