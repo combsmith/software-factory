@@ -85,6 +85,21 @@ class Paths:
         return {"status": status, "headers": {}, "body": copy.deepcopy(body)}
 
 
+class Recorded:
+    """Answers each path a trial asked as GitHub answered it there, its link header with it, and raises for the rest."""
+
+    def __init__(self, trial: str):
+        found = json.loads((ROOT / "trials" / (trial + ".json")).read_text())["exchanges"]
+        self.answers = {e["request"]["call"].split(" ")[1]: e["response"] for e in found}
+        self.asked = []
+
+    def send(self, req):
+        self.asked.append((req["method"], req["path"]))
+        if req["path"] not in self.answers:
+            raise github.Unanswered("not this path")
+        return copy.deepcopy(self.answers[req["path"]])
+
+
 def page_of(at: int) -> str:
     """The path of page `at` of commit `SHA`'s runs: the first is asked with no page named."""
     return RUNS if at == 1 else RUNS + "&page=%d" % at
@@ -644,6 +659,16 @@ class WorkflowRuns(unittest.TestCase):
             got = settings.workflow_runs(pages, REPO, SHA)
             self.assertEqual(got, (tuple(("push", ".github/workflows/%d.yml" % at) for at in range(total)), None), total)
             self.assertEqual(pages.asked, [("GET", page_of(at)) for at in range(1, -(-total // 100) + 1)], total)
+
+    def test_a_commits_actions_runs_are_read_on_both_pages_as_p115_recorded_them(self):
+        # Issue 2281: P-115's commit of 101 runs, read in the canary on two pages; the last names its first, and no next.
+        pages = Recorded("P-115")
+        asked = min(pages.answers)                  # the first page's path: the second is it and `&page=2`
+        repo, sha = "/".join(asked.split("/")[2:4]), asked.split("head_sha=")[1].split("&")[0]
+        workflow = ".github/workflows/p115-runs.yml"
+        self.assertEqual(settings.workflow_runs(pages, repo, sha),
+                         ((("workflow_dispatch", workflow),) * 100 + (("push", workflow),), None))
+        self.assertEqual(pages.asked, [("GET", asked), ("GET", asked + "&page=2")])
 
     def test_actions_runs_not_read_whole_on_every_page_are_unreadable(self):
         for total, change, asked in (

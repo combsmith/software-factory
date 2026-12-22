@@ -8,10 +8,9 @@
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
   `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
 
-A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: unrecorded
-shapes (paged runs: issue 2281) are GitHub's documented ones; a full page, or one naming a next, is unreadable,
-runs aside; rulesets' rules and an App building the branches are not read; a plan lacking classic protection is
-unreadable; unposted reports are unseen."""
+A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: a full page, or
+one naming a next, is unreadable, runs aside, whose pages P-115 recorded; rulesets' rules and an App building the
+branches are not read; a plan lacking classic protection is unreadable; unposted reports are unseen."""
 from __future__ import annotations
 
 import re

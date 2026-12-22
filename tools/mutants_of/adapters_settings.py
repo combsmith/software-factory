@@ -19,6 +19,7 @@ RUNS_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_
 RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_next_page_are_unreadable',)
 PAGES = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_on_every_page_while_one_count_stands',)
 PAGES_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_on_every_page_are_unreadable',)
+REPLAY = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_on_both_pages_as_p115_recorded_them',)
 CLASSIC = ('tests.test_settings.ProtectedChecks.test_classic_protections_required_checks_are_read_by_the_port',)
 CLASSIC_READ = ('tests.test_settings.ProtectedChecks.test_classic_protection_not_read_whole_is_unreadable',)
 CLASSIC_ASKED = ('tests.test_settings.ProtectedChecks.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_protection',)
@@ -325,6 +326,10 @@ MUTANTS = [
     ("a run named twice is read", 'adapters/settings.py',
      ' and run["id"] not in ids):', '):', RUNS_READ + PAGES_READ),
     ("a run's id is never kept", 'adapters/settings.py', '        ids.add(run["id"])\n', '', RUNS_READ + PAGES_READ),
+    # Issue 2281: P-115's last page of runs names its first page and no next, a link the fake's last page never gives.
+    ("a last page of runs that names any link is cut", 'adapters/settings.py',
+     '    if _more(got):   # a next page past the count', '    if got["headers"].get("link"):   # a next page past the count',
+     REPLAY),
     ("a run with no id is read", 'adapters/settings.py',
      '                and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):',
      '                and run.get("id") not in ids):', RUNS_READ),
