@@ -1,0 +1,636 @@
+{
+  "schema": "release-fixture/1",
+  "version": "factory/v0.1.31",
+  "repo": "combsmith/software-factory",
+  "items": [
+    {
+      "item": "cut_and_move_of_next",
+      "run": 51187808811,
+      "asked": {
+        "command": "cut",
+        "version": "factory/v0.1.31",
+        "to": "",
+        "cut_commit": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f"
+      },
+      "printed": {
+        "writes": [
+          [
+            "create",
+            "factory/v0.1.31",
+            "cf2f09d9edbce2e65b3a0bb99910debc2950e56f"
+          ],
+          [
+            "move",
+            "factory/v0-next",
+            "cf2f09d9edbce2e65b3a0bb99910debc2950e56f"
+          ]
+        ],
+        "deployments": [
+          8773969896
+        ]
+      },
+      "conclusion": "success",
+      "read_at": "2026-12-22T22:35:57Z",
+      "exchanges": [
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/actions/runs/51187808811 (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:58 GMT",
+              "etag": "W/\"2b1fdedcf3b73bc00d141b9d271c6dbce752e511973eccd0ff5af5e8479b6ef5\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C084:3DD8C0:473727:CC288C:6B2AFB4D",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3868",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1132"
+            },
+            "body": {
+              "id": 51187808811,
+              "name": "sf-release",
+              "path": ".github/workflows/release.yml",
+              "event": "workflow_dispatch",
+              "status": "completed",
+              "conclusion": "success",
+              "head_branch": "main",
+              "head_sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+              "run_attempt": 1,
+              "workflow_id": 398755186,
+              "display_title": "sf-release",
+              "created_at": "2026-12-22T22:34:57Z",
+              "run_started_at": "2026-12-22T22:34:57Z",
+              "updated_at": "2026-12-22T22:35:26Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/actions/runs/51187808811/jobs (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:58 GMT",
+              "etag": "W/\"7f071556b2dcaccb3838577b11efef3c6db4da328ecc65836955041aeb9587d0\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C085:12E31E:442DC2:C312F2:6B2AFB4E",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3867",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1133"
+            },
+            "body": {
+              "total_count": 1,
+              "jobs": [
+                {
+                  "id": 158098818550,
+                  "run_id": 51187808811,
+                  "name": "release",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "head_sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                  "started_at": "2026-12-22T22:35:03Z",
+                  "completed_at": "2026-12-22T22:35:26Z",
+                  "steps": [
+                    {
+                      "name": "Set up job",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 1,
+                      "started_at": "2026-12-22T22:35:04Z",
+                      "completed_at": "2026-12-22T22:35:06Z"
+                    },
+                    {
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 2,
+                      "started_at": "2026-12-22T22:35:06Z",
+                      "completed_at": "2026-12-22T22:35:10Z"
+                    },
+                    {
+                      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 3,
+                      "started_at": "2026-12-22T22:35:10Z",
+                      "completed_at": "2026-12-22T22:35:12Z"
+                    },
+                    {
+                      "name": "Run python3 -m release.move",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 4,
+                      "started_at": "2026-12-22T22:35:12Z",
+                      "completed_at": "2026-12-22T22:35:21Z"
+                    },
+                    {
+                      "name": "Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 5,
+                      "started_at": "2026-12-22T22:35:21Z",
+                      "completed_at": "2026-12-22T22:35:23Z"
+                    },
+                    {
+                      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 9,
+                      "started_at": "2026-12-22T22:35:23Z",
+                      "completed_at": "2026-12-22T22:35:23Z"
+                    },
+                    {
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 10,
+                      "started_at": "2026-12-22T22:35:23Z",
+                      "completed_at": "2026-12-22T22:35:23Z"
+                    },
+                    {
+                      "name": "Complete job",
+                      "status": "completed",
+                      "conclusion": "success",
+                      "number": 11,
+                      "started_at": "2026-12-22T22:35:23Z",
+                      "completed_at": "2026-12-22T22:35:23Z"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/actions/jobs/158098818550/logs (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-length": "19245",
+              "content-type": "text/plain",
+              "date": "Tue, 22 Dec 2026 22:36:01 GMT",
+              "etag": "\"0x8DF607BDF9AFB65\"",
+              "last-modified": "Tue, 22 Dec 2026 22:35:25 GMT",
+              "server": "Windows-Azure-Blob/1.0 Microsoft-HTTPAPI/2.0"
+            },
+            "body": "2026-12-22T22:35:12.5899230Z ##[group]Run python3 -m release.move\n2026-12-22T22:35:13.0591511Z   RELEASE_COMMAND: cut\n2026-12-22T22:35:13.0591889Z   RELEASE_VERSION: factory/v0.1.31\n2026-12-22T22:35:13.0592246Z   RELEASE_TO: \n2026-12-22T22:35:13.0592903Z   RELEASE_CUT_COMMIT: cf2f09d9edbce2e65b3a0bb99910debc2950e56f\n2026-12-22T22:35:21.4372932Z {\"writes\": [[\"create\", \"factory/v0.1.31\", \"cf2f09d9edbce2e65b3a0bb99910debc2950e56f\"], [\"move\", \"factory/v0-next\", \"cf2f09d9edbce2e65b3a0bb99910debc2950e56f\"]], \"deployments\": [8773969896]}\n"
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/actions/runs/51132412390 (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:36:00 GMT",
+              "etag": "W/\"c1e1785f1e8120fcf8e7a5a84c38887b708fbb3fb90cd5ac51317871cd85516e\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C08D:11597:46159F:C97C0C:6B2AFB50",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3862",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1138"
+            },
+            "body": {
+              "id": 51132412390,
+              "name": "factory",
+              "path": ".github/workflows/eval.yml",
+              "event": "workflow_dispatch",
+              "status": "completed",
+              "conclusion": "success",
+              "head_branch": "main",
+              "head_sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+              "run_attempt": 1,
+              "workflow_id": 399025209,
+              "display_title": "factory",
+              "created_at": "2026-12-22T18:10:34Z",
+              "run_started_at": "2026-12-22T18:10:34Z",
+              "updated_at": "2026-12-22T18:29:51Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/git/ref/tags/factory/v0.1.31 (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:58 GMT",
+              "etag": "W/\"c120a9ce604ab08455a5de1946116b4c1a1226fd7869a44898e351f752ee2117\"",
+              "last-modified": "Fri, 20 Nov 2026 15:50:58 GMT",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C086:1D88B:43E96C:C2FB98:6B2AFB4E",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3866",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1134"
+            },
+            "body": {
+              "ref": "refs/tags/factory/v0.1.31",
+              "object": {
+                "sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                "type": "commit"
+              }
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/git/ref/tags/factory/v0-next (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:59 GMT",
+              "etag": "W/\"e0a6bbcf462bea7324a082bfe650242f2be005b0445e7bad757830f237391551\"",
+              "last-modified": "Fri, 20 Nov 2026 15:50:58 GMT",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C087:1CEEFB:461AD5:C93B87:6B2AFB4E",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3865",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1135"
+            },
+            "body": {
+              "ref": "refs/tags/factory/v0-next",
+              "object": {
+                "sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                "type": "commit"
+              }
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/git/ref/tags/factory/v0.1.30 (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:36:00 GMT",
+              "etag": "W/\"a95a85fedd97627afb4131a8fe7977f66eded7766d9ed1c62e2d541bbaafbdc9\"",
+              "last-modified": "Fri, 20 Nov 2026 15:50:58 GMT",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C08B:286B92:40C12F:B9DF91:6B2AFB50",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3863",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1137"
+            },
+            "body": {
+              "ref": "refs/tags/factory/v0.1.30",
+              "object": {
+                "sha": "401d1e50bd99980bd9d511c75927fdd3dbba6009",
+                "type": "commit"
+              }
+            }
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/deployments?environment=factory-next&per_page=4 (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:59 GMT",
+              "etag": "W/\"adf6f4c16b403a0dc0cdeec0d00d3724c8c7ca22a598b02de2c410fcb26ee0ef\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo, repo_deployment",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C088:2761AD:402EDC:B7E7E3:6B2AFB4F",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3864",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1136"
+            },
+            "body": [
+              {
+                "id": 8773969896,
+                "sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                "ref": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                "task": "deploy",
+                "environment": "factory-next",
+                "description": "factory/v0.1.31",
+                "production_environment": false,
+                "transient_environment": false,
+                "created_at": "2026-12-22T22:35:20Z",
+                "updated_at": "2026-12-22T22:35:21Z"
+              },
+              {
+                "id": 8710757005,
+                "sha": "401d1e50bd99980bd9d511c75927fdd3dbba6009",
+                "ref": "401d1e50bd99980bd9d511c75927fdd3dbba6009",
+                "task": "deploy",
+                "environment": "factory-next",
+                "description": "factory/v0.1.30",
+                "production_environment": false,
+                "transient_environment": false,
+                "created_at": "2026-12-20T20:16:50Z",
+                "updated_at": "2026-12-22T22:35:24Z"
+              },
+              {
+                "id": 8698759866,
+                "sha": "58907d1c9736e5a55a5c188466b80b9ad5616364",
+                "ref": "58907d1c9736e5a55a5c188466b80b9ad5616364",
+                "task": "deploy",
+                "environment": "factory-next",
+                "description": "factory/v0.1.29",
+                "production_environment": false,
+                "transient_environment": false,
+                "created_at": "2026-12-20T04:12:53Z",
+                "updated_at": "2026-12-20T20:16:51Z"
+              },
+              {
+                "id": 8696630719,
+                "sha": "8f42fae0b38124ffab84755399d64c1a7342d729",
+                "ref": "8f42fae0b38124ffab84755399d64c1a7342d729",
+                "task": "deploy",
+                "environment": "factory-next",
+                "description": "factory/v0.1.28",
+                "production_environment": false,
+                "transient_environment": false,
+                "created_at": "2026-12-20T00:56:11Z",
+                "updated_at": "2026-12-20T04:12:54Z"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/deployments/8773969896/statuses (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:35:59 GMT",
+              "etag": "W/\"c4cf7a98f877535217616921c79060581d040091df1763e739a388fab4f34a9c\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo, repo_deployment",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C089:286B92:40BDBB:B9D5A4:6B2AFB4F",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "4840",
+              "x-ratelimit-reset": "1797981055",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "160"
+            },
+            "body": [
+              {
+                "id": 25577964838,
+                "state": "success",
+                "environment": "factory-next",
+                "description": "",
+                "created_at": "2026-12-22T22:35:21Z",
+                "updated_at": "2026-12-22T22:35:21Z"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/deployments/8710757005/statuses (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:36:00 GMT",
+              "etag": "W/\"55816e605ee8f0d0ecd1103237f24a4c8f210a20ab3dffd69e34603e20d836ea\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "repo, repo_deployment",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C08A:26F586:45B38D:C7C22C:6B2AFB4F",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "4839",
+              "x-ratelimit-reset": "1797981055",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "161"
+            },
+            "body": [
+              {
+                "id": 25577968845,
+                "state": "inactive",
+                "environment": "factory-next",
+                "description": "",
+                "created_at": "2026-12-22T22:35:24Z",
+                "updated_at": "2026-12-22T22:35:24Z"
+              },
+              {
+                "id": 25366565232,
+                "state": "success",
+                "environment": "factory-next",
+                "description": "",
+                "created_at": "2026-12-20T20:16:50Z",
+                "updated_at": "2026-12-20T20:16:50Z"
+              }
+            ]
+          }
+        },
+        {
+          "request": {
+            "as": {
+              "kind": "person",
+              "name": "don-petry"
+            },
+            "via": "rest",
+            "call": "GET /repos/combsmith/software-factory/actions/workflows/399025209/runs?head_sha=cf2f09d9edbce2e65b3a0bb99910debc2950e56f (gh api --include)",
+            "headers": {
+              "accept": "application/vnd.github+json"
+            },
+            "body": null
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "cache-control": "private, max-age=60, s-maxage=60",
+              "content-type": "application/json; charset=utf-8",
+              "date": "Tue, 22 Dec 2026 22:36:01 GMT",
+              "etag": "W/\"8c8a77ef8d642cb8983320444cfb1874d02c3331219d598b31aca495b579367b\"",
+              "server": "github.com",
+              "vary": "Accept, Authorization, Cookie, X-GitHub-OTP,Accept-Encoding, Accept, X-Requested-With",
+              "x-accepted-oauth-scopes": "",
+              "x-github-media-type": "github.v3; format=json",
+              "x-github-request-id": "C08E:3AF56F:46F930:CAC818:6B2AFB50",
+              "x-ratelimit-limit": "5000",
+              "x-ratelimit-remaining": "3861",
+              "x-ratelimit-reset": "1797979160",
+              "x-ratelimit-resource": "core",
+              "x-ratelimit-used": "1139"
+            },
+            "body": {
+              "total_count": 1,
+              "workflow_runs": [
+                {
+                  "id": 51132412390,
+                  "name": "factory",
+                  "path": ".github/workflows/eval.yml",
+                  "event": "workflow_dispatch",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "head_branch": "main",
+                  "head_sha": "cf2f09d9edbce2e65b3a0bb99910debc2950e56f",
+                  "run_attempt": 1,
+                  "workflow_id": 399025209,
+                  "display_title": "factory",
+                  "created_at": "2026-12-22T18:10:34Z",
+                  "run_started_at": "2026-12-22T18:10:34Z",
+                  "updated_at": "2026-12-22T18:29:51Z"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "removed": [
+    "items[*].exchanges[*].response.headers: every header but those a trial's fixture keeps, and of those the link header of the read of next's Deployments, which names the next page and the last",
+    "items[*].exchanges[0].response.body, items[*].exchanges[3].response.body and each run of items[*].exchanges[10].response.body: every field of the run but those kept, its head commit and the actor among them",
+    "items[*].exchanges[1].response.body: every field of the job but those kept, and the name of steps[1] and steps[6], the token's mint and its post step, which tools/redact_trial.py took out as lines naming a token",
+    "items[*].exchanges[2].response.body: every line of the job's log but the step's group, its inputs, its last line and its exit, and of its inputs the token's, which GitHub masked, and the exchanges' folder (decision 0176); the log is plain text, its colours taken out",
+    "items[*].exchanges[*].response.body: of a Deployment and its statuses, every field but those kept, the creator and the URLs among them",
+    "items[*].exchanges[*].response.body: of a tag's ref, every field but the ref and its object's sha and type, the node id and the URLs among them"
+  ]
+}
