@@ -45,7 +45,7 @@ MUTANTS = [
      '    if answer["status"] == 404:\n        return None, None\n',
      '', ('tests.test_effects.Pause.test_a_pause_not_answered_as_a_variable_is_unreadable',)),
     ('an answer that is no variable is read', 'adapters/pause.py',
-     ' or body.get("name") != NAME \\\n            or not isinstance(body.get("value"), str):',
+     ' or body.get("name") != name \\\n            or not isinstance(body.get("value"), str):',
      ':', ('tests.test_effects.Pause.test_a_pause_not_answered_as_a_variable_is_unreadable',)),
     ('with no transport the Pause reads clear', 'adapters/pause.py',
      '        return ({"org": UNREADABLE, "repos": {repo: UNREADABLE for repo in repos}},',
@@ -126,4 +126,12 @@ MUTANTS = [
      '                [ORG_UNREAD] + [REPO_UNREAD for repo in repos])', '                [])', ('tests.test_effects.Pause.test_a_pause_not_read_says_which_read_and_why',)),
     ("with no transport the org's Pause alone is named", 'adapters/pause.py',
      '                [ORG_UNREAD] + [REPO_UNREAD for repo in repos])', '                [ORG_UNREAD])', ('tests.test_effects.Pause.test_a_pause_not_read_says_which_read_and_why',)),
+    # Issue 2381: the repo's own variable that may lower the day's advisory ceiling.
+    ("a ceiling variable GitHub holds none of is unreadable", 'adapters/pause.py',
+     'UNREADABLE if transport is None else _value(transport, repo, CEILING)[0]',
+     'UNREADABLE if transport is None else (_value(transport, repo, CEILING)[0] or UNREADABLE)',
+     ('tests.test_adapters.AdvisoryCeiling.test_a_ceiling_variable_github_holds_none_of_is_unset_and_one_set_is_its_text',)),
+    ("the ceiling's answer is held to the Pause's name", 'adapters/pause.py',
+     'body.get("name") != name', 'body.get("name") != NAME',
+     ('tests.test_adapters.AdvisoryCeiling.test_a_ceiling_variable_github_holds_none_of_is_unset_and_one_set_is_its_text',)),
 ]

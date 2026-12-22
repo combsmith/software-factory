@@ -764,6 +764,51 @@ class Transport(unittest.TestCase):
         self.assertEqual(live.send(github.request("GET", "/x"))["body"], [])
 
 
+class AdvisoryCeiling(unittest.TestCase):
+    """`adapters/pause.py`'s `ceiling`: the repo's own variable that may lower the day's advisory ceiling (issue 2381)."""
+
+    REPO = "combsmith/software-factory"
+
+    @staticmethod
+    def answering(status, body, headers=None, asked=None):
+        class Answers:
+            def send(self, req):
+                if asked is not None:
+                    asked.append((req["method"], req["path"]))
+                return {"status": status, "headers": headers or {}, "body": body}
+        return Answers()
+
+    def test_a_ceiling_variable_github_holds_none_of_is_unset_and_one_set_is_its_text(self):
+        asked = []
+        self.assertIsNone(pause.ceiling(self.answering(404, {"message": "Not Found"}, asked=asked), self.REPO))
+        self.assertEqual(asked, [("GET", "/repos/combsmith/software-factory/actions/variables/"
+                                         "FACTORY_ADVISORY_CEILING_USD_PER_DAY")])
+        self.assertEqual(pause.ceiling(self.answering(200, {"name": pause.CEILING, "value": "120.50"}), self.REPO),
+                         "120.50")
+        # The text as GitHub holds it, whatever it says: what it means is the pass's to read.
+        self.assertEqual(pause.ceiling(self.answering(200, {"name": pause.CEILING, "value": "lots"}), self.REPO), "lots")
+
+    def test_a_ceiling_variable_refused_or_answered_otherwise_is_unreadable(self):
+        for status in (403, 401, 500, 502, 301, 201, 422):
+            self.assertIs(pause.ceiling(self.answering(status, {"name": pause.CEILING, "value": "1"}), self.REPO),
+                          pause.UNREADABLE, status)
+        self.assertIs(pause.ceiling(self.answering(403, {}, {"x-ratelimit-remaining": "0"}), self.REPO), pause.UNREADABLE)
+        for body in ({"name": pause.NAME, "value": "1"}, {"name": pause.CEILING, "value": 1}, {"name": pause.CEILING},
+                     {"value": "1"}, ["1"], "1", None):
+            self.assertIs(pause.ceiling(self.answering(200, body), self.REPO), pause.UNREADABLE, body)
+
+        class Silent:
+            def send(self, req):
+                raise github.Unanswered("no answer")
+        self.assertIs(pause.ceiling(Silent(), self.REPO), pause.UNREADABLE)
+        self.assertIs(pause.ceiling(None, self.REPO), pause.UNREADABLE)
+        # A repo that could name another path is not asked.
+        asked = []
+        for repo in ("combsmith/..", "a/b/c", ""):
+            self.assertIs(pause.ceiling(self.answering(404, {}, asked=asked), repo), pause.UNREADABLE, repo)
+        self.assertEqual(asked, [])
+
+
 class Own(unittest.TestCase):
     def test_the_pull_requests_own_facts_and_the_title_beside_them(self):
         # Decision 0039: the title comes back beside the facts, from the same read, and is never in them.

@@ -127,6 +127,7 @@ def reads(pulls=None, runs=(), unidentified=(), complete=True, pause=None, event
     the records port's list read whole, and a reconciliation that found nothing."""
     out = {"started": {"event": event, "actor": actor, "attempt": attempt},
            "pause": {"org": None, "repos": {REPO: None, OTHER_REPO: None}} if pause is None else pause,
+           "advisory_ceiling": None,
            "records": listed(runs, unidentified, complete) if records_ else None,
            "pull_requests": [pr()] if pulls is None else pulls,
            "issues": [] if issues is None else issues,
@@ -470,6 +471,28 @@ class Record(unittest.TestCase):
         # An entry that admits no review holds no answer: an approval here, the review having run.
         entries = passed(reads(pulls=[pr(42)], runs=[run(number=42)]), cfg=told)["record"]["pull_requests"]
         self.assertEqual([(e["decision"].get("action"), "advisory_ask" in e) for e in entries], [("issue_approval", False)])
+
+    def test_the_pass_tells_reviews_by_the_ceiling_the_variable_lowers_and_records_both(self):  # issue 2381
+        told = dict(config(), harness={"readers": {"astra": {}}, "advisory_ceiling_usd_per_day": 5,
+                                       "advisory_worst_case_usd": 2})
+
+        def told_by(lowered) -> tuple:
+            read = reads(pulls=[pr(1), pr(2), pr(3)])
+            if lowered is KeyError:
+                del read["advisory_ceiling"]
+            else:
+                read["advisory_ceiling"] = lowered
+            record = passed(read, cfg=told)["record"]
+            self.assertEqual(shared.errors(record, "pass"), [])
+            return [e.get("advisory_ask") for e in record["pull_requests"]], record["advisory_ceiling"]
+        self.assertEqual(told_by(None), ([True, True, False], {"configured": 5, "variable": None, "applied": 5}))
+        self.assertEqual(told_by("2"), ([True, False, False], {"configured": 5, "variable": 2, "applied": 2}))
+        self.assertEqual(told_by("9.5"), ([True, True, False], {"configured": 5, "variable": 9.5, "applied": 5}))
+        self.assertEqual(told_by("0"), ([False] * 3, {"configured": 5, "variable": 0, "applied": 0}))
+        unread = {"configured": 5, "variable": None, "applied": None, "code": "advisory_ceiling_unreadable"}
+        # A variable that could not be read, or a read the entry never handed, is never the configured figure.
+        for odd in ("5 ", "abc", {"unreadable": True}, 5, KeyError):
+            self.assertEqual(told_by(odd), ([False] * 3, unread), odd)
 
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
@@ -2204,7 +2227,7 @@ class Entry(unittest.TestCase):
     def setUpClass(cls):
         cls.key = test_apply.throwaway_key().decode()
 
-    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None):
+    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=None):
         from tests.test_adapters import a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
@@ -2236,7 +2259,22 @@ class Entry(unittest.TestCase):
                 {"status": pause if repo_pause is None else repo_pause, "headers": {}, "body": None},
             ("GET", "/repos/%s/pulls/7" % self.HOME): {"status": 502, "headers": {}, "body": None},
             ("DELETE", "/installation/token"): {"status": 204, "headers": {}, "body": None},
+            **({} if ceiling is None else {("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): ceiling}),
         }
+
+    def test_the_entry_hands_the_pass_the_ceiling_variable_as_read(self):  # issue 2381
+        configured = entry.configuration(ROOT, "factory/v0.3.1")["harness"]["advisory_ceiling_usd_per_day"]
+        for answer, held in (({"status": 404, "headers": {}, "body": None}, None),
+                             ({"status": 200, "headers": {}, "body": {"name": entry.pause_.CEILING, "value": "0.5"}}, 0.5),
+                             ({"status": 403, "headers": {}, "body": None}, "code")):
+            with self.subTest(answer=answer["status"]):
+                code, _, files, _ = self.run_entry(Hub(self.table(ceiling=answer)))
+                shown = files["pass.json"]["advisory_ceiling"]
+                self.assertEqual(code, 0)
+                self.assertEqual(shown, {"configured": configured, "variable": None, "applied": configured}
+                                 if held is None else {"configured": configured, "variable": None, "applied": None,
+                                                       "code": "advisory_ceiling_unreadable"} if held == "code"
+                                 else {"configured": configured, "variable": held, "applied": held})
 
     def run_entry(self, hub, timer=None, err=None, quiet=False, pool=1, **environ):
         # None reads by the entry's own pool (decision 1138).
@@ -4928,6 +4966,50 @@ class Advisory(unittest.TestCase):
             self.assertIs(advisory.admits([flying], True, now, dict(capped, advisory_ceiling_usd_per_run=odd)), True, odd)
         self.assertIs(advisory.admits([flying] * 2, True, now, {k: v for k, v in capped.items()
                                                                   if k != "advisory_ceiling_usd_per_run"}), False)
+
+    def test_the_ceiling_variable_only_lowers_the_configured_ceiling(self):  # issue 2381
+        from controller import advisory
+        ran, now, harness = self.ran, self.NOW, self.HARNESS
+        # Not set, the configured figure holds, as with no variable at all.
+        self.assertEqual(advisory.day_ceiling(30, None), {"configured": 30, "variable": None, "applied": 30})
+        at = [ran(advisory_asks=1, advisory_cost_usd=28)]
+        self.assertIs(advisory.admits(at, True, now, harness, None), True)
+        self.assertIs(advisory.admits(at + [ran(advisory_asks=1, advisory_cost_usd=0.000001)], True, now, harness, None), False)
+        # Under the configured figure, the variable's holds: the sum and this Run's own may reach it, not a millionth more.
+        under = [ran(advisory_asks=1, advisory_cost_usd=8.5)]
+        self.assertEqual(advisory.day_ceiling(30, "10.5"), {"configured": 30, "variable": 10.5, "applied": 10.5})
+        self.assertIs(advisory.admits(under, True, now, harness, "10.5"), True)
+        self.assertIs(advisory.admits(under + [ran(advisory_asks=1, advisory_cost_usd=0.000001)], True, now, harness, "10.5"), False)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=8)], True, now, harness, "10"), True)
+        self.assertIs(advisory.admits([ran(advisory_asks=1, advisory_cost_usd=8.01)], True, now, harness, "10"), False)
+        # Above it, the configured figure holds, and both are shown.
+        for above in ("45", "30.01", "10000"):
+            self.assertEqual(advisory.day_ceiling(30, above)["applied"], 30, above)
+            self.assertIs(advisory.admits(at, True, now, harness, above), True, above)
+            self.assertIs(advisory.admits(at + [ran(advisory_asks=1, advisory_cost_usd=0.000001)], True, now, harness, above),
+                          False, above)
+        self.assertEqual(advisory.day_ceiling(30, "45"), {"configured": 30, "variable": 45, "applied": 30})
+        # Nought asks no reader, and is no fault.
+        for nought in ("0", "0.0", "0.00"):
+            self.assertEqual(advisory.day_ceiling(30, nought), {"configured": 30, "variable": 0, "applied": 0}, nought)
+            self.assertIs(advisory.admits([], True, now, harness, nought), False, nought)
+        self.assertIs(advisory.admits([], True, now, harness, "0.01"), False)
+        self.assertIs(advisory.admits([], True, now, dict(harness, advisory_worst_case_usd=0.01), "0.01"), True)
+        # Any other text, or a read that failed, asks no reader and is never the configured figure.
+        for odd in ("", " 10", "10 ", "10\n", "010", "00", "1e3", "10.123", "10.", ".5", "-5", "+5", "10000.01", "100000",
+                    "NaN", "inf", "1,000", "١٠", "$10", 10, 10.0, True, {"unreadable": True}, ["10"], object()):
+            self.assertEqual(advisory.day_ceiling(30, odd), {"configured": 30, "variable": None, "applied": None,
+                                                         "code": "advisory_ceiling_unreadable"}, odd)
+            self.assertIs(advisory.admits([], True, now, harness, odd), False, odd)
+        # The same inputs give the same answer.
+        unreadable = {"configured": 30, "variable": None, "applied": None, "code": "advisory_ceiling_unreadable"}
+        for value, admitted, shown in ((None, True, {"configured": 30, "variable": None, "applied": 30}),
+                                       ("10.5", True, {"configured": 30, "variable": 10.5, "applied": 10.5}),
+                                       ("45", True, {"configured": 30, "variable": 45, "applied": 30}),
+                                       ("0", False, {"configured": 30, "variable": 0, "applied": 0}),
+                                       ("x", False, unreadable)):
+            self.assertEqual([advisory.admits(under, True, now, dict(harness), value) for _ in range(2)], [admitted] * 2, value)
+            self.assertEqual([advisory.day_ceiling(30, value) for _ in range(2)], [shown] * 2, value)
 
     def test_a_review_run_is_told_yes_only_under_a_ceiling_and_a_worst_case_that_are_configured(self):
         from controller import advisory

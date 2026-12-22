@@ -780,4 +780,7 @@ MUTANTS = [
      '                                  controller["workflows"]["poller"], int(run_id))\n'
      '        started = passes.started(transport, controller["home"]["repo"], run_id)\n',
      ("tests.test_controller.Entry.test_the_records_before_are_read_only_after_the_passs_own_attempt",)),
+    ("the entry hands the pass no read of the ceiling's variable", "controller/__main__.py",
+     '"advisory_ceiling": ceiling,', '"advisory_ceiling": None,',
+     ("tests.test_controller.Entry.test_the_entry_hands_the_pass_the_ceiling_variable_as_read",)),
 ]

@@ -223,6 +223,60 @@
         }
       }
     },
+    "advisory_ceiling": {
+      "description": "The day's advisory ceiling the pass told each review by: the configured figure, the repo variable FACTORY_ADVISORY_CEILING_USD_PER_DAY as a figure where it is set and in its one form, and the one that held, the lesser. With the code, the variable could not be read or is in no form, and none held, so no review was told yes (issue 2381). Absent in a record written before it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "variable",
+        "applied"
+      ],
+      "properties": {
+        "configured": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0.01,
+          "maximum": 10000
+        },
+        "variable": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "applied": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "code": {
+          "const": "advisory_ceiling_unreadable"
+        }
+      },
+      "if": {
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "variable": {
+            "type": "null"
+          },
+          "applied": {
+            "type": "null"
+          }
+        }
+      }
+    },
     "advisory_unrevoked": {
       "description": "Each Run whose applied/1 a pass read says an advisory Lens's token was not confirmed revoked, with when a pass first read it, carried from record to record for an hour, while the pass raises advisory_token_not_revoked (decision 0224, issue 925). Absent in a record written before it; then none is carried.",
       "type": "array",
