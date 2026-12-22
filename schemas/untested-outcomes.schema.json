@@ -118,6 +118,22 @@
             "minimum": 0,
             "maximum": 100
           }
+        },
+        "if": {
+          "properties": {
+            "why": {
+              "const": "mutants_ran"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "then": {
+          "required": [
+            "ran",
+            "mutants"
+          ]
         }
       }
     }
