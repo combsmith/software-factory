@@ -1,4 +1,4 @@
-# 9999. Untested writes its head-test outcomes as closed codes
+# 2377. Untested writes its head-test outcomes as closed codes
 
 Status: accepted. 2026-12-22, the Solution Architect, issue 2278, part 2a. Extends decision 0166.
 
