@@ -44,6 +44,9 @@ LEAST, MOST, DEAREST, ASKED_MOST, ATTEMPTS = 0.01, 10000, 100000, 100, 100
 INTENT = re.compile(r"[a-z][a-z-]*[a-z]")      # an Intent's name as run-record/1 holds it
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 DAY = len("2026-01-01")
+# The variable's one form: dollars with no leading zero, and at most two places of cents (issue 2381).
+FIGURE = re.compile(r"(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?")
+UNREADABLE = "advisory_ceiling_unreadable"
 # What apply records for a Lens whose check runs' token GitHub did not confirm revoked (issue 925).
 NOT_REVOKED = "token_not_revoked"
 
@@ -132,13 +135,27 @@ def _exact(figure) -> tuple:
     return int(whole + part), len(part)
 
 
-def admits(records, whole, now, harness) -> bool:
-    """Whether one more review Run may ask its readers today."""
+def day_ceiling(configured, variable) -> dict:
+    """The day's ceiling as the pass record shows it (issue 2381): the configured figure, the repo variable's text read
+    as a figure, and the lesser, which holds. Text in no form, or no text, holds none, with a code."""
+    configured = configured if _number(configured, LEAST, MOST) else None
+    if variable is None:
+        return {"configured": configured, "variable": None, "applied": configured}
+    if not isinstance(variable, str) or FIGURE.fullmatch(variable) is None or float(variable) > MOST:
+        return {"configured": configured, "variable": None, "applied": None, "code": UNREADABLE}
+    lowered = float(variable) if "." in variable else int(variable)
+    return {"configured": configured, "variable": lowered,
+            "applied": None if configured is None else min(configured, lowered)}
+
+
+def admits(records, whole, now, harness, variable=None) -> bool:
+    """Whether one more review Run may ask its readers today, under the ceiling `variable` lowers: the repo variable's
+    text, or None where it is not set."""
     if not isinstance(harness, dict) or not isinstance(records, list) or whole is not True \
             or not _placed(now):
         return False
-    ceiling, worst, readers = harness.get(CEILING), harness.get(WORST), harness.get("readers")
-    if not _number(ceiling, LEAST, MOST) or not _number(worst, LEAST, MOST) or not isinstance(readers, dict) or not readers \
+    ceiling, worst, readers = day_ceiling(harness.get(CEILING), variable)["applied"], harness.get(WORST), harness.get("readers")
+    if ceiling is None or not _number(worst, LEAST, MOST) or not isinstance(readers, dict) or not readers \
             or not all(isinstance(block, dict) for block in readers.values()):
         return False
     run = harness.get(PER_RUN)

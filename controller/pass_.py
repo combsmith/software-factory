@@ -84,6 +84,7 @@ SUCCESSOR_WAIT = 30
 # lists its Run (issue 932). That pass's job dispatches it within its limit; GitHub lists it in seconds.
 UNLISTED_SECONDS = 3600
 UNLISTED_MOST = 1000        # the yeses a pass record carries at most, as pass/1 holds them
+UNREAD = {"unreadable": True}    # the advisory ceiling's variable where the entry handed no read of it: never a text
 # How long the alert for an advisory token not confirmed revoked stands after a pass first read it: an installation
 # token's own hour (issue 925).
 UNREVOKED_SECONDS = 3600
@@ -591,11 +592,12 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     # Beside the Decision, never in it: whether the day's ceiling admits each admitted review's advisory reads (decision
     # 0224). Each review this pass admits counts the ones admitted before it, in the record's order, at the worst case.
     asking = list(told)
+    lowered = reads.get("advisory_ceiling", UNREAD)
     for e in made:
         d = e["decision"]
         if d["outcome"] == t.ADMIT and d["admit"]["intent"] == advisory_.REVIEWING:
             e["advisory_ask"] = until is None \
-                and advisory_.admits(runs + asking, whole, now, config.get("harness") or {})
+                and advisory_.admits(runs + asking, whole, now, config.get("harness") or {}, lowered)
             asking.append({"intent": advisory_.REVIEWING, "started_at": now})
 
     # Every write a Factory identity made, matched to an Effect the Factory recorded; one alert for any that is not, and
@@ -635,6 +637,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     if len(carry) > UNLISTED_MOST:
         carry, until = carry[:UNLISTED_MOST], max(filter(None, [until, _hour_on(now)]))
     record["advisory_unlisted"] = carry
+    record["advisory_ceiling"] = advisory_.day_ceiling((config.get("harness") or {}).get(advisory_.CEILING), lowered)
     if until is not None:
         record["advisory_doubt_until"] = until
     # A Run whose advisory token was not confirmed revoked is read once. Each record carries it on, stamped when first

@@ -1982,6 +1982,7 @@ Every human control is one ordinary GitHub action, the same for every Role and e
 | Approve | Approve the pull request | A human approval stands as an independent approval |
 | Override | Merge through GitHub's own bypass | The merge is recorded as an Override and a reason is asked for on the item |
 | Pause | Set the variable `FACTORY_PAUSED` for the org or a repo | In that scope the Factory admits no Run, issues no approval, enqueues nothing and takes nothing out of the merge queue; only a person clears it |
+| Lower the advisory ceiling | Set the repo variable `FACTORY_ADVISORY_CEILING_USD_PER_DAY` to a figure in dollars | The day's advisory ceiling is the lesser of it and the configured figure, never more; a figure that cannot be read asks no reader (decision 0000) |
 | Re-evaluate | Nothing | Every pass evaluates every open item |
 
 A pass reads every open issue, most of them only as a listing (§4.1, the issue Lifecycle). It

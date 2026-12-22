@@ -675,7 +675,8 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     effects = recorded_effects(transport, config, runs, before, since, from_passes, sleep, stages)
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])
-    return {"started": started, "pause": pause,
+        ceiling = pause_.ceiling(transport, home)
+    return {"started": started, "pause": pause, "advisory_ceiling": ceiling,
             "records": runs, "pull_requests": pulls, "issues": issues, pass_.ISSUE_APPS: refused,
             "facts_reads": facts_reads, "usage": {}, "seen": seen, "unread": unread, "gone": gone,
             "unread_issues": unread_issues, "gone_issues": gone_issues, "waiting_issues": waiting, "effects": effects,

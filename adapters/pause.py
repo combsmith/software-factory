@@ -22,6 +22,7 @@ import re
 from adapters.github import Unanswered, request
 
 NAME = "FACTORY_PAUSED"
+CEILING = "FACTORY_ADVISORY_CEILING_USD_PER_DAY"
 PAUSED, NOT_PAUSED = "true", "false"     # the two values a person sets, as `controller/pass_.py` reads them
 UNREADABLE = {"unreadable": True}      # no text a variable can hold: `human_pause` reads anything else as unreadable
 # Why a scope is unreadable, the part a caller names it by: GitHub refused the list of the org's variables, or the
@@ -36,9 +37,9 @@ PAGE = 100                             # the most entries GitHub gives a page of
 NEXT = re.compile(r'<[^>]*>;\s*rel="next"')
 
 
-def path(repo: str) -> str:
-    """The variable's path on a repo, `owner/name`."""
-    return "/repos/%s/actions/variables/%s" % (repo, NAME)
+def path(repo: str, name: str = NAME) -> str:
+    """The path of the variable `name` on a repo, `owner/name`."""
+    return "/repos/%s/actions/variables/%s" % (repo, name)
 
 
 def listed(repo: str, page: int = 1) -> str:
@@ -96,13 +97,13 @@ def _org_value(transport, org: str, repo):
     return (pause[0]["value"], None) if isinstance(pause[0].get("value"), str) else (UNREADABLE, ORG_UNREAD)
 
 
-def _value(transport, scope: str):
-    """A repo's own FACTORY_PAUSED: its value, None where GitHub holds none, or UNREADABLE, and beside it the part that
+def _value(transport, scope: str, name: str = NAME):
+    """A repo's own variable `name`: its value, None where GitHub holds none, or UNREADABLE, and beside it the part that
     says why it is unreadable, or None."""
     if not _named(scope):
         return UNREADABLE, REPO_UNREAD
     try:
-        answer = transport.send(request("GET", path(scope)))
+        answer = transport.send(request("GET", path(scope, name)))
     except Unanswered:
         return UNREADABLE, REPO_UNREAD
     if answer["status"] == 404:
@@ -110,7 +111,7 @@ def _value(transport, scope: str):
     if _refused(answer, REPO_REFUSALS):
         return UNREADABLE, REPO_REFUSED
     body = answer["body"]
-    if answer["status"] != 200 or not isinstance(body, dict) or body.get("name") != NAME \
+    if answer["status"] != 200 or not isinstance(body, dict) or body.get("name") != name \
             or not isinstance(body.get("value"), str):
         return UNREADABLE, REPO_UNREAD
     return body["value"], None
@@ -132,3 +133,9 @@ def read(transport, org: str, repos) -> dict:
     """The Pause on `org`, read from the first of `repos`'s list of the org's variables, and on each of `repos`, each
     read once; with no transport, or no repo to read the org's through, the org's is unreadable."""
     return explained(transport, org, repos)[0]
+
+
+def ceiling(transport, repo: str):
+    """`repo`'s own variable that may lower the day's advisory ceiling (issue 2381), read as the Pause is: its text, None
+    where GitHub holds none, or UNREADABLE. No org's variable lowers it."""
+    return UNREADABLE if transport is None else _value(transport, repo, CEILING)[0]
