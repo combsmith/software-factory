@@ -494,6 +494,30 @@ class Record(unittest.TestCase):
         for odd in ("5 ", "abc", {"unreadable": True}, 5, KeyError):
             self.assertEqual(told_by(odd), ([False] * 3, unread), odd)
 
+    def test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause(self):  # issue 2382
+        def raised(lowered, **more) -> dict:
+            read = reads(**more)
+            if lowered is KeyError:
+                del read["advisory_ceiling"]
+            else:
+                read["advisory_ceiling"] = lowered
+            out = passed(read)
+            self.assertEqual((shared.errors(out["record"], "pass"), shared.errors(out["view"]["health"], "health")),
+                             ([], []))
+            self.assertEqual((out["record"]["alerts"], out["view"]["health"]["alerts"]), (out["alerts"], out["alerts"]))
+            return out
+        for odd in ("$5", "abc", {"unreadable": True}, 5, KeyError):
+            out = raised(odd)
+            self.assertEqual(out["alerts"], ["advisory_ceiling_unreadable"], odd)
+            self.assertEqual(out["view"]["health"]["pause"], {"state": "none", "by": []}, odd)
+            self.assertEqual(decisions(out)[0]["outcome"], "admit", odd)
+        # A ceiling lowered on purpose, to nought among others, or left unset, raises none.
+        for figure in (None, "0", "2", "9.5"):
+            self.assertEqual(raised(figure)["alerts"], [], figure)
+        # It joins the pass's other alerts and hides none of them.
+        self.assertEqual(raised("abc", pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
+                         ["advisory_ceiling_unreadable", "pause_unreadable"])
+
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
         base = passed(reads(pulls=[]))["record"]

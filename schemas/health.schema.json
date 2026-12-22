@@ -231,7 +231,8 @@
           "issue_apps_unreadable",
           "issue_budget_spent",
           "issue_list_unreadable",
-          "advisory_token_not_revoked"
+          "advisory_token_not_revoked",
+          "advisory_ceiling_unreadable"
         ]
       }
     },

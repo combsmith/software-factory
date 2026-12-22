@@ -698,7 +698,8 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     alerts = health_.alerts([e["decision"]["reason"] for e in entries], context, capacity, causes,
                             bool(alarmed), raised, unnamed, reconcile_.alerts(found), due,
                             whole and never_started(runs, now, rules["automatic_pause"]),
-                            bool(record["advisory_unrevoked"]))
+                            bool(record["advisory_unrevoked"]),
+                            record["advisory_ceiling"].get("code") == advisory_.UNREADABLE)
     alerts = sorted(alerts + [ISSUE_APPS]) if refused else alerts
     alerts = sorted(set(alerts) | {ISSUE_ALERTS[code] for code in why if code in ISSUE_ALERTS})
     decided = [e["facts"]["item"] for e in entries]
