@@ -5002,10 +5002,14 @@ class Advisory(unittest.TestCase):
                                                          "code": "advisory_ceiling_unreadable"}, odd)
             self.assertIs(advisory.admits([], True, now, harness, odd), False, odd)
         # The same inputs give the same answer.
-        for value in (None, "10.5", "45", "0", "x"):
-            self.assertEqual([advisory.admits(under, True, now, harness, value) for _ in range(2)],
-                             [advisory.admits(under, True, now, dict(harness), value)] * 2, value)
-            self.assertEqual(advisory.day_ceiling(30, value), advisory.day_ceiling(30, value), value)
+        unreadable = {"configured": 30, "variable": None, "applied": None, "code": "advisory_ceiling_unreadable"}
+        for value, admitted, shown in ((None, True, {"configured": 30, "variable": None, "applied": 30}),
+                                       ("10.5", True, {"configured": 30, "variable": 10.5, "applied": 10.5}),
+                                       ("45", True, {"configured": 30, "variable": 45, "applied": 30}),
+                                       ("0", False, {"configured": 30, "variable": 0, "applied": 0}),
+                                       ("x", False, unreadable)):
+            self.assertEqual([advisory.admits(under, True, now, dict(harness), value) for _ in range(2)], [admitted] * 2, value)
+            self.assertEqual([advisory.day_ceiling(30, value) for _ in range(2)], [shown] * 2, value)
 
     def test_a_review_run_is_told_yes_only_under_a_ceiling_and_a_worst_case_that_are_configured(self):
         from controller import advisory
