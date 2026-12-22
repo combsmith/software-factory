@@ -868,6 +868,8 @@ class Outcomes(unittest.TestCase):
         said = untested.changed(root, base, head)
         self.assertEqual([h["path"] for h in said["every"]], [deep + "ab.py"])
         self.assertEqual(said["skipped"]["unsafe_path"], 1)
+        for path in ("pkg/a.py\n", "pkg/\u00e9.py", "pkg/\u0661.py"):
+            self.assertIsNone(untested.SAFE.fullmatch(path), path)
 
     def test_each_why_is_written_as_a_code_with_the_fallbacks_it_tried(self):
         for outcome, why, code in (
@@ -901,6 +903,15 @@ class Job(unittest.TestCase):
                 self.assertEqual(untested.main(environ), 0)
             self.assertIn(said, out.getvalue())
 
+    def test_a_base_or_head_other_than_a_full_commit_id_is_refused_before_any_fetch(self):
+        def git(*args):
+            raise AssertionError("fetched")
+        for base, head in (("a" * 40, "--upload-pack=x"), ("A" * 40, "b" * 40), ("a" * 39, "b" * 40), ("a" * 40, "b" * 41)):
+            with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(untested.main({"EVENT": "pull_request", "BASE_SHA": base, "HEAD_SHA": head}), 0)
+            self.assertIn("ValueError: BASE_SHA and HEAD_SHA must be full commit ids", said.getvalue())
+
     def test_the_heads_tests_are_given_no_file_the_runner_reads_back(self):
         given = {name: "/nowhere/" + name for name in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH",
                                                        "GITHUB_STATE")}
@@ -911,7 +922,7 @@ class Job(unittest.TestCase):
             return {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
         with mock.patch.dict(os.environ, given), mock.patch.object(untested, "check", check), \
                 mock.patch.object(untested, "git", lambda *args: ""), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(untested.main(dict(given, EVENT="pull_request", BASE_SHA="a", HEAD_SHA="b")), 0)
+            self.assertEqual(untested.main(dict(given, EVENT="pull_request", BASE_SHA="a" * 40, HEAD_SHA="b" * 40)), 0)
         self.assertTrue(seen)
         self.assertEqual(set(given) & set(seen), set())
 
@@ -921,11 +932,12 @@ class Job(unittest.TestCase):
             self.assertEqual(untested.main({"EVENT": "merge_group"}, argv=["tests"]), 0)
             self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["tests", "/nowhere"]), 2)
             self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["verdict"]), 2)
+            self.assertEqual(untested.main({"EVENT": "merge_group"}, argv=["verdict"]), 2)
         self.assertEqual(out.getvalue().count("does not run"), 1)
         with tempfile.TemporaryDirectory() as made:
             root, summary = pathlib.Path(made) / "base", pathlib.Path(made) / "summary.md"
             root.mkdir()
-            given = {"EVENT": "pull_request", "BASE_SHA": "a", "HEAD_SHA": "b", "GITHUB_STEP_SUMMARY": str(summary)}
+            given = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40, "GITHUB_STEP_SUMMARY": str(summary)}
             found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
@@ -936,6 +948,9 @@ class Job(unittest.TestCase):
                 self.assertFalse(summary.exists())
                 self.assertTrue((root / untested.OUTCOMES / untested.OUTCOMES_FILE).is_file())
                 self.assertNotIn("untested/1", said.getvalue())
+                with mock.patch.object(untested, "check", None):
+                    self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # fails: the first run's go
+                self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
 
     def test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs(self):
         with tempfile.TemporaryDirectory() as made:
@@ -944,7 +959,7 @@ class Job(unittest.TestCase):
             elsewhere.mkdir()
             (elsewhere / "kept").write_text("kept\n")
             (root / untested.OUTCOMES / untested.OUTCOMES_FILE).symlink_to(elsewhere / "kept")
-            given = {"EVENT": "pull_request", "BASE_SHA": "a", "HEAD_SHA": "b"}
+            given = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40}
             found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
                     contextlib.redirect_stdout(io.StringIO()) as said:

@@ -14,7 +14,7 @@ Status: accepted. 2026-12-22, the Solution Architect, issue 2278, part 2a. Exten
 | The bare mode | Unchanged, but for a path of more than 300 characters, now unsafe there too; the workflow still runs it | The verdict half and its record follow |
 | A finding a code change can remove | Fixed in the code, never set aside by a waiver | A waiver hides the next real finding on its file |
 
-Limits: the file is not yet read across jobs. A process the head's tests leave running may rewrite it; the verdict keeps the head's text out by the schema (decision 0023).
+Limits: the file is not yet read across jobs. The head's tests run as the same user, and may move the folder or forge the file; the closed codes alone hold (decision 0023).
 
 ## Why
 

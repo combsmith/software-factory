@@ -40,7 +40,7 @@
           "path": {
             "type": "string",
             "maxLength": 300,
-            "pattern": "^[\\w./-]+\\.py$"
+            "pattern": "^[A-Za-z0-9_./-]+\\.py$"
           },
           "old": {
             "type": "integer",

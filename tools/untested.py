@@ -5,7 +5,7 @@
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
 `git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
 tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
-annotations aside, changes nothing and is never run.
+its annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's `attempt`,
 which confirms a kill by two runs of the test that failed (ruling 1 of 2026-11-07). An edit
@@ -60,7 +60,7 @@ DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 TRAILER = "Behaviour-preserving"
 # A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
-SAFE = re.compile(r"^[\w./-]{1,297}\.py$")    # as long as the outcomes' schema lets a path be
+SAFE = re.compile(r"[\w./-]{1,297}\.py", re.ASCII)     # held whole, and as long as the outcomes' schema lets a path be
 SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
 HUNK = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
 # The kind of the failure unittest prints under its rule: an assertion that failed, or an exception the test raised.
@@ -878,7 +878,7 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
     for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
         if not rel or rel.startswith(LEFT_OUT):
             continue
-        if not SAFE.match(rel):
+        if not SAFE.fullmatch(rel):
             skipped["unsafe_path"] += 1
             continue
         held = blob(root, head, rel)
@@ -1056,14 +1056,18 @@ def coded(hunk: dict) -> dict:
 
 
 def outcomes_folder(root: pathlib.Path) -> int:
-    """The folder OUTCOMES in `root`, made if it is not there, held open through no link."""
+    """The folder OUTCOMES in `root`, made if it is not there, held open through no link, and with no outcomes an
+    earlier run left: a run that fails writes none."""
     at = os.open(root, FOLDER)
     try:
         with contextlib.suppress(FileExistsError):
             os.mkdir(OUTCOMES, 0o700, dir_fd=at)
-        return os.open(OUTCOMES, FOLDER, dir_fd=at)
+        folder = os.open(OUTCOMES, FOLDER, dir_fd=at)
     finally:
         os.close(at)
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(OUTCOMES_FILE, dir_fd=folder)
+    return folder
 
 
 def written(found: dict, base: str, head: str, at: int) -> None:
@@ -1140,8 +1144,8 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
     for name in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE"):
         os.environ.pop(name, None)
     try:
-        if not base or not head:
-            raise ValueError("BASE_SHA and HEAD_SHA must be set from the event")
+        if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (base, head)):
+            raise ValueError("BASE_SHA and HEAD_SHA must be full commit ids from the event")
         git(root, "fetch", "--no-tags", "origin", head)
         if mode == "tests":
             at = outcomes_folder(root)      # before any test runs
