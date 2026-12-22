@@ -5,7 +5,7 @@
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
 `git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
 tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
-its annotations aside, changes nothing and is never run.
+annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's `attempt`,
 which confirms a kill by two runs of the test that failed (ruling 1 of 2026-11-07). An edit
@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import concurrent.futures
+import contextlib
 import json
 import os
 import pathlib
@@ -59,7 +60,7 @@ DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 TRAILER = "Behaviour-preserving"
 # A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
-SAFE = re.compile(r"^[\w./-]+\.py$")
+SAFE = re.compile(r"^[\w./-]{1,297}\.py$")    # as long as the outcomes' schema lets a path be
 SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
 HUNK = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
 # The kind of the failure unittest prints under its rule: an assertion that failed, or an exception the test raised.
@@ -74,6 +75,27 @@ HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.p
 NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
+# What the half that runs the head's tests hands the verdict: one file of codes, in a folder of its own in the base's
+# checkout, both named here and opened through no link (issue 2278).
+OUTCOMES = "untested-outcomes"
+OUTCOMES_FILE = "outcomes.json"
+FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+KEY = ("path", "old", "old_n", "new", "new_n")
+# Each code an outcome's `why` is written as, and its words; no text of the head's reaches it.
+WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
+       "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
+       "timed_out": "a run took longer than its limit", "run_failed": "the run of its edit failed and no one test was shown to fail",
+       "flaky": "a test failed on it and the failure was not confirmed", "stale": "the code it mutates has changed",
+       "mutants_ran": "%d of %d mutants of its added lines ran", "no_test_reaches": UNREACHED,
+       "unexported": UNEXPORTED, "narrowed": NARROWED}
+# The start of each `why` the run gives, as its code; an UNCHECKED one says first which edit could not run.
+STARTS = (("unparsable", ("UNPARSABLE:", "the edit does not parse")),
+          ("unimportable", ("UNIMPORTABLE:", "the edited module does not import")),
+          ("crashed", ("CRASHED:", "the one test that noticed it raised", "a test module would not import")),
+          ("timed_out", ("the run took longer than",)), ("stale", ("the code it mutates has changed",)),
+          ("narrowed", (NARROWED,)),
+          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))
+RAN = re.compile(r"([0-9]+) of ([0-9]+) mutants of its added lines ran")
 
 
 class OverBudget(Exception):
@@ -940,7 +962,7 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
         apart = {rel for rel in texts if not exported(tree / rel, texts[rel][0])}
         for hunk in every:
             if hunk["path"] in apart and "outcome" not in hunk:
-                hunk.update(outcome="UNCHECKED", why=UNEXPORTED)
+                hunk.update(outcome="UNCHECKED", why=UNEXPORTED, by="export")
         tests = {rel: first_tests(tree, rel) for rel in texts if rel not in apart}
         hubs = set()
         for rel in tests:
@@ -1015,6 +1037,54 @@ def counts(found: dict, seconds: float) -> dict:
             "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
 
 
+def coded(hunk: dict) -> dict:
+    """The outcome of a hunk the head's tests ran, as the verdict is handed it: its key, and codes for the rest."""
+    why = hunk["why"]
+    entry = {name: hunk[name] for name in KEY}
+    entry.update(outcome=hunk["outcome"], by=hunk["by"])
+    entry.update({name: hunk[name] for name in ("tried", "mutants") if name in hunk})
+    ran = RAN.fullmatch(why)
+    if ran:
+        entry.update(why="mutants_ran", ran=int(ran.group(1)), mutants=int(ran.group(2)))
+    elif why == WHY["over_budget"]:
+        entry["why"] = "over_budget"
+    elif hunk["outcome"] == "FLAKY":
+        entry["why"] = "flaky"
+    else:
+        entry["why"] = next((code for code, starts in STARTS if why.startswith(starts)), "run_failed" if why else "none")
+    return entry
+
+
+def outcomes_folder(root: pathlib.Path) -> int:
+    """The folder OUTCOMES in `root`, made if it is not there, held open through no link."""
+    at = os.open(root, FOLDER)
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(OUTCOMES, 0o700, dir_fd=at)
+        return os.open(OUTCOMES, FOLDER, dir_fd=at)
+    finally:
+        os.close(at)
+
+
+def written(found: dict, base: str, head: str, at: int) -> None:
+    """Write each outcome of the head's tests in `found` to OUTCOMES_FILE in the folder `at`, as a new file: a link
+    left there is removed, never written through."""
+    document = {"schema": OUTCOMES + "/1", "base": base, "head": head,
+                "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(OUTCOMES_FILE, dir_fd=at)
+    fd = os.open(OUTCOMES_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
+    with os.fdopen(fd, "w") as out:
+        out.write(json.dumps(document, sort_keys=True) + "\n")
+
+
+def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, at: int) -> dict:
+    """Run the head's tests on the change as `check` does, and write each outcome they gave in the folder `at`."""
+    found = check(root, base, head, deadline)
+    written(found, base, head, at)
+    return found
+
+
 def _flat(text: str) -> str:
     """`text` on one line, so that nothing of it can stand at the start of a line of the log."""
     return " ".join(str(text).split())
@@ -1050,8 +1120,16 @@ def report(found: dict, seconds: float) -> tuple:
     return log, "\n".join(summary) + "\n"
 
 
-def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
+# `tests` runs the head's tests and writes their outcomes, as codes, to OUTCOMES, for a verdict to read (issue 2278).
+MODES = ("tests",)
+
+
+def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int:
     started = time.monotonic()
+    mode = argv[0] if argv else ""
+    if argv and (mode not in MODES or len(argv) != 1):
+        print("usage: python3 -m tools.untested [tests]")
+        return 2
     event, base, head = (environ.get(name) for name in ("EVENT", "BASE_SHA", "HEAD_SHA"))
     if event != "pull_request":
         print("untested is advisory in its first month and reads a pull request alone; on %s it does not run"
@@ -1065,6 +1143,14 @@ def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
         if not base or not head:
             raise ValueError("BASE_SHA and HEAD_SHA must be set from the event")
         git(root, "fetch", "--no-tags", "origin", head)
+        if mode == "tests":
+            at = outcomes_folder(root)      # before any test runs
+            try:
+                found = head_tests(root, base, head, started + BUDGET, at)
+            finally:
+                os.close(at)
+            print("untested: the outcomes of %d hunks are written" % len([h for h in found["hunks"] if "by" in h]))
+            return 0
         found = check(root, base, head, started + BUDGET)
     except Exception as err:    # advisory: whatever fails is said, and the job stays green
         print("untested could not run: %s: %s" % (type(err).__name__, _flat(err)[:300]))
@@ -1083,4 +1169,4 @@ def main(environ=os.environ, root: pathlib.Path = ROOT) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))

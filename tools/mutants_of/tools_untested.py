@@ -22,9 +22,44 @@ HUB = ("tests.test_untested.Reverts.test_an_edit_of_a_hub_file_runs_on_the_tests
 HUB_FILE = ("tests.test_untested.Reverts.test_each_hub_is_a_file",)
 HUB_LARGE = ("tests.test_untested.Reverts.test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such",)
 HELPED = ("tests.test_untested.FirstTests.test_a_class_read_as_a_case_carries_the_module_to_the_classes_that_call_it",)
+CODED = ("tests.test_untested.Outcomes.test_each_why_is_written_as_a_code_with_the_fallbacks_it_tried",)
+WRITTEN = ("tests.test_untested.Outcomes.test_a_hunk_unreached_or_unexported_is_written_with_its_code",)
+MODES = ("tests.test_untested.Job.test_the_tests_mode_reads_its_arguments_then_the_event_and_writes_no_summary",)
+LINKS = ("tests.test_untested.Job.test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("the outcomes' folder is opened through a link", "tools/untested.py",
+     "FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW\n", "FOLDER = os.O_RDONLY | os.O_DIRECTORY\n", LINKS),
+    ("a link left at the outcomes' file is written through", "tools/untested.py",
+     "        os.unlink(OUTCOMES_FILE, dir_fd=at)\n", "        pass\n", LINKS),
+    ("a second run cannot write into the outcomes' folder the first one made", "tools/untested.py",
+     "contextlib.suppress(FileExistsError)", "contextlib.suppress()", MODES),
+    ("a hunk whose naming tests alone ran is written as a failed run", "tools/untested.py",
+     '          ("narrowed", (NARROWED,)),\n', "", CODED),
+    ("the fallbacks a hunk tried are not written for the verdict", "tools/untested.py",
+     '    entry.update({name: hunk[name] for name in ("tried", "mutants") if name in hunk})\n', "", CODED),
+    ("a hunk no test reaches is written as a failed run", "tools/untested.py",
+     '          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))\n',
+     '          ("unexported", (UNEXPORTED,)),)\n', CODED + WRITTEN),
+    ("a hunk the export writes apart is written as a failed run", "tools/untested.py",
+     '          ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))\n',
+     '          ("no_test_reaches", (UNREACHED,)),)\n', CODED + WRITTEN),
+    ("a hunk the export writes apart is never written for the verdict", "tools/untested.py",
+     '                hunk.update(outcome="UNCHECKED", why=UNEXPORTED, by="export")\n',
+     '                hunk.update(outcome="UNCHECKED", why=UNEXPORTED)\n', WRITTEN),
+    ("a why the run gave in words is written as none", "tools/untested.py",
+     '"run_failed" if why else "none"', '"none"', CODED),
+    ("a hunk over budget is written as a failed run", "tools/untested.py", '    elif why == WHY["over_budget"]:\n',
+     "    elif False:\n", CODED),
+    ("a flaky hunk is written as a failed run", "tools/untested.py", '    elif hunk["outcome"] == "FLAKY":\n',
+     "    elif False:\n", CODED),
+    ("an outcome the head's tests did not give is written", "tools/untested.py",
+     '"outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}', '"outcomes": [coded(hunk) for hunk in found["hunks"]]}',
+     WRITTEN),
+    ("a path longer than the outcomes' schema lets one be is run", "tools/untested.py",
+     'SAFE = re.compile(r"^[\\w./-]{1,297}\\.py$")', 'SAFE = re.compile(r"^[\\w./-]+\\.py$")',
+     ("tests.test_untested.Outcomes.test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe",)),
     ("a class read as a case carries the module to no caller", "tools/untested.py",
      "                    and node.name not in helpers and _reaches(node, names | helpers, modules)}",
      "                    and (name, node.name) not in cases\n"

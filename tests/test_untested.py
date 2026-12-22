@@ -14,6 +14,7 @@ from unittest import mock
 
 from tests import support
 from tools import untested
+from tools.jsonschema_lite import validate
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
@@ -819,6 +820,78 @@ class FirstTests(unittest.TestCase):
             self.assertEqual(untested.first_tests(self.root, "kernel/rule.py"), ("tests.test_decide", "tests.test_simulator"))
 
 
+class Outcomes(unittest.TestCase):
+    """The head's tests write each outcome as codes, for a verdict that runs none of the head's code (issue 2278)."""
+
+    def setUp(self):
+        made, self.root, self.base, self.head = change(
+            {"pkg/calc.py": CALC.replace("if a > b:", "if a < b:"), "tests/test_calc.py": CALC_TEST},
+            {"pkg/calc.py": CALC.replace("-> int:", "-> float:").replace("x * 2", "x * 3")})
+        self.addCleanup(made.cleanup)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        self.at = untested.outcomes_folder(self.folder)
+        self.addCleanup(os.close, self.at)
+        self.schema = untested.json.loads((untested.ROOT / "schemas" / "untested-outcomes.schema.json").read_text())
+
+    def written(self, root, base, head) -> dict:
+        tested = untested.head_tests(root, base, head, float("inf"), self.at)
+        document = untested.json.loads((self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).read_text())
+        self.assertEqual(validate(document, self.schema), [])
+        self.assertEqual((document["schema"], document["base"], document["head"]), ("untested-outcomes/1", base, head))
+        self.assertEqual(len(document["outcomes"]), len([h for h in tested["hunks"] if "by" in h]))
+        return document
+
+    def test_each_outcome_the_heads_tests_give_is_written_as_the_schema_holds_it(self):
+        document = self.written(self.root, self.base, self.head)
+        self.assertEqual([(o["path"], o["new"], o["outcome"], o["why"], o["by"]) for o in document["outcomes"]],
+                         [("pkg/calc.py", 6, "killed", "none", "revert"), ("pkg/calc.py", 12, "SURVIVED", "none", "revert")])
+
+    def test_a_hunk_unreached_or_unexported_is_written_with_its_code(self):
+        made, root, base, head = change({"pkg/lone.py": "x = 1\n", "pkg/calc.py": CALC, "pkg/bad.py": "x = 1\n"},
+                                        {"pkg/lone.py": "x = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
+                                         ".gitattributes": "pkg/calc.py export-ignore\n", "pkg/bad.py": "x = (\n"})
+        self.addCleanup(made.cleanup)
+        document = self.written(root, base, head)     # pkg/bad.py's head does not parse: no test ran, and none is written
+        self.assertEqual(sorted((o["path"], o["why"], o["by"]) for o in document["outcomes"]),
+                         [("pkg/calc.py", "unexported", "export"), ("pkg/lone.py", "no_test_reaches", "revert")])
+
+    def test_each_why_the_schema_holds_is_a_code_of_why(self):
+        held = self.schema["properties"]["outcomes"]["items"]["properties"]["why"]["enum"]
+        self.assertEqual(set(held), set(untested.WHY))
+
+    def test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe(self):
+        deep = "pkg/" + "dd/" * 97      # 295 characters of folders: a path of 300 is held, one of 301 is not
+        made, root, base, head = change({}, {deep + "ab.py": "x = 1\n", deep + "abc.py": "x = 1\n"})
+        self.addCleanup(made.cleanup)
+        said = untested.changed(root, base, head)
+        self.assertEqual([h["path"] for h in said["every"]], [deep + "ab.py"])
+        self.assertEqual(said["skipped"]["unsafe_path"], 1)
+
+    def test_each_why_is_written_as_a_code_with_the_fallbacks_it_tried(self):
+        for outcome, why, code in (
+                ("killed", "", "none"), ("UNCHECKED", "over budget", "over_budget"),
+                ("UNCHECKED", "UNPARSABLE: the edit does not parse: SyntaxError", "unparsable"),
+                ("UNCHECKED", "UNIMPORTABLE: the edited module does not import", "unimportable"),
+                ("UNCHECKED", "CRASHED: a test module would not import", "crashed"),
+                ("ERROR", "the run took longer than 600 s; run it again", "timed_out"),
+                ("ERROR", "the run failed with OSError", "run_failed"),
+                ("ERROR", "the code it mutates has changed", "stale"),
+                ("FLAKY", "tests.test_x passed when run again on the mutant", "flaky"),
+                ("SURVIVED", "5 of 6 mutants of its added lines ran", "mutants_ran"),
+                ("UNCHECKED", "no test reaches it", "no_test_reaches"),
+                ("UNCHECKED", "git archive writes it other than as its blob", "unexported"),
+                ("UNCHECKED", "the tests that name it pass, not all that reach it", "narrowed")):
+            with self.subTest(why):
+                hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": outcome, "why": why,
+                        "by": "revert"}
+                self.assertEqual(untested.coded(hunk)["why"], code)
+        entry = untested.coded({"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": "SURVIVED",
+                                "why": "5 of 6 mutants of its added lines ran", "by": "mutants", "tried": ["file", "mutants"]})
+        self.assertEqual((entry["tried"], entry["ran"], entry["mutants"]), (["file", "mutants"], 5, 6))
+
+
 class Job(unittest.TestCase):
     def test_on_a_merge_group_it_does_not_run_and_it_is_green_whatever_fails(self):
         for environ, said in (({"EVENT": "merge_group", "BASE_SHA": "a", "HEAD_SHA": "b"}, "does not run"),
@@ -841,6 +914,53 @@ class Job(unittest.TestCase):
             self.assertEqual(untested.main(dict(given, EVENT="pull_request", BASE_SHA="a", HEAD_SHA="b")), 0)
         self.assertTrue(seen)
         self.assertEqual(set(given) & set(seen), set())
+
+    def test_the_tests_mode_reads_its_arguments_then_the_event_and_writes_no_summary(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(untested.main({"EVENT": "merge_group"}, argv=["tests"]), 0)
+            self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["tests", "/nowhere"]), 2)
+            self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["verdict"]), 2)
+        self.assertEqual(out.getvalue().count("does not run"), 1)
+        with tempfile.TemporaryDirectory() as made:
+            root, summary = pathlib.Path(made) / "base", pathlib.Path(made) / "summary.md"
+            root.mkdir()
+            given = {"EVENT": "pull_request", "BASE_SHA": "a", "HEAD_SHA": "b", "GITHUB_STEP_SUMMARY": str(summary)}
+            found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
+            with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                for _ in range(2):      # the second run writes into the folder the first one made
+                    with mock.patch.object(untested, "check", lambda *args: found):
+                        self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
+                self.assertEqual(said.getvalue().count("the outcomes of 0 hunks are written"), 2)
+                self.assertFalse(summary.exists())
+                self.assertTrue((root / untested.OUTCOMES / untested.OUTCOMES_FILE).is_file())
+                self.assertNotIn("untested/1", said.getvalue())
+
+    def test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs(self):
+        with tempfile.TemporaryDirectory() as made:
+            root, elsewhere = pathlib.Path(made) / "base", pathlib.Path(made) / "elsewhere"
+            (root / untested.OUTCOMES).mkdir(parents=True)
+            elsewhere.mkdir()
+            (elsewhere / "kept").write_text("kept\n")
+            (root / untested.OUTCOMES / untested.OUTCOMES_FILE).symlink_to(elsewhere / "kept")
+            given = {"EVENT": "pull_request", "BASE_SHA": "a", "HEAD_SHA": "b"}
+            found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
+            with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
+                    contextlib.redirect_stdout(io.StringIO()) as said:
+                with mock.patch.object(untested, "check", lambda *args: found):
+                    self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
+                written = root / untested.OUTCOMES / untested.OUTCOMES_FILE
+                self.assertFalse(written.is_symlink())
+                self.assertEqual(untested.json.loads(written.read_text())["outcomes"], [])
+                self.assertEqual((elsewhere / "kept").read_text(), "kept\n")
+                written.unlink()
+                (root / untested.OUTCOMES).rmdir()
+                (root / untested.OUTCOMES).symlink_to(elsewhere)
+                with mock.patch.object(untested, "check", None):
+                    self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # check is None: no test runs
+                self.assertRegex(said.getvalue(), r"untested could not run: (OSError|NotADirectoryError): .*'untested-outcomes'")
+                self.assertEqual(os.listdir(elsewhere), ["kept"])
 
     def test_a_survivor_is_warned_of_on_its_lines_and_told_its_trailer(self):
         found = {"hunks": [{"path": "pkg/a.py", "new": 4, "new_n": 2, "removes": False, "outcome": "SURVIVED", "why": "",

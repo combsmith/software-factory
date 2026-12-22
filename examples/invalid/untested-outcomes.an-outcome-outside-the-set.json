@@ -1,0 +1,17 @@
+{
+  "schema": "untested-outcomes/1",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "outcomes": [
+    {
+      "path": "tools/calc.py",
+      "old": 12,
+      "old_n": 1,
+      "new": 12,
+      "new_n": 1,
+      "outcome": "PASSED",
+      "why": "none",
+      "by": "revert"
+    }
+  ]
+}
