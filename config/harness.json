@@ -32,7 +32,7 @@
     "kimiazure"
   ],
   "advisory_reach": false,
-  "advisory_ceiling_usd_per_day": 50,
+  "advisory_ceiling_usd_per_day": 500,
   "advisory_ceiling_usd_per_run": 10,
   "readers": {
     "astra": {
