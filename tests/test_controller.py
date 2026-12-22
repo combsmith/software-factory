@@ -119,6 +119,7 @@ def an_issue(number=7, repo=REPO, title="An issue", **over) -> dict:
 # Its window opens after every run these tests list, so none is read as a dispatch no pass recorded.
 SEEN = {"schema": "seen/1", "since": "2026-10-12T00:00:00Z", "whole": True, "writes": [], "merged": []}
 RECORDED = {"applied": [], "written": [], "whole": True}
+NOT_FOUND = {"status": 404, "headers": {}, "body": None}    # GitHub holds no such variable: the ceiling's is unset
 
 
 def reads(pulls=None, runs=(), unidentified=(), complete=True, pause=None, event="schedule", actor=None,
@@ -2251,7 +2252,7 @@ class Entry(unittest.TestCase):
     def setUpClass(cls):
         cls.key = test_apply.throwaway_key().decode()
 
-    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=None):
+    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND):
         from tests.test_adapters import a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
@@ -2283,12 +2284,12 @@ class Entry(unittest.TestCase):
                 {"status": pause if repo_pause is None else repo_pause, "headers": {}, "body": None},
             ("GET", "/repos/%s/pulls/7" % self.HOME): {"status": 502, "headers": {}, "body": None},
             ("DELETE", "/installation/token"): {"status": 204, "headers": {}, "body": None},
-            **({} if ceiling is None else {("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): ceiling}),
+            ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): dict(ceiling),
         }
 
     def test_the_entry_hands_the_pass_the_ceiling_variable_as_read(self):  # issue 2381
         configured = entry.configuration(ROOT, "factory/v0.3.1")["harness"]["advisory_ceiling_usd_per_day"]
-        for answer, held in (({"status": 404, "headers": {}, "body": None}, None),
+        for answer, held in ((NOT_FOUND, None),
                              ({"status": 200, "headers": {}, "body": {"name": entry.pause_.CEILING, "value": "0.5"}}, 0.5),
                              ({"status": 403, "headers": {}, "body": None}, "code")):
             with self.subTest(answer=answer["status"]):
