@@ -139,7 +139,7 @@ class Reverts(unittest.TestCase):
             said = untested.changed(root, first, head)
             self.assertEqual((len(said["read"]), said["skipped"]["unsafe_path"]), (1, 1))
             said = untested.trailers(root, head)
-            self.assertEqual((len(said), untested.read_trailers(said, [])[0]), (1, []))
+            self.assertEqual((len(said), untested_verdict.read_trailers(said, [])[0]), (1, []))
 
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
         same = untested_verdict.shape(CALC)
@@ -158,7 +158,7 @@ class Reverts(unittest.TestCase):
                 + "\n\ndef pick(a, b):\n    return a if a > b else b\n"}
         found = checked(base, head)
         self.assertEqual(outcomes(found), [("pkg/calc.py", 6, "killed", "revert"), ("pkg/calc.py", 11, "killed", "file")])
-        said = untested.counts(found, 0)
+        said = untested_verdict.counts(found, 0)
         self.assertEqual((said["killed"], said["killed_by_file"]), (1, 1))
         self.assertEqual(untested.crashed(CRASHED), "NameError")
         self.assertEqual(untested.crashed(CRASHED.replace("ERROR:", "FAIL:")), "")
@@ -216,7 +216,7 @@ class Reverts(unittest.TestCase):
         log = "\n".join(untested.report(found, 1)[0])
         self.assertIn("::warning file=pkg/calc.py,line=6,endLine=6::", log)
         self.assertIn("Behaviour-preserving: pkg/calc.py:6-6", log)
-        self.assertEqual(untested.counts(found, 1)["survived_removing"], 1)
+        self.assertEqual(untested_verdict.counts(found, 1)["survived_removing"], 1)
 
     def test_an_edit_that_does_not_parse_or_import_is_never_a_kill(self):
         listed = "def f():\n    return (1,\n            0,\n            2)\n"
@@ -226,7 +226,7 @@ class Reverts(unittest.TestCase):
                         {"pkg/a.py": "\n\n" + listed.replace("(1,", "[1,").replace("2)", "2]")})
         self.assertEqual([(h["new"], h["outcome"], h["why"].split(":")[0]) for h in found["hunks"]],
                          [(0, "UNCHECKED", "UNIMPORTABLE"), (4, "UNCHECKED", "UNPARSABLE"), (6, "UNCHECKED", "UNPARSABLE")])
-        said = untested.counts(found, 0)
+        said = untested_verdict.counts(found, 0)
         self.assertEqual((said["fallback_file"], said["fallback_mutants"]), (3, 0))     # tried, and no edit of it ran
 
     def test_an_edit_too_deep_for_ast_parse_is_never_parsed(self):  # issue 1537
@@ -270,7 +270,7 @@ class Reverts(unittest.TestCase):
             self.assertEqual((by_path["pkg/f41.py"]["outcome"], by_path["pkg/f41.py"]["by"]), f41)
             if mode in ("spent", "partial"):
                 self.assertEqual(by_path["pkg/f41.py"]["why"], "over budget")
-                self.assertEqual(untested.counts(found, 0)["over_budget"], 1)
+                self.assertEqual(untested_verdict.counts(found, 0)["over_budget"], 1)
 
     def test_no_run_lasts_past_one_timeout_after_the_budget(self):
         seen = []
@@ -345,7 +345,7 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]], [("UNCHECKED", "no test reaches it")])
         self.assertEqual(probed, ["pkg.lone"])      # the head's import alone; no edit of it is probed
-        self.assertEqual({k: untested.counts(found, 0)[k] for k in ("unchecked", "over_budget", "unreached")},
+        self.assertEqual({k: untested_verdict.counts(found, 0)[k] for k in ("unchecked", "over_budget", "unreached")},
                          {"unchecked": 1, "over_budget": 0, "unreached": 1})
 
     def test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of(self):  # issue 2277
@@ -357,7 +357,7 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
-        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
         log, _ = untested.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
 
@@ -380,7 +380,7 @@ class Reverts(unittest.TestCase):
         code = "def f():\n    return 1\n"
         hub = ("pkg/calc.py",)
         for hubs, said, files, outcome, tests in (
-                (hub, "SURVIVED", {}, ("UNCHECKED", untested.NARROWED), named),
+                (hub, "SURVIVED", {}, ("UNCHECKED", untested_verdict.NARROWED), named),
                 (hub, "killed", {}, ("killed", "noticed"), named),     # a kill of the named tests stands
                 (("pkg/mid.py",), "SURVIVED", {}, ("SURVIVED", ""), reach),     # a file HUBS does not name
                 # None is named where a list or a test may not be read: common.py or a list not data, a test unparsed.
@@ -395,7 +395,7 @@ class Reverts(unittest.TestCase):
             with mock.patch.object(untested, "HUBS", hubs), mock.patch.object(untested.mutants, "attempt", attempt):
                 found = checked(dict(base, **files), {"pkg/calc.py": CALC.replace("x * 2", "x * 3")})
             self.assertEqual(([(h["outcome"], h["why"]) for h in found["hunks"]], given), ([outcome], [tests]), files)
-            self.assertEqual(untested.counts(found, 0)["narrowed"], int(outcome[1] == untested.NARROWED))
+            self.assertEqual(untested_verdict.counts(found, 0)["narrowed"], int(outcome[1] == untested_verdict.NARROWED))
             log, _ = untested.report(found, 0)
             self.assertEqual(any(line.startswith("::warning") for line in log), outcome[0] == "SURVIVED")
 
@@ -409,7 +409,7 @@ class Reverts(unittest.TestCase):
                 mock.patch.object(untested.mutants, "attempt", lambda mutant, root, run, trees: ("SURVIVED", "")):
             found = untested.check(root, first, last, float("inf"), run=lambda work, **given: (0, ""), workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
-                         [("UNCHECKED", untested.NARROWED, "mutants")])
+                         [("UNCHECKED", untested_verdict.NARROWED, "mutants")])
 
     def test_each_hub_is_a_file(self):  # issue 2277
         self.assertEqual([rel for rel in untested.HUBS if not (untested.ROOT / rel).is_file()], [])
@@ -422,7 +422,7 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
-        self.assertEqual(untested.counts(found, 0)["unreached"], 1)
+        self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
         log, _ = untested.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/small.py,line=1,endLine=2::")]), 1)
 
@@ -546,7 +546,7 @@ class Reverts(unittest.TestCase):
             self.assertEqual(paths(found), code, deadline)
             self.assertEqual((found["problems"], found["trailers"]), ([], 1))   # a trailer may name a hunk never read
             self.assertEqual(found["skipped"]["data_file"], 4, deadline)
-            self.assertEqual(untested.counts(found, 0)["data_file"], 4)
+            self.assertEqual(untested_verdict.counts(found, 0)["data_file"], 4)
         # With common.py at the head no longer data, a file that imports it is read as code; __init__.py needs none.
         unread = head[folder + "common.py"] + "\n\ndef g():\n    return 2\n"
         found = checked(base, dict(head, **{folder + "common.py": unread}))
@@ -654,24 +654,24 @@ class Trailers(unittest.TestCase):
              {"path": "pkg/a.py", "new": 20, "new_n": 0, "removes": True}]
 
     def test_a_trailer_covers_a_hunk_only_when_it_holds_every_line_the_hunk_changed(self):
-        spans, problems = untested.read_trailers(["pkg/a.py:10-12", "pkg/a.py:21-21"], self.HUNKS)
+        spans, problems = untested_verdict.read_trailers(["pkg/a.py:10-12", "pkg/a.py:21-21"], self.HUNKS)
         self.assertEqual(problems, [])
-        self.assertTrue(untested.covered(self.HUNKS[0], spans))
-        self.assertTrue(untested.covered(self.HUNKS[1], spans))
-        narrow, _ = untested.read_trailers(["pkg/a.py:10-11"], self.HUNKS)
-        self.assertFalse(untested.covered(self.HUNKS[0], narrow))
-        late, _ = untested.read_trailers(["pkg/a.py:11-12"], self.HUNKS)
-        self.assertFalse(untested.covered(self.HUNKS[0], late))
+        self.assertTrue(untested_verdict.covered(self.HUNKS[0], spans))
+        self.assertTrue(untested_verdict.covered(self.HUNKS[1], spans))
+        narrow, _ = untested_verdict.read_trailers(["pkg/a.py:10-11"], self.HUNKS)
+        self.assertFalse(untested_verdict.covered(self.HUNKS[0], narrow))
+        late, _ = untested_verdict.read_trailers(["pkg/a.py:11-12"], self.HUNKS)
+        self.assertFalse(untested_verdict.covered(self.HUNKS[0], late))
 
     def test_a_trailer_that_names_no_changed_line_or_cannot_be_read_is_a_problem(self):
         for value, said in (("pkg/a.py:13-19", "names lines no hunk changed"), ("pkg/b.py:1-2", "leaves as it was"),
                             ("pkg/a.py:12-10", "is not <path>"), ("pkg/a.py 10-12", "is not <path>"),
                             ("::warning::pkg/a.py:10-12", "is not <path>")):
-            spans, problems = untested.read_trailers([value], self.HUNKS)
+            spans, problems = untested_verdict.read_trailers([value], self.HUNKS)
             self.assertEqual(spans, [], value)
             self.assertEqual(len(problems), 1, value)
             self.assertIn(said, problems[0], value)
-        self.assertNotIn("::", untested.read_trailers(["::warning::x"], self.HUNKS)[1][0])
+        self.assertNotIn("::", untested_verdict.read_trailers(["::warning::x"], self.HUNKS)[1][0])
 
     def test_a_trailers_span_is_never_read_line_by_line(self):
         def short(*args):
@@ -680,8 +680,8 @@ class Trailers(unittest.TestCase):
                 raise AssertionError("a range of %d lines" % len(made))
             return made
         far = 10 ** 12
-        with mock.patch.object(untested, "range", short, create=True):
-            said = [untested.read_trailers([value], self.HUNKS) for value in ("pkg/a.py:12-%d" % far, "pkg/a.py:22-%d" % far)]
+        with mock.patch.object(untested_verdict, "range", short, create=True):
+            said = [untested_verdict.read_trailers([value], self.HUNKS) for value in ("pkg/a.py:12-%d" % far, "pkg/a.py:22-%d" % far)]
         self.assertEqual(said[0], ([("pkg/a.py", 12, far)], []))
         self.assertEqual(said[1][0], [])
         self.assertIn("names lines no hunk changed", said[1][1][0])
@@ -869,7 +869,7 @@ class FirstTests(unittest.TestCase):
 
 
 def counted(found: dict) -> dict:
-    return dict(untested.counts(found, 0), seconds=0)
+    return dict(untested_verdict.counts(found, 0), seconds=0)
 
 
 def handed(folder: pathlib.Path, name: str, document) -> pathlib.Path:
@@ -954,7 +954,7 @@ class Halves(unittest.TestCase):
         tested = self.run_tests(root, base, head)
         said = untested.verdict(root, base, head, self.folder)
         self.assertEqual(sorted((h["path"], h["why"], h["by"]) for h in said["hunks"]),
-                         [("pkg/calc.py", untested.UNEXPORTED, "export"), ("pkg/lone.py", untested.UNREACHED, "revert")])
+                         [("pkg/calc.py", untested.UNEXPORTED, "export"), ("pkg/lone.py", untested_verdict.UNREACHED, "revert")])
         self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
         self.assertEqual(counted(said)["unreached"], 1)
         self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
