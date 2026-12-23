@@ -213,7 +213,7 @@ class Reverts(unittest.TestCase):
         found = checked(base, {"pkg/calc.py": CALC})
         self.assertEqual([(h["new"], h["removes"], h["outcome"], h["by"]) for h in found["hunks"]],
                          [(5, True, "SURVIVED", "revert"), (11, True, "killed", "revert")])
-        log = "\n".join(untested.report(found, 1)[0])
+        log = "\n".join(untested_verdict.report(found, 1)[0])
         self.assertIn("::warning file=pkg/calc.py,line=6,endLine=6::", log)
         self.assertIn("Behaviour-preserving: pkg/calc.py:6-6", log)
         self.assertEqual(untested_verdict.counts(found, 1)["survived_removing"], 1)
@@ -358,7 +358,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
         self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
-        log, _ = untested.report(found, 0)
+        log, _ = untested_verdict.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
 
     def test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked(self):  # issue 2277
@@ -396,7 +396,7 @@ class Reverts(unittest.TestCase):
                 found = checked(dict(base, **files), {"pkg/calc.py": CALC.replace("x * 2", "x * 3")})
             self.assertEqual(([(h["outcome"], h["why"]) for h in found["hunks"]], given), ([outcome], [tests]), files)
             self.assertEqual(untested_verdict.counts(found, 0)["narrowed"], int(outcome[1] == untested_verdict.NARROWED))
-            log, _ = untested.report(found, 0)
+            log, _ = untested_verdict.report(found, 0)
             self.assertEqual(any(line.startswith("::warning") for line in log), outcome[0] == "SURVIVED")
 
     def test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such(self):  # issue 2277
@@ -423,7 +423,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
         self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
-        log, _ = untested.report(found, 0)
+        log, _ = untested_verdict.report(found, 0)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/small.py,line=1,endLine=2::")]), 1)
 
     def test_a_path_a_pull_request_names_is_read_only_in_plain_characters(self):
@@ -919,7 +919,7 @@ class Halves(unittest.TestCase):
         self.assertEqual(outcomes(said), [("pkg/calc.py", 6, "killed", "revert"), ("pkg/calc.py", 12, "SURVIVED", "revert")])
         self.assertEqual(counted(said), counted(tested))
         self.assertEqual(said["unread"], [])
-        self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
+        self.assertEqual(untested_verdict.report(said, 0), untested_verdict.report(tested, 0))
 
     def test_the_verdict_mode_runs_git_alone_and_tar_on_git_archives_output(self):     # issue 2278
         (self.root / untested.OUTCOMES).mkdir()
@@ -954,10 +954,11 @@ class Halves(unittest.TestCase):
         tested = self.run_tests(root, base, head)
         said = untested.verdict(root, base, head, self.folder)
         self.assertEqual(sorted((h["path"], h["why"], h["by"]) for h in said["hunks"]),
-                         [("pkg/calc.py", untested.UNEXPORTED, "export"), ("pkg/lone.py", untested_verdict.UNREACHED, "revert")])
+                         [("pkg/calc.py", untested.UNEXPORTED, "export"),
+                          ("pkg/lone.py", untested_verdict.UNREACHED, "revert")])
         self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
         self.assertEqual(counted(said)["unreached"], 1)
-        self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
+        self.assertEqual(untested_verdict.report(said, 0), untested_verdict.report(tested, 0))
 
     def test_a_hunk_the_verdict_decided_itself_is_not_awaited(self):
         made, root, base, head = change({"pkg/calc.py": CALC}, {"pkg/calc.py": CALC.replace("if a > b:", "if a > b")})
@@ -1015,10 +1016,10 @@ class Halves(unittest.TestCase):
         handed(self.folder, "untested-outcomes-pr", self.given(outcomes=self.given()["outcomes"][:1]))
         said = self.verdict()
         self.assertEqual([(h["outcome"], h["why"]) for h in said["hunks"]],
-                         [("killed", ""), ("UNCHECKED", untested.NOT_BACK)])
+                         [("killed", ""), ("UNCHECKED", untested_verdict.NOT_BACK)])
         self.assertEqual(counted(said)["not_back"], 1)
         self.assertEqual(said["unread"], ["the outcomes of 1 hunk did not come back from the head's tests"])
-        log, summary = untested.report(said, 0)
+        log, summary = untested_verdict.report(said, 0)
         self.assertIn("UNREAD     the outcomes of 1 hunk did not come back", "\n".join(log))
         self.assertIn("- the outcomes of 1 hunk did not come back", summary)
 
@@ -1084,7 +1085,7 @@ class Halves(unittest.TestCase):
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(untested.main(environ, self.root, argv=["verdict"]), 0)
-        log, _ = untested.report(untested.check(self.root, self.base, self.head, float("inf")), 0)
+        log, _ = untested_verdict.report(untested.check(self.root, self.base, self.head, float("inf")), 0)
 
         def plain(lines):
             last = untested.json.loads(lines[-1].split(" ", 1)[1])
@@ -1223,7 +1224,7 @@ class Outcomes(unittest.TestCase):
         self.assertEqual([h["path"] for h in said["every"]], [deep + "ab.py"])
         self.assertEqual(said["skipped"]["unsafe_path"], 1)
         for path in ("pkg/a.py\n", "pkg/\u00e9.py", "pkg/\u0661.py"):
-            self.assertIsNone(untested.SAFE.fullmatch(path), path)
+            self.assertIsNone(untested_verdict.SAFE.fullmatch(path), path)
 
     def test_each_why_is_written_as_a_code_with_the_fallbacks_it_tried(self):
         for outcome, why, code in (
@@ -1389,7 +1390,7 @@ class Job(unittest.TestCase):
                            {"path": "pkg/a.py", "new": 9, "new_n": 1, "removes": False, "outcome": "killed", "why": "",
                             "by": "revert", "covered": False}],
                  "problems": [], "skipped": {}, "trailers": 0}
-        log, summary = untested.report(found, 3)
+        log, summary = untested_verdict.report(found, 3)
         self.assertIn("::warning file=pkg/a.py,line=4,endLine=5::", "\n".join(log))
         self.assertIn("Behaviour-preserving: pkg/a.py:4-5", "\n".join(log))
         self.assertTrue(log[-1].startswith("untested/1 {"))

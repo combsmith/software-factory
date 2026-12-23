@@ -41,10 +41,10 @@ import time
 
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, KEY, NARROWED, OUTCOMES, OUTCOMES_FILE, ROOT, TRAILER, UNREACHED, counts,
-                                     covered, data_file, data_files, data_lines, holds_data, hunks, imported, imports,
-                                     is_data, outcome_schema, package_of, read_trailers, returned, revert, shape,
-                                     source_lines)
+from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, LINES_MOST, NARROWED, NOT_BACK, OUTCOMES, OUTCOMES_FILE,
+                                     ROOT, SAFE, SUMMARY, TRAILER, UNREACHED, _flat, covered, data_files, data_lines,
+                                     exported, holds_data, hunks, imported, imports, is_data, judge, outcome_schema,
+                                     package_of, read_trailers, report, returned, revert, shape, source_lines)
 from tools.verify import SLOW
 
 SECONDS = 120          # for each git command
@@ -55,10 +55,6 @@ MOST = 6               # mutants of one hunk's added lines, at most, spread amon
 # The exceptions that say an edit broke the code's shape, not its behaviour: a test that raises one of them has noticed
 # that a name is gone, not that a rule is. AttributeError is not one, since tests assert on attributes.
 CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError", "NameError")
-# Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
-LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
-# A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
-SAFE = re.compile(r"[\w./-]{1,297}\.py", re.ASCII)     # held whole, and as long as the outcomes' schema lets a path be
 # The kind of the failure unittest prints under its rule: an assertion that failed, or an exception the test raised.
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
@@ -68,11 +64,9 @@ UNEXPORTED = "git archive writes it other than as its blob"
 HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
         "tools/untested.py", "tools/verify.py", "tools/walk.py")
 NAME = "untested: %s:%d-%d%s"
-SUMMARY = "untested/1"
 # The folder of outcomes is opened through no link (issue 2278).
 PART = OUTCOMES_FILE + ".part"     # written first, then moved over OUTCOMES_FILE once closed
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-LINES_MOST = 10_000_000     # as the outcomes' schema
 # Each code an outcome's `why` comes back as, and what the verdict prints for it; no text of the head's reaches it.
 WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
        "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
@@ -88,7 +82,6 @@ STARTS = (("unparsable", ("UNPARSABLE:", "the edit does not parse")),
           ("narrowed", (NARROWED,)),
           ("no_test_reaches", (UNREACHED,)), ("unexported", (UNEXPORTED,)))
 RAN = re.compile(r"([0-9]+) of ([0-9]+) mutants of its added lines ran")
-NOT_BACK = "its outcome did not come back"
 
 
 class OverBudget(Exception):
@@ -125,11 +118,6 @@ def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
         raise ValueError("the head could not be exported: %s" % err) from None
     if status or untar.returncode:
         raise ValueError("the head could not be exported: git archive %s, tar %s" % (status, untar.returncode))
-
-
-def exported(path: pathlib.Path, text: str) -> bool:
-    """Whether git archive wrote `path` as the blob `text` was read from: a plain file, not a link, of its bytes."""
-    return not path.is_symlink() and path.is_file() and path.read_bytes() == text.encode()
 
 
 def blob(root: pathlib.Path, head: str, rel: str):
@@ -532,17 +520,6 @@ def trailers(root: pathlib.Path, head: str) -> list:
     return [line.strip() for line in said.split("\n") if line.strip()]
 
 
-def judge(tree: pathlib.Path, shared: list):
-    """`changed`'s data_file_of over `tree`, an export of the head: a file of mutants the export writes otherwise is code.
-    `shared` keeps `data_files(tree)` once read."""
-
-    def data_file_of(rel: str, text: str) -> bool:
-        if rel.startswith(DATA_FOLDER[0]) and not shared:
-            shared.append(data_files(tree))
-        return data_file(tree, rel, *(shared[0] if shared else (None, True))) and exported(tree / rel, text)
-    return data_file_of
-
-
 def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict:
     """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
     to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}; a file
@@ -785,42 +762,6 @@ def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, sche
                       % (missing, "" if missing == 1 else "s"))
     found["unread"] = unread
     return found
-
-
-def _flat(text: str) -> str:
-    """`text` on one line, so that nothing of it can stand at the start of a line of the log."""
-    return " ".join(str(text).split())
-
-
-def report(found: dict, seconds: float) -> tuple:
-    """(the lines for the job's log, the job's summary in Markdown)."""
-    log, rows = [], []
-    for hunk in found["hunks"]:
-        span = "%s:%d-%d" % (hunk["path"], hunk["new"], hunk["new"] + max(hunk["new_n"], 1) - 1)
-        notes = [note for note, on in (("by its file's revert", hunk.get("by") == "file"),
-                                       ("by mutants of its lines", hunk.get("by") == "mutants"),
-                                       ("only removes", hunk["removes"]), ("covered by its trailer", hunk["covered"])) if on]
-        log.append("%-10s %s%s%s" % (hunk["outcome"], span, " (%s)" % _flat(hunk["why"]) if hunk["why"] else "",
-                                       "; " + ", ".join(notes) if notes else ""))
-        if hunk["outcome"] != "killed" or hunk.get("by") == "file":
-            rows.append("| %s | `%s` | %s |" % (hunk["outcome"], span, ", ".join(notes)))
-        if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and not hunk["covered"]:
-            first = hunk["new"] if hunk["new_n"] else hunk["new"] + 1
-            log.append("::warning file=%s,line=%d,endLine=%d::no test notices this hunk reverted; if it keeps behaviour, "
-                       "say so in the head commit: %s: %s" % (hunk["path"], first, first + max(hunk["new_n"], 1) - 1,
-                                                               TRAILER, span if hunk["new_n"] else "%s:%d-%d" % (hunk["path"], first, first)))
-    log += ["PROBLEM    %s" % _flat(problem) for problem in found["problems"]]
-    log += ["UNREAD     %s" % _flat(line) for line in found.get("unread", ())]
-    total = counts(found, seconds)
-    log.append("%s %s" % (SUMMARY, json.dumps(total, sort_keys=True)))
-    summary = ["## untested (advisory)", "",
-               "%(hunks)d hunks read: %(killed)d noticed by a test, %(killed_by_file)d only with their file's every hunk, "
-               "%(survived)d survived, %(unchecked)d unchecked, "
-               "%(flaky)d flaky, %(error)d in error, in %(seconds)d s." % total, ""]
-    if rows:
-        summary += ["| Outcome | Lines | Notes |", "|---|---|---|"] + rows + [""]
-    summary += ["- %s" % _flat(problem) for problem in found["problems"] + list(found.get("unread", ()))]
-    return log, "\n".join(summary) + "\n"
 
 
 # `tests` runs the head's tests and writes their outcomes, as codes, to OUTCOMES; `verdict` runs no code of the head's
