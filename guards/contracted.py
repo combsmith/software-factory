@@ -30,11 +30,24 @@ def _located(path) -> bool:
     return folder == TESTS and stem.startswith(NAMED) and all(letter in WORD for letter in stem) and suffix == PYTHON
 
 
+def named(issue, written, read):
+    """None where a push's names read nothing, write `acceptance/<issue>.json` and else tests' files; or the code why
+    not. Asked before the mint (issue 2443). Limits: a name shows no removal or file the tree holds."""
+    shaped = all(type(names) in (list, tuple) and all(type(n) is str for n in names) for names in (written, read))
+    if type(issue) is not int or issue < 1 or not shaped:
+        return push.NOT_PERMITTED
+    own = FOLDER + str(issue) + SUFFIX
+    if read or not all(path == own or _located(path) for path in written):
+        return BEYOND
+    return None if own in written else UNREAD
+
+
 def refusal(issue, contract, changes, tree):
     """None for a push of its contract and the test files it names alone, each new; or the code why not."""
-    if type(issue) is not int or issue < 1:
-        return push.NOT_PERMITTED
     there, why = push.existing(changes, tree)
+    if why is not None:
+        return why
+    why = named(issue, list(changes["written"]), changes["read"])
     if why is not None:
         return why
     files, why = judged.tests(contract)
@@ -42,6 +55,6 @@ def refusal(issue, contract, changes, tree):
         return UNREAD
     if not all(_located(path) for path in files):
         return BEYOND
-    if there or changes["read"] or set(changes["written"]) != set([FOLDER + str(issue) + SUFFIX] + files):
+    if there or set(changes["written"]) != set([FOLDER + str(issue) + SUFFIX] + files):
         return BEYOND
     return None
