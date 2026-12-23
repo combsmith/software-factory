@@ -13250,7 +13250,8 @@ body = sent[0] if sent else None
 url, said = args[-1], sys.stdin.read()
 plan = json.loads((here / "plan.json").read_text())
 with open(str(here / "calls"), "a") as log:
-    log.write(json.dumps({"method": method, "url": url, "body": body, "auth": said.partition("Bearer ")[2].strip()}) + "\n")
+    log.write(json.dumps({"method": method, "url": url, "body": body, "auth": said.partition("Bearer ")[2].strip(),
+                          "args": args}) + "\n")
 if url.endswith("/access_tokens"):
     granted = plan.get("@grant", {"contents": "write", "metadata": "read", "pull_requests": "write"})
     sys.stdout.write('{"token": "ghs_%s000001", "expires_at": "2026-10-29T23:00:00Z", "permissions": %s, '
@@ -13329,12 +13330,14 @@ else:
         self.assertEqual(json.loads(calls[4]["body"])["tree"][0]["path"], "trial-notes/p-116.md")
         self.assertEqual(json.loads(calls[7]["body"]), {"ref": "refs/heads/trial-p116", "sha": self.MADE})
         self.assertEqual(json.loads(calls[8]["body"])["head"], "trial-p116")
-        self.assertEqual(calls[-1]["auth"], calls[1]["auth"])
+        self.assertEqual({c["auth"] for c in calls[1:]}, {"ghs_%s000001" % ("Q" * 30)})
+        self.assertFalse([c for c in calls if "ghs_" in json.dumps(c["args"])], "a token was sent in curl's arguments")
         asked = json.loads((self.out / "requests.json").read_text())
         self.assertEqual([a.get("status") for a in asked], [200, 200, 201, 201, 201, 200, 201, 201, 204])
         self.assertEqual(asked[4]["body"], made)
         self.assertEqual({a.get("narrowed_to", a.get("revoked")) for a in asked}, {"contents: write, metadata: read, pull_requests: write"})
-        self.assertEqual(json.loads((self.out / "clean-5").read_text().partition("\n\n")[2])["committer"], self.BOT)
+        made = json.loads((self.out / "clean-5").read_text().partition("\n\n")[2])
+        self.assertEqual((made["author"], made["committer"]), (self.BOT, self.BOT))
         self.assertIn("%s#7" % self.CANARY, ran.stdout)
         self.assertTrue((self.out / "token.json").exists())
 
