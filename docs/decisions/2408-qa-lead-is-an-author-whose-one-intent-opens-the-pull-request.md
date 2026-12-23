@@ -10,7 +10,7 @@ An author that reviews nothing has an empty scope and raises nothing. The manife
 
 Its instructions (issue 1905) stand in for the vendored test-architecture workflows of design section 4.8, since no Run holds a tool that runs code (decision 0239). Its development set has no case yet (issue 1903). Its two paths join `protected` in `config/hooks.json` before the Role is named (issue 1908).
 
-Limits: the Role is named nowhere. `open-pull-request` stays null in `config/defaults.json` until the Maintainer names it by hand, last (decision 0215). The manifest does make qa-lead a pusher, so its Runs defer while GitHub's limit holds (decision 1269).
+Limits: no Intent names the Role yet. `open-pull-request` stays null in `config/defaults.json` until the Maintainer names it by hand, last (issue 1902); a check refuses that naming until its writer exists (decision 0215). Until issue 1908 lands, only prose holds the order of protecting before naming, with three locks: that null, `fetch_bundle` raising, and apply's App fixed to pr-review. The manifest does make qa-lead a pusher, so its Runs defer while GitHub's limit holds (decision 1269).
 
 ## Why
 

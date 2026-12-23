@@ -2022,8 +2022,9 @@ class Authority(unittest.TestCase):
 
     def test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing(self):  # issue 1904
         manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
-        self.assertEqual((manifest["kind"], manifest["lens"]["raises"], manifest["lens"]["scope"]["paths"]),
-                         ("author", [], []))
+        self.assertEqual((manifest["kind"], manifest["lens"]), ("author", {"scope": {"paths": [], "exclude": [],
+                                                                                 "always": False}, "raises": []}))
+        self.assertEqual(sorted(set(manifest) & {"owns", "shadows"}), [])
         self.assertEqual([(i["name"], i["tier"], i["permitted_effects"]) for i in manifest["intents"]],
                          [("open-pull-request", "deep", ["push_commits", "open_pull_request"])])
         self.assertEqual(configuration.pushers(ROOT), ["qa-lead"])
