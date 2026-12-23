@@ -17,6 +17,9 @@ LISTED_ASKED = ('tests.test_settings.Rulesets.test_a_repo_that_names_no_repo_is_
 RUNS = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_with_each_event_and_path',)
 RUNS_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_are_unreadable',)
 RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_next_page_are_unreadable',)
+PAGES = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_on_every_page_while_one_count_stands',)
+PAGES_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_on_every_page_are_unreadable',)
+REPLAY = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_on_both_pages_as_p115_recorded_them',)
 CLASSIC = ('tests.test_settings.ProtectedChecks.test_classic_protections_required_checks_are_read_by_the_port',)
 CLASSIC_READ = ('tests.test_settings.ProtectedChecks.test_classic_protection_not_read_whole_is_unreadable',)
 CLASSIC_ASKED = ('tests.test_settings.ProtectedChecks.test_a_repo_or_branch_that_names_none_is_never_asked_for_its_protection',)
@@ -252,22 +255,21 @@ MUTANTS = [
      'rules.append((kind, checks, keys, tools))', 'rules.append((kind, checks, keys, tuple(sorted(tools))))', RULES),
     # Issue 1930: a commit's Actions runs, each with its event and path, a fact or a code.
     ("a run of another commit is read", 'adapters/settings.py',
-     ' for word in pair) and _same(run.get("head_sha"), sha)):', ' for word in pair)):', RUNS_READ),
+     ' for word in pair) and _same(run.get("head_sha"), sha)\n', ' for word in pair)\n', RUNS_READ),
     ("runs GitHub refused are read", 'adapters/settings.py',
-     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
-     '"workflow_runs") if not _more(got) else None', RUNS_READ),
+     'body = got["body"] if got["status"] == 200 and type(got["body"]) is dict else {}',
+     'body = got["body"] if type(got["body"]) is dict else {}', RUNS_READ),
     ("runs any success answered are read", 'adapters/settings.py',
-     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
-     '"workflow_runs") if got["status"] // 100 == 2 and not _more(got) else None', RUNS_READ),
+     'body = got["body"] if got["status"] == 200 and type(got["body"]) is dict else {}',
+     'body = got["body"] if got["status"] // 100 == 2 and type(got["body"]) is dict else {}', RUNS_READ),
     ("a run that is a kind of object is read", 'adapters/settings.py',
      '        pair = (run.get("event"), run.get("path")) if type(run) is dict else ()\n',
      '        pair = (run.get("event"), run.get("path")) if isinstance(run, dict) else ()\n', RUNS_READ),
     ("only the first run's commit is judged", 'adapters/settings.py',
-     ' for word in pair) and _same(run.get("head_sha"), sha)):',
-     ' for word in pair) and (runs or _same(run.get("head_sha"), sha))):', RUNS_READ),
+     ' for word in pair) and _same(run.get("head_sha"), sha)\n',
+     ' for word in pair) and (runs or _same(run.get("head_sha"), sha))\n', RUNS_READ),
     ("runs that name a next page are read", 'adapters/settings.py',
-     '"workflow_runs") if got["status"] == 200 and not _more(got) else None',
-     '"workflow_runs") if got["status"] == 200 else None', RUNS_NEXT),
+     '    if _more(got):   # a next page past the count', '    if False:   # a next page past the count', RUNS_NEXT + PAGES_READ),
     ("a run's event and path are read the other way round", 'adapters/settings.py',
      '        runs.append(pair)\n', '        runs.append(pair[::-1])\n', RUNS),
     ("a run's event or path of another type is read", 'adapters/settings.py',
@@ -290,10 +292,51 @@ MUTANTS = [
     ("the runs are asked of what names no commit", 'adapters/settings.py',
      '    if not _commit(repo, sha):\n        return None, RUNS_UNREADABLE\n', '', COMMIT),
     ("runs never answered raise", 'adapters/settings.py',
-     '    try:\n        got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))\n'
-     '    except Unanswered:\n        return None, RUNS_UNREADABLE\n',
-     '    got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)))\n',
+     '        try:\n            got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)\n'
+     '                                         + ("&page=%d" % page if page > 1 else "")))\n'
+     '        except Unanswered:\n            return None, RUNS_UNREADABLE\n',
+     '        got = transport.send(request("GET", "/repos/%s/actions/runs?head_sha=%s&per_page=%d" % (repo, sha, PAGE)\n'
+     '                                     + ("&page=%d" % page if page > 1 else "")))\n',
      UNANSWERED),
+    # Issue 2257: each page of a commit's Actions runs, to GitHub's thousand, while one count stands.
+    ("fewer pages of runs are read than GitHub lists", 'adapters/settings.py',
+     'RUNS_PAGES = 10 ', 'RUNS_PAGES = 9 ', PAGES),
+    ("more pages of runs are read than GitHub lists", 'adapters/settings.py',
+     'RUNS_PAGES = 10 ', 'RUNS_PAGES = 11 ', PAGES_READ),
+    ("runs as many as GitHub lists are read", 'adapters/settings.py',
+     'total < PAGE * RUNS_PAGES', 'total <= PAGE * RUNS_PAGES', PAGES_READ),
+    ("a count that moves between pages of runs is read", 'adapters/settings.py',
+     ' and (count is None or total == count)', '', PAGES_READ),
+    ("a page of runs short of its share is read", 'adapters/settings.py',
+     'len(rows) == min(PAGE, total - len(listed))', 'len(rows) <= min(PAGE, total - len(listed))', PAGES_READ),
+    ("a page of runs past its share is read", 'adapters/settings.py',
+     'len(rows) == min(PAGE, total - len(listed))', 'len(rows) >= min(PAGE, total - len(listed))', PAGES_READ),
+    ("each page of runs is judged against the whole count", 'adapters/settings.py',
+     'len(rows) == min(PAGE, total - len(listed))', 'len(rows) == min(PAGE, total)', PAGES),
+    ("a count of runs that is a kind of int is read", 'adapters/settings.py',
+     'type(total) is int and total <', 'isinstance(total, int) and total <', RUNS_READ),
+    ("the first page of runs is asked again and again", 'adapters/settings.py',
+     '("&page=%d" % page if page > 1 else "")', '""', PAGES),
+    ("the first page of runs is asked by its number", 'adapters/settings.py',
+     '("&page=%d" % page if page > 1 else "")', '"&page=%d" % page', PAGES + RUNS),
+    ("only the last page of runs is kept", 'adapters/settings.py',
+     'listed, count = listed + rows, total', 'listed, count = rows, total', PAGES),
+    ("pages of runs past the count are asked", 'adapters/settings.py',
+     '        if len(listed) == total:\n            break\n', '', PAGES),
+    ("a run named twice is read", 'adapters/settings.py',
+     ' and run["id"] not in ids):', '):', RUNS_READ + PAGES_READ),
+    ("a run's id is never kept", 'adapters/settings.py', '        ids.add(run["id"])\n', '', RUNS_READ + PAGES_READ),
+    # Issue 2281: P-115 pins GitHub's two real pages, next and last on the first, prev and first on the last.
+    ("a last page of runs that names any link is cut", 'adapters/settings.py',
+     '    if _more(got):   # a next page past the count', '    if got["headers"].get("link"):   # a next page past the count',
+     RUNS_NEXT + REPLAY),
+    ("a run with no id is read", 'adapters/settings.py',
+     '                and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):',
+     '                and run.get("id") not in ids):', RUNS_READ),
+    ("a run whose id is a kind of int is read", 'adapters/settings.py',
+     'type(run.get("id")) is int and run["id"] > 0', 'isinstance(run.get("id"), int) and run["id"] > 0', RUNS_READ),
+    ("a run whose id is zero is read", 'adapters/settings.py',
+     'type(run.get("id")) is int and run["id"] > 0', 'type(run.get("id")) is int and run["id"] >= 0', RUNS_READ),
     # Issue 1929: classic protection's required checks, read for decision 0239's grant.
     ("a 404 of a missing branch is taken as unprotected", 'adapters/settings.py',
      'return ((), None) if said == UNPROTECTED else (None, BRANCH_MISSING)', 'return ((), None)', CLASSIC),
