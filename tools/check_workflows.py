@@ -109,6 +109,7 @@ FULL_RUN, FULL_RUN_SHIM = "mutants-all.yml", "mutants-daily.yml"
 # moves the Release every Run calls, so it cannot be one: it runs main's file, and release_problems holds every line of
 # it (issue 197's ruling 4′).
 SHAPED = {"eval.yml": ("shim", "install"), "run-jobs.yml": ("install",), "approve-job.yml": ("install",),
+          "untested.yml": ("install",),
           "queue-job.yml": ("install",), "release.yml": ("shim",)}
 # The one workflow that wakes on another's end, and the Run's, which it does not name (trial P-55).
 WAKES, RUN_WORKFLOW = "poller.yml", "sf-run"
@@ -747,6 +748,70 @@ jobs:
           REPO: ${{ github.repository }}
         timeout-minutes: 2
         run: timeout 60 gh api -X POST "repos/$REPO/actions/workflows/poller.yml/dispatches" -f ref=main || echo "the next pass waits for the backstop"
+"""
+# untested.yml, held word for word (issue 2278): its verdict's job checks out the base, downloads the tests'
+# outcomes alone and runs none of the head's code. Held so, its modes' words are spared the install rule.
+UNTESTED_WORKFLOW = "untested.yml"
+UNTESTED_FILE = """name: untested
+on:
+  pull_request:
+  merge_group:
+permissions: {}
+jobs:
+  head-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    permissions:
+      contents: read
+    outputs:
+      outcomes: ${{ steps.outcomes.outputs.artifact-id }}
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      - run: python3 -m tools.untested tests
+        timeout-minutes: 33
+      - id: outcomes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: untested-outcomes-tests
+          path: untested-outcomes/outcomes.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+  untested:
+    needs: head-tests
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.head-tests.outputs.outcomes != ''
+        timeout-minutes: 1
+        with:
+          name: untested-outcomes-tests
+          path: untested-outcomes/untested-outcomes-tests
+      - run: python3 -m tools.untested verdict
+        if: always()
+        timeout-minutes: 5
 """
 # Each key and the environment it lives in, by the one file that may name them (decision 0035): no other workflow names
 # either, so no other job, and no job a fork's code could reach, holds the key.
@@ -1902,6 +1967,14 @@ def queue_job_problems(text: str) -> list:
     return []
 
 
+def untested_problems(text: str) -> list:
+    """What is wrong with untested.yml: anything but UNTESTED_FILE, word for word but for its comments."""
+    if _held(text) != _held(UNTESTED_FILE):
+        return ["it is not the advisory check, word for word: its verdict's job checks out the base, downloads the "
+                "outcomes alone and runs the verdict"]
+    return []
+
+
 def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
     """What is wrong with one live workflow by its file's name: a shim not held word for word by its hash in SHIMS, a
     workflow that wakes on another's end that is not the poller, or the pass job anywhere but the poller and the pass."""
@@ -1937,6 +2010,8 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
         problems += queue_job_problems(text)
     if name == PASS_WORKFLOW:
         problems += pass_problems(text)
+    if name == UNTESTED_WORKFLOW:
+        problems += untested_problems(text)
     if name == FULL_RUN:
         problems += full_run_problems(text)
     if name != FULL_RUN_SHIM and any(e["key"] == "uses" and e["value"].split("@")[0].endswith("/" + FULL_RUN) for e in entries):

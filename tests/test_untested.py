@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 from tests import support
-from tools import untested
+from tools import check_workflows, untested
 from tools.jsonschema_lite import validate
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
@@ -921,6 +921,31 @@ class Halves(unittest.TestCase):
         self.assertEqual(said["unread"], [])
         self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
 
+    def test_the_verdict_mode_runs_git_alone_and_tar_on_git_archives_output(self):     # issue 2278
+        (self.root / untested.OUTCOMES).mkdir()
+        handed(self.root / untested.OUTCOMES, "untested-outcomes-tests", self.given())
+        ran, real_run, real_popen = [], subprocess.run, subprocess.Popen
+
+        def run(argv, *args, **kwargs):     # a fetch reaches no remote; any other run starts through popen
+            if argv[:2] == ["git", "fetch"]:
+                ran.append((argv[:2], None, None))
+                return subprocess.CompletedProcess(argv, 0, b"", b"")
+            return real_run(argv, *args, **kwargs)
+
+        def popen(argv, *args, **kwargs):   # every process any module starts, written down
+            started = real_popen(argv, *args, **kwargs)
+            ran.append((argv[:2], kwargs.get("stdin"), started.stdout))
+            return started
+        environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
+        with mock.patch.dict(os.environ), mock.patch.object(subprocess, "run", run), \
+                mock.patch.object(subprocess, "Popen", popen), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(untested.main(environ, self.root, argv=["verdict"]), 0)
+        self.assertIn("SURVIVED", out.getvalue())
+        tars = [stdin for words, stdin, _ in ran if words[0] == "tar"]
+        self.assertEqual(sorted({words[0] for words, _, _ in ran}), ["git", "tar"])
+        self.assertEqual(len(tars), 1)
+        self.assertEqual([out for words, _, out in ran if words == ["git", "archive"]], tars)
+
     def test_a_hunk_unreached_or_unexported_comes_back_to_the_verdict_as_it_left(self):
         made, root, base, head = change({"pkg/lone.py": "x = 1\n", "pkg/calc.py": CALC},
                                         {"pkg/lone.py": "x = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
@@ -1045,32 +1070,29 @@ class Halves(unittest.TestCase):
         self.assertEqual([h["outcome"] for h in said["hunks"]], ["UNCHECKED", "UNCHECKED"])
         self.assertIn("it does not hold to untested-outcomes/1", said["unread"][0])
 
-    def test_a_bare_run_says_what_one_run_finds(self):
+    def test_the_two_modes_in_turn_say_what_one_run_finds(self):
         def git(root, *args):
             return "" if args[0] == "fetch" else real(root, *args)
         real = untested.git
         environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(untested.main(environ, self.root, argv=["tests"]), 0)
+        place = self.root / untested.OUTCOMES / "untested-outcomes-tests"      # where the verdict's job downloads them
+        place.mkdir()
+        (self.root / untested.OUTCOMES / untested.OUTCOMES_FILE).rename(place / untested.OUTCOMES_FILE)
+        with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(untested.main(environ, self.root), 0)
+            self.assertEqual(untested.main(environ, self.root, argv=["verdict"]), 0)
         log, _ = untested.report(untested.check(self.root, self.base, self.head, float("inf")), 0)
 
         def plain(lines):
             last = untested.json.loads(lines[-1].split(" ", 1)[1])
             return lines[:-1], dict(last, seconds=0)
-        bare = out.getvalue().splitlines()
-        self.assertEqual(untested.json.loads(bare[-1].split(" ", 1)[1])["not_back"], 0)
-        self.assertEqual(plain(bare), plain(log))
+        said = out.getvalue().splitlines()
+        self.assertEqual(untested.json.loads(said[-1].split(" ", 1)[1])["not_back"], 0)
+        self.assertEqual(plain(said), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
-        order = []
-        schema = untested.outcome_schema()
-        with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
-                mock.patch.object(untested, "outcome_schema", lambda: order.append("schema") or schema), \
-                mock.patch.object(untested, "check", lambda *args: order.append("tests") or untested.changed(
-                    self.root, self.base, self.head) and {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}), \
-                contextlib.redirect_stdout(io.StringIO()):
-            untested.main(environ, self.root)
-        self.assertEqual(order, ["schema", "tests"])       # the schema is read before the head's code runs
 
     def test_a_folder_is_read_only_as_one_file_the_pattern_names(self):
         place = handed(self.folder, "untested-outcomes-pr", self.given())
@@ -1232,17 +1254,18 @@ class Job(unittest.TestCase):
                               ({"EVENT": "pull_request"}, "could not run")):
             out = io.StringIO()
             with mock.patch.dict(os.environ), contextlib.redirect_stdout(out):
-                self.assertEqual(untested.main(environ), 0)
+                self.assertEqual(untested.main(environ, argv=["verdict"]), 0)
             self.assertIn(said, out.getvalue())
 
     def test_a_base_or_head_other_than_a_full_commit_id_is_refused_before_any_fetch(self):
         def git(*args):
             raise AssertionError("fetched")
         for base, head in (("a" * 40, "--upload-pack=x"), ("A" * 40, "b" * 40), ("a" * 39, "b" * 40), ("a" * 40, "b" * 41)):
-            with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
-                    contextlib.redirect_stdout(io.StringIO()) as said:
-                self.assertEqual(untested.main({"EVENT": "pull_request", "BASE_SHA": base, "HEAD_SHA": head}), 0)
-            self.assertIn("ValueError: BASE_SHA and HEAD_SHA must be full commit ids", said.getvalue())
+            for mode in untested.MODES:
+                with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
+                        contextlib.redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(untested.main({"EVENT": "pull_request", "BASE_SHA": base, "HEAD_SHA": head}, argv=[mode]), 0)
+                self.assertIn("ValueError: BASE_SHA and HEAD_SHA must be full commit ids", said.getvalue())
 
     def test_the_heads_tests_are_given_no_file_the_runner_reads_back(self):
         given = {name: "/nowhere/" + name for name in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH",
@@ -1253,8 +1276,10 @@ class Job(unittest.TestCase):
             seen.update(os.environ)
             return {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
         with mock.patch.dict(os.environ, given), mock.patch.object(untested, "check", check), \
-                mock.patch.object(untested, "git", lambda *args: ""), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(untested.main(dict(given, EVENT="pull_request", BASE_SHA="a" * 40, HEAD_SHA="b" * 40)), 0)
+                mock.patch.object(untested, "git", lambda *args: ""), contextlib.redirect_stdout(io.StringIO()), \
+                tempfile.TemporaryDirectory() as made:
+            self.assertEqual(untested.main(dict(given, EVENT="pull_request", BASE_SHA="a" * 40, HEAD_SHA="b" * 40),
+                                           pathlib.Path(made), argv=["tests"]), 0)
         self.assertTrue(seen)
         self.assertEqual(set(given) & set(seen), set())
 
@@ -1266,6 +1291,7 @@ class Job(unittest.TestCase):
             self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["tests", "/nowhere"]), 2)
             self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["verdict", "/nowhere"]), 2)
             self.assertEqual(untested.main({"EVENT": "pull_request"}, argv=["judge"]), 2)
+            self.assertEqual(untested.main({"EVENT": "merge_group"}), 2)       # bare, it is refused before the event
         self.assertEqual(out.getvalue().count("does not run"), 2)
         with tempfile.TemporaryDirectory() as made:
             root, summary = pathlib.Path(made) / "base", pathlib.Path(made) / "summary.md"
@@ -1285,6 +1311,8 @@ class Job(unittest.TestCase):
                 with mock.patch.object(untested, "check", None):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # fails: the first run's go
                 self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
+                self.assertIn("could not run", said.getvalue())
+                self.assertNotIn("untested/1", said.getvalue())     # the verdict's job alone gives the last line
                 with mock.patch.object(untested, "check", lambda *args: found):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
                 self.assertTrue((root / untested.OUTCOMES / untested.OUTCOMES_FILE).is_file())
@@ -1296,6 +1324,7 @@ class Job(unittest.TestCase):
                 self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
                 with mock.patch.object(untested, "check", None):     # the verdict runs none of the head's tests
                     self.assertEqual(untested.main(given, root, argv=["verdict"]), 0)
+                self.assertTrue(summary.exists())
                 self.assertIn("## untested (advisory)", summary.read_text())
                 self.assertEqual(read, [root / untested.OUTCOMES])
 
@@ -1370,10 +1399,18 @@ class Job(unittest.TestCase):
 
     def test_the_job_runs_the_bases_tool_on_both_events_and_no_job_needs_it(self):
         text = (WORKFLOWS / "untested.yml").read_text()
-        self.assertIn("      - run: python3 -m tools.untested\n", text)
-        self.assertIn("          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n", text)
-        self.assertNotIn("needs", re.sub(r"(?m)^#.*\n", "", text))
+        base = "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
+        self.assertIn(base + "      - run: python3 -m tools.untested tests\n", text)     # each job checks out the base
+        self.assertIn(base + "      - uses: actions/download-artifact", text)
+        self.assertEqual(re.findall(r"(?m)^ *needs:.*$", re.sub(r"(?m)^#.*\n", "", text)), ["    needs: head-tests"])
         self.assertNotIn("untested", (WORKFLOWS / "verify.yml").read_text())
+
+    def test_the_verdicts_job_runs_none_of_the_heads_code(self):  # issue 2278: record 2392's Limits waited on this
+        self.assertEqual(check_workflows.untested_problems((WORKFLOWS / "untested.yml").read_text()), [])
+        self.assertTrue(untested.ARTIFACT.fullmatch("untested-outcomes-tests"))
+        self.assertFalse(untested.OUTCOMES.isidentifier())      # no import reads the downloaded folder from sys.path
+        self.assertIn("path: %s/untested-outcomes-tests\n" % untested.OUTCOMES, check_workflows.UNTESTED_FILE)
+        self.assertIn("path: %s/%s\n" % (untested.OUTCOMES, untested.OUTCOMES_FILE), check_workflows.UNTESTED_FILE)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ SUPERSEDED_TESTS = ("tests.test_tools.Workflows.test_only_a_superseded_pull_requ
 RUN_RULES_TESTS = ("tests.test_tools.Workflows.test_a_rule_with_no_counter_example_is_caught",)
 LEGS_TESTS = ("tests.test_tools.Workflows.test_the_legs_of_make_verify_are_told_their_place_and_count_by_the_matrix",)
 FULL_RUN_TESTS = ("tests.test_tools.Workflows.test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held",)
+UNTESTED_HELD = ("tests.test_tools.Workflows.test_the_advisory_checks_verdict_runs_none_of_the_heads_code",)
 LIMITED = ("tests.test_tools.Workflows.test_each_run_step_stops_under_a_limit_of_its_own_below_its_jobs",)
 
 TARGETS = ("tools/check_workflows.py",)
@@ -767,6 +768,11 @@ MUTANTS = [
     ('the pass is not held', 'tools/check_workflows.py',
      '    if _held(text) != _held(PASS_FILE):',
      '    if False:', ('tests.test_tools.Workflows.test_the_pass_uploads_its_record_before_it_dispatches',)),
+    ('the advisory check is not held', 'tools/check_workflows.py',
+     '    if _held(text) != _held(UNTESTED_FILE):',
+     '    if False:', UNTESTED_HELD),
+    ('untested.yml is not held by its name', 'tools/check_workflows.py',
+     '    if name == UNTESTED_WORKFLOW:\n        problems += untested_problems(text)\n', '', UNTESTED_HELD),
     ('the approving act is not held', 'tools/check_workflows.py',
      '    if _held(text) != _held(APPROVE_JOB_FILE):',
      '    if False:', ('tests.test_tools.Workflows.test_the_approving_act_holds_the_approvers_token_alone',)),

@@ -7327,6 +7327,23 @@ class Workflows(unittest.TestCase):
             self.assertNotEqual(text, good, why)
             self.assertTrue(caught(check_workflows.pass_problems(text), "it is not the pass"), why)
 
+    def test_the_advisory_checks_verdict_runs_none_of_the_heads_code(self):  # issue 2278
+        good = (self.LIVE / "untested.yml").read_text()
+        self.assertEqual(check_workflows.untested_problems(good), [])
+        tests, verdict = good.split("  untested:\n")
+        run = "      - run: python3 -m tools.untested verdict\n"
+        broken = {
+            "the verdict's job checks out the head": verdict.replace("ref: ${{ github.event.pull_request.base.sha",
+                                                                     "ref: ${{ github.event.pull_request.head.sha"),
+            "the verdict's job runs the head's tests": verdict.replace(run, "      - run: python3 -m tools.untested tests\n"),
+            "a step of the head's before the verdict": verdict.replace(run, "      - run: python3 -m unittest\n" + run),
+        }
+        for why, text in broken.items():
+            text = tests + "  untested:\n" + text
+            self.assertNotEqual(text, good, why)
+            self.assertTrue(caught(check_workflows.untested_problems(text), "it is not the advisory check"), why)
+            self.assertTrue(caught(check_workflows.shim_problems("untested.yml", text), "it is not the advisory check"), why)
+
     def test_the_approving_act_holds_the_approvers_token_alone(self):  # decision 0055
         good = (self.LIVE / "approve-job.yml").read_text()
         self.assertEqual(check_workflows.approve_job_problems(good), [])
