@@ -21,3 +21,5 @@ The opening Run admits `open-pull-request`, but no Task can be built for an Inte
 | Boundary | Check |
 |---|---|
 | qa-lead is an author that raises nothing, and its one Intent pushes and opens a pull request at tier `deep` | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead's opening Intent pushes no commit" |
+| qa-lead's Lens has an empty scope that is never always on | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead's Lens is always on" |
+| qa-lead's manifest lists no `shadows` while it has no shadow Intent | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead shadows functional with no shadow Intent" |
