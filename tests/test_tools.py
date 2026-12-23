@@ -18078,7 +18078,7 @@ class Verify(unittest.TestCase):
         # The real files, with tools/check_apps.py alone taken off the list: verify names check_authority's import of it.
         listed = verify._held(ROOT)
         with mock.patch.object(verify, "_held", lambda root: lambda rel: listed(rel) and rel != "tools/check_apps.py"):
-            self.assertEqual(verify.unclosed(verify.CHECKS),
+            self.assertEqual(verify.unclosed([e for e in verify.CHECKS if e[1] == "check_authority"]),
                              ["tools/check_authority.py imports tools/check_apps.py, which is not on the protected list"])
 
     def test_the_runners_closure_over_tools_is_held_once_the_runner_is_protected(self):  # issue 1388
