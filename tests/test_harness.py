@@ -3697,6 +3697,7 @@ class Push(unittest.TestCase):
         test, spec = "tests/test_unbooked.py", ("tests/test_unbooked.py", "100644", b"import unittest\n")
         said = contract(criteria=[criterion("test", test + "::test_a")], protected_paths=[CONTRACT_AT, test])
         pushed = (CONTRACT_AT, "100644", json.dumps(said).encode() + b"\n")
+        opened = pushed[2][1:]                     # its keys after the opening brace, to be given more before them
         exchanges, told, commit = self.twins([pushed, spec])
         # Its contract and the test it names land.
         got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
@@ -3713,6 +3714,12 @@ class Push(unittest.TestCase):
                 ("a contract too deep to read", [(CONTRACT_AT, "100644", b"[" * 100000 + b"]" * 100000 + b"\n"), spec], {},
                  contracted.UNREAD),
                 ("a contract of no text", [(CONTRACT_AT, "100644", b"\xff\n"), spec], {}, contracted.UNREAD),
+                ("a contract holding a byte of no text", [(CONTRACT_AT, "100644", b'{"x": "\xff", ' + opened), spec], {},
+                 contracted.UNREAD),
+                ("a contract holding no finite number", [(CONTRACT_AT, "100644", b'{"x": 1e400, ' + opened), spec], {},
+                 contracted.UNREAD),
+                ("a contract giving a key twice", [(CONTRACT_AT, "100644", b'{"x": 1, "x": 1, ' + opened), spec], {},
+                 contracted.UNREAD),
                 ("an issue of no number", [pushed, spec], dict(contracted="512"), guard.NOT_PERMITTED)):
             exchanges, told, _ = self.twins(files)
             got, live, _ = self.pushed(self.told(**dict(dict(told, contracted=512), **over)), exchanges=exchanges)

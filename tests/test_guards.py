@@ -2413,6 +2413,10 @@ def written(*paths, removed=(), read=()) -> dict:
 
 
 class Contracted(unittest.TestCase):
+    def test_the_role_it_holds_is_qa_leads_by_its_manifest(self):  # issue 2439
+        manifest = pathlib.Path(__file__).resolve().parent.parent / "roles" / "qa-lead.json"
+        self.assertEqual(contracted.ROLE, json.loads(manifest.read_text())["name"])
+
     def test_qa_leads_push_writes_its_contract_and_the_tests_it_names_alone_each_new(self):
         self.assertEqual((contracted.BEYOND, contracted.UNREAD), ("push_beyond_contract", "push_contract_unread"))
         tree = {"docs/a.md": FILE, "tests/t.py": FILE}

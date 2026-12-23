@@ -14,7 +14,7 @@ The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it pa
   (decision 0004; `guards/judged.py`'s `consumer`).
 - `listed`: the list is read at the admitted commit and the default head, the contract's paths added (0188, 0242,
   0025); the patch is applied to the admitted tree, writing nothing; `apply.push_refusal` judges each path that lands.
-- `contracted`: qa-lead's push held to its contract (decision 2437).
+- `contracted`: qa-lead's push held to its contract (2437, 2442).
 - `base`: at the first push, the admitted commit is the default branch's head or an ancestor of it (decision 0242).
 - `workflows`: the workflows at the default branch's head and at the admitted commit, which is the work branch's head
   after the first push, hold no command beside a secret that a work branch can start, by the default head's list
@@ -65,11 +65,24 @@ def _constant(name: str):
     raise ValueError("%s is no value of JSON's" % name)
 
 
+def _finite(text: str) -> float:
+    if abs(float(text)) == float("inf"):
+        raise ValueError("%s is no finite number" % text)
+    return float(text)
+
+
+def _pairs(pairs: list) -> dict:
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("a key is given twice")
+    return dict(pairs)
+
+
 def _contract(changes, issue):
     """The contract the push writes for `issue`, or None."""
     written = changes["written"].get(contracted.FOLDER + str(issue) + contracted.SUFFIX)
     try:
-        return None if written is None else json.loads(written[1].decode("utf-8"), parse_constant=_constant)
+        return None if written is None else json.loads(
+            written[1].decode("utf-8"), parse_constant=_constant, parse_float=_finite, object_pairs_hook=_pairs)
     except (ValueError, RecursionError):
         return None
 
