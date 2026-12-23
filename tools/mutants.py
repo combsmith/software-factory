@@ -258,9 +258,11 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
     return problems
 
 
-# The names every module may read unbound: the builtins, and those a module is given before its first line runs.
+# The names every module may read unbound: those a module is given before its first line runs, and the builtins but
+# those site adds, which CI's `python3 -S` lacks, so that a desk's run refuses what CI's does.
 MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))
-GIVEN = MODULE_NAMES | frozenset(dir(builtins))
+SITE_NAMES = frozenset(("exit", "quit", "help", "copyright", "credits", "license"))
+GIVEN = MODULE_NAMES | frozenset(dir(builtins)) - SITE_NAMES
 
 
 def _scopes(table: symtable.SymbolTable):
@@ -297,7 +299,7 @@ def _unbound(pieces: list) -> frozenset:
 
 def misnaming(mutants: list, texts: dict) -> list:
     """Why each mutant of a Python target in `mutants`, read in `texts`, fails to parse or reads a name its target
-    left bound: it would die by NameError, a kill (issue 2404). Only the top statements it touches are read."""
+    binds nowhere: it would die by NameError, a kill (issue 2404). Only the top statements it touches are read."""
     problems, read = [], {}
     for mutant in mutants:
         name, rel, old, new = mutant[:4]
@@ -308,9 +310,9 @@ def misnaming(mutants: list, texts: dict) -> list:
         if rel not in read:
             try:
                 spans = _pieces(text, rel)
-                lines = text.splitlines(keepends=True)
+                lines = [line + "\n" for line in text.split("\n")]    # as ast counts lines, unlike splitlines
                 read[rel] = (spans, lines, [_names("".join(lines[a - 1:b]), rel) for a, b in spans])
-            except (SyntaxError, ValueError) as err:
+            except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
                 read[rel] = None
                 problems.append("%s: does not parse: %s" % (rel, getattr(err, "msg", err)))
         if read[rel] is None:
@@ -325,7 +327,7 @@ def misnaming(mutants: list, texts: dict) -> list:
         at = start - len("".join(lines[:top]))
         try:
             mutated = _names(chunk[:at] + new + chunk[at + len(old):], rel)
-        except (SyntaxError, ValueError) as err:
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
             problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))
             continue
         added = _unbound(names[:low] + [mutated] + names[high + 1:]) - _unbound(names)

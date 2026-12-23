@@ -400,5 +400,12 @@ MUTANTS = [
     ("a mutant that does not parse is let through", 'tools/mutants.py',
      '            problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))\n', '', MISNAMING_TESTS),
     ("a builtin a mutant reads is taken for a name its target lacks", 'tools/mutants.py',
-     'GIVEN = MODULE_NAMES | frozenset(dir(builtins))', 'GIVEN = MODULE_NAMES', MISNAMING_TESTS),
+     'GIVEN = MODULE_NAMES | frozenset(dir(builtins)) - SITE_NAMES', 'GIVEN = MODULE_NAMES - SITE_NAMES', MISNAMING_TESTS),
+    ("a name every module is given is taken for one its target lacks", 'tools/mutants.py',
+     'MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))', 'MODULE_NAMES = frozenset()',
+     MISNAMING_TESTS),
+    ("a name site adds is taken for a builtin", 'tools/mutants.py',
+     '| frozenset(dir(builtins)) - SITE_NAMES', '| frozenset(dir(builtins))', MISNAMING_TESTS),
+    ("the lines of a target are split as splitlines splits them", 'tools/mutants.py',
+     '[line + "\\n" for line in text.split("\\n")]', 'text.splitlines(keepends=True)', MISNAMING_TESTS),
 ]
