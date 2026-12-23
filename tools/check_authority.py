@@ -438,14 +438,15 @@ def protection_problems(config: dict, hooks) -> list:
     intents = issues.get("intents") if isinstance(issues.get("intents"), dict) else {}
     names = [config.get("owner_role"), config.get("author_role")]
     names += [who.get("role") for who in intents.values() if isinstance(who, dict)]
-    names = sorted({name for name in names if isinstance(name, str)})
     lenses = config.get("required_lenses") if isinstance(config.get("required_lenses"), dict) else {}
     models = lenses.get("model") if isinstance(lenses.get("model"), list) else []
+    # A model Lens is a Role too, as the Harness reads it; a name not a Role's protects nothing, and is refused above.
+    names = sorted({name for name in names + models if type(name) is str and ROLE_NAME.fullmatch(name)})
     try:
         data = json.loads(hooks)
         held = {entry["path"] for entry in data["protected"]}
         held |= {entry["path"] for entry in data["lens_inputs"] if entry["lens"] in models}
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, RecursionError):
         return ["config/hooks.json cannot be read, so whether a Role's push may change %s cannot be told (issue 1908)"
                 % ", ".join(names)] if names else []
     return ["the configuration names %r, and config/hooks.json holds no %s from a push; list it under protected in the "

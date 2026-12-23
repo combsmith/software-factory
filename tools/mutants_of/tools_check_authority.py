@@ -434,5 +434,11 @@ MUTANTS = [
     ("a named Role's manifest may be left to a push", "tools/check_authority.py",
      '("roles/%s.*" % name, "roles/%s/" % name)', '("roles/%s/" % name,)', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
     ("hooks that cannot be read hold every Role's files", "tools/check_authority.py",
-     '    except (ValueError, TypeError, KeyError):\n        return ["config/hooks.json cannot be read', '    except (ValueError, TypeError, KeyError):\n        return [] and ["config/hooks.json cannot be read', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+     '    except (ValueError, TypeError, KeyError, RecursionError):\n        return ["config/hooks.json cannot be read', '    except (ValueError, TypeError, KeyError, RecursionError):\n        return [] and ["config/hooks.json cannot be read', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    ("a model Lens's Role is not read", "tools/check_authority.py",
+     '{name for name in names + models if', '{name for name in names if', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    ("a name that is no Role's is held to its rows", "tools/check_authority.py",
+     'if type(name) is str and ROLE_NAME.fullmatch(name)}', 'if type(name) is str}', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    ("hooks nested too deep crash the check", "tools/check_authority.py",
+     'KeyError, RecursionError):\n        return ["config/hooks.json', 'KeyError):\n        return ["config/hooks.json', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
 ]

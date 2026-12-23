@@ -1595,18 +1595,28 @@ class Authority(unittest.TestCase):
                 else:
                     other["issues"]["intents"][where] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
                 self.assertTrue(caught(check_authority.protection_problems(other, hooks), "names 'dev-lead'"))
+        # A model Lens's Role is read too, though no field of the configuration names it.
+        lens = copy.deepcopy(dict(config, owner_role="qa-lead"))
+        lens["required_lenses"]["model"] = ["pr-review", "dev-lead"]
+        self.assertTrue(caught(check_authority.protection_problems(lens, hooks), "names 'dev-lead'"))
+        # A name that is no Role's protects nothing at roles/.* or roles//, and is refused as no Role's name instead.
+        empty = json.dumps(dict(data, protected=data["protected"] + [{"path": "roles/.*", "is": "x"}, {"path": "roles//", "is": "x"}]))
+        self.assertEqual(check_authority.protection_problems(dict(named, owner_role=""), empty), [])
+        self.assertTrue(caught(check_authority.run(config=dict(named, owner_role=""), hooks=empty), "no Role's name"))
+        self.assertFalse(caught(check_authority.run(config=dict(named, owner_role=""), hooks=empty), "names ''"))
         # The review Role loses its hold with its input.
         bare = copy.deepcopy(data)
         bare["lens_inputs"] = [entry for entry in bare["lens_inputs"] if not entry["path"].startswith("roles/pr-review")]
         self.assertEqual(check_authority.protection_problems(config, json.dumps(bare)), [
             "the configuration names 'pr-review', and config/hooks.json holds no %s from a push; list it under protected "
             "in the same change (issue 1908)" % row for row in ("roles/pr-review.*", "roles/pr-review/")])
-        for broken in (None, "{", "[]", json.dumps(dict(data, protected=["roles/pr-review.*"]))):
+        for broken in (None, "{", "[]", json.dumps(dict(data, protected=["roles/pr-review.*"])), "[" * 100000):
             with self.subTest(hooks=broken):
                 self.assertEqual(check_authority.protection_problems(config, broken), [
                     "config/hooks.json cannot be read, so whether a Role's push may change pr-review cannot be told "
                     "(issue 1908)"])
-        self.assertEqual(check_authority.protection_problems(dict(config, owner_role=None), None), [])
+        unnamed = dict(config, owner_role=None, required_lenses=dict(config["required_lenses"], model=[]))
+        self.assertEqual(check_authority.protection_problems(unnamed, None), [])
 
     def test_a_role_named_to_open_pull_requests_waits_on_its_writer(self):  # issue 808
         # No Role is named to open pull requests until open_pull_request has its writer, issue 342's: an adapter that
