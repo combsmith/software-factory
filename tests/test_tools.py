@@ -2058,6 +2058,66 @@ class Authority(unittest.TestCase):
             problems = check_examples.run()
         self.assertFalse(caught(problems, "config.an-opening-role-with-no-eval-case.json"), problems)
 
+    def test_qa_lead_named_to_open_pull_requests_waits_on_its_push_guard(self):  # issue 2440
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        named = copy.deepcopy(config)
+        named["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead", "app": "combsmith-sf-qa-lead"}
+        said = "the configuration names 'qa-lead' to open pull requests, and "
+        wait = "; name none until it does (issue 2440)"
+        guard = "def refusal(issue, contract, changes, tree):\n    return None\n"
+        wired = "from guards import judged, contracted\n\ndef push(r):\n    return contracted.refusal(1, {}, {}, {})\n"
+
+        def tree(guards=guard, harness=wired):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            root = pathlib.Path(folder.name)
+            for part, text in (("guards/contracted.py", guards), ("harness/push.py", harness)):
+                (root / part).parent.mkdir(parents=True, exist_ok=True)
+                if text is not None:
+                    (root / part).write_text(text)
+            return root
+
+        self.assertEqual(check_authority.contract_problems(config, tree(None, None)), [])
+        self.assertEqual(check_authority.contract_problems(named, tree()), [])
+        other = copy.deepcopy(named)
+        other["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
+        self.assertEqual(check_authority.contract_problems(other, tree(None, None)), [])
+        for harness in ("from guards import contracted as c\n\ndef push():\n    c.refusal()\n",
+                        "import guards.contracted as c\n\nc.refusal()\n"):
+            with self.subTest(harness=harness):
+                self.assertEqual(check_authority.contract_problems(named, tree(harness=harness)), [])
+        unread = said + "guards/contracted.py, qa-lead's push guard, is missing or cannot be read" + wait
+        for guards in (None, "def refusal(:\n"):
+            with self.subTest(guards=guards):
+                self.assertEqual(check_authority.contract_problems(named, tree(guards)), [unread])
+        undefined = said + "guards/contracted.py defines no refusal at its top" + wait
+        for guards in ("def other():\n    pass\n", "@cache\n" + guard, guard + "refusal = None\n",
+                       "def outer():\n    " + guard.replace("\n", "\n    "), guard + "eval('1')\n"):
+            with self.subTest(guards=guards):
+                self.assertEqual(check_authority.contract_problems(named, tree(guards)), [undefined])
+        self.assertEqual(check_authority.contract_problems(named, tree(harness=None)), [
+            said + "harness/push.py, qa-lead's push, is missing or cannot be read" + wait])
+        unimported = said + "harness/push.py does not import guards/contracted.py at its top" + wait
+        for harness in ("import guards.contracted\n\nguards.contracted.refusal()\n",
+                        "from guards.contracted import refusal\n\nrefusal()\n",
+                        "def push():\n    from guards import contracted\n    contracted.refusal()\n",
+                        "from .guards import contracted\n\ncontracted.refusal()\n",
+                        "from guards import contracted\ncontracted = None\ncontracted.refusal()\n"):
+            with self.subTest(harness=harness):
+                self.assertEqual(check_authority.contract_problems(named, tree(harness=harness)), [unimported])
+        self.assertEqual(check_authority.contract_problems(named, tree(harness=wired + "globals()\n")), [
+            said + "harness/push.py names what may rebind a name unseen" + wait])
+        uncalled = said + "harness/push.py never calls guards/contracted.py's refusal" + wait
+        for harness in ("from guards import contracted\n\ncontracted.other()\n",
+                        "from guards import contracted\n\ncheck = contracted.refusal\n",
+                        "from guards import contracted, judged\n\njudged.refusal()\n"):
+            with self.subTest(harness=harness):
+                self.assertEqual(check_authority.contract_problems(named, tree(harness=harness)), [uncalled])
+        # run() asks it; this repo passes only because it names no Role to open pull requests.
+        with mock.patch.object(check_authority, "contract_problems", return_value=["probe 2440"]):
+            self.assertTrue(caught(check_authority.run(config=named), "probe 2440"))
+        self.assertEqual(check_authority.contract_problems(config), [])
+
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
         self.assertTrue(caught(check_authority.run(self.table), "max_rounds differs"))
