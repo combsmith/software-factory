@@ -576,7 +576,7 @@ MUTANTS = [
      ("tests.test_untested.FirstTests.test_a_relative_import_in_a_test_module_starts_from_the_tests_package",)),
     # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
     ('a tree too deep for ast.dump ends the check', 'tools/untested_verdict.py',
-     '    except RecursionError:      # ast.dump spends', '    except ZeroDivisionError:      # ast.dump spends', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
+     '        raise walk.TooDeep("its tree nests too deep for ast.dump to write") from None\n', '        return ""\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
     ("a head too deep for ast.dump ends a hunk's candidates", 'tools/untested.py',
      '        tree, head = walk.parse(text), shape(text)\n    except SyntaxError:\n        return []\n    lines = source_lines(text)\n', '        tree = walk.parse(text)\n    except SyntaxError:\n        return []\n    lines, head = source_lines(text), shape(text)\n', ('tests.test_tools.Verify.test_a_tree_too_deep_to_dump_or_write_is_refused_where_it_is_read',)),
     # Issue 1724: a relative import past the top package binds nothing, as Python refuses it.

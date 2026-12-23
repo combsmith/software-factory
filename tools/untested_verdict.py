@@ -152,12 +152,12 @@ def shape(text: str) -> str:
 
 def _literal(node, bound: dict) -> bool:
     """Whether `node` is a mutant's entry, as its helpers build one, and nothing that decides: constants, names,
-    attributes and items alone, in tuples, lists, sums, products and calls, maybe unpacked. `bound` is what `_bind`
-    read before the list."""
-    # Anything read from a name an import binds, as `os.environ` or `sys.platform`, may read the world, so it is code
-    # (decision 0166).
+    attributes and items alone, in tuples, lists, sums, products and calls, maybe unpacked. `bound` is `_bind`'s
+    read of the module before the list."""
     if isinstance(node, ast.Constant):
         return True
+    # Anything read from a name an import binds, as `os.environ` or `sys.platform`, may read the world, so it is code
+    # (decision 0166).
     if isinstance(node, ast.Name):
         return bound.get("*") != "code" and bound.get(node.id) in ("text", "value", "helper", "text helper")
     if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
@@ -182,7 +182,7 @@ def _literal(node, bound: dict) -> bool:
 
 
 def _text(node, bound: dict) -> bool:
-    """Whether `node` is a text: a constant, a name the module gives one, or what a helper that says it gives a text,
+    """Whether `node` is a text: a str constant, a name the module gives one, or what a helper that says it gives one,
     or a text's `replace`, gives; any other helper may give a path, whose `replace` renames a file."""
     if isinstance(node, ast.Constant):
         return isinstance(node.value, str)
