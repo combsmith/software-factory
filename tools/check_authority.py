@@ -452,7 +452,7 @@ def team(roles: dict, authority: dict, apps: dict, live, root: pathlib.Path = RO
     held to `role/1`."""
     problems = []
     cats = authority["categories"]
-    # The Apps whose keys `check_apps.HOLDER` holds outside apply are no Role's, and a Role writes through none of them.
+    # An App whose key `check_apps.HOLDER` holds outside `ROLE_HOLDER` (apply) is no Role's; a Role writes through none.
     no_role = {entry.get("name") for key, entry in apps["apps"].items() if key in check_apps.HOLDER}
     unread = sorted(stem for stem, m in roles.items() if not isinstance(m, dict))
     for stem in unread:

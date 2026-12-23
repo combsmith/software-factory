@@ -2159,6 +2159,7 @@ class Authority(unittest.TestCase):
         from tools import check_apps
         apps = json.loads((ROOT / "config" / "apps.json").read_text())
         apps["apps"]["view"] = {"name": "combsmith-sf-view"}
+        self.assertLessEqual({"controller", "reader", "release", "queue"}, set(check_apps.HOLDER))
         with mock.patch.dict(check_apps.HOLDER, {"view": "view"}):
             for key in check_apps.HOLDER:
                 app = apps["apps"][key]["name"]
