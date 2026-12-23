@@ -2848,9 +2848,11 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 self.setUp()
                 self.apps["pr-review"]["permissions"]["pull_requests"]["needs"] = broken
                 self.assertFalse(caught(self.check(), "pushes commits"))
-        self.setUp()
-        self.apps["pr-review"]["permissions"]["pull_requests"] = None
-        self.assertFalse(caught(self.check(), "pushes commits"))
+        for app, name in (("pr-review", "pull_requests"), ("qa-lead", "checks")):
+            with self.subTest(unread=app):
+                self.setUp()
+                self.apps[app]["permissions"][name] = None
+                self.assertFalse(caught(self.check(), "pushes commits"))
 
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
