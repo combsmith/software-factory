@@ -119,12 +119,12 @@ class Unimportable(Exception):
 def git(root: pathlib.Path, *args: str) -> str:
     """What git prints for `args` in `root`; raises ValueError where it fails or takes too long."""
     try:
-        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=SECONDS)
+        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, timeout=SECONDS)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise ValueError("git %s could not run: %s" % (args[0], err)) from None
     if done.returncode:
-        raise ValueError("git %s failed: %s" % (args[0], done.stderr.strip()[:200]))
-    return done.stdout
+        raise ValueError("git %s failed: %s" % (args[0], done.stderr.decode(errors="replace").strip()[:200]))
+    return done.stdout.decode(errors="surrogateescape")     # a carriage return stays; a bad byte fails SAFE or SPAN
 
 
 def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
@@ -177,7 +177,7 @@ def hunks(diff: str, rel: str) -> list:
     """Each hunk of `diff`, `git diff -U0` of the one file `rel`, as a dict: its path, the start and count of its lines
     on each side, the base's first, and whether it only removes."""
     found = []
-    for line in diff.splitlines():
+    for line in diff.split("\n"):
         head = HUNK.match(line)
         if head:
             old, old_n, new, new_n = (int(head.group(i)) if head.group(i) is not None else 1 for i in range(1, 5))
@@ -839,7 +839,7 @@ def _mutated(node, line: str):
 def trailers(root: pathlib.Path, head: str) -> list:
     """Each `Behaviour-preserving` trailer of the commit `head`, as git's own parser reads the message's last block."""
     said = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly,unfold)", head)
-    return [line.strip() for line in said.splitlines() if line.strip()]
+    return [line.strip() for line in said.split("\n") if line.strip()]
 
 
 def changed_lines(hunk: dict) -> set:
@@ -906,13 +906,10 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
             continue
         try:
             head_text = held.decode()    # its line endings as git holds them, as `attempt` reads them
+            base_text = (blob(root, since, rel) or b"").decode()     # empty for a file the change adds
         except UnicodeDecodeError:
             skipped["undecodable"] += 1
             continue
-        try:
-            base_text = git(root, "show", "%s:%s" % (since, rel))
-        except ValueError:
-            base_text = ""     # a file the change adds
         diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
         if data_file_of is not None and data_file_of(rel, head_text):
             listed = hunks(diff, rel)
