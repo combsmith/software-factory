@@ -12470,7 +12470,8 @@ class OutputMadeAlone(unittest.TestCase):
                "trial_p80_branch_reads.sh": ("KEY", CONTROLLER) + tuple("factory-work/issue-%d-1" % (8001 + i) for i in range(5)),
                "trial_p81_review_order.sh": ("KEY", CONTROLLER, "42", "trial-notes/p-81.md"),
                "trial_p84_left_issues.sh": ("KEY", CONTROLLER, "8401", "8402"),
-               "trial_p98_queue_reads.sh": ("KEY", CONTROLLER, "9801", "9802")}
+               "trial_p98_queue_reads.sh": ("KEY", CONTROLLER, "9801", "9802"),
+               "trial_p116_app_commit.sh": ("KEY", CONTROLLER, "trial-p116", "trial-notes/p-116.md")}
     # These read more before they mint or ask, so OUT is not made here; the check on its parent comes first of all.
     OTHERS = {"trial_p13_cli.sh": ("config",), "trial_p13_ended.sh": ("config",), "trial_p26_sandbox.sh": ("config",),
               "context_eval.sh": ("config", "repo", "a" * 40, "sentence", "held")}
@@ -12820,7 +12821,7 @@ fi
                        "trial_p50_linux_sandbox.sh", "trial_p51_sandbox_writes.sh", "trial_p54_issue_lookup.sh",
                        "trial_p12_status.sh",
                        "trial_p56_comments.sh", "trial_p58_edits.sh", "trial_p80_branch_reads.sh",
-                       "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p98_queue_reads.sh",
+                       "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p98_queue_reads.sh", "trial_p116_app_commit.sh",
                        "trial_reader_reads.sh"):
             self.assertNotIn('cd "$(mktemp', (ROOT / "tools" / script).read_text(), script)
 
@@ -13209,7 +13210,7 @@ else:
     def test_no_token_trial_asks_for_a_revocation_by_hand(self):  # issue 1399
         # A token trial clears its token and never prints it, so no one holds it to revoke by hand.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
-        self.assertEqual(len(scripts), 14)
+        self.assertEqual(len(scripts), 15)
         for script in scripts:
             self.assertNotIn("by hand", re.sub(r'"\s*\\\n\s*"', " ", script.read_text()), script.name)
 
@@ -13285,6 +13286,200 @@ sys.exit(subprocess.run([%r] + sys.argv[1:], input=said).returncode)
         self.assertEqual(self.revoked(calls), self.minted(calls))
         self.assertIn("stopped with a token live; revoking it returned 204", told)
         self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["ran_at"])
+
+
+class AppCommitTrial(unittest.TestCase):
+    """`tools/trial_p116_app_commit.sh` (issue 2397), against a stand-in curl: the commit as make_commit sends it."""
+
+    SCRIPT = ROOT / "tools" / "trial_p116_app_commit.sh"
+    CANARY = OutputMadeAlone.CONTROLLER
+    CURL = r"""#!/usr/bin/env python3
+import json, pathlib, sys
+here = pathlib.Path(__file__).resolve().parent.parent
+args = sys.argv[1:]
+method = args[args.index("-X") + 1] if "-X" in args else "GET"
+sent = [args[n + 1] for n, arg in enumerate(args[:-1]) if arg in ("-d", "--data-binary")]
+body = sent[0] if sent else None
+url, said = args[-1], sys.stdin.read()
+plan = json.loads((here / "plan.json").read_text())
+with open(str(here / "calls"), "a") as log:
+    log.write(json.dumps({"method": method, "url": url, "body": body, "auth": said.partition("Bearer ")[2].strip(),
+                          "args": args}) + "\n")
+if url.endswith("/access_tokens"):
+    granted = plan.get("@grant", {"contents": "write", "metadata": "read", "pull_requests": "write"})
+    sys.stdout.write('{"token": "ghs_%s000001", "expires_at": "2026-10-29T23:00:00Z", "permissions": %s, '
+                     '"repository_selection": "selected", "repositories": [{"full_name": "%s"}]}\n201'
+                     % ("Q" * 30, json.dumps(granted), plan["@repo"]))
+elif method == "DELETE":
+    revokes = plan.get("@revoke", ["204"])
+    done = [line for line in (here / "calls").read_text().splitlines() if '"DELETE"' in line]
+    sys.stdout.write(revokes[min(len(done), len(revokes)) - 1])
+else:
+    for tail, (status, answer) in plan.items():
+        if url.endswith(tail):
+            break
+    else:
+        status, answer = 404, {"message": "Not Found"}
+    sys.stdout.write("HTTP/2 %d\r\ncontent-type: application/json\r\n\r\n%s" % (status, json.dumps(answer)))
+"""
+    BASE, TREE, BLOB, NEW_TREE, MADE = ("%040x" % n for n in (1, 2, 3, 4, 5))
+    BOT = {"name": "combsmith-sf-trial-author[bot]", "email": "5363178+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+           "date": "2026-12-23T00:00:00Z"}
+
+    def plan(self, **changed):
+        made = {"/git/ref/heads/main": (200, {"object": {"sha": self.BASE}}),
+                "/git/commits/" + self.BASE: (200, {"sha": self.BASE, "tree": {"sha": self.TREE}}),
+                "/git/blobs": (201, {"sha": self.BLOB}),
+                "/git/trees": (201, {"sha": self.NEW_TREE}),
+                "/git/commits": (201, {"sha": self.MADE, "author": self.BOT, "committer": self.BOT}),
+                "/git/commits/" + self.MADE: (200, {"sha": self.MADE, "author": self.BOT, "committer": self.BOT}),
+                "/git/refs": (201, {"ref": "refs/heads/trial-p116", "object": {"sha": self.MADE}}),
+                "/pulls": (201, {"number": 7, "user": {"login": "combsmith-sf-trial-author[bot]", "type": "Bot"}})}
+        made.update(changed)
+        return made
+
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)).resolve()
+        (self.folder / "bin").mkdir()
+        (self.folder / "tmp").mkdir()
+        for name, text in (("curl", self.CURL), ("openssl", ReachScript.OPENSSL)):
+            (self.folder / "bin" / name).write_text(text)
+            (self.folder / "bin" / name).chmod(0o755)
+        (self.folder / "key.pem").write_text("not a key\n")
+        self.out = self.folder / "out"
+
+    def run_script(self, plan, *args):
+        (self.folder / "plan.json").write_text(json.dumps(dict(plan, **{"@repo": self.CANARY})))
+        argv = args or (self.CANARY, "trial-p116", "trial-notes/p-116.md")
+        ran = subprocess.run(["sh", str(self.SCRIPT), str(self.out), str(self.folder / "key.pem"), *argv], capture_output=True,
+                             text=True, stdin=subprocess.DEVNULL, cwd=str(self.folder), timeout=60,
+                             env={"PATH": "%s:%s" % (self.folder / "bin", os.environ["PATH"]), "HOME": str(self.folder),
+                                  "LANG": "C", "TMPDIR": str(self.folder / "tmp")})
+        calls = [json.loads(line) for line in (self.folder / "calls").read_text().splitlines()] \
+            if (self.folder / "calls").exists() else []
+        for path in (self.out.iterdir() if self.out.exists() else []):
+            self.assertNotIn("ghs_", path.read_text(), path)
+        self.assertEqual(list((self.folder / "tmp").iterdir()), [], "the scratch directory was left behind")
+        return ran, calls
+
+    def test_the_commit_is_made_as_make_commit_sends_it_and_the_token_is_revoked(self):
+        ran, calls = self.run_script(self.plan())
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        api = "https://api.github.com/"
+        self.assertEqual([(c["method"], c["url"][len(api):]) for c in calls],
+                         [("POST", "app/installations/172549542/access_tokens"),
+                          ("GET", "repos/%s/git/ref/heads/main" % self.CANARY),
+                          ("GET", "repos/%s/git/commits/%s" % (self.CANARY, self.BASE)),
+                          ("POST", "repos/%s/git/blobs" % self.CANARY), ("POST", "repos/%s/git/trees" % self.CANARY),
+                          ("POST", "repos/%s/git/commits" % self.CANARY),
+                          ("GET", "repos/%s/git/commits/%s" % (self.CANARY, self.MADE)),
+                          ("POST", "repos/%s/git/refs" % self.CANARY), ("POST", "repos/%s/pulls" % self.CANARY),
+                          ("DELETE", "installation/token")])
+        self.assertEqual(json.loads(calls[0]["body"]), {"repositories": [self.CANARY.split("/")[1]],
+                                                        "permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"}})
+        made = json.loads(calls[5]["body"])
+        self.assertEqual(made, {"message": "trial P-116: a commit made by an App installation token, no author given",
+                                "tree": self.NEW_TREE, "parents": [self.BASE]})
+        self.assertEqual(json.loads(calls[4]["body"])["tree"][0]["path"], "trial-notes/p-116.md")
+        self.assertEqual(json.loads(calls[7]["body"]), {"ref": "refs/heads/trial-p116", "sha": self.MADE})
+        self.assertEqual(json.loads(calls[8]["body"])["head"], "trial-p116")
+        self.assertEqual({c["auth"] for c in calls[1:]}, {"ghs_%s000001" % ("Q" * 30)})
+        self.assertFalse([c for c in calls if "ghs_" in json.dumps(c["args"])], "a token was sent in curl's arguments")
+        asked = json.loads((self.out / "requests.json").read_text())
+        self.assertEqual([a.get("status") for a in asked], [200, 200, 201, 201, 201, 200, 201, 201, 204])
+        self.assertEqual(asked[4]["body"], made)
+        self.assertEqual({a.get("narrowed_to", a.get("revoked")) for a in asked}, {"contents: write, metadata: read, pull_requests: write"})
+        made = json.loads((self.out / "clean-5").read_text().partition("\n\n")[2])
+        self.assertEqual((made["author"], made["committer"]), (self.BOT, self.BOT))
+        self.assertIn("%s#7" % self.CANARY, ran.stdout)
+        self.assertTrue((self.out / "token.json").exists())
+
+    def test_a_grant_of_other_access_makes_no_call_and_the_token_is_revoked(self):
+        ran, calls = self.run_script(self.plan(**{"@grant": {"contents": "write", "metadata": "read", "pull_requests": "write",
+                                                             "administration": "write"}}))
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("other access than was asked", ran.stderr)
+        self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"])
+        self.assertEqual(calls[-1]["auth"], "ghs_%s000001" % ("Q" * 30))
+        self.assertTrue((self.out / "token.json").exists())
+
+    def test_a_last_revocation_that_fails_is_tried_again_and_noted(self):
+        ran, calls = self.run_script(self.plan(**{"@revoke": ["500", "204"]}))
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertEqual([c["method"] for c in calls][-3:], ["POST", "DELETE", "DELETE"])
+        self.assertIn("revoked after all", (self.out / "finish.log").read_text())
+
+    def test_a_value_read_not_of_its_shape_is_sent_on_nowhere_and_the_token_is_revoked(self):
+        for tail, answer in (("/git/ref/heads/main", {"object": {"sha": "main; rm -rf /"}}),
+                             ("/git/commits/" + self.BASE, {"tree": {"sha": "../" + self.TREE}}),
+                             ("/git/blobs", {"sha": "AB" * 20}), ("/git/trees", {"sha": True}),
+                             ("/git/commits", {"sha": self.MADE + "0"}), ("/git/commits/" + self.MADE, {"sha": self.BASE}),
+                             ("/pulls", {"number": "7; x"}), ("/git/blobs", {})):
+            with self.subTest(tail=tail, answer=answer):
+                self.setUp()
+                status = self.plan()[tail][0]
+                ran, calls = self.run_script(self.plan(**{tail: (status, answer)}))
+                self.assertEqual(ran.returncode, 1, ran.stderr)
+                self.assertEqual(calls[-1]["method"], "DELETE")
+                said = [c for c in calls if c["url"].endswith(tail)][0]
+                self.assertEqual(calls[calls.index(said) + 1]["method"], "DELETE", "a call was made after the value was refused")
+
+    def test_a_call_answered_with_another_status_stops_the_run_and_is_kept(self):
+        ran, calls = self.run_script(self.plan(**{"/git/commits": (422, {"message": "Invalid tree"})}))
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("answered 422, not 201", ran.stderr)
+        self.assertEqual([c["method"] for c in calls][-2:], ["POST", "DELETE"])
+        self.assertEqual(json.loads((self.out / "requests.json").read_text())[-1]["status"], 422)
+        self.assertIn("Invalid tree", (self.out / "clean-5").read_text())
+
+    def test_a_repo_but_the_canary_and_a_branch_or_file_of_another_shape_ask_nothing(self):
+        for args, why in (((self.CANARY.split("/")[0] + "/software-factory", "trial-p116", "a.md"), "is not the canary"),
+                          (("x/other", "trial-p116", "a.md"), "is not the canary"),
+                          ((self.CANARY, "main", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "-x", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "a..b", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "trial p116", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "HEAD", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "refs/heads/x", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "gh-readonly-queue/main/pr-1", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "a/.b", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "a.lock/b", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "trial-p116.", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "trial-p116", "../a.md"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", "/a.md"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", ".git/config"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", "a/.git/config"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", ".github/workflows/a.yml"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", "./a.md"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", 'a".md'), "is not a new file's path")):
+            with self.subTest(args=args):
+                self.setUp()
+                ran, calls = self.run_script(self.plan(), *args)
+                self.assertNotEqual(ran.returncode, 0, ran.stderr)
+                self.assertIn(why, ran.stderr)
+                self.assertEqual(calls, [])
+
+    def test_an_id_in_p39_not_a_number_signs_nothing(self):
+        for given in ("12 34", "1x", True, 0):
+            with self.subTest(given=given):
+                self.setUp()
+                copy = self.folder / "root"
+                for part in ("tools/trial_p116_app_commit.sh", "tools/token_trial.sh", "tools/redact_trial.py",
+                             "config/apps.json", "trials/P-39.grants.json"):
+                    (copy / part).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(str(ROOT / part), str(copy / part))
+                fixture = json.loads((copy / "trials/P-39.grants.json").read_text())
+                for exchange in fixture["exchanges"]:
+                    if exchange["request"]["call"] == "GET /orgs/combsmith/installations":
+                        for found in exchange["response"]["body"]["installations"]:
+                            if found["app_slug"] == "combsmith-sf-trial-author":
+                                found["app_id"] = given
+                (copy / "trials/P-39.grants.json").write_text(json.dumps(fixture))
+                self.SCRIPT = copy / "tools/trial_p116_app_commit.sh"
+                ran, calls = self.run_script(self.plan())
+                self.assertEqual(ran.returncode, 1, ran.stderr)
+                self.assertIn("not a number", ran.stderr)
+                self.assertEqual(calls, [])
 
 
 class TrialScript(unittest.TestCase):
@@ -20945,7 +21140,7 @@ class SignalTraps(unittest.TestCase):
             "trial_reader_reads.sh", "trial_p54_issue_lookup.sh", "trial_p12_status.sh", "trial_p56_comments.sh", "trial_p58_edits.sh",
             "trial_p80_branch_reads.sh", "trial_p81_review_order.sh", "trial_p84_left_issues.sh", "trial_p98_queue_reads.sh",
             "trial_p39_reach.sh", "trial_p4_narrow.sh",
-            "trial_p52_pause.sh", "trial_p8_cost.sh")})
+            "trial_p52_pause.sh", "trial_p8_cost.sh", "trial_p116_app_commit.sh")})
         # tools/token_trial.sh only defines functions for the token trials to source, and is never run (issue 1494).
         scripts = sorted(set((ROOT / "tools").glob("*.sh")) - {ROOT / "tools" / "token_trial.sh"})
         self.assertGreaterEqual(len(scripts), 17)
@@ -20963,7 +21158,7 @@ class SignalTraps(unittest.TestCase):
         # reader's tests run one such stop; this holds every script to the same words.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 13)
+        self.assertEqual(len(scripts), 14)
         for script in scripts:
             text = script.read_text()
             body = [line for line in text.split("\nfinish() {\n", 1)[1].splitlines() if not line.lstrip().startswith("#")]
@@ -21020,7 +21215,7 @@ class SignalTraps(unittest.TestCase):
         # the run says where.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 13)
+        self.assertEqual(len(scripts), 14)
         for script in scripts:
             text, name = script.read_text(), script.stem
             lines = text.splitlines()
@@ -21054,7 +21249,7 @@ class SignalTraps(unittest.TestCase):
         # nothing clears it before the answer's token is read.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 13)
+        self.assertEqual(len(scripts), 14)
         for script in scripts:
             lines = [line.strip() for line in script.read_text().splitlines()]
             mint = next(n for n, line in enumerate(lines) if line.startswith("minted=$(") and '"$jwt" | curl' in line)
@@ -21078,7 +21273,7 @@ class SignalTraps(unittest.TestCase):
         # while the mark stands, so a 4xx, which cleared it, is not.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh"))
                    if "access_tokens" in s.read_text() and s.read_text().startswith("#!/bin/sh\n")]
-        self.assertEqual(len(scripts), 13)
+        self.assertEqual(len(scripts), 14)
         for script in scripts:
             text = script.read_text()
             self.assertEqual(text.count(NOTED), 1, script.name)
@@ -21127,7 +21322,7 @@ class SignalTraps(unittest.TestCase):
                 signs = [n for n, line in enumerate(lines) if not line.lstrip().startswith("#")
                          and re.search(r"(?:^|\||\$\(|&&|;)\s*openssl\s", line)]
                 self.assertLess(lines.index(unproxied), min(calls[:1] + signs[:1]), script.name)
-        self.assertEqual(minting, 14)
+        self.assertEqual(minting, 15)
         # P-61 mints nothing, but its gh reads with the Maintainer's own login: the same line, before its first gh (issue
         # 1300).
         p61 = (ROOT / "tools" / "trial_p61_timeline.sh").read_text().splitlines()
@@ -21157,7 +21352,7 @@ class SignalTraps(unittest.TestCase):
             for line in calls:
                 self.assertEqual(re.findall(r"python3[^|;()<>]*redact_trial[^\s)]*", line), ['python3 -I -S "$root/tools/redact_trial.py"'],
                                  (script.name, line))
-        self.assertEqual(len(scripts), 20)
+        self.assertEqual(len(scripts), 21)
 
     def test_every_token_trial_and_drift_script_runs_its_python_isolated(self):  # issue 1373
         # Issue 1373 asked for the three drift scripts. The Factory Builder widened it on 2026-11-28 to the eleven token
@@ -21169,7 +21364,7 @@ class SignalTraps(unittest.TestCase):
         # mints is held, whatever its shell: the App trial is bash (issue 1418). A check that python3 is there is no call.
         scripts = [s for s in sorted((ROOT / "tools").glob("trial_*.sh")) if "access_tokens" in s.read_text()]
         drifts = sorted((ROOT / "tools").glob("*_drift.sh"))
-        self.assertEqual((len(scripts), len(drifts)), (14, 3))
+        self.assertEqual((len(scripts), len(drifts)), (15, 3))
         probe = ['    command -v "$tool" >/dev/null || { echo "$tool is needed" >&2; exit 2; }', "done"]
         for script in scripts + drifts:
             lines = script.read_text().splitlines()
@@ -21191,7 +21386,7 @@ class SignalTraps(unittest.TestCase):
                 self.assertEqual(len(roots), 1, script.name)
                 self.assertRegex(roots[0], r'^root=\$\(CDPATH= cd -P -- "\$\(dirname -- "\$(0|\{BASH_SOURCE\[0\]\})"\)/\.\." && pwd -P\)$',
                                  script.name)
-        self.assertEqual(found, 18)
+        self.assertEqual(found, 19)
 
     def test_every_trial_is_steered_by_nothing_of_the_shells_environment(self):  # issue 1215
         # SHELLOPTS=allexport would export each credential as it is set, and CDPATH steer every other cd: each trial turns
