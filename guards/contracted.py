@@ -33,7 +33,7 @@ def _located(path) -> bool:
 def named(issue, written, read):
     """None where a push's names read nothing, write `acceptance/<issue>.json` and else tests' files; or the code why
     not. Asked before the mint (issue 2443). Limits: a name shows no removal or file the tree holds."""
-    shaped = all(isinstance(names, (list, tuple)) and all(type(n) is str for n in names) for names in (written, read))
+    shaped = all(type(names) in (list, tuple) and all(type(n) is str for n in names) for names in (written, read))
     if type(issue) is not int or issue < 1 or not shaped:
         return push.NOT_PERMITTED
     own = FOLDER + str(issue) + SUFFIX

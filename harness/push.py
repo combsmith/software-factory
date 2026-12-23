@@ -89,7 +89,7 @@ def _pairs(pairs: list) -> dict:
 
 def _contract(changes, issue):
     """The contract the push writes for `issue`, or None; one past `CONTRACT_BYTES` is not decoded. Limits: the bundle
-    and its applied bytes are held by then, so this bounds no memory (issue 2448)."""
+    and its applied bytes are held by then: this bounds the decode alone (issue 2448)."""
     written = changes["written"].get(contracted.FOLDER + str(issue) + contracted.SUFFIX)
     if written is None or len(written[1]) > CONTRACT_BYTES:
         return None

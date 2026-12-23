@@ -35,7 +35,7 @@ MUTANTS = [
     ("the push need not write the contract", 'guards/contracted.py',
      'set([FOLDER + str(issue) + SUFFIX] + files)',
      'set(files)', ALONE),
-    ("the contract of another issue is written", 'guards/contracted.py',
+    ("the contract it holds the push to is another issue's", 'guards/contracted.py',
      '[FOLDER + str(issue) + SUFFIX]',
      '[FOLDER + str(issue + 1) + SUFFIX]', ALONE),
     ("a test outside tests/ is pushed", 'guards/contracted.py',
@@ -57,4 +57,8 @@ MUTANTS = [
      '    return None if own in written else UNREAD\n', '    return None\n', NAMES),
     ("names in no shape are read", 'guards/contracted.py',
      ' and all(type(n) is str for n in names) for names', ' for names', NAMES),
+    ("names of a list's own kind are read", 'guards/contracted.py',
+     'type(names) in (list, tuple)', 'isinstance(names, (list, tuple))', NAMES),
+    ("names in a string are read as its letters", 'guards/contracted.py',
+     'type(names) in (list, tuple) and ', '', NAMES),
 ]

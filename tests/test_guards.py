@@ -2412,6 +2412,13 @@ def written(*paths, removed=(), read=()) -> dict:
     return {"written": {path: (FILE, b"x\n") for path in paths}, "removed": list(removed), "read": list(read)}
 
 
+class Names(list):
+    """A list of names that says it holds every name: what no port gives."""
+
+    def __contains__(self, name):
+        return True
+
+
 class Contracted(unittest.TestCase):
     def test_the_role_it_holds_is_qa_leads_by_its_manifest(self):  # issue 2439
         manifest = pathlib.Path(__file__).resolve().parent.parent / "roles" / "qa-lead.json"
@@ -2457,7 +2464,8 @@ class Contracted(unittest.TestCase):
             self.assertEqual(contracted.refusal(512, pushed(), changes, {"docs/a.md": FILE}), code, (written_, read))
         self.assertEqual(contracted.named(512, [], []), contracted.UNREAD)
         for issue, written_, read in ((True, [AT], []), (0, [AT], []), ("512", [AT], []), (512, None, []),
-                                      (512, [AT], None), (512, [AT, 1], []), (512, [AT], [None]), (512, AT, [])):
+                                      (512, [AT], None), (512, [AT, 1], []), (512, [AT], [None]), (512, AT, []),
+                                      (512, Names([AT]), []), (512, [AT], Names())):
             self.assertEqual(contracted.named(issue, written_, read), push.NOT_PERMITTED, (issue, written_, read))
 
     def test_a_test_is_one_test_file_under_tests_where_verify_finds_it(self):
