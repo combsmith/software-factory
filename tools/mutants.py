@@ -7,6 +7,8 @@ one file to a target. CI runs it as `python3 -I -S tools/mutants.py` (issue 1612
 """
 from __future__ import annotations
 
+import ast
+import builtins
 import concurrent.futures
 import contextlib
 import importlib
@@ -16,6 +18,7 @@ import pathlib
 import re
 import signal
 import subprocess
+import symtable
 import sys
 import tempfile
 import typing
@@ -252,6 +255,85 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
             missing = missing_of[test]
             if missing:
                 problems.append("%r names %s, %s" % (name, test, missing))
+    return problems
+
+
+# The names every module may read unbound: those a module is given before its first line runs, and the builtins but
+# those site adds, which CI's `python3 -S` lacks, so that a desk's run refuses what CI's does.
+MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))
+SITE_NAMES = frozenset(("exit", "quit", "help", "copyright", "credits", "license"))
+GIVEN = MODULE_NAMES | frozenset(dir(builtins)) - SITE_NAMES
+
+
+def _scopes(table: symtable.SymbolTable):
+    yield table
+    for child in table.get_children():
+        yield from _scopes(child)
+
+
+def _names(text: str, rel: str) -> tuple:
+    """(the names Python `text` binds at its top or by a global statement; those it reads there or as a global from a
+    function or class). Raises SyntaxError where it does not parse or its scopes cannot be read."""
+    ast.parse(text, rel)
+    tables = list(_scopes(symtable.symtable(text, rel, "exec")))
+    top = tables[0]
+    bound = {symbol.get_name() for table in tables for symbol in table.get_symbols()
+             if (table is top or symbol.is_declared_global())
+             and (symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace())}
+    read = {symbol.get_name() for table in tables for symbol in table.get_symbols()
+            if symbol.is_referenced() and symbol.is_global()}      # each name at the top is global
+    return frozenset(bound), frozenset(read)
+
+
+def _pieces(text: str, rel: str) -> list:
+    """The first and last line of each statement at the top of the Python `text`, its decorators with it."""
+    return [(min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])]), node.end_lineno)
+            for node in ast.parse(text, rel).body]
+
+
+def _unbound(pieces: list) -> frozenset:
+    """The names read and bound nowhere, of the (bound, read) of each piece of one module."""
+    bound = frozenset().union(*[b for b, _ in pieces])
+    return frozenset().union(*[r for _, r in pieces]) - bound - GIVEN
+
+
+def misnaming(mutants: list, texts: dict) -> list:
+    """Why each mutant of a Python target in `mutants`, read in `texts`, fails to parse or reads a name its target
+    binds nowhere: it would die by NameError, a kill (issue 2404). Only the top statements it touches are read."""
+    problems, read = [], {}
+    for mutant in mutants:
+        name, rel, old, new = mutant[:4]
+        text = texts.get(rel)
+        start = text.find(old) if rel.endswith(".py") and text is not None and old else -1
+        if start < 0:
+            continue
+        if rel not in read:
+            try:
+                spans = _pieces(text, rel)
+                # On "\n" alone, as ast counts lines and splitlines does not; no target holds a lone "\r".
+                lines = [line + "\n" for line in text.split("\n")]
+                read[rel] = (spans, lines, [_names("".join(lines[a - 1:b]), rel) for a, b in spans])
+            except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
+                read[rel] = None
+                problems.append("%s: does not parse: %s" % (rel, getattr(err, "msg", err)))
+        if read[rel] is None:
+            continue
+        spans, lines, names = read[rel]
+        first, last = text.count("\n", 0, start) + 1, text.count("\n", 0, start + len(old) - 1) + 1
+        low = next((i for i, (_, b) in enumerate(spans) if b >= first), len(spans))
+        high = max([i for i, (a, _) in enumerate(spans) if a <= last], default=-1)
+        top = spans[low - 1][1] if low > 0 else 0
+        bottom = spans[high + 1][0] - 1 if high + 1 < len(spans) else len(lines)
+        chunk = "".join(lines[top:bottom])
+        at = start - len("".join(lines[:top]))
+        try:
+            mutated = _names(chunk[:at] + new + chunk[at + len(old):], rel)
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
+            problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))
+            continue
+        added = _unbound(names[:low] + [mutated] + names[high + 1:]) - _unbound(names)
+        if added:
+            problems.append("%s: %s: reads %s, which the target binds nowhere" % (rel, name, ", ".join(sorted(added))))
     return problems
 
 

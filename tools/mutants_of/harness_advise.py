@@ -69,7 +69,7 @@ MUTANTS = [
     ('a prompt is bounded by its characters, not its bytes', 'harness/advise.py',
      'len("".join(prompt).encode("utf-8")) >', 'len("".join(prompt)) >', ADVISE_NOTASKED),
     ('a reader is asked with no key', 'harness/advise.py',
-     '    family, secret = key if type(key) is tuple and len(key) == 2 else ("", "")\n    if not isinstance(secret, str) or not secret or not family or family != azure.family(reader["host"]):\n        return "no_key"     # a second check that the key is the host\'s family\'s\n',
+     '    if not isinstance(secret, str) or not secret or not family or family != azure.family(reader["host"]):\n        return "no_key"     # a second check that the key is the host\'s family\'s\n',
      '', ADVISE_NOTASKED),
     ('the key is read under another name', 'harness/advise.py',
      'KEYS = {"azure": "ADVISORY_AZURE_KEY",',
