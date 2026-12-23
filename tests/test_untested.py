@@ -921,6 +921,18 @@ class Halves(unittest.TestCase):
         self.assertEqual(said["unread"], [])
         self.assertEqual(untested_verdict.report(said, 0), untested_verdict.report(tested, 0))
 
+    def test_the_verdicts_library_imports_no_tool_but_walk_check_decisions_and_jsonschema_lite(self):  # issue 2278
+        tree = ast.parse(pathlib.Path(untested_verdict.__file__).read_text())
+        named = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                named |= {alias.name for alias in node.names if alias.name.split(".")[0] == "tools"}
+            elif isinstance(node, ast.ImportFrom) and node.module == "tools":
+                named |= {"tools." + alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").startswith("tools.")):
+                named.add(node.module if not node.level else "." * node.level + (node.module or ""))
+        self.assertEqual(named, {"tools.walk", "tools.check_decisions", "tools.jsonschema_lite"})
+
     def test_the_verdict_mode_runs_git_alone_and_tar_on_git_archives_output(self):     # issue 2278
         (self.root / untested.OUTCOMES).mkdir()
         handed(self.root / untested.OUTCOMES, "untested-outcomes-tests", self.given())
@@ -1075,6 +1087,7 @@ class Halves(unittest.TestCase):
         def git(root, *args):
             return "" if args[0] == "fetch" else real(root, *args)
         real = untested_verdict.git
+        # untested.git is main's fetch alone; the moved functions run untested_verdict.git
         environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()):

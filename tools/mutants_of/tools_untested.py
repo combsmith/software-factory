@@ -37,6 +37,9 @@ LINKS = ("tests.test_untested.Job.test_the_tests_mode_writes_through_no_link_and
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py", "tools/untested_verdict.py",)
 MUTANTS = [
+    ("the verdict's library imports tools.mutants", "tools/untested_verdict.py",
+     "from tools import check_decisions, walk\n", "from tools import check_decisions, mutants, walk\n",
+     ("tests.test_untested.Halves.test_the_verdicts_library_imports_no_tool_but_walk_check_decisions_and_jsonschema_lite",)),
     ("a break other than a newline in the diff starts a hunk", "tools/untested_verdict.py",
      '    for line in diff.split("\\n"):\n', "    for line in diff.splitlines():\n",
      ("tests.test_untested.Reverts.test_a_break_other_than_a_newline_in_a_changed_line_starts_no_hunk",)),
