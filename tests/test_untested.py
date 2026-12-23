@@ -1038,7 +1038,7 @@ class Halves(unittest.TestCase):
         cases = {"another head": self.given(head="c" * 40), "another base": self.given(base="c" * 40),
                  "a hunk not read": stranger, "one hunk twice": twice, "a why in words": worded,
                  "a key twice": (untested.json.dumps(given)[:-1] + ', "schema": "untested-outcomes/1"}').encode(),
-                 "not JSON": b"{", "too large": untested.json.dumps(given).encode() + b" " * untested.OUTCOMES_MOST}
+                 "not JSON": b"{", "too large": untested.json.dumps(given).encode() + b" " * untested_verdict.OUTCOMES_MOST}
         for case, document in cases.items():
             with self.subTest(case):
                 place = handed(self.folder, "untested-outcomes-pr", document)
@@ -1065,7 +1065,7 @@ class Halves(unittest.TestCase):
 
         def deep(*args):
             raise RecursionError("maximum recursion depth exceeded")
-        with mock.patch.object(untested, "validate", deep):
+        with mock.patch.object(untested_verdict, "validate", deep):
             said = self.verdict()
         self.assertEqual([h["outcome"] for h in said["hunks"]], ["UNCHECKED", "UNCHECKED"])
         self.assertIn("it does not hold to untested-outcomes/1", said["unread"][0])
@@ -1407,7 +1407,7 @@ class Job(unittest.TestCase):
 
     def test_the_verdicts_job_runs_none_of_the_heads_code(self):  # issue 2278: record 2392's Limits waited on this
         self.assertEqual(check_workflows.untested_problems((WORKFLOWS / "untested.yml").read_text()), [])
-        self.assertTrue(untested.ARTIFACT.fullmatch("untested-outcomes-tests"))
+        self.assertTrue(untested_verdict.ARTIFACT.fullmatch("untested-outcomes-tests"))
         self.assertFalse(untested.OUTCOMES.isidentifier())      # no import reads the downloaded folder from sys.path
         self.assertIn("path: %s/untested-outcomes-tests\n" % untested.OUTCOMES, check_workflows.UNTESTED_FILE)
         self.assertIn("path: %s/%s\n" % (untested.OUTCOMES, untested.OUTCOMES_FILE), check_workflows.UNTESTED_FILE)
