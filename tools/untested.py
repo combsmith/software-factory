@@ -41,9 +41,10 @@ import time
 
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, KEY, OUTCOMES, OUTCOMES_FILE, ROOT, data_file, data_files, data_lines,
-                                     holds_data, hunks, imported, imports, is_data, outcome_schema, package_of,
-                                     returned, revert, shape, source_lines)
+from tools.untested_verdict import (DATA_FOLDER, KEY, NARROWED, OUTCOMES, OUTCOMES_FILE, ROOT, TRAILER, UNREACHED, counts,
+                                     covered, data_file, data_files, data_lines, holds_data, hunks, imported, imports,
+                                     is_data, outcome_schema, package_of, read_trailers, returned, revert, shape,
+                                     source_lines)
 from tools.verify import SLOW
 
 SECONDS = 120          # for each git command
@@ -56,20 +57,16 @@ MOST = 6               # mutants of one hunk's added lines, at most, spread amon
 CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError", "NameError")
 # Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
 LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
-TRAILER = "Behaviour-preserving"
 # A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
 SAFE = re.compile(r"[\w./-]{1,297}\.py", re.ASCII)     # held whole, and as long as the outcomes' schema lets a path be
-SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
 # The kind of the failure unittest prints under its rule: an assertion that failed, or an exception the test raised.
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
-UNREACHED = "no test reaches it"
 UNEXPORTED = "git archive writes it other than as its blob"
 # Files whose reach outlasts the budget (records 2341 and 2353).
 HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
         "tools/untested.py", "tools/verify.py", "tools/walk.py")
-NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
 # The folder of outcomes is opened through no link (issue 2278).
@@ -535,39 +532,6 @@ def trailers(root: pathlib.Path, head: str) -> list:
     return [line.strip() for line in said.split("\n") if line.strip()]
 
 
-def changed_lines(hunk: dict) -> set:
-    """The head's lines `hunk` adds; for a hunk that only removes, the line after where it removed."""
-    return set(range(hunk["new"], hunk["new"] + hunk["new_n"])) if hunk["new_n"] else {hunk["new"] + 1}
-
-
-def read_trailers(said: list, every: list) -> tuple:
-    """([(path, start, end)] of the trailers in `said` that can stand, [what is wrong with each that cannot]), against
-    `every` hunk of the change."""
-    spans, problems = [], []
-    paths = {hunk["path"] for hunk in every}
-    for value in said:
-        found = SPAN.match(value)
-        if found is None or int(found.group(2)) > int(found.group(3)):
-            problems.append("a %s trailer is not <path>:<start>-<end>, its lines the head's" % TRAILER)
-            continue
-        path, start, end = found.group(1), int(found.group(2)), int(found.group(3))
-        if path not in paths:
-            problems.append("the %s trailer %s names a file this change leaves as it was" % (TRAILER, value))
-            continue
-        touched = set().union(*(changed_lines(hunk) for hunk in every if hunk["path"] == path))
-        if not any(start <= line <= end for line in touched):      # never every line of a span a trailer names
-            problems.append("the %s trailer %s names lines no hunk changed" % (TRAILER, value))
-            continue
-        spans.append((path, start, end))
-    return spans, problems
-
-
-def covered(hunk: dict, spans: list) -> bool:
-    """Whether one of `spans` holds every line `hunk` changed."""
-    lines = changed_lines(hunk)
-    return any(path == hunk["path"] and start <= min(lines) and max(lines) <= end for path, start, end in spans)
-
-
 def judge(tree: pathlib.Path, shared: list):
     """`changed`'s data_file_of over `tree`, an export of the head: a file of mutants the export writes otherwise is code.
     `shared` keeps `data_files(tree)` once read."""
@@ -722,26 +686,6 @@ def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, w
             if hunk["outcome"] in UNRUN:
                 hunk.update(outcome="UNCHECKED", why="%s: %s" % (hunk["outcome"], hunk["why"]))
     return finish(root, head, change)
-
-
-def counts(found: dict, seconds: float) -> dict:
-    """The numbers the weekly list in issue 589 is made from."""
-    every = found["hunks"]
-    by = lambda outcome: [h for h in every if h["outcome"] == outcome]
-    # A kill of the file's revert may be a neighbour's: it is never counted as the hunk's own.
-    return {"hunks": len(every), "killed": len([h for h in by("killed") if h.get("by") != "file"]),
-            "killed_by_file": len([h for h in by("killed") if h.get("by") == "file"]), "survived": len(by("SURVIVED")),
-            "survived_removing": len([h for h in by("SURVIVED") if h["removes"]]),
-            "unchecked": len(by("UNCHECKED")), "over_budget": len([h for h in by("UNCHECKED") if h["why"] == "over budget"]),
-            "unreached": len([h for h in by("UNCHECKED") if h["why"] == UNREACHED]),
-            "narrowed": len([h for h in by("UNCHECKED") if h["why"] == NARROWED]),
-            "not_back": len([h for h in every if h.get("not_back")]),
-            "flaky": len(by("FLAKY")), "error": len(by("ERROR")),
-            # Each fallback tried, whatever edit gave the outcome: the month counts how often they run.
-            "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),
-            "fallback_mutants": len([h for h in every if "mutants" in h.get("tried", ())]),
-            "covered": len([h for h in every if h["covered"]]), "trailers": found["trailers"],
-            "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
 
 
 def coded(hunk: dict) -> dict:

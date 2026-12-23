@@ -3,7 +3,7 @@
 It is a library: it runs nothing of the head and has no entry point. `tools/untested.py` imports what it shares from
 here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`. Its
 parts come here one pull request at a time; these tell which files and lines of mutants are data, what a file imports,
-what a hunk changes and what the head's tests handed back.
+what a hunk changes, what the head's tests handed back, which trailers stand and what the counts are.
 """
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ OUTCOMES_FILE = "outcomes.json"
 ARTIFACT = re.compile(r"untested-outcomes-[a-z0-9-]{1,40}")
 OUTCOMES_MOST = 2 * 1024 * 1024
 KEY = ("path", "old", "old_n", "new", "new_n")
+# The key of a head commit's trailer and what one holds; the verdict's words for two UNCHECKED.
+TRAILER = "Behaviour-preserving"
+SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
+UNREACHED = "no test reaches it"
+NARROWED = "the tests that name it pass, not all that reach it"
 
 
 def package_of(rel: str) -> str:
@@ -411,3 +416,56 @@ def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict
         else:
             back.update(found)
     return back, unread
+
+
+def changed_lines(hunk: dict) -> set:
+    """The head's lines `hunk` adds; for a hunk that only removes, the line after where it removed."""
+    return set(range(hunk["new"], hunk["new"] + hunk["new_n"])) if hunk["new_n"] else {hunk["new"] + 1}
+
+
+def read_trailers(said: list, every: list) -> tuple:
+    """([(path, start, end)] of the trailers in `said` that can stand, [what is wrong with each that cannot]), against
+    `every` hunk of the change."""
+    spans, problems = [], []
+    paths = {hunk["path"] for hunk in every}
+    for value in said:
+        found = SPAN.match(value)
+        if found is None or int(found.group(2)) > int(found.group(3)):
+            problems.append("a %s trailer is not <path>:<start>-<end>, its lines the head's" % TRAILER)
+            continue
+        path, start, end = found.group(1), int(found.group(2)), int(found.group(3))
+        if path not in paths:
+            problems.append("the %s trailer %s names a file this change leaves as it was" % (TRAILER, value))
+            continue
+        touched = set().union(*(changed_lines(hunk) for hunk in every if hunk["path"] == path))
+        if not any(start <= line <= end for line in touched):      # never every line of a span a trailer names
+            problems.append("the %s trailer %s names lines no hunk changed" % (TRAILER, value))
+            continue
+        spans.append((path, start, end))
+    return spans, problems
+
+
+def covered(hunk: dict, spans: list) -> bool:
+    """Whether one of `spans` holds every line `hunk` changed."""
+    lines = changed_lines(hunk)
+    return any(path == hunk["path"] and start <= min(lines) and max(lines) <= end for path, start, end in spans)
+
+
+def counts(found: dict, seconds: float) -> dict:
+    """The numbers the weekly list in issue 589 is made from."""
+    every = found["hunks"]
+    by = lambda outcome: [h for h in every if h["outcome"] == outcome]
+    # A kill of the file's revert may be a neighbour's: it is never counted as the hunk's own.
+    return {"hunks": len(every), "killed": len([h for h in by("killed") if h.get("by") != "file"]),
+            "killed_by_file": len([h for h in by("killed") if h.get("by") == "file"]), "survived": len(by("SURVIVED")),
+            "survived_removing": len([h for h in by("SURVIVED") if h["removes"]]),
+            "unchecked": len(by("UNCHECKED")), "over_budget": len([h for h in by("UNCHECKED") if h["why"] == "over budget"]),
+            "unreached": len([h for h in by("UNCHECKED") if h["why"] == UNREACHED]),
+            "narrowed": len([h for h in by("UNCHECKED") if h["why"] == NARROWED]),
+            "not_back": len([h for h in every if h.get("not_back")]),
+            "flaky": len(by("FLAKY")), "error": len(by("ERROR")),
+            # Each fallback tried, whatever edit gave the outcome: the month counts how often they run.
+            "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),
+            "fallback_mutants": len([h for h in every if "mutants" in h.get("tried", ())]),
+            "covered": len([h for h in every if h["covered"]]), "trailers": found["trailers"],
+            "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
