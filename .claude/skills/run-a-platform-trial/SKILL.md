@@ -18,12 +18,13 @@ everything a trial leaves in it: its runs, logs and artifacts.
   every trial of an earlier batch has a fixture; if one has none, stop and ask the Maintainer.
 - **Only the canary.** A trial runs in combsmith/software-factory-canary, and each command names
   it there: `gh api` by its path, `repos/combsmith/software-factory-canary/...`, as P-115 did, or
-  `orgs/combsmith/...` for a trial of the org alone; any other `gh` command by
-  `--repo combsmith/software-factory-canary`, or by its argument where it takes the repo as one
-  (`gh repo clone`); GraphQL by `owner:` and `name:`, and a mutation by an id read from the canary
-  there; and git by the canary's URL, run in a checkout of the canary. Name no other repo. Never
-  set `GH_REPO`: `tools/hooks/identity.py` refuses any write in a command that sets it, since it
-  reads only what is configured.
+  `orgs/combsmith/...`, `apps/...` or `installation/...`, by REST alone, for a trial of the org and
+  its Apps alone (decision 0035); any other `gh` command by `--repo combsmith/software-factory-canary`,
+  or by its argument where it takes the repo as one (`gh repo clone`); GraphQL by `owner:` and
+  `name:`, and a mutation by an id read from the canary; and git by the canary's URL, run in a
+  checkout of the canary. Name no other repo, and act only on a pull request the trial opened.
+  Never set `GH_REPO`: `tools/hooks/identity.py` refuses any write in a command that sets it,
+  since it reads only what is configured.
   P-8 needs twelve repos, P-11 the control room and the hub, P-19 a separate public repo,
   P-30, P-63 and P-103 the Factory's own repo, and P-31 every repo an App is installed on: for these, stop and
   raise it with the Maintainer before anything runs. The fixture's schema accepts the canary,
