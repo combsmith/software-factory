@@ -1,4 +1,4 @@
-# 9433. qa-lead's push writes its contract and the tests it names, each new
+# 2437. qa-lead's push writes its contract and the tests it names, each new
 
 Status: accepted. 2026-12-23, the Solution Architect; issue 2433. Extends decision 2079's table of owners and decision 2408.
 
