@@ -440,7 +440,9 @@ MUTANTS = [
     ("a name that is no Role's is held to its rows", "tools/check_authority.py",
      'if type(name) is str and ROLE_NAME.fullmatch(name)}', 'if type(name) is str}', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
     ("an Intent's or a model Lens's name need only be a string", "tools/check_authority.py",
-     'if not (type(name) is str and ROLE_NAME.fullmatch(name))]', 'if not (type(name) is str)]', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+     '        if not (type(name) is str and ROLE_NAME.fullmatch(name)):\n', '        if not (type(name) is str):\n', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    ("an Intent's or a model Lens's Role need have no manifest", "tools/check_authority.py",
+     'elif not (ROOT / "roles" / (name + ".json")).is_file():', 'elif False:', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
     ("hooks nested too deep crash the check", "tools/check_authority.py",
      'KeyError, RecursionError):\n        return ["config/hooks.json', 'KeyError):\n        return ["config/hooks.json', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
 ]

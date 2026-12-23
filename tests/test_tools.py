@@ -1613,6 +1613,12 @@ class Authority(unittest.TestCase):
         self.assertTrue(caught(refused, "intent judge-readiness's role is 'Dev_Lead', which is no Role's name"))
         self.assertTrue(caught(refused, "model Lens is 'Pr-Review', which is no Role's name"))
         self.assertFalse(caught(check_authority.run(config=named, hooks=hooks), "which is no Role's name"))
+        # A well-formed name with no manifest is refused too: its read would fail on every pass (issue 675).
+        unread = copy.deepcopy(named)
+        unread["issues"]["intents"]["judge-readiness"] = {"role": "no-such-role", "app": "combsmith-sf-dev-lead"}
+        self.assertTrue(caught(check_authority.run(config=unread, hooks=hooks),
+                               "intent judge-readiness's role is 'no-such-role', and roles/ holds no no-such-role.json"))
+        self.assertFalse(caught(check_authority.run(config=named, hooks=hooks), "and roles/ holds no"))
         # The review Role loses its hold with its input.
         bare = copy.deepcopy(data)
         bare["lens_inputs"] = [entry for entry in bare["lens_inputs"] if not entry["path"].startswith("roles/pr-review")]

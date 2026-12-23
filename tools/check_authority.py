@@ -601,14 +601,18 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
         elif not (ROOT / "roles" / ("%s.json" % name)).is_file():
             problems.append("the configuration's %s is %r, and roles/ holds no %s.json%s"
                             % (field, name, name, "; name none until it does" if field == "author_role" else ""))
-    # So is each Role an Intent or a model Lens names, which protection_problems reads, lest a typo pass unread.
+    # So is each Role an Intent or a model Lens names, which protection_problems reads, lest a typo pass unread;
+    # and it has a manifest, or its read fails on every pass (issue 675).
     issues = c.get("issues") if isinstance(c.get("issues"), dict) else {}
     intents = issues.get("intents") if isinstance(issues.get("intents"), dict) else {}
     lenses = c.get("required_lenses") if isinstance(c.get("required_lenses"), dict) else {}
     fed = [("intent %s's role" % key, who.get("role")) for key, who in sorted(intents.items()) if isinstance(who, dict)]
     fed += [("model Lens", lens) for lens in (lenses.get("model") if isinstance(lenses.get("model"), list) else [])]
-    problems += ["the configuration's %s is %r, which is no Role's name" % (field, name) for field, name in fed
-                 if not (type(name) is str and ROLE_NAME.fullmatch(name))]
+    for field, name in fed:
+        if not (type(name) is str and ROLE_NAME.fullmatch(name)):
+            problems.append("the configuration's %s is %r, which is no Role's name" % (field, name))
+        elif not (ROOT / "roles" / (name + ".json")).is_file():
+            problems.append("the configuration's %s is %r, and roles/ holds no %s.json" % (field, name, name))
     problems += opening_problems(c)
     problems += branch_read_problems(c)
     problems += eval_set_problems(c)
