@@ -1,4 +1,4 @@
-# 9999. Untested gives its verdict from the head tests' outcomes alone
+# 2392. Untested gives its verdict from the head tests' outcomes alone
 
 Status: accepted. 2026-12-22, the Solution Architect, issues 2278 (part 2b) and 2383. Extends decision 2377.
 
