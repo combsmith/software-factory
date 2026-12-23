@@ -7,9 +7,8 @@ The bundle is a patch as `git diff` writes it: one `diff --git` section to a fil
 and nothing else. A binary change has no hunks a person can read, and makes the bundle unreadable: such a change is a
 person's to push. Every name a section carries is read, the header's, a rename's or a
 copy's two, and the `---` and `+++` sides, since any of them may be what `git apply` writes; a line this reading does not
-know, or a hunk whose lines are not the count its header gives, makes the bundle unreadable, never fewer names. How
-`run` hands the bundle over is "Design: a Run with tools cannot both hide the model credential and hold writes" (issue
-314)'s to choose: `fetch_bundle` is the one function that choice fills, and until then it fetches nothing."""
+know, or a hunk whose lines are not the count its header gives, makes the bundle unreadable, never fewer names.
+Filling `fetch_bundle` is issue 838's box "The hand-over"; until then it fetches nothing."""
 from __future__ import annotations
 
 import hashlib
@@ -17,8 +16,11 @@ import re
 
 from adapters import rules
 from adapters.github import Unanswered
-from harness import apply
+from harness import apply, shared
 
+# A bundle's most bytes: effect/1's patch text at UTF-8's four bytes a character (issue 2448).
+LARGEST = 4 * shared.SCHEMAS["effect"]["properties"]["push_commits"]["items"]["properties"]["patch"]["properties"][
+    "body"]["maxLength"]
 HEADER = b"diff --git "
 # The extended header lines `git apply` reads after a section's header, and those of them that name a path.
 EXTENDED = (b"old mode ", b"new mode ", b"deleted file mode ", b"new file mode ", b"similarity index ",
@@ -48,9 +50,10 @@ class NotHandedOver(Exception):
 
 
 def fetch_bundle(artifact: str, digest: str) -> bytes:
-    """The bundle `run` handed over, by its artifact: issue 314's choice fills this. It raises NotHandedOver for an
-    artifact this Run did not hand over, and Unfetched for a fetch that failed. Until then no Run hands one over."""
-    raise Unfetched("no Run hands over a bundle yet (issue 314)")
+    """The bundle `run` handed over, by its artifact, read to `LARGEST` and one byte at most (decision 1953). Filling it
+    is issue 838's, "harness: the opening Run pushes its one commit and opens the draft", box "The hand-over". It raises
+    NotHandedOver for an artifact this Run did not hand over, and Unfetched for a fetch that failed or none made."""
+    raise Unfetched("no bundle is fetched yet (issue 838)")
 
 
 def _name(said: bytes):
@@ -208,9 +211,9 @@ def held(effects: dict, base: str, transport, repo: str, fetch=fetch_bundle):
     """`(fault, reason)` why a Result's push may not land, or None for one that asks for none or that touches nothing on
     the base's list. `base` is the pull request's base commit from its trusted read, and `transport` the token `apply`
     reads with. The list is read once, before any bundle is fetched: one that cannot be read refuses every push, the
-    Factory's. A fetch that failed is the Factory's; an artifact this Run did not hand over, bytes that are not the digest
-    the push names, or no patch this reads, are the Role's, as the Result names the bundle: so no item can pause the
-    Factory through what its Run hands over."""
+    Factory's. A fetch that failed is the Factory's; an artifact this Run did not hand over, bytes past `LARGEST`, bytes
+    that are not the digest the push names, or no patch this reads, are the Role's, as the Result names the bundle: so no
+    item can pause the Factory through what its Run hands over."""
     pushes = effects.get("push_commits") or ()
     if not pushes:
         return None
@@ -225,6 +228,8 @@ def held(effects: dict, base: str, transport, repo: str, fetch=fetch_bundle):
             return "item", "bundle_not_handed_over"
         except (Unfetched, Unanswered, OSError):
             return "environment", "bundle_unfetched"
+        if isinstance(data, bytes) and len(data) > LARGEST:
+            return "item", "bundle_too_large"
         if not isinstance(data, bytes) or bundle["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
             return "item", "bundle_digest_differs"
         said = names(data)
