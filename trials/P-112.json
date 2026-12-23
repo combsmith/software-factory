@@ -37,7 +37,9 @@
             "cost_usd": null,
             "deployment": "gemini-4-carbon",
             "effort": "high",
+            "input_tokens": null,
             "model": "gemini-4-carbon",
+            "output_tokens": null,
             "seconds": 259.1,
             "undeleted": 0
           }
@@ -75,7 +77,9 @@
             "cost_usd": null,
             "deployment": "gemini-4-carbon",
             "effort": "high",
+            "input_tokens": null,
             "model": "gemini-4-carbon",
+            "output_tokens": null,
             "seconds": 143.6,
             "undeleted": 0
           }
@@ -83,11 +87,6 @@
       }
     }
   ],
-  "removed": [
-    "exchanges[0].response.body.usage.input_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[0].response.body.usage.output_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[1].response.body.usage.input_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[1].response.body.usage.output_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)"
-  ],
+  "removed": [],
   "verdict": "fail"
 }

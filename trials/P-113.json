@@ -46,7 +46,9 @@
               "cost_usd": null,
               "deployment": "gemini-4-carbon",
               "effort": "high",
+              "input_tokens": null,
               "model": "gemini-4-carbon",
+              "output_tokens": null,
               "seconds": 283.3,
               "undeleted": 0
             }
@@ -56,10 +58,8 @@
     }
   ],
   "removed": [
-    "exchanges[0].response.body.usage_line.cached_tokens (the line wrote absent here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[0].response.body.usage_line.reasoning_tokens (the line wrote absent here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[0].response.body.result.usage.input_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)",
-    "exchanges[0].response.body.result.usage.output_tokens (the Result held null here, no credential; the check keeps a count's name only with a whole number)"
+    "exchanges[0].response.body.usage_line.cached_tokens (the line wrote absent here, no credential; the check keeps a count's name only with a whole number or null)",
+    "exchanges[0].response.body.usage_line.reasoning_tokens (the line wrote absent here, no credential; the check keeps a count's name only with a whole number or null)"
   ],
   "verdict": "fail"
 }

@@ -481,25 +481,23 @@ MUTANTS = [
      '              "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
      '              "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}\n',
      "              }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
-    # Issue 1156: the Azure APIs' counts, let through only as a whole number (or null for a cap), their details only
+    # Issue 1156: the Azure APIs' counts, let through only as a whole number or null, their details only
     # as an object.
     ("the Azure APIs' counts are credentials", "tools/check_trials.py", "    if name in KEY_COUNTS:\n", "    if False:\n",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
           "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
     ("an Azure count may hold anything", "tools/check_trials.py",
-     "        return not ((type(value) is int and value >= 0) or (value is None and name in KEY_CAPS))\n",
+     "        return not ((type(value) is int and value >= 0) or value is None)\n",
      "        return False\n",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
           "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
     ("an Azure count may be an object", "tools/check_trials.py", "        return not ((type(value) is int and value >= 0) or",
      "        return not (isinstance(value, dict) or (type(value) is int and value >= 0) or",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
-    ("any Azure count may be null", "tools/check_trials.py", "(value is None and name in KEY_CAPS)", "(value is None)",
+    # Issue 2357: a null count holds nothing, so any count may be null.
+    ("a count may not be null", "tools/check_trials.py", " or value is None)\n", ")\n",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
-    ("an Azure cap may not be null", "tools/check_trials.py", "(value is None and name in KEY_CAPS)", "False",
-     ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
-          "tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept")),
-    ("a cap named where no value is known is kept", "tools/check_trials.py",
+    ("a count named where no value is known is kept", "tools/check_trials.py",
      "def refused_key(key: str, value=UNREAD) -> bool:\n", "def refused_key(key: str, value=None) -> bool:\n",
      ("tests.test_tools.Redaction.test_an_advisory_readers_cap_and_counts_are_kept",)),
     ("the Azure details are credentials", "tools/check_trials.py", "    if name in KEY_DETAILS:\n", "    if False:\n",
