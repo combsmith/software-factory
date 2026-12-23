@@ -260,7 +260,7 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
 
 # The names every module may read unbound: those a module is given before its first line runs, and the builtins but
 # those site adds, which CI's `python3 -S` lacks, so that a desk's run refuses what CI's does.
-MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))
+MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__"))
 SITE_NAMES = frozenset(("exit", "quit", "help", "copyright", "credits", "license"))
 GIVEN = MODULE_NAMES | frozenset(dir(builtins)) - SITE_NAMES
 
@@ -289,6 +289,11 @@ def _pieces(text: str, rel: str) -> list:
     """The first and last line of each statement at the top of the Python `text`, its decorators with it."""
     return [(min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])]), node.end_lineno)
             for node in ast.parse(text, rel).body]
+
+
+def _reads(text: str, rel: str) -> list:
+    """Each name Python `text` reads, once for each read."""
+    return [node.id for node in ast.walk(ast.parse(text, rel)) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)]
 
 
 def _unbound(pieces: list) -> frozenset:
@@ -327,11 +332,14 @@ def misnaming(mutants: list, texts: dict) -> list:
         chunk = "".join(lines[top:bottom])
         at = start - len("".join(lines[:top]))
         try:
-            mutated = _names(chunk[:at] + new + chunk[at + len(old):], rel)
+            changed = chunk[:at] + new + chunk[at + len(old):]
+            mutated = _names(changed, rel)
         except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
             problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))
             continue
-        added = _unbound(names[:low] + [mutated] + names[high + 1:]) - _unbound(names)
+        unbound = _unbound(names[:low] + [mutated] + names[high + 1:])
+        added = unbound - _unbound(names) | {
+            n for n in unbound if _reads(changed, rel).count(n) > _reads(chunk, rel).count(n)}
         if added:
             problems.append("%s: %s: reads %s, which the target binds nowhere" % (rel, name, ", ".join(sorted(added))))
     return problems

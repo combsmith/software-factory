@@ -19157,7 +19157,7 @@ class Mutants(unittest.TestCase):
         # Issue 2404: such a mutant dies by NameError, which counts as a kill, so its Boundary row holds no guard.
         # A form feed in a string ends a line for splitlines, not for ast.
         target = ("import os\nS = '\x0c'\n\n\ndef g():\n    w = 1\n    return w\n\n\ndef h():\n    global G\n    G = 1\n\n\n"
-                  "def f(x):\n    y = x\n    return os.sep + y\n")
+                  "def d():\n    if False:\n        return q\n\n\ndef f(x):\n    y = x\n    return os.sep + y\n")
         planted = [("a name nothing binds", "m.py", "return os.sep + y", "return os.sep + z"),
                    ("a binding dropped", "m.py", "    y = x\n", ""),
                    ("a name another function binds", "m.py", "return os.sep + y", "return os.sep + w"),
@@ -19165,6 +19165,9 @@ class Mutants(unittest.TestCase):
                    ("a read at the top", "m.py", "S = '\x0c'", "S = T"),
                    ("a builtin", "m.py", "return os.sep + y", "return os.sep + str(y)"),
                    ("a name a module is given", "m.py", "return os.sep + y", "return __file__ + y"),
+                   ("a name no module is given from 3.14", "m.py", "return os.sep + y", "return __annotations__ + y"),
+                   ("a name the target reads unbound elsewhere", "m.py", "return os.sep + y", "return os.sep + q"),
+                   ("a read the target already makes", "m.py", "return q\n", "return (q)\n"),
                    ("a name site adds", "m.py", "return os.sep + y", "return os.sep + y + exit"),
                    ("a stray bracket", "m.py", "return os.sep + y", "return os.sep + y]"),
                    ("not Python", "m.json", "a", "b")]
@@ -19173,6 +19176,8 @@ class Mutants(unittest.TestCase):
                           "m.py: a binding dropped: reads y, which the target binds nowhere",
                           "m.py: a name another function binds: reads w, which the target binds nowhere",
                           "m.py: a read at the top: reads T, which the target binds nowhere",
+                          "m.py: a name no module is given from 3.14: reads __annotations__, which the target binds nowhere",
+                          "m.py: a name the target reads unbound elsewhere: reads q, which the target binds nowhere",
                           "m.py: a name site adds: reads exit, which the target binds nowhere",
                           "m.py: a stray bracket: does not compile: unmatched ']'"])
         if os.environ.get("MUTATING"):
