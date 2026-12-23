@@ -1,0 +1,235 @@
+{
+  "schema": "trial/1",
+  "trial": "P-116",
+  "question": "When the trial-author App's installation token makes a commit through the git data API in the canary, combsmith/software-factory-canary, with only `message`, `tree` and `parents` in the body, as `adapters/push.py`'s `make_commit` sends it (`POST /repos/{repo}/git/commits`), what are the commit's `author` and `committer` (`name`, `email`, `date`) and its `verification` (`verified`, `reason`) in the answer and when read back (`GET /repos/{repo}/git/commits/{sha}`), and, once a pull request that same App opened from a branch at that commit is merged by the merge queue with squash, what do the queue's head commit on `gh-readonly-queue/main/pr-N-...` and the squash commit on `main` name as their `author` and `committer` (by `git log --format=%an%x00%ae%x00%cn%x00%ce` and by `GET /repos/{repo}/commits/{sha}`'s `author.login`, `author.id`, `author.type`, `committer.login`)?",
+  "pass": "The commit names the trial-author App's bot as both author and committer, with `name` exactly the pull request's `user.login`, `combsmith-sf-trial-author[bot]`, and `email` exactly `<id>+combsmith-sf-trial-author[bot]@users.noreply.github.com`, `<id>` being that pull request's `user.id`, whose `user.type` is `Bot`: the pass compares against the trial App's own slug and id, and the qa-lead App's are not asked, since the check reads them live, from the opener. The same holds when the commit is read back. Its `verification` is recorded as GitHub gives it. The queue's head commit and the squash commit on `main` are each recorded, with their author and committer and whose login and type GitHub links to each. The trial passes if the App's commit is as stated and the queue's head commit names as its author either that same bot, spelt as above, or the Maintainer, so that `tools/commits_are_the_maintainers.py` can hold both the pull request and the merge group's head by the opener's login and id under the shape ruled on 2026-12-23 (issue 2397). Any other answer is recorded as the difference it is, and the trial fails. In particular, a committer of `GitHub <noreply@github.com>` on the App's own commit fails it, and the shape goes back to the Solution Architect (decision 0041). **Failed** on 2026-12-23 (issue 2397). `trials/P-116.json`: the trial-author App's installation token, narrowed to contents: write, metadata: read and pull_requests: write on the canary alone, made a blob, a tree and the commit `6580c7f1` by `POST /repos/{repo}/git/commits` with `message`, `tree` and `parents` alone, read it back, made the branch `trial-p116` and opened pull request 157 from it; the token was then revoked, 204. The commit's author is `combsmith-sf-trial-author[bot]` with `344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com`, the pull request's `user.login` and `user.id` exactly, its `user.type` `Bot`. Its committer is `GitHub` with `noreply@github.com`, in the answer and when read back, so the trial fails and the shape goes back to the Solution Architect (decision 0041). GitHub signed the commit: `verified` true, reason `valid`. By `GET /repos/{repo}/commits/{sha}`, through the Maintainer's login, its author links to the bot (`combsmith-sf-trial-author[bot]`, 344141469, `Bot`) and its committer to `web-flow` (19864447, `User`). `trials/P-116.queue.json`: the Maintainer approved pull request 157 as a code owner and enqueued it. The queue's head commit `dcaf7295`, on `gh-readonly-queue/main/pr-157-cdf84eb7...`, is the squash commit on `main`, the same sha, with one parent, the base's head. Its author is the same bot, spelt as above; its committer is `GitHub` with `noreply@github.com`, linked to `web-flow`; it is signed, reason `valid`; its message is the commit's with `(#157)` and a `Co-authored-by:` trailer naming the same bot. So the queue's half holds as the pass asks, and the App's own commit does not: GitHub, not the App, is the committer of what an installation token writes by the git data API, and it signs it. Limits: one App, one commit of one file on a branch no rule covers, a queue of one entry; the mint's answer and the grant are not kept. The simulator's fake models no commit's author or committer, so no rule in `sim/grounding.py` names this trial. After the run: the token was revoked, 204, and the branch `trial-p116` deleted; pull request 157 and its squash commit stay on the canary's `main` as the trial's record.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-23T21:39:01Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/pulls/157 (gh api; once opened, before review; of the answer, the number, state, user (login, id, type), head, base and merge fields)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Wed, 23 Dec 2026 21:40:46 GMT",
+          "last-modified": "Wed, 23 Dec 2026 21:39:16 GMT",
+          "x-github-request-id": "F1CD:AE03F:28778C2:7541265:6B2C3FDE"
+        },
+        "body": {
+          "number": 157,
+          "state": "open",
+          "user": {
+            "login": "combsmith-sf-trial-author[bot]",
+            "id": 344141469,
+            "type": "Bot"
+          },
+          "head": {
+            "ref": "trial-p116",
+            "sha": "6580c7f18643bbe2276adc703264618fa3d89bee"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "merged": false,
+          "merged_at": null,
+          "merge_commit_sha": "d13c71e66cc0c0f0815a71b3a1e57d130ad09110"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/6580c7f18643bbe2276adc703264618fa3d89bee (gh api; the App's own commit, the pull request's head; of the answer, the commit's sha, its commit (author, committer, message, verification but the signature's armour), author and committer (login, id, type) and parents' shas)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Wed, 23 Dec 2026 21:40:47 GMT",
+          "last-modified": "Wed, 23 Dec 2026 21:39:05 GMT",
+          "x-github-request-id": "F1CF:1C9D10:23AC11C:6767D12:6B2C3FDF"
+        },
+        "body": {
+          "sha": "6580c7f18643bbe2276adc703264618fa3d89bee",
+          "commit": {
+            "author": {
+              "name": "combsmith-sf-trial-author[bot]",
+              "email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+              "date": "2026-12-23T21:39:05Z"
+            },
+            "committer": {
+              "name": "GitHub",
+              "email": "noreply@github.com",
+              "date": "2026-12-23T21:39:05Z"
+            },
+            "message": "trial P-116: a commit made by an App installation token, no author given",
+            "verification": {
+              "verified": true,
+              "reason": "valid",
+              "payload": "tree 747cdb4d06301cd4a934c99a90133b249d5447b4\nparent cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a\nauthor combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com> 1798061945 +0000\ncommitter GitHub <noreply@github.com> 1798061945 +0000\n\ntrial P-116: a commit made by an App installation token, no author given",
+              "verified_at": "2026-12-23T21:39:05Z"
+            }
+          },
+          "author": {
+            "login": "combsmith-sf-trial-author[bot]",
+            "id": 344141469,
+            "type": "Bot"
+          },
+          "committer": {
+            "login": "web-flow",
+            "id": 19864447,
+            "type": "User"
+          },
+          "parents": [
+            {
+              "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/dcaf729531a72c39b5053e5635d40c36d7997418 (gh api; the queue's head commit on gh-readonly-queue/main/pr-157-cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a, approved and enqueued by the Maintainer; of the answer, the commit's sha, its commit (author, committer, message, verification but the signature's armour), author and committer (login, id, type) and parents' shas)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Wed, 23 Dec 2026 21:41:30 GMT",
+          "last-modified": "Wed, 23 Dec 2026 21:41:02 GMT",
+          "x-github-request-id": "F1FB:3B8C91:8BFBAB:194279B:6B2C400A"
+        },
+        "body": {
+          "sha": "dcaf729531a72c39b5053e5635d40c36d7997418",
+          "commit": {
+            "author": {
+              "name": "combsmith-sf-trial-author[bot]",
+              "email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+              "date": "2026-12-23T21:41:02Z"
+            },
+            "committer": {
+              "name": "GitHub",
+              "email": "noreply@github.com",
+              "date": "2026-12-23T21:41:02Z"
+            },
+            "message": "trial P-116: a commit made by an App installation token, no author given (#157)\n\nCo-authored-by: combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com>",
+            "verification": {
+              "verified": true,
+              "reason": "valid",
+              "payload": "tree 747cdb4d06301cd4a934c99a90133b249d5447b4\nparent cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a\nauthor combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com> 1798062062 +0000\ncommitter GitHub <noreply@github.com> 1798062062 +0000\n\ntrial P-116: a commit made by an App installation token, no author given (#157)\n\nCo-authored-by: combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com>",
+              "verified_at": "2026-12-23T21:41:20Z"
+            }
+          },
+          "author": {
+            "login": "combsmith-sf-trial-author[bot]",
+            "id": 344141469,
+            "type": "Bot"
+          },
+          "committer": {
+            "login": "web-flow",
+            "id": 19864447,
+            "type": "User"
+          },
+          "parents": [
+            {
+              "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/commits/dcaf729531a72c39b5053e5635d40c36d7997418 (gh api; the squash commit on main, the same sha as the queue head, once the queue merged pull request 157; of the answer, the commit's sha, its commit (author, committer, message, verification but the signature's armour), author and committer (login, id, type) and parents' shas)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Wed, 23 Dec 2026 21:46:14 GMT",
+          "last-modified": "Wed, 23 Dec 2026 21:41:02 GMT",
+          "x-github-request-id": "F290:2D6DEF:1066F24:2FC2322:6B2C4126"
+        },
+        "body": {
+          "sha": "dcaf729531a72c39b5053e5635d40c36d7997418",
+          "commit": {
+            "author": {
+              "name": "combsmith-sf-trial-author[bot]",
+              "email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+              "date": "2026-12-23T21:41:02Z"
+            },
+            "committer": {
+              "name": "GitHub",
+              "email": "noreply@github.com",
+              "date": "2026-12-23T21:41:02Z"
+            },
+            "message": "trial P-116: a commit made by an App installation token, no author given (#157)\n\nCo-authored-by: combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com>",
+            "verification": {
+              "verified": true,
+              "reason": "valid",
+              "payload": "tree 747cdb4d06301cd4a934c99a90133b249d5447b4\nparent cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a\nauthor combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com> 1798062062 +0000\ncommitter GitHub <noreply@github.com> 1798062062 +0000\n\ntrial P-116: a commit made by an App installation token, no author given (#157)\n\nCo-authored-by: combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com>",
+              "verified_at": "2026-12-23T21:41:20Z"
+            }
+          },
+          "author": {
+            "login": "combsmith-sf-trial-author[bot]",
+            "id": 344141469,
+            "type": "Bot"
+          },
+          "committer": {
+            "login": "web-flow",
+            "id": 19864447,
+            "type": "User"
+          },
+          "parents": [
+            {
+              "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[*].request.headers, gh's own, not kept, but its credential, removed as listed",
+    "exchanges[*].response.headers, all but date, content-type, location, last-modified, x-accepted-github-permissions and x-github-request-id",
+    "exchanges[*].response.body.commit.verification.signature, the PGP armour of GitHub's signature",
+    "the approval, the node id read, the enqueue and the queue's ref read before the commits reads, and the branch's deletion after them: requests not recorded"
+  ],
+  "verdict": "fail"
+}
