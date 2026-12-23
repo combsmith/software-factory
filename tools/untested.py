@@ -177,7 +177,7 @@ def hunks(diff: str, rel: str) -> list:
     """Each hunk of `diff`, `git diff -U0` of the one file `rel`, as a dict: its path, the start and count of its lines
     on each side, the base's first, and whether it only removes."""
     found = []
-    for line in diff.splitlines():
+    for line in diff.split("\n"):
         head = HUNK.match(line)
         if head:
             old, old_n, new, new_n = (int(head.group(i)) if head.group(i) is not None else 1 for i in range(1, 5))

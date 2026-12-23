@@ -119,6 +119,12 @@ class Reverts(unittest.TestCase):
         self.assertEqual(made[5].split("\n")[4], "    return 3")
         self.assertEqual(untested.data_lines('MUTANTS = [\n    "a b",\n\n    2,\n]\n'), {2, 3, 4})
 
+    def test_a_break_other_than_a_newline_in_a_changed_line_starts_no_hunk(self):  # issue 2390
+        for mark in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            diff = "@@ -2,0 +2,1 @@\n+LABEL = 'a%s@@ -3,0 +9,2 @@'\n" % mark
+            self.assertEqual(untested.hunks(diff, "pkg/a.py"), [{"path": "pkg/a.py", "old": 2, "old_n": 0, "new": 2,
+                                                                 "new_n": 1, "removes": False}], repr(mark))
+
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
         same = untested.shape(CALC)
         for text in (CALC.replace("The bigger of the two.", "Which is bigger."), CALC.replace("-> int:", "-> float:"),

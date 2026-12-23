@@ -35,6 +35,9 @@ LINKS = ("tests.test_untested.Job.test_the_tests_mode_writes_through_no_link_and
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py",)
 MUTANTS = [
+    ("a break other than a newline in the diff starts a hunk", "tools/untested.py",
+     '    for line in diff.split("\\n"):\n', "    for line in diff.splitlines():\n",
+     ("tests.test_untested.Reverts.test_a_break_other_than_a_newline_in_a_changed_line_starts_no_hunk",)),
     ("a path of other than plain ASCII is run", "tools/untested.py",
      'SAFE = re.compile(r"[\\w./-]{1,297}\\.py", re.ASCII)', 'SAFE = re.compile(r"[\\w./-]{1,297}\\.py")',
      ("tests.test_untested.Outcomes.test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe",)),
