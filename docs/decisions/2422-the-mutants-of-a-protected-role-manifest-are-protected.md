@@ -14,7 +14,7 @@ Limits:
 
 ## Why
 
-Once qa-lead is named, its own push could weaken the mutants that test its manifest. A later change to what the Role may do would then go untested. Records 1655 and 1663 both said to revisit when the authoring Role pushes, and qa-lead is the first. Counting a model Lens's input as well was rejected: it would pull in the review Role's mutants, which record 1663 leaves reported and the Solution Architect kept so.
+Once qa-lead is named, its own push could weaken the mutants that test its manifest. A later change to what the Role may do would then go untested. Records 1655 and 1663 both said to revisit when the authoring Role pushes; qa-lead, an author Role, is the first to push. Counting a model Lens's input as well was rejected: it would pull in the review Role's mutants, which record 1663 leaves reported and the Solution Architect kept so.
 
 ## Boundaries
 

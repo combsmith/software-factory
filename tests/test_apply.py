@@ -1705,7 +1705,8 @@ class Push(unittest.TestCase):
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
                      "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_tasks.py",
-                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
+                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/roles_qa_lead_jsonx.py", "tools/mutants_of/kernel_gates.py",
+                     "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
