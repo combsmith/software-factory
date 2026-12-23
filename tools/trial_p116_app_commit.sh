@@ -14,14 +14,14 @@
 # The pass condition, written before the run:
 #   pass: both answers name the trial-author App's bot as author and committer: name exactly the pull request's
 #   user.login, combsmith-sf-trial-author[bot], email exactly <id>+combsmith-sf-trial-author[bot]@users.noreply.github.com,
-#   <id> its user.id, of user.type Bot. A committer of GitHub <noreply@github.com> fails it, and issue 2397's shape
+#   <id> the pull request's user.id, of type Bot. A committer of GitHub <noreply@github.com> fails it, and issue 2397's shape
 #   goes back to the Solution Architect; fail otherwise. The queue's half is the Maintainer's, through the queue.
 #
 # Once: sign a JWT; mint a token for the installation P-39 found (trials/P-39.grants.json), on REPO alone, narrowed to
 # PERMISSIONS; make a blob, a tree and the commit on main's head; read it back; make BRANCH at it; open a pull request;
 # revoke the token. A token or a JWT is held in a shell variable only, reaches curl on its standard input, and is never
 # printed, logged or written to a file. Each response is redacted by tools/redact_trial.py in a scratch directory,
-# deleted after; OUT receives only clean-N, requests.json, ran_at, token.json (the grant), and finish.log, the
+# deleted after; OUT receives only clean-N, redacted-N, requests.json, ran_at, token.json (the grant), and finish.log, the
 # script's own words on a token that may be live (issue 1338). A call answered with another status than asked stops
 # the run, kept with its status, as does a refused mint or a revocation not 204; a token that may be live is told.
 set -eu
