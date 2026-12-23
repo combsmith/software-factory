@@ -1,8 +1,8 @@
 """The half of `tools/untested.py` that reads a change and gives its verdict, without running the head (issue 2278).
 
 It is a library: it runs nothing of the head and has no entry point. `tools/untested.py` imports what it shares from
-here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`. Its
-parts come here one pull request at a time; these tell which files of mutants are data, and what a file imports.
+here, never the reverse, and this imports none of the tools but `walk` and `check_decisions`. Its parts come here
+one pull request at a time; these tell which files of mutants are data, and what a file imports.
 """
 from __future__ import annotations
 
