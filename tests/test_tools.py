@@ -13252,7 +13252,7 @@ plan = json.loads((here / "plan.json").read_text())
 with open(str(here / "calls"), "a") as log:
     log.write(json.dumps({"method": method, "url": url, "body": body, "auth": said.partition("Bearer ")[2].strip()}) + "\n")
 if url.endswith("/access_tokens"):
-    granted = plan.get("@grant", {"contents": "write", "pull_requests": "write"})
+    granted = plan.get("@grant", {"contents": "write", "metadata": "read", "pull_requests": "write"})
     sys.stdout.write('{"token": "ghs_%s000001", "expires_at": "2026-10-29T23:00:00Z", "permissions": %s, '
                      '"repository_selection": "selected", "repositories": [{"full_name": "%s"}]}\n201'
                      % ("Q" * 30, json.dumps(granted), plan["@repo"]))
@@ -13322,7 +13322,7 @@ else:
                           ("POST", "repos/%s/git/refs" % self.CANARY), ("POST", "repos/%s/pulls" % self.CANARY),
                           ("DELETE", "installation/token")])
         self.assertEqual(json.loads(calls[0]["body"]), {"repositories": [self.CANARY.split("/")[1]],
-                                                        "permissions": {"contents": "write", "pull_requests": "write"}})
+                                                        "permissions": {"contents": "write", "metadata": "read", "pull_requests": "write"}})
         made = json.loads(calls[5]["body"])
         self.assertEqual(made, {"message": "trial P-116: a commit made by an App installation token, no author given",
                                 "tree": self.NEW_TREE, "parents": [self.BASE]})
@@ -13333,17 +13333,18 @@ else:
         asked = json.loads((self.out / "requests.json").read_text())
         self.assertEqual([a.get("status") for a in asked], [200, 200, 201, 201, 201, 200, 201, 201, 204])
         self.assertEqual(asked[4]["body"], made)
-        self.assertEqual({a.get("narrowed_to", a.get("revoked")) for a in asked}, {"contents: write, pull_requests: write"})
+        self.assertEqual({a.get("narrowed_to", a.get("revoked")) for a in asked}, {"contents: write, metadata: read, pull_requests: write"})
         self.assertEqual(json.loads((self.out / "clean-5").read_text().partition("\n\n")[2])["committer"], self.BOT)
         self.assertIn("%s#7" % self.CANARY, ran.stdout)
         self.assertTrue((self.out / "token.json").exists())
 
     def test_a_grant_of_other_access_makes_no_call_and_the_token_is_revoked(self):
-        ran, calls = self.run_script(self.plan(**{"@grant": {"contents": "write", "pull_requests": "write",
+        ran, calls = self.run_script(self.plan(**{"@grant": {"contents": "write", "metadata": "read", "pull_requests": "write",
                                                              "administration": "write"}}))
         self.assertEqual(ran.returncode, 1, ran.stderr)
         self.assertIn("other access than was asked", ran.stderr)
         self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"])
+        self.assertEqual(calls[-1]["auth"], "ghs_%s000001" % ("Q" * 30))
         self.assertTrue((self.out / "token.json").exists())
 
     def test_a_last_revocation_that_fails_is_tried_again_and_noted(self):

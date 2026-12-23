@@ -24,7 +24,7 @@
 #   The queue's half, who the merge queue's head and squash commits name, is the Maintainer's to run after, through the queue.
 #
 # Once: sign a JWT with the key; mint a token for the trial-author App's installation that P-39 found
-# (trials/P-39.grants.json), on REPO alone, narrowed to contents: write and pull_requests: write; read main's head and
+# (trials/P-39.grants.json), on REPO alone, narrowed to contents: write, metadata: read and pull_requests: write; read main's head and
 # its tree; make a blob, a tree, and the commit; read the commit back; make BRANCH at it; open a pull request from
 # BRANCH to main; and revoke the token, recording the revocation's status. A token or a JWT is held in a shell variable
 # only, reaches curl on its standard input, and is never printed, logged or written to a file. Each response is
@@ -32,6 +32,7 @@
 # only the redacted response (clean-N), what was asked (requests.json) and when the run started (ran_at). A call GitHub
 # answers with any status but the one it was asked for stops the run, kept with its status. A session then builds the
 # fixture from OUT alone.
+# FILE is not checked against main's tree, by ruling: a path that exists there, a file or a folder, is replaced.
 # OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
 #
 # A mint that curl fails or GitHub refuses, or a revocation that does not return 204, stops the script with a
@@ -313,8 +314,9 @@ print(json.dumps(made, sort_keys=True))' "$@"
 }
 
 # What the token is narrowed to: the git data writes and the pull request, nothing else of the installation's grant.
-GRANTED="contents: write, pull_requests: write"
-PERMISSIONS='{"contents":"write","pull_requests":"write"}'
+GRANTED="contents: write, metadata: read, pull_requests: write"
+# metadata: read is asked too, since GitHub adds it to every installation token (adapters/identity.py).
+PERMISSIONS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 
 # A token for the trial-author App's installation, narrowed to PERMISSIONS, each call made with it, then revoked.
 with_token() {
