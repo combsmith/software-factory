@@ -1660,7 +1660,15 @@ class Push(unittest.TestCase):
             # The runner's marker for a module loaded by name counts as pushable on purpose: it errs toward protecting.
             return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
         three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
-        mutants_of = tuple(sorted(set(three) | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
+        # And the mutants of a Role's manifest on the protected list itself, so a Role's push cannot weaken the test of
+        # what it may do; a model Lens's input does not count, so the review Role's stay reported (record 2422).
+        alone = protected.push_of(protected.load(), [])
+        manifests = {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
+                     if any(re.fullmatch(r"roles/[a-z][a-z-]*[a-z]\.json", target) and apply.push_refusal([target], [None], alone)
+                            for target in area.TARGETS)}
+        self.assertIn("tools/mutants_of/roles_qa_lead_json", manifests)
+        self.assertNotIn("tools/mutants_of/roles_pr_review_json", manifests)
+        mutants_of = tuple(sorted(set(three) | manifests | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
                                                 if any(target.endswith(".py") and apply.push_refusal([target], [None], pushed)
                                                        and reaches_pushed(target) for target in area.TARGETS)}))
         # The runner and verify import pushable code and load more by name; the worlds, apply and run reach it too.
@@ -1697,7 +1705,8 @@ class Push(unittest.TestCase):
                      "tools/x/verify.py", "Makefile.md", "docs/Makefile", "adapters/__init__.py",
                      "tools/verify.notes/x.py", "tools/pr_titles.py", "tools/x/pr_title.py",
                      "tools/mutants_of/guards_workflows.py", "tools/mutants_of/harness_tasks.py",
-                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/kernel_gates.py", "tools/mutants_of/x/kernel_gate.py"):
+                     "tools/mutants_of/roles_pr_review_json.py", "tools/mutants_of/roles_qa_lead_jsonx.py", "tools/mutants_of/kernel_gates.py",
+                     "tools/mutants_of/x/kernel_gate.py"):
             self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         # And no other file under tools/ is protected: the list holds these, the hooks aside, in any case (Astra's read).
         listed = {entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]}
