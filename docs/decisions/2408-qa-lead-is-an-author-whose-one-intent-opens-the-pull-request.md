@@ -1,4 +1,4 @@
-# 0000. qa-lead is an author whose one Intent opens the pull request
+# 2408. qa-lead is an author whose one Intent opens the pull request
 
 Status: accepted. 2026-12-13 and 2026-12-23, the Solution Architect; issue 1902 and issue 1904.
 
