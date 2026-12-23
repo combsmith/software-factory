@@ -324,4 +324,10 @@ MUTANTS = [
      '    {"path": "roles/qa-lead.*", "is"', '    {"path": "roles/qa-lead.md", "is"', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
     ("qa-lead's own files are pushed by a Role", "config/hooks.json",
      '    {"path": "roles/qa-lead/", "is"', '    {"path": "roles/qa-lead-x/", "is"', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    # Issue 2423: the schema every Role manifest is held to, read only by the authority and examples checks.
+    ("the schema every Role manifest is held to is pushed by a Role", "config/hooks.json",
+     '    {"path": "schemas/role.schema.json", "is"', '    {"path": "schemas/role.schema.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("a longer name than the schema every Role manifest is held to is protected", "config/hooks.json",
+     '    {"path": "schemas/role.schema.json", "is"', '    {"path": "schemas/role.schema.json*", "is"',
+     ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
 ]

@@ -1668,6 +1668,11 @@ class Push(unittest.TestCase):
                             for target in area.TARGETS)}
         self.assertIn("tools/mutants_of/roles_qa_lead_json", manifests)
         self.assertNotIn("tools/mutants_of/roles_pr_review_json", manifests)
+        # And the schema every manifest is held to, read only by the authority and examples checks (issue 2423). The
+        # effects it references, and a longer or shorter name, stay pushable.
+        self.assertEqual(apply.push_refusal(["schemas/role.schema.json"], [None], alone), "push_protected")
+        for path in ("schemas/effect.schema.json", "schemas/role.schema.json.md", "schemas/role.schema.md"):
+            self.assertIsNone(apply.push_refusal([path], [None], own_list()), path)
         mutants_of = tuple(sorted(set(three) | manifests | {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
                                                 if any(target.endswith(".py") and apply.push_refusal([target], [None], pushed)
                                                        and reaches_pushed(target) for target in area.TARGETS)}))
