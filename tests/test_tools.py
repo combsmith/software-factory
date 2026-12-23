@@ -31,7 +31,7 @@ import urllib.parse
 import zlib
 from unittest import mock
 
-from controller import pass_, reconcile
+from controller import configuration, pass_, reconcile
 from harness import engine, shared, task
 from kernel import decide as decide_module, derive, issue, terms
 from kernel.decide import decide
@@ -1977,16 +1977,16 @@ class Authority(unittest.TestCase):
 
     def test_the_repos_roles_hold_to_the_team_checks(self):  # issue 194, ruling 8
         self.assertEqual(self.team(), [])
-        self.assertEqual(sorted(check_authority.manifests()), ["pr-review"])
+        self.assertEqual(sorted(check_authority.manifests()), ["pr-review", "qa-lead"])
         # The check the verify step runs reads the team too.
         self.assertTrue(caught(check_authority.run(self.table, roles={"pr-review": self.review(name="another-role")}),
                                "roles/pr-review.json names the Role 'another-role'"))
 
     def test_a_manifest_is_named_as_its_file_and_held_to_role_1(self):  # decision 0039
-        problems = self.team({"pr-review": self.review(name="dev-lead"), "qa-lead": self.review(name="qa-lead",
-                                                                                                kind="shadow")})
+        problems = self.team({"pr-review": self.review(name="dev-lead"), "sre-lead": self.review(name="sre-lead",
+                                                                                                  kind="shadow")})
         self.assertTrue(caught(problems, "roles/pr-review.json names the Role 'dev-lead'"))
-        self.assertTrue(caught(problems, "roles/qa-lead.json is held to no schema; add it to LIVE"))
+        self.assertTrue(caught(problems, "roles/sre-lead.json is held to no schema; add it to LIVE"))
         # Held to role/1 itself: LIVE names its schema, and the manifest says it (Muse's read).
         from tools.check_examples import LIVE
         apps = json.loads((ROOT / "config" / "apps.json").read_text())
@@ -2019,6 +2019,15 @@ class Authority(unittest.TestCase):
         manifest = json.loads((ROOT / "roles" / "pr-review.json").read_text())
         review = next(i for i in manifest["intents"] if i["name"] == "review-change")
         self.assertEqual(review["permitted_effects"], ["submit_review", "create_check_run"])
+
+    def test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing(self):  # issue 1904
+        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
+        self.assertEqual((manifest["kind"], manifest["lens"]), ("author", {"scope": {"paths": [], "exclude": [],
+                                                                                 "always": False}, "raises": []}))
+        self.assertEqual(sorted(set(manifest) & {"owns", "shadows"}), [])
+        self.assertEqual([(i["name"], i["tier"], i["permitted_effects"]) for i in manifest["intents"]],
+                         [("open-pull-request", "deep", ["push_commits", "open_pull_request"])])
+        self.assertEqual(configuration.pushers(ROOT), ["qa-lead"])
 
     def test_each_permitted_effect_is_within_the_ceiling_of_its_roles_own_app(self):  # section 5.4, decision 0005
         wide = self.review(intents=[dict(self.review()["intents"][0], permitted_effects=["submit_review",

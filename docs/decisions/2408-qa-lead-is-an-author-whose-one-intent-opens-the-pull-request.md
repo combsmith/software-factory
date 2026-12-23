@@ -1,0 +1,25 @@
+# 2408. qa-lead is an author whose one Intent opens the pull request
+
+Status: accepted. 2026-12-13 and 2026-12-23, the Solution Architect; issue 1902 and issue 1904.
+
+## Decision
+
+`roles/qa-lead.json` is an `author` that writes through `combsmith-sf-qa-lead`. Its one Intent, `open-pull-request`, permits `push_commits` and `open_pull_request`. It spends from `gate`, is held to `evals/qa-lead`, and runs at tier `deep`.
+
+An author that reviews nothing has an empty scope and raises nothing. The manifest lists no `shadows` until a shadow Intent exists, though `config/authority.json` names qa-lead the shadow of `functional`.
+
+Its instructions (issue 1905) stand in for the vendored test-architecture workflows of design section 4.8, since no Run holds a tool that runs code (decision 0239). Its development set has no case yet (issue 1903). Its two paths join `protected` in `config/hooks.json` before the Role is named (issue 1908).
+
+Limits: no Intent names the Role yet. `open-pull-request` stays null in `config/defaults.json` until the Maintainer names it by hand, last (issue 1902); a check refuses that naming until its writer exists (decision 0215). Until issue 1908 lands, only prose holds the order of protecting before naming, with three locks: that null, `fetch_bundle` raising, and apply's App fixed to pr-review. The manifest does make qa-lead a pusher, so its Runs defer while GitHub's limit holds (decision 1269).
+
+## Why
+
+The opening Run admits `open-pull-request`, but no Task can be built for an Intent no manifest holds. Tier `deep` was chosen because the Run reads source and tests before it returns a contract and failing tests as one patch. A standard Run spends most of its turns reading (decision 0138), and an empty eval set gives no usage to argue a tighter bound. A scope following design section 5.3 was rejected: it would declare a Lens the Role does not hold.
+
+## Boundaries
+
+| Boundary | Check |
+|---|---|
+| qa-lead is an author that raises nothing, and its one Intent pushes and opens a pull request at tier `deep` | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead's opening Intent pushes no commit" |
+| qa-lead's Lens has an empty scope that is never always on | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead's Lens is always on" |
+| qa-lead's manifest lists no `shadows` while it has no shadow Intent | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead shadows functional with no shadow Intent" |
