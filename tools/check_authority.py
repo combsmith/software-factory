@@ -452,7 +452,7 @@ def team(roles: dict, authority: dict, apps: dict, live, root: pathlib.Path = RO
     held to `role/1`."""
     problems = []
     cats = authority["categories"]
-    # The Controller's App, the reader's and the release App are no Role's, and a Role writes through none of them.
+    # The Controller's, reader's, release and queue Apps are no Role's, and a Role writes through none of them.
     no_role = {entry.get("name") for key, entry in apps["apps"].items() if key in ("controller", "reader", "release", "queue")}
     unread = sorted(stem for stem, m in roles.items() if not isinstance(m, dict))
     for stem in unread:
