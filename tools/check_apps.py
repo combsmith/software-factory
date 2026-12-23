@@ -359,7 +359,10 @@ def _grant(app: str, name: str, grant, needs: dict) -> list:
     problems = []
     grant = grant if isinstance(grant, dict) else {}
     level, served = grant.get("level"), grant.get("needs")
-    served = [n for n in served if isinstance(n, str)] if isinstance(served, list) else []
+    served = served if isinstance(served, list) else []
+    for need in [n for n in served if not isinstance(n, str)]:
+        problems.append("%s: %s lists the need %r, which is not a code; write each need as a string" % (app, name, need))
+    served = [n for n in served if isinstance(n, str)]
     writes = [n for n in served if n.startswith(WRITES)]
     if not served:
         problems.append("%s: %s names no Effect, write or read that needs it; state the need or remove the "
@@ -469,7 +472,9 @@ def run(root: pathlib.Path = ROOT) -> list:
                 problems.append("%s: pushes commits and holds %s at write; an App that pushes a change may not report "
                                 "on it, so make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
-            for need in grant.get("needs", []) if isinstance(grant, dict) else []:
+            # Needs that are not a list hold no write, as _grant reads them (issue 2400).
+            served = grant.get("needs") if isinstance(grant, dict) else None
+            for need in served if isinstance(served, list) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
                     holders.setdefault(need, set()).add(app)
     for need, held in sorted(holders.items()):

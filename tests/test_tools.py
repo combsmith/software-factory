@@ -2836,9 +2836,14 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
             for level in ("read", "write"):
                 with self.subTest(name=name, level=level):
                     self.setUp()
-                    self.apps["qa-lead"]["permissions"][name] = {"level": level, "needs": ["read:grant.x"]}
+                    need = "read:grant.%s" % name
+                    self.assertEqual(self.needs[need], {"permission": name, "level": "read"})
+                    self.apps["qa-lead"]["permissions"][name] = {"level": level, "needs": [need]}
                     said = "qa-lead: pushes commits and holds %s at write" % name
-                    self.assertEqual(caught(self.check(), said), level == "write")
+                    if level == "read":
+                        self.assertEqual(self.check(), [])
+                    else:
+                        self.assertTrue(caught(self.check(), said))
         # A push named under any permission makes a pusher; pr-review then holds checks at write.
         self.setUp()
         self.apps["pr-review"]["permissions"]["pull_requests"]["needs"].append(check_apps.PUSH)
@@ -2853,6 +2858,20 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 self.setUp()
                 self.apps[app]["permissions"][name] = None
                 self.assertFalse(caught(self.check(), "pushes commits"))
+
+    def test_a_grant_whose_needs_are_not_a_list_is_refused_and_holds_no_write(self):  # issue 2400
+        for broken in (None, 1, {"effect:open_pull_request": 1}, "effect:open_pull_request", [1], [None]):
+            with self.subTest(needs=broken):
+                self.setUp()
+                self.apps["qa-lead"]["permissions"]["pull_requests"]["needs"] = broken
+                problems = self.check()
+                self.assertTrue(caught(problems, "qa-lead: pull_requests names no Effect, write or read that needs it"))
+                self.assertTrue(caught(problems, "effect:open_pull_request maps to a permission and no App holds it"))
+                self.assertEqual(caught(problems, "qa-lead: pull_requests lists the need"), isinstance(broken, list))
+        # A need that is not a string is reported beside the codes, which still count.
+        self.setUp()
+        self.apps["qa-lead"]["permissions"]["pull_requests"]["needs"].append(5)
+        self.assertEqual(self.check(), ["qa-lead: pull_requests lists the need 5, which is not a code; write each need as a string"])
 
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
