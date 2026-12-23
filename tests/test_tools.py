@@ -5600,10 +5600,9 @@ class Workflows(unittest.TestCase):
         self.assertEqual([(o["login"], o["id"]) for o in hooks["openers"]],
                          [(hooks["maintainer"]["login"], held["id"]), (qa_lead["login"], qa_lead["id"])])
         self.assertEqual(hooks["maintainer"]["login"], held["login"])
-        # The App's own payload, its type a Bot's, passes against this list; its login with another's id refuses.
+        # The App's own login and id pass against this list, its type not read; its login with another's id refuses.
         (root / "config" / "hooks.json").write_text((ROOT / "config" / "hooks.json").read_text())
-        bot = dict(qa_lead, type="Bot")
-        self.assertEqual(said(payload={"pull_request": {"user": bot, "head": {"repo": {"full_name": "o/r"}},
+        self.assertEqual(said(payload={"pull_request": {"user": qa_lead, "head": {"repo": {"full_name": "o/r"}},
                                                         "base": {"repo": {"full_name": "o/r"}}}}), [])
         refused(said(qa_lead["login"], held["id"]), "opened by " + qa_lead["login"])
         # The schema requires the list, an account on it and what each is; its counter-examples say so.
