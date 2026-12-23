@@ -3,8 +3,8 @@
 It is a library: it runs git, nothing of the head, and has no entry point. `tools/untested.py` imports what it shares
 from here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`.
 Its parts come here one pull request at a time; these run git, tell which files and lines of mutants are data, what a
-file imports, what a hunk changes, what the head's tests handed back, which trailers stand, what the counts are and
-what the log says.
+file imports, which hunks a change holds and what each changes, what the head's tests handed back, which trailers
+stand, what the counts are and what the log says.
 """
 from __future__ import annotations
 
@@ -590,3 +590,64 @@ def finish(root: pathlib.Path, head: str, change: dict) -> dict:
         hunk.pop("text", None)
     return {"hunks": change["every"], "problems": problems, "skipped": change["skipped"],
             "trailers": len(spans) + len(problems)}
+
+
+def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict:
+    """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
+    to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}; a file
+    `data_file_of` calls data is skipped."""
+    since = git(root, "merge-base", base, head).strip()
+    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "data_file": 0,
+                                    "unparsed_head": 0, "undecodable": 0}
+    texts = {}
+    for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
+        if not rel or rel.startswith(LEFT_OUT):
+            continue
+        if not SAFE.fullmatch(rel):
+            skipped["unsafe_path"] += 1
+            continue
+        held = blob(root, head, rel)
+        if held is None:
+            skipped["deleted"] += 1
+            continue
+        try:
+            head_text = held.decode()    # its line endings as git holds them, as `attempt` reads them
+            base_text = (blob(root, since, rel) or b"").decode()     # empty for a file the change adds
+        except UnicodeDecodeError:
+            skipped["undecodable"] += 1
+            continue
+        diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
+        if data_file_of is not None and data_file_of(rel, head_text):
+            listed = hunks(diff, rel)
+            read += listed
+            skipped["data_file"] += len(listed)
+            continue
+        names = holds_data(rel)
+        data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
+        texts[rel] = (head_text, base_text)
+        try:
+            head_shape = shape(head_text)
+        except (SyntaxError, ValueError):
+            head_shape = None
+        for hunk in hunks(diff, rel):
+            read.append(hunk)
+            if max(hunk[name] for name in KEY[1:]) > LINES_MOST:
+                skipped["unsafe_path"] += 1
+                continue
+            if is_data(hunk, *data):
+                skipped["data"] += 1
+                continue
+            hunk["text"] = "".join(revert(source_lines(head_text), source_lines(base_text), hunk))
+            if head_shape is None:
+                skipped["unparsed_head"] += 1
+                hunk.update(outcome="UNCHECKED", why="the head's file does not parse")
+                every.append(hunk)
+                continue
+            try:
+                if shape(hunk["text"]) == head_shape:
+                    skipped["same"] += 1
+                    continue
+            except (SyntaxError, ValueError):
+                pass
+            every.append(hunk)
+    return {"every": every, "read": read, "skipped": skipped, "texts": texts}

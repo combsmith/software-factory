@@ -126,7 +126,7 @@ class Reverts(unittest.TestCase):
                                                                  "new_n": 1, "removes": False}], repr(mark))
         made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": 'X = 1\nY = """a\r@@ -1,1 +1,1 @@"""\n'})
         with made:      # read through git, whose text mode would make the carriage return a newline
-            self.assertEqual([h["new"] for h in untested.changed(root, first, last)["read"]], [2])
+            self.assertEqual([h["new"] for h in untested_verdict.changed(root, first, last)["read"]], [2])
 
     def test_a_name_or_trailer_that_is_not_utf8_is_read_as_unsafe_and_never_stops_the_run(self):
         made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": "X = 2\n"})
@@ -136,7 +136,7 @@ class Reverts(unittest.TestCase):
                                       check=True).stdout.strip()
             run("update-index", "--add", "--cacheinfo", b"100644," + run("hash-object", "-w", "pkg/a.py") + b",pkg/\xff.py")
             head = run("commit-tree", run("write-tree").decode(), "-p", last, given=b"odd\n\nBehaviour-preserving: \xff\n").decode()
-            said = untested.changed(root, first, head)
+            said = untested_verdict.changed(root, first, head)
             self.assertEqual((len(said["read"]), said["skipped"]["unsafe_path"]), (1, 1))
             said = untested_verdict.trailers(root, head)
             self.assertEqual((len(said), untested_verdict.read_trailers(said, [])[0]), (1, []))
@@ -446,7 +446,7 @@ class Reverts(unittest.TestCase):
     def test_the_base_is_put_back_with_its_own_line_endings(self):
         made, root, first, last = change({"pkg/a.py": b'S = """a\r\nb"""\r\n'}, {"pkg/a.py": b'S = """a\r\nc"""\r\n'})
         with made:
-            self.assertEqual([h["text"] for h in untested.changed(root, first, last)["every"]], ['S = """a\r\nb"""\r\n'])
+            self.assertEqual([h["text"] for h in untested_verdict.changed(root, first, last)["every"]], ['S = """a\r\nb"""\r\n'])
 
     def test_a_file_the_head_makes_a_folder_is_read_as_deleted(self):
         found = checked({"pkg/thing.py": "x = 1\n"}, {"pkg/thing.py": None, "pkg/thing.py/inner.py": "x = 1\n"})
@@ -470,7 +470,7 @@ class Reverts(unittest.TestCase):
             (root / "pkg" / "thing.py").symlink_to("other.py")
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "a link")
-            change_read = untested.changed(root, first, git(root, "rev-parse", "HEAD").strip())
+            change_read = untested_verdict.changed(root, first, git(root, "rev-parse", "HEAD").strip())
         self.assertEqual(change_read["skipped"]["deleted"], 1)
         self.assertEqual(change_read["read"], [])
 
@@ -1087,7 +1087,7 @@ class Halves(unittest.TestCase):
         def git(root, *args):
             return "" if args[0] == "fetch" else real(root, *args)
         real = untested_verdict.git
-        # only the fetch is stubbed: changed's merge-base and diffs, and untested_verdict's git, run git itself
+        # only the fetch is stubbed: untested_verdict's git, which changed calls, runs git itself
         environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -1220,8 +1220,8 @@ class Outcomes(unittest.TestCase):
                                         {"pkg/a.py": "a = 2\nb = 1\nc = 2\n", "pkg/b.py": "a = 2\nb = 2\nc = 2\n"})
         self.addCleanup(made.cleanup)       # pkg/b.py's one hunk starts at line 1 and runs past line 2
         for most, kept in ((3, [("pkg/a.py", 1), ("pkg/a.py", 3), ("pkg/b.py", 1)]), (2, [("pkg/a.py", 1)])):
-            with self.subTest(most), mock.patch.object(untested, "LINES_MOST", most):
-                said = untested.changed(root, base, head)
+            with self.subTest(most), mock.patch.object(untested_verdict, "LINES_MOST", most):
+                said = untested_verdict.changed(root, base, head)
                 self.assertEqual((sorted((h["path"], h["new"]) for h in said["every"]), said["skipped"]["unsafe_path"]),
                                  (kept, 2 * (3 - most)))
 
@@ -1233,7 +1233,7 @@ class Outcomes(unittest.TestCase):
         deep = "pkg/" + "dd/" * 97      # 295 characters of folders: a path of 300 is held, one of 301 is not
         made, root, base, head = change({}, {deep + "ab.py": "x = 1\n", deep + "abc.py": "x = 1\n"})
         self.addCleanup(made.cleanup)
-        said = untested.changed(root, base, head)
+        said = untested_verdict.changed(root, base, head)
         self.assertEqual([h["path"] for h in said["every"]], [deep + "ab.py"])
         self.assertEqual(said["skipped"]["unsafe_path"], 1)
         for path in ("pkg/a.py\n", "pkg/\u00e9.py", "pkg/\u0661.py"):
