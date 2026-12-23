@@ -138,7 +138,7 @@ class Reverts(unittest.TestCase):
             head = run("commit-tree", run("write-tree").decode(), "-p", last, given=b"odd\n\nBehaviour-preserving: \xff\n").decode()
             said = untested.changed(root, first, head)
             self.assertEqual((len(said["read"]), said["skipped"]["unsafe_path"]), (1, 1))
-            said = untested.trailers(root, head)
+            said = untested_verdict.trailers(root, head)
             self.assertEqual((len(said), untested_verdict.read_trailers(said, [])[0]), (1, []))
 
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
@@ -480,7 +480,7 @@ class Reverts(unittest.TestCase):
             held = git(root, "rev-parse", "%s:pkg/plain.py" % head).strip()
             (root / ".git" / "objects" / held[:2] / held[2:]).unlink()      # named by the head's tree, and gone
             with self.assertRaises(ValueError):
-                untested.blob(root, head, "pkg/plain.py")
+                untested_verdict.blob(root, head, "pkg/plain.py")
 
     def test_no_run_of_the_tests_begins_past_the_budget(self):
         base = {"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST}
@@ -690,7 +690,7 @@ class Trailers(unittest.TestCase):
         made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": "X = 2\n"},
                                          "Odd\n\nBehaviour-preserving: junk\u2028pkg/a.py:1-1\n")
         with made:
-            self.assertEqual(untested.trailers(root, last), ["junk\u2028pkg/a.py:1-1"])
+            self.assertEqual(untested_verdict.trailers(root, last), ["junk\u2028pkg/a.py:1-1"])
 
     def test_the_head_commits_trailer_covers_its_survivor(self):
         base = {"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST}
@@ -708,12 +708,12 @@ class Trailers(unittest.TestCase):
         made, root, first, earlier = change({"pkg/calc.py": CALC}, {"pkg/calc.py": CALC.replace("x * 2", "x + x")},
                                             "Faster\n\nBehaviour-preserving: pkg/calc.py:12-12\n")
         with made:
-            self.assertEqual(untested.trailers(root, earlier), ["pkg/calc.py:12-12"])
+            self.assertEqual(untested_verdict.trailers(root, earlier), ["pkg/calc.py:12-12"])
             tree(root, {"pkg/notes.py": "A = 1\n"})
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "A fix round\n\nIt says nothing of the lines.\n")
-            self.assertEqual(untested.trailers(root, git(root, "rev-parse", "HEAD").strip()), [])
-            self.assertEqual(untested.trailers(root, earlier), ["pkg/calc.py:12-12"])     # the commit asked, not HEAD
+            self.assertEqual(untested_verdict.trailers(root, git(root, "rev-parse", "HEAD").strip()), [])
+            self.assertEqual(untested_verdict.trailers(root, earlier), ["pkg/calc.py:12-12"])     # the commit asked, not HEAD
 
 
 class FirstTests(unittest.TestCase):
@@ -1074,7 +1074,7 @@ class Halves(unittest.TestCase):
     def test_the_two_modes_in_turn_say_what_one_run_finds(self):
         def git(root, *args):
             return "" if args[0] == "fetch" else real(root, *args)
-        real = untested.git
+        real = untested_verdict.git
         environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()):

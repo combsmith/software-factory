@@ -69,12 +69,13 @@ TEST_IMPORTERS = ("tools/make_corpus.py",)
 # by putting its recorder in sim.world's place (issue 640). A new one is the Maintainer's to allow.
 PATCHERS = {"tools/make_corpus.py": {"sim.world.decide"}}
 # Python that may hold `gh` or `git` as a command's name: each runs git to read, or reads a command it is given or a
-# workflow's text it checks, and none runs gh or git to write to GitHub, which is an adapter's (issue 596). A new one is
-# the Maintainer's to allow.
+# workflow's text it checks, and none runs gh or git to write to GitHub, which is an adapter's (issue 596). The Maintainer
+# allows each new one (tools/untested_verdict.py, 2026-12-23).
 RUNNERS = ("harness/steps.py", "tools/check_decisions.py", "tools/check_trials.py", "tools/check_workflows.py",
            "tools/commits_are_the_maintainers.py", "tools/desk.py", "tools/reached.py",
            "tools/hooks/before_stop.py", "tools/hooks/identity.py", "tools/hooks/make.py", "tools/hooks/protected.py",
-           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py", "tools/verify.py")
+           "tools/hooks/rules_changed.py", "tools/hooks/shell.py", "tools/untested.py", "tools/untested_verdict.py",
+           "tools/verify.py")
 # The files of tools/mutants_of/, as data: each names a command as the text a mutant finds in its target, and
 # runs none, since it imports no module, and names from no file but another there that imports none either (issue 1101;
 # allowed by the Maintainer, 2026-11-21). Its top level is a docstring, imports and assignments, with no def or class
