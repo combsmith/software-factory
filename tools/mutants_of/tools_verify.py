@@ -62,6 +62,8 @@ MUTANTS = [
     ("text run as code is read as closed", "tools/verify.py", " or node.id in RUNS_TEXT)", ")", FIRST),
     ("a protected check's closure is not checked before the first phase", "tools/verify.py",
      "        leaving = unclosed(checks)\n", "        leaving = []\n", CLOSED),
+    ("the closure check follows no import", "tools/verify.py",
+     "                    todo += [(found, rel, at_top) for found in _found(name, root)]\n", "                    pass\n", CLOSED),
     ("a protected check whose closure leaves the list still runs", "tools/verify.py",
      "    if leaving:\n        return None\n", "", CLOSED),
     ("the closure check's failure names no file", "tools/verify.py",
