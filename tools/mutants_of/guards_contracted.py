@@ -4,9 +4,12 @@
 ALONE = ('tests.test_guards.Contracted.test_qa_leads_push_writes_its_contract_and_the_tests_it_names_alone_each_new',)
 PLACED = ('tests.test_guards.Contracted.test_a_test_is_one_test_file_under_tests_where_verify_finds_it',)
 SHAPE = ('tests.test_guards.Contracted.test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code',)
+NAMED = ('tests.test_guards.Contracted.test_the_role_it_holds_is_qa_leads_by_its_manifest',)
 
 TARGETS = ("guards/contracted.py",)
 MUTANTS = [
+    ("the Role it holds is named apart from qa-lead's manifest", 'guards/contracted.py',
+     'ROLE = "qa-lead"', 'ROLE = "qa_lead"', NAMED),
     ("a bool is read as an issue's number", 'guards/contracted.py',
      '    if type(issue) is not int or issue < 1:\n',
      '    if type(issue) is not int and type(issue) is not bool or issue < 1:\n', SHAPE),

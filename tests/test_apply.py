@@ -2417,7 +2417,8 @@ class Job(unittest.TestCase):
         self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
         self.assertEqual(sent.pushed, [(READER, ("sender", "a transport with the token", ITEM["repo"], WORK), {
             "repo": ITEM["repo"], "branch": WORK, "parent": HEAD, "head": None,
-            "message": "pr-review: the work of run %s for issue #838" % RUN, "patch": data, "judged": None})])
+            "message": "pr-review: the work of run %s for issue #838" % RUN, "patch": data, "judged": None,
+            "contracted": None})])
         self.assertEqual(record["effects"][0], {"id": "e9", "type": "push_commits", "state": "applied", "key": PUSHED,
                                                 "reason": None, "branch": WORK})
         self.assertEqual(calls["mint"][0]["contents"], "write")
@@ -2526,6 +2527,27 @@ class Job(unittest.TestCase):
                                                                "create_check_run"])
         res = result(effects=dict(result()["effects"], **dict(effects)))
         return self.go(res, task=task, config=self.granting(), **dict({"held": lambda effects: None}, **over))
+
+    def test_qa_leads_push_is_told_its_issue_and_no_judged_contract(self):  # issue 2439
+        from guards import contracted
+        from tests.test_guards import CONTRACT_AT, contract
+        data, judged = a_bundle(changed("docs/a.md")), (contract(), CONTRACT_AT)
+        effects = (("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]))
+        # Another Role's push keeps its judged contract and is told no issue; qa-lead's is told its issue alone, and
+        # its opening keeps the judged contract.
+        for role, told in (("another", (judged, None)), (ROLE["name"], (None, 838))):
+            with unittest.mock.patch.object(contracted, "ROLE", role), Dispatch() as sent:
+                self.opening(*effects, work=dict(a_work(data), judged=judged))
+            self.assertEqual([(said["judged"], said["contracted"]) for _, _, said in sent.pushed], [told], role)
+            self.assertEqual([said["judged"] for _, _, said in sent.opened], [judged], role)
+        # On an item that is no issue, it is refused before any token is minted.
+        res = result(effects=dict(result()["effects"], push_commits=[push_effect(data)]))
+        task = the_task(permitted_effects=["push_commits", "submit_review", "create_check_run"])
+        with unittest.mock.patch.object(contracted, "ROLE", ROLE["name"]), Dispatch() as sent:
+            record, ended, calls = self.go(res, task=task, held=lambda effects: None, config=self.granting(),
+                                           work=a_work(data))
+        self.assertEqual((ended["outcome"], ended["reason"], calls["mint"], sent.pushed),
+                         ("person", "push_not_permitted", [], []))
 
     def test_a_push_and_its_opening_are_sent_in_order_from_the_commit_it_landed(self):  # issues 838, 342
         data = a_bundle(changed("docs/a.md"), moved("docs/b.md", "docs/c.md"))

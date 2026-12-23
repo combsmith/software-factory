@@ -32,10 +32,10 @@ import re
 from adapters import push as port, rules as workflow_files, settings
 from guards import grant, push as guard
 
-# The checks before a push's first write, in order: the repo is the Factory's own (decision 0004); the paths are held
-# to the base's list at both commits (0188, 0242); the commit stands on the default branch (0242); the workflows start
-# no secret from a work branch (0239, as 1378 narrows it); nothing unseen reports (0239).
-ORDER = ("consumer", "listed", "base", "workflows", "grant")
+# The checks before a push's first write, in order: the repo is the Factory's (0004); paths are held to the base's
+# list at both commits (0188, 0242), qa-lead's to its contract (2437, 2442); the commit is on the default branch
+# (0242); the workflows start no secret from a work branch (0239, 1378); nothing unseen reports (0239).
+ORDER = ("consumer", "listed", "contracted", "base", "workflows", "grant")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # GitHub Actions' App: a required check pinned to it is a workflow's, as `config/rulesets.json` pins this repo's.
 ACTIONS = 15368

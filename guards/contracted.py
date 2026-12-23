@@ -16,6 +16,7 @@ from guards import judged, patch, push
 
 BEYOND = "push_beyond_contract"      # a path beyond its contract and tests, a test out of place, or one the tree holds
 UNREAD = "push_contract_unread"      # the pushed contract, read as none or in no shape `judged` reads
+ROLE = "qa-lead"                     # the one Role whose push this holds, as `harness/apply.py` tells it (issue 2439)
 FOLDER = "acceptance/"
 SUFFIX = ".json"
 TESTS, NAMED, PYTHON = "tests", "test_", "py"

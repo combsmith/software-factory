@@ -40,7 +40,8 @@ from adapters.base import ELSEWHERE
 from adapters.effects import TOKEN_REFUSED
 from adapters.rules import PROTECTED
 from adapters.rules import UNREADABLE as LIST_UNREADABLE
-from guards import judged
+from guards import contracted, judged
+from guards.push import NOT_PERMITTED
 from harness import bundle, engine, open_draft, shared
 from harness import push as pushing
 from harness import task as task_
@@ -291,9 +292,13 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         if paths is None:
             return None, ("item", "bundle_unreadable")
         issue = int(WORK_BRANCH.fullmatch(branch).group(1))
+        # qa-lead's push is held to the contract it writes for its issue, so no judged one protects it (issue 2439).
+        mine = role["name"] == contracted.ROLE
+        if mine and item["type"] != "issue":
+            return None, _owned(NOT_PERMITTED)
         told[PUSHED] = {"repo": item["repo"], "branch": branch, "parent": head, "head": work["branch_head"],
                         "message": MESSAGE % (role["name"], admit["run"], issue), "patch": data,
-                        "judged": work["judged"]}
+                        "judged": None if mine else work["judged"], "contracted": issue if mine else None}
     for opening in openings:
         why, made = open_draft.text(opening, item["number"])
         if why is not None:

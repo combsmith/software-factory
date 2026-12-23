@@ -5,6 +5,7 @@ LANDS = ('tests.test_harness.Push.test_a_push_lands_exactly_its_patch_through_ev
 REFUSES = ('tests.test_harness.Push.test_the_loop_refuses_on_each_check',)
 LATER = ('tests.test_harness.Push.test_a_later_push_moves_the_branch_from_the_head_its_decision_named',)
 TWINS = ('tests.test_harness.Push.test_files_of_the_same_bytes_share_one_blob_and_land',)
+QA_LEAD = ('tests.test_harness.Push.test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list',)
 PUSH_PY = 'harness/push.py'
 
 TARGETS = (PUSH_PY,)
@@ -19,8 +20,8 @@ MUTANTS = [
      '        for sha in dict.fromkeys((default, parent)):\n',
      '        for sha in dict.fromkeys((default,)):\n', REFUSES),
     ("the contract's paths are not held", PUSH_PY,
-     '            patterns += said\n        changes, why = _read(reading, sender, told)\n',
-     '            pass\n        changes, why = _read(reading, sender, told)\n', REFUSES),
+     '            patterns += said\n        read, why = _read(reading, sender, told)\n',
+     '            pass\n        read, why = _read(reading, sender, told)\n', REFUSES),
     ("the paths that land are not asked about", PUSH_PY,
      '        return apply.push_refusal(touched[0], touched[1], sorted(set(patterns)))\n',
      '        return apply.push_refusal([], touched[1], sorted(set(patterns)))\n', REFUSES),
@@ -69,8 +70,8 @@ MUTANTS = [
      '    if type(told) is not dict or set(told) != set(TOLD):\n',
      '    if type(told) is not dict:\n', REFUSES),
     ("a patch that cannot be read goes on", PUSH_PY,
-     '        changes, why = _read(reading, sender, told)\n        if why is not None:\n            return why\n',
-     '        changes, why = _read(reading, sender, told)\n', REFUSES),
+     '        read, why = _read(reading, sender, told)\n        if why is not None:\n            return why\n',
+     '        read, why = _read(reading, sender, told)\n', REFUSES),
     ("a first push whose standing is unread goes on", PUSH_PY,
      '        return None if not first or case in base.GOES_ON else BASE_UNREAD if case is None else OFF_DEFAULT\n',
      '        return None if not first or case in base.GOES_ON or case is None else OFF_DEFAULT\n', REFUSES),
@@ -93,4 +94,26 @@ MUTANTS = [
     ("the push's grant reads the default branch as its work", PUSH_PY,
      'home["branch"], told["branch"], tuple(dict.fromkeys(heads)))',
      'home["branch"], home["branch"], tuple(dict.fromkeys(heads)))', LANDS),
+    # qa-lead's push held to its contract and its tests, beside the base's list (issue 2439, decision 2437).
+    ("qa-lead's push is held to the base's list alone", PUSH_PY,
+     '("contracted", contract), ("base", on_base),', '("contracted", lambda: None), ("base", on_base),', QA_LEAD),
+    ("a push told its issue and a judged contract goes on", PUSH_PY,
+     '    if told["contracted"] is not None and told["judged"] is not None:\n',
+     '    if False:\n', QA_LEAD),
+    ("a pushed contract holding no JSON value is read", PUSH_PY,
+     ' parse_constant=_constant,', '', QA_LEAD),
+    ("a pushed contract holding no finite number is read", PUSH_PY,
+     ' parse_float=_finite,', '', QA_LEAD),
+    ("a pushed contract giving a key twice is read", PUSH_PY,
+     ', object_pairs_hook=_pairs)', ')', QA_LEAD),
+    ("a pushed contract holding a byte of no text is read", PUSH_PY,
+     'written[1].decode("utf-8"),', 'written[1].decode("utf-8", "ignore"),', QA_LEAD),
+    ("a push told no issue is held to a contract", PUSH_PY,
+     '        if issue is None:\n            return None\n        return contracted.refusal(',
+     '        return contracted.refusal(', LANDS),
+    ("a push that writes no contract reads one", PUSH_PY,
+     'return None if written is None else json.loads(', 'return json.loads(', QA_LEAD),
+    ("a pushed contract too deep to read raises", PUSH_PY,
+     '    except (ValueError, RecursionError):\n        return None\n\n\ndef _through',
+     '    except ValueError:\n        return None\n\n\ndef _through', QA_LEAD),
 ]
