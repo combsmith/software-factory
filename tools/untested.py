@@ -23,7 +23,7 @@ names no changed line, or a path the change does not touch, or that cannot be re
 For its first month it is advisory (ruling 2): it reads a pull request and no merge group, it says what it found in the
 job's log, its summary and a warning on each survivor's lines, and it exits 0 whatever it finds or misses. Its
 last line, `untested/1` and its counts, makes the weekly list in issue 589. Given BASE_SHA, HEAD_SHA and EVENT, it
-runs whole or as MODES' halves.
+runs as MODES' halves.
 """
 from __future__ import annotations
 
@@ -1269,15 +1269,15 @@ def report(found: dict, seconds: float) -> tuple:
 
 
 # `tests` runs the head's tests and writes their outcomes, as codes, to OUTCOMES; `verdict` runs no code of the head's
-# and reads each artifact ARTIFACT names in OUTCOMES, whole or not at all. Bare, it runs both.
+# and reads each artifact ARTIFACT names in OUTCOMES, whole or not at all. One is named.
 MODES = ("tests", "verdict")
 
 
 def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int:
     started = time.monotonic()
     mode = argv[0] if argv else ""
-    if argv and (mode not in MODES or len(argv) != 1):
-        print("usage: python3 -m tools.untested [tests | verdict]")
+    if mode not in MODES or len(argv) != 1:
+        print("usage: python3 -m tools.untested {tests | verdict}")
         return 2
     event, base, head = (environ.get(name) for name in ("EVENT", "BASE_SHA", "HEAD_SHA"))
     if event != "pull_request":
@@ -1291,7 +1291,6 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
     try:
         if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (base, head)):
             raise ValueError("BASE_SHA and HEAD_SHA must be full commit ids from the event")
-        schema = outcome_schema()
         if mode == "tests":
             at = outcomes_folder(root)      # before the fetch and any test: a run that fails leaves no outcomes
             try:
@@ -1301,23 +1300,13 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
                 os.close(at)
             print("untested: the outcomes of %d hunks are written" % len([h for h in found["hunks"] if "by" in h]))
             return 0
+        schema = outcome_schema()
         git(root, "fetch", "--no-tags", "origin", head)
-        if mode == "verdict":
-            found = verdict(root, base, head, root / OUTCOMES, schema)
-        else:
-            tested = check(root, base, head, started + BUDGET)
-            with tempfile.TemporaryDirectory() as made:     # made after the head's tests ran; the bare mode is no boundary (record 2392's Limits)
-                place = pathlib.Path(made) / (OUTCOMES + "-bare")
-                place.mkdir()
-                at = os.open(place, FOLDER)
-                try:
-                    written(tested, base, head, at)
-                finally:
-                    os.close(at)
-                found = verdict(root, base, head, pathlib.Path(made), schema)
+        found = verdict(root, base, head, root / OUTCOMES, schema)
     except Exception as err:    # advisory: whatever fails is said, and the job stays green
         print("untested could not run: %s: %s" % (type(err).__name__, _flat(err)[:300]))
-        print("%s %s" % (SUMMARY, json.dumps({"error": type(err).__name__}, sort_keys=True)))
+        if mode == "verdict":       # the weekly list counts one last line a run
+            print("%s %s" % (SUMMARY, json.dumps({"error": type(err).__name__}, sort_keys=True)))
         return 0
     log, summary = report(found, time.monotonic() - started)
     for line in log:

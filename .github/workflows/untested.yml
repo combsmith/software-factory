@@ -1,15 +1,46 @@
 # The advisory check of "A changed line of Python that no test notices fails verify, unless the change says it keeps behaviour" (issue 589).
 # `untested` checks out the base and runs the base's tools/untested.py on an export of the head, as `commits` runs the base's tool, so that a change cannot set the rules it is read by (decision 0023). On the pull request that adds this file the base has no tool, and the job fails that once. It reverts each changed hunk of Python outside tests/ and sees whether a test notices.
-# For its first month it is advisory: it is in no job's `needs`, it reads only a pull request and says on a merge group that it did not run there, and it ends green whatever it finds, writing its survivors, what it could not check and the trailers it read to the job's summary. Its budget is 20 minutes of edits; a run already started may take one run of the suite past it, at most 10 minutes, so the step has 33 and the job 35.
+# For its first month it is advisory: no job of another workflow needs it, it reads only a pull request and says on a merge group that it did not run there, and it ends green whatever it finds, writing its survivors, what it could not check and the trailers it read to the job's summary. Its budget is 20 minutes of edits; a run already started may take one run of the suite past it, at most 10 minutes, so the step has 33 and its job 36.
+# The head's tests and the verdict run in jobs of their own (issue 2278). `head-tests` runs the head's tests and uploads only their outcomes, as the artifact `untested-outcomes-tests`; `untested` checks out the base again, downloads that artifact by its name, never by an id the head's job could set, and gives the verdict, where no code of the head's runs. It runs under `if: always()`, so a failed or forged tests job reads as unchecked, never as skipped. On a merge group the tool declines in each job, so no artifact is made and the download is skipped.
 name: untested
 on:
   pull_request:
   merge_group:
 permissions: {}
 jobs:
-  untested:
+  head-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 36
+    permissions:
+      contents: read
+    outputs:
+      outcomes: ${{ steps.outcomes.outputs.artifact-id }}
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      - run: python3 -m tools.untested tests
+        timeout-minutes: 33
+      - id: outcomes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: untested-outcomes-tests
+          path: untested-outcomes/outcomes.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
+  untested:
+    needs: head-tests
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     permissions:
       contents: read
     env:
@@ -22,5 +53,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-      - run: python3 -m tools.untested
-        timeout-minutes: 33
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.head-tests.outputs.outcomes != ''
+        timeout-minutes: 1
+        with:
+          name: untested-outcomes-tests
+          path: untested-outcomes/untested-outcomes-tests
+      - run: python3 -m tools.untested verdict
+        if: always()
+        timeout-minutes: 5
