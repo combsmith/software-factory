@@ -2,7 +2,7 @@
   "schema": "trial/1",
   "trial": "P-116",
   "question": "When the trial-author App's installation token makes a commit through the git data API in the canary, combsmith/software-factory-canary, with only `message`, `tree` and `parents` in the body, as `adapters/push.py`'s `make_commit` sends it (`POST /repos/{repo}/git/commits`), what are the commit's `author` and `committer` (`name`, `email`, `date`) and its `verification` (`verified`, `reason`) in the answer and when read back (`GET /repos/{repo}/git/commits/{sha}`), and, once a pull request that same App opened from a branch at that commit is merged by the merge queue with squash, what do the queue's head commit on `gh-readonly-queue/main/pr-N-...` and the squash commit on `main` name as their `author` and `committer` (by `git log --format=%an%x00%ae%x00%cn%x00%ce` and by `GET /repos/{repo}/commits/{sha}`'s `author.login`, `author.id`, `author.type`, `committer.login`)?",
-  "pass": "The commit names the trial-author App's bot as both author and committer, with `name` exactly the pull request's `user.login`, `combsmith-sf-trial-author[bot]`, and `email` exactly `<id>+combsmith-sf-trial-author[bot]@users.noreply.github.com`, `<id>` being that pull request's `user.id`, whose `user.type` is `Bot`: the pass compares against the trial App's own slug and id, and the qa-lead App's are not asked, since the check reads them live, from the opener. The same holds when the commit is read back. Its `verification` is recorded as GitHub gives it. The queue's head commit and the squash commit on `main` are each recorded, with their author and committer and whose login and type GitHub links to each. The trial passes if the App's commit is as stated and the queue's head commit names as its author either that same bot, spelt as above, or the Maintainer, so that `tools/commits_are_the_maintainers.py` can hold both the pull request and the merge group's head by the opener's login and id under the shape ruled on 2026-12-23 (issue 2397). Any other answer is recorded as the difference it is, and the trial fails. In particular, a committer of `GitHub <noreply@github.com>` on the App's own commit fails it, and the shape goes back to the Solution Architect (decision 0041). **Failed** on 2026-12-23 (issue 2397). `trials/P-116.json`: the trial-author App's installation token, narrowed to contents: write, metadata: read and pull_requests: write on the canary alone, made a blob, a tree and the commit `6580c7f1` by `POST /repos/{repo}/git/commits` with `message`, `tree` and `parents` alone, read it back, made the branch `trial-p116` and opened pull request 157 from it; the token was then revoked, 204. The commit's author is `combsmith-sf-trial-author[bot]` with `344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com`, the pull request's `user.login` and `user.id` exactly, its `user.type` `Bot`. Its committer is `GitHub` with `noreply@github.com`, in the answer and when read back, so the trial fails and the shape goes back to the Solution Architect (decision 0041). GitHub signed the commit: `verified` true, reason `valid`. `trials/P-116.queue.json`: through the Maintainer's login, `GET /repos/{repo}/commits/{sha}` of the App's commit links its author to the bot (`combsmith-sf-trial-author[bot]`, 344141469, `Bot`) and its committer to `web-flow` (19864447, `User`). The Maintainer approved pull request 157 as a code owner and enqueued it. The queue's head commit `dcaf7295`, on `gh-readonly-queue/main/pr-157-cdf84eb7...`, is the squash commit on `main`, the same sha, with one parent, the base's head. That it is the squash on `main` was seen and not recorded: the queue's ref read named `dcaf7295`, and once merged `gh pr view 157` gave `MERGED` with merge commit `dcaf7295`. Its author is the same bot, spelt as above; its committer is `GitHub` with `noreply@github.com`, linked to `web-flow`; it is signed, reason `valid`; its message is the commit's with `(#157)` and a `Co-authored-by:` trailer naming the same bot. So the queue's half holds as the pass asks, and the App's own commit does not: GitHub, not the App, is the committer of what an installation token writes by the git data API, and it signs it. The `git log` form was not read; the REST answers' `commit` fields give the names it would. Limits: one App, one commit of one file on a branch no rule covers, a queue of one entry; the mint's answer and the grant are not kept. The simulator's fake models no commit's author or committer, so no rule in `sim/grounding.py` names this trial. After the run: the token was revoked, 204, and the branch `trial-p116` deleted; pull request 157 and its squash commit stay on the canary's `main` as the trial's record.",
+  "pass": "The commit names the trial-author App's bot as both author and committer, with `name` exactly the pull request's `user.login`, `combsmith-sf-trial-author[bot]`, and `email` exactly `<id>+combsmith-sf-trial-author[bot]@users.noreply.github.com`, `<id>` being that pull request's `user.id`, whose `user.type` is `Bot`: the pass compares against the trial App's own slug and id, and the qa-lead App's are not asked, since the check reads them live, from the opener. The same holds when the commit is read back. Its `verification` is recorded as GitHub gives it. The queue's head commit and the squash commit on `main` are each recorded, with their author and committer and whose login and type GitHub links to each. The trial passes if the App's commit is as stated and the queue's head commit names as its author either that same bot, spelt as above, or the Maintainer, so that `tools/commits_are_the_maintainers.py` can hold both the pull request and the merge group's head by the opener's login and id under the shape ruled on 2026-12-23 (issue 2397). Any other answer is recorded as the difference it is, and the trial fails. In particular, a committer of `GitHub <noreply@github.com>` on the App's own commit fails it, and the shape goes back to the Solution Architect (decision 0041). **Failed** on 2026-12-23 (issue 2397). `trials/P-116.json`: the trial-author App's installation token, narrowed to contents: write, metadata: read and pull_requests: write on the canary alone, made a blob, a tree and the commit `6580c7f1` by `POST /repos/{repo}/git/commits` with `message`, `tree` and `parents` alone, read it back, made the branch `trial-p116` and opened pull request 157 from it; the token was then revoked, 204. The commit's author is `combsmith-sf-trial-author[bot]` with `344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com`, the pull request's `user.login` and `user.id` exactly, its `user.type` `Bot`. Its committer is `GitHub` with `noreply@github.com`, in the answer and when read back, so the trial fails and the shape goes back to the Solution Architect (decision 0041). GitHub signed the commit: `verified` true, reason `valid`. `trials/P-116.queue.json`: through the Maintainer's login, `GET /repos/{repo}/commits/{sha}` of the App's commit links its author to the bot (`combsmith-sf-trial-author[bot]`, 344141469, `Bot`) and its committer to `web-flow` (19864447, `User`). The Maintainer approved pull request 157 as a code owner and enqueued it. The queue's head commit `dcaf7295`, on `gh-readonly-queue/main/pr-157-cdf84eb7...`, is the squash commit on `main`, the same sha, with one parent, the base's head. A `git fetch` of the canary after the merge, recorded last, gives `main` at `dcaf7295` and `refs/pull/157/head` at `6580c7f1`. Its author is the same bot, spelt as above; its committer is `GitHub` with `noreply@github.com`, linked to `web-flow`; it is signed, reason `valid`; its message is the commit's with `(#157)` and a `Co-authored-by:` trailer naming the same bot. So the queue's half holds as the pass asks, and the App's own commit does not: GitHub, not the App, is the committer of what an installation token writes by the git data API, and it signs it. By `git log --format=%an%x00%ae%x00%cn%x00%ce`, as `tools/commits_are_the_maintainers.py` reads it, both commits give the same four fields as the REST answers: the bot and its noreply email as author, `GitHub` and `noreply@github.com` as committer. Limits: one App, one commit of one file on a branch no rule covers, a queue of one entry; the mint's answer and the grant are not kept. The simulator's fake models no commit's author or committer, so no rule in `sim/grounding.py` names this trial. After the run: the token was revoked, 204, and the branch `trial-p116` deleted; pull request 157 and its squash commit stay on the canary's `main` as the trial's record.",
   "repo": "combsmith/software-factory-canary",
   "ran_at": "2026-12-23T21:40:46Z",
   "exchanges": [
@@ -219,6 +219,38 @@
           ]
         }
       }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "git",
+        "call": "git fetch --filter=blob:none https://github.com/combsmith/software-factory-canary.git refs/heads/main refs/pull/157/head, into a new bare repository in a scratch directory, after the merge; then git rev-parse of each ref fetched, and git log -1 --format=%an%x00%ae%x00%cn%x00%ce of the App's commit and of the squash commit; client time 2026-12-23T22:31:38Z",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 0,
+        "headers": {},
+        "body": {
+          "refs/heads/main": "dcaf729531a72c39b5053e5635d40c36d7997418",
+          "refs/pull/157/head": "6580c7f18643bbe2276adc703264618fa3d89bee",
+          "6580c7f18643bbe2276adc703264618fa3d89bee": {
+            "author name": "combsmith-sf-trial-author[bot]",
+            "author email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+            "committer name": "GitHub",
+            "committer email": "noreply@github.com"
+          },
+          "dcaf729531a72c39b5053e5635d40c36d7997418": {
+            "author name": "combsmith-sf-trial-author[bot]",
+            "author email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+            "committer name": "GitHub",
+            "committer email": "noreply@github.com"
+          }
+        }
+      }
     }
   ],
   "removed": [
@@ -229,7 +261,7 @@
     "exchanges[*].request.headers, gh's own, not kept, but its credential, removed as listed",
     "exchanges[*].response.headers, all but date, content-type, location, last-modified, x-accepted-github-permissions and x-github-request-id",
     "exchanges[*].response.body.commit.verification.signature, the PGP armour of GitHub's signature",
-    "the approval, the node id read, the enqueue and the queue's ref read before the commits reads, the pull request's read once merged (gh pr view 157: MERGED, merge commit dcaf7295), and the branch's deletion after them: requests not recorded"
+    "the approval, the node id read, the enqueue and the queue's ref read before the commits reads, the pull request's read once merged, and the branch's deletion after them: requests not recorded"
   ],
   "verdict": "fail"
 }
