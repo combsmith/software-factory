@@ -1087,7 +1087,7 @@ class Halves(unittest.TestCase):
         def git(root, *args):
             return "" if args[0] == "fetch" else real(root, *args)
         real = untested_verdict.git
-        # untested.git is main's fetch alone; the moved functions run untested_verdict.git
+        # only the fetch is stubbed: changed's merge-base and diffs, and untested_verdict's git, run git itself
         environ = {"EVENT": "pull_request", "BASE_SHA": self.base, "HEAD_SHA": self.head}
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()):
