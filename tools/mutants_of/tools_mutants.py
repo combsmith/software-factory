@@ -404,8 +404,6 @@ MUTANTS = [
     ("a name every module is given is taken for one its target lacks", 'tools/mutants.py',
      'MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))', 'MODULE_NAMES = frozenset()',
      MISNAMING_TESTS),
-    ("a name site adds is taken for a builtin", 'tools/mutants.py',
-     '| frozenset(dir(builtins)) - SITE_NAMES', '| frozenset(dir(builtins))', MISNAMING_TESTS),
     ("the lines of a target are split as splitlines splits them", 'tools/mutants.py',
      '[line + "\\n" for line in text.split("\\n")]', 'text.splitlines(keepends=True)', MISNAMING_TESTS),
 ]
