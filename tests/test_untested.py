@@ -9,6 +9,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -932,6 +933,12 @@ class Halves(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").startswith("tools.")):
                 named.add(node.module if not node.level else "." * node.level + (node.module or ""))
         self.assertEqual(named, {"tools.walk", "tools.check_decisions", "tools.jsonschema_lite"})
+
+    def test_the_verdicts_library_loads_no_tools_mutants_through_any_import(self):     # issue 2403
+        # check_decisions is a runner, so it may import the loader; the verdict's library must not reach it that way.
+        loaded = subprocess.run([sys.executable, "-B", "-c", "import sys, tools.untested_verdict; print('tools.mutants' in sys.modules)"],
+                                cwd=pathlib.Path(untested_verdict.__file__).parents[1], capture_output=True, text=True, timeout=60)
+        self.assertEqual((loaded.returncode, loaded.stdout), (0, "False\n"), loaded.stderr)
 
     def test_the_verdict_mode_runs_git_alone_and_tar_on_git_archives_output(self):     # issue 2278
         (self.root / untested.OUTCOMES).mkdir()

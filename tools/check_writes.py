@@ -1208,7 +1208,7 @@ def _run(root: pathlib.Path) -> list:
     inert = {}      # each file of the mutants read once in a run, whichever file names from it
     texting = _texting(mods, inert)
     loaders = _loading(mods)
-    writers, commanding, patching = set(), set(), set()
+    writers, commanding, loading, patching = set(), set(), set(), set()
     for mod in mods.values():
         _AT[:] = [mod.rel]
         if mod.name != GITHUB:
@@ -1236,11 +1236,12 @@ def _run(root: pathlib.Path) -> list:
             problems += ["%s:%d imports from a file of the mutants' data that names a command as text, which only "
                          "another such file, or one tools/check_writes.py's RUNNERS names, may do" % (mod.rel, line)
                          for line, names in _imported(mod) if texting.intersection(names)]
+        importing = [line for line, names in _imported(mod) if loaders.intersection(names)]
+        loading |= {mod.rel} if importing else set()
         if mod.rel not in RUNNERS:
             problems += ["%s:%d imports tools/mutants.py, or a module that imports it when imported, which hands on the "
                          "text of every file of the mutants' data; only a file tools/check_writes.py's RUNNERS names may"
-                         % (mod.rel, line)
-                         for line, names in _imported(mod) if loaders.intersection(names)]
+                         % (mod.rel, line) for line in importing]
         if mod.rel not in RUNNERS:
             data = _mutant_data(mod, mods, inert)
             problems += ["%s:%d names gh or git as a command, which may write to GitHub past adapters/; a write is an "
@@ -1290,7 +1291,9 @@ def _run(root: pathlib.Path) -> list:
             problems.append("%s reaches %s, and CALLERS lists %s; name what it reaches, in the change that changes it" %
                             (node_mod.rel, ", ".join(sorted(found)) or "no write", ", ".join(sorted(listed))))
     problems += ["CALLERS names %s, which is not here; take it off" % rel for rel in sorted(CALLERS) if _name(rel) not in mods]
-    problems += ["RUNNERS names %s, which holds no command; take it off" % rel for rel in RUNNERS if rel not in commanding]
+    # A runner that only imports the mutants' loader stays: that import alone needs RUNNERS (record 9999).
+    problems += ["RUNNERS names %s, which holds no command and imports no tools/mutants.py; take it off" % rel
+                 for rel in RUNNERS if rel not in commanding | loading]
     problems += ["PATCHERS names %s for %s, which it does not set; take it off" % (rel, what) for rel, names in
                  sorted(PATCHERS.items()) for what in sorted(names) if (rel, what) not in patching]
     return problems
