@@ -359,7 +359,10 @@ def _grant(app: str, name: str, grant, needs: dict) -> list:
     problems = []
     grant = grant if isinstance(grant, dict) else {}
     level, served = grant.get("level"), grant.get("needs")
-    served = [n for n in served if isinstance(n, str)] if isinstance(served, list) else []
+    served = served if isinstance(served, list) else []
+    for need in [n for n in served if not isinstance(n, str)]:
+        problems.append("%s: %s lists the need %r, which is not a code; write each need as a string" % (app, name, need))
+    served = [n for n in served if isinstance(n, str)]
     writes = [n for n in served if n.startswith(WRITES)]
     if not served:
         problems.append("%s: %s names no Effect, write or read that needs it; state the need or remove the "

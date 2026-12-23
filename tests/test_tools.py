@@ -2860,13 +2860,18 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                 self.assertFalse(caught(self.check(), "pushes commits"))
 
     def test_a_grant_whose_needs_are_not_a_list_is_refused_and_holds_no_write(self):  # issue 2400
-        for broken in (None, 1, {"effect:open_pull_request": 1}, "effect:open_pull_request"):
+        for broken in (None, 1, {"effect:open_pull_request": 1}, "effect:open_pull_request", [1], [None]):
             with self.subTest(needs=broken):
                 self.setUp()
                 self.apps["qa-lead"]["permissions"]["pull_requests"]["needs"] = broken
                 problems = self.check()
                 self.assertTrue(caught(problems, "qa-lead: pull_requests names no Effect, write or read that needs it"))
                 self.assertTrue(caught(problems, "effect:open_pull_request maps to a permission and no App holds it"))
+                self.assertEqual(caught(problems, "qa-lead: pull_requests lists the need"), isinstance(broken, list))
+        # A need that is not a string is reported beside the codes, which still count.
+        self.setUp()
+        self.apps["qa-lead"]["permissions"]["pull_requests"]["needs"].append(5)
+        self.assertEqual(self.check(), ["qa-lead: pull_requests lists the need 5, which is not a code; write each need as a string"])
 
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
