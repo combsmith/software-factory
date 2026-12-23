@@ -431,7 +431,7 @@ def agent_problems(config: dict, controller) -> list:
 
 
 def _account(entry):
-    """An account's (login, id), or None unless typed string and int: True equals 1."""
+    """An account's (login, id), or None unless the login is a string and the id an int, not a bool, since True equals 1."""
     login, number = (entry.get("login"), entry.get("id")) if isinstance(entry, dict) else (None, None)
     return (login, number) if isinstance(login, str) and type(number) is int else None
 
