@@ -39,6 +39,11 @@
         "login": "combsmith-sf-pr-review[bot]",
         "id": 344166014,
         "type": "Bot"
+      },
+      "qa-lead": {
+        "login": "combsmith-sf-qa-lead[bot]",
+        "id": 367646837,
+        "type": "Bot"
       }
     }
   },

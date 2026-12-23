@@ -1,6 +1,14 @@
 {
   "schema": "apps/1",
   "needs": {
+    "effect:push_commits": {
+      "permission": "contents",
+      "level": "write"
+    },
+    "effect:open_pull_request": {
+      "permission": "pull_requests",
+      "level": "write"
+    },
     "effect:submit_review": {
       "permission": "pull_requests",
       "level": "write"
@@ -512,6 +520,86 @@
           "level": "read",
           "needs": [
             "read:release.repo"
+          ]
+        }
+      }
+    },
+    "qa-lead": {
+      "name": "combsmith-sf-qa-lead",
+      "app_id": 6161036,
+      "key": {
+        "environment": "factory-apply",
+        "secret": "QA_LEAD_APP_KEY"
+      },
+      "installed_on": [
+        "combsmith/software-factory",
+        "combsmith/software-factory-canary"
+      ],
+      "permissions": {
+        "actions": {
+          "level": "read",
+          "needs": [
+            "read:records.runs",
+            "read:records.artifacts",
+            "read:grant.runs"
+          ]
+        },
+        "actions_variables": {
+          "level": "read",
+          "needs": [
+            "read:pass.pause"
+          ]
+        },
+        "administration": {
+          "level": "read",
+          "needs": [
+            "read:grant.settings"
+          ]
+        },
+        "checks": {
+          "level": "read",
+          "needs": [
+            "read:facts.checks",
+            "read:grant.checks"
+          ]
+        },
+        "contents": {
+          "level": "write",
+          "needs": [
+            "effect:push_commits",
+            "read:facts.content_id"
+          ]
+        },
+        "deployments": {
+          "level": "read",
+          "needs": [
+            "read:grant.deployments"
+          ]
+        },
+        "issues": {
+          "level": "read",
+          "needs": [
+            "read:facts.acceptance"
+          ]
+        },
+        "metadata": {
+          "level": "read",
+          "needs": [
+            "read:facts.item",
+            "read:grant.rules"
+          ]
+        },
+        "pull_requests": {
+          "level": "write",
+          "needs": [
+            "effect:open_pull_request",
+            "read:facts.state"
+          ]
+        },
+        "statuses": {
+          "level": "read",
+          "needs": [
+            "read:grant.statuses"
           ]
         }
       }

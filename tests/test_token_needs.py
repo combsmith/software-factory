@@ -404,10 +404,8 @@ APPROVING_OWED = {
 REACH_OWED = "all"
 
 # What a step is owed, by the issue that holds it, while that step is not live: the permissions its App does not grant
-# yet. An issue's apply owes each until qa-lead's App is granted apply.ISSUE_READS (#1862).
-OWED = {"an issue's apply": {"actions", "actions_variables", "administration", "checks", "contents", "deployments",
-                             "issues", "metadata", "pull_requests", "statuses"},
-        "the outcome read": {"actions", "checks", "contents", "pull_requests"}, "the view's files": {"contents"}}
+# yet. An issue's apply is owed none: qa-lead's App is granted apply.ISSUE_READS (#1862).
+OWED = {"the outcome read": {"actions", "checks", "contents", "pull_requests"}, "the view's files": {"contents"}}
 
 
 def short(held: dict, leaf: str) -> set:
@@ -456,11 +454,7 @@ class TokenNeeds(unittest.TestCase):
             self.assertEqual(sorted(missing - owed), [], step)
             # An owed gap that is closed is no longer owed: its exception is taken out with it.
             self.assertEqual(sorted(owed - missing), [], step)
-        # An owed step is not live: its App is not registered, and no step mints its reads.
-        if "an issue's apply" in OWED:
-            self.assertNotIn("qa-lead", APPS["apps"])
-            self.assertEqual([f.name for f in (ROOT / "harness").glob("*.py")
-                              if f.name != "apply.py" and "ISSUE_READS" in f.read_text()], [])
+        # An owed step is not live: its App is not registered.
         if "the view's files" in OWED:
             self.assertNotIn("combsmith-sf-view", [app.get("name") for app in APPS["apps"].values()])
 
@@ -485,6 +479,15 @@ class TokenNeeds(unittest.TestCase):
         self.assertEqual(sorted(held), ["actions", "actions_variables", "administration", "checks", "contents",
                                         "deployments", "issues", "metadata", "pull_requests", "statuses"])
         self.assertEqual(set(held.values()), {"read"})
+
+    def test_qa_leads_key_reaches_no_workflow_while_no_role_opens(self):
+        # qa-lead's App is registered before any Role opens a pull request: while the intent names no Role, no workflow
+        # names its key, as tools/check_workflows.py holds the row's workflows to the files that name it (issue 1852).
+        defaults = json.loads((ROOT / "config" / "defaults.json").read_text())
+        rows = json.loads((ROOT / "config" / "credential-ages.json").read_text())["credentials"]
+        key = APPS["apps"]["qa-lead"]["key"]["secret"]
+        self.assertIsNone(defaults["issues"]["intents"]["open-pull-request"])
+        self.assertEqual([row["workflows"] for row in rows if row["name"] == key], [[]])
 
     def test_an_app_may_hold_each_permission_a_need_names(self):
         # A need's permission is one an App's grant may name: an App, here the controller's, granted apply.ISSUE_READS is
