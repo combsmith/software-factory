@@ -42,6 +42,7 @@ import time
 from tools import check_decisions, mutants, walk
 from tools.jsonschema_lite import validate
 from tools.reach_run import ANY, _cases
+from tools.untested_verdict import DATA, DATA_FOLDER, data_file, data_files, holds_data, imported, imports, package_of
 from tools.verify import SLOW
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -55,10 +56,6 @@ MOST = 6               # mutants of one hunk's added lines, at most, spread amon
 CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError", "NameError")
 # Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
 LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
-# The lists in tools/mutants.py that are its data, the mutants themselves; the runner below them is read.
-# A file of tools/mutants_of/ holds the mutants of its targets, and its MUTANTS alone is data as well.
-DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
-DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 TRAILER = "Behaviour-preserving"
 # A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
 SAFE = re.compile(r"[\w./-]{1,297}\.py", re.ASCII)     # held whole, and as long as the outcomes' schema lets a path be
@@ -168,11 +165,6 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
-def package_of(rel: str) -> str:
-    """The dotted package a relative import in `rel` starts from: its folder, which for an __init__.py is its own."""
-    return rel.rsplit("/", 1)[0].replace("/", ".") if "/" in rel else ""
-
-
 def hunks(diff: str, rel: str) -> list:
     """Each hunk of `diff`, `git diff -U0` of the one file `rel`, as a dict: its path, the start and count of its lines
     on each side, the base's first, and whether it only removes."""
@@ -219,55 +211,6 @@ def shape(text: str) -> str:
         return ast.dump(tree)
     except RecursionError:      # ast.dump spends frames of its own on each level (issue 1537)
         raise walk.TooDeep("its tree nests too deep for ast.dump to write") from None
-
-
-def holds_data(rel: str) -> tuple:
-    """The names of the lists that are data in `rel`: DATA's in tools/mutants.py, DATA_FOLDER's in a file of
-    tools/mutants_of/ that holds a target's mutants, and none in any other file, its common.py and __init__.py too, or
-    one in a folder below it or not named as a module, which tools/mutants.py never loads."""
-    plain = rel[len(DATA_FOLDER[0]):] not in ("common.py", "__init__.py") and re.fullmatch(
-        r"[a-z_][a-z0-9_]*\.py", rel[len(DATA_FOLDER[0]):]) is not None
-    return DATA[1] if rel == DATA[0] else DATA_FOLDER[1] if rel.startswith(DATA_FOLDER[0]) and plain else ()
-
-
-def data_files(tree: pathlib.Path) -> tuple:
-    """(what the head's common.py binds, None where it is not data; whether a file outside tests/ imports the folder,
-    or cannot be read to tell), of `tree`, the head, read once a check."""
-    try:
-        common = check_decisions.data(check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
-    except check_decisions.NotData:
-        common = None
-    for path in walk.files(tree):
-        name = path.relative_to(tree).as_posix()
-        if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
-            continue
-        if path.is_symlink():       # read through no link, as check_decisions reads one
-            return common, True
-        try:
-            found = imported(walk.parse(path.read_text()), package_of(name))
-        except (SyntaxError, ValueError, OSError):
-            return common, True
-        if any("mutants_of" in named.split(".") for named in found):
-            return common, True
-    return common, False
-
-
-def data_file(tree: pathlib.Path, rel: str, common, imported: bool) -> bool:
-    """Whether `rel` is a file of tools/mutants_of/ that the base's check_decisions reads, and as data, in `tree`, the
-    head; never while `imported`, since code then reads the folder."""
-    if imported or not rel.startswith(DATA_FOLDER[0]) or not check_decisions.AREA.fullmatch(rel[len(DATA_FOLDER[0]):]):
-        return False
-    if rel == DATA_FOLDER[0] + "common.py":
-        return common is not None
-    try:
-        if rel == DATA_FOLDER[0] + "__init__.py":
-            return not check_decisions.data(check_decisions._bytes(tree / rel))
-        if common is None:
-            return False
-        check_decisions.data(check_decisions._bytes(tree / rel), common)
-    except check_decisions.NotData:
-        return False
-    return True
 
 
 def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
@@ -468,40 +411,6 @@ def is_data(hunk: dict, head_lines: set, base_lines: set) -> bool:
     new = set(range(hunk["new"], hunk["new"] + hunk["new_n"]))
     old = set(range(hunk["old"], hunk["old"] + hunk["old_n"]))
     return bool(new | old) and new <= head_lines and old <= base_lines
-
-
-def imports(tree: ast.AST, package: str) -> dict:
-    """{the name or dotted chain it binds: the module it names} of each import in `tree`, a file of the dotted
-    `package`. A name brought from a module may be a module itself, so both are given."""
-    bound = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                bound[alias.asname or alias.name] = alias.name
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                parts = package.split(".") if package else []
-                # Python refuses an import past the top package; sliced, it would bind a name in a package above.
-                if node.level > len(parts):
-                    continue
-                parts = parts[:len(parts) - node.level + 1] if node.level > 1 else parts
-                base = ".".join(parts + ([node.module] if node.module else []))
-            for alias in node.names:
-                bound[alias.asname or alias.name] = base + "." + alias.name
-                bound.setdefault("from " + base, base)
-    return bound
-
-
-def imported(tree: ast.AST, package: str) -> set:
-    """Every module an import in `tree` names, read one name of one import at a time: in `imports()`'s map, two imports
-    that bind one name keep only the last (issue 2321)."""
-    found = set()
-    for node in ast.walk(tree):
-        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():
-            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)
-            found.update(imports(one, package).values())
-    return found
 
 
 def reached(root: pathlib.Path, rel: str) -> set:

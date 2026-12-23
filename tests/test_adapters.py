@@ -645,7 +645,7 @@ class Transport(unittest.TestCase):
         # Nor is the transport's file, or any other, left out of what Sonar reads: the rest of the file is these.
         self.assertEqual(said, {"sonar.projectKey": "combsmith_software-factory", "sonar.organization": "combsmith",
                                 "sonar.sources": ".", "sonar.exclusions": "**/node_modules/**,**/vendor/**,**/dist/**",
-                                "sonar.coverage.exclusions": "**/*"})
+                                "sonar.coverage.exclusions": "**/*", "sonar.cpd.exclusions": "harness/structure.py"})
         # An answer over the bound is refused, never cut short silently.
         largest = github.LARGEST
         try:
