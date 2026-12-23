@@ -234,4 +234,12 @@ MUTANTS = [
     ("actions is refused at read as at write", "tools/check_apps.py",
      'NEVER = ("workflows", "security_events",', 'NEVER = ("workflows", "security_events", "actions",',
      ("tests.test_tools.Apps.test_no_app_may_hold_actions_at_write_and_any_may_at_read",)),
+    # Issue 2400: needs that are not a list are refused by _grant and hold no write, never a crash.
+    ("a grant whose needs are null crashes the check", "tools/check_apps.py",
+     "            for need in served if isinstance(served, list) else []:\n", "            for need in served or ():\n",
+     ("tests.test_tools.Apps.test_a_grant_whose_needs_are_not_a_list_is_refused_and_holds_no_write",)),
+    ("needs written as an object hold its writes", "tools/check_apps.py",
+     "            for need in served if isinstance(served, list) else []:\n",
+     "            for need in served if isinstance(served, (list, dict)) else []:\n",
+     ("tests.test_tools.Apps.test_a_grant_whose_needs_are_not_a_list_is_refused_and_holds_no_write",)),
 ]

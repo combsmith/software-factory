@@ -469,7 +469,9 @@ def run(root: pathlib.Path = ROOT) -> list:
                 problems.append("%s: pushes commits and holds %s at write; an App that pushes a change may not report "
                                 "on it, so make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
-            for need in grant.get("needs", []) if isinstance(grant, dict) else []:
+            # Needs that are not a list hold no write, as _grant reads them (issue 2400).
+            served = grant.get("needs") if isinstance(grant, dict) else None
+            for need in served if isinstance(served, list) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
                     holders.setdefault(need, set()).add(app)
     for need, held in sorted(holders.items()):
