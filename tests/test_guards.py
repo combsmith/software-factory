@@ -2440,14 +2440,15 @@ class Contracted(unittest.TestCase):
             self.assertEqual(contracted.refusal(512, said, written(AT, SPEC), dict(tree, **{there: FILE})), contracted.BEYOND, there)
 
     def test_a_test_is_one_test_file_under_tests_where_verify_finds_it(self):
-        for at in ("tests/test_x.py", "tests/test_.py", "tests/test_x.tests.py"):
+        for at in ("tests/test_x.py", "tests/test_.py", "tests/test_X_9.py"):
             self.assertIsNone(contracted.refusal(512, pushed(criteria=[criterion("test", at + "::a")]), written(AT, at), {}), at)
         # Each is refused though the push writes exactly the contract and it: a file outside `tests/`, in a folder
-        # below it, of another name or suffix, or with a `*`; none is `conftest.py`, `__init__.py` or the contract.
+        # below it, of another name or suffix, or no module's name, which discovery passes over without a word.
         for at in ("docs/test_x.py", "test_x.py", "kernel/test_x.py", "Tests/test_x.py", "tests/a/test_x.py",
                    "tests/test_a/test_x.py",
                    "tests/acceptance/test_availability.py", "tests/x_test.py", "tests/conftest.py", "tests/__init__.py",
-                   "tests/test_x.pyc", "tests/test_x.txt", "tests/test_x.PY", "tests/test_*.py", "tests/*.py", AT):
+                   "tests/test_x.pyc", "tests/test_x.txt", "tests/test_x.PY", "tests/test_*.py", "tests/*.py", AT,
+                   "tests/test_x.tests.py", "tests/test_a-b.py", "tests/test_.x.py", "tests/test_x.py.py"):
             said = pushed(criteria=[criterion("test", at + "::a")])
             self.assertEqual(contracted.refusal(512, said, written(AT, at), {}), contracted.BEYOND, at)
         # The schema's example names a Consumer's test, below `tests/`: until the manifest says where, it is refused.

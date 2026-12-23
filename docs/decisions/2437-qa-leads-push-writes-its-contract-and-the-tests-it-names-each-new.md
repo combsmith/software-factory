@@ -4,7 +4,7 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 2433. Extends decisi
 
 ## Decision
 
-A push by qa-lead writes `acceptance/<issue>.json` and the file of each `test` criterion of that contract, exactly those, none of them a file the admitted tree holds; it removes and reads nothing. `guards/contracted.py` holds it. Each test's file is one `tests/test_*.py` name with no `*`: no conftest, no package file, no name that shadows the standard library.
+A push by qa-lead writes `acceptance/<issue>.json` and the file of each `test` criterion of that contract, exactly those, none of them a file the admitted tree holds; it removes and reads nothing. `guards/contracted.py` holds it. Each test's file is one `tests/test_*.py` module that discovery imports: no conftest, no package file, no name that shadows the standard library.
 
 `push_beyond_contract` and `push_contract_unread` are the Role's, counted as its attempt; the pushed contract is its own text, never the person's `contract_unreadable`. `guards/judged.py`'s `tests` is the one reading of a ref.
 
@@ -23,4 +23,4 @@ Without the guard, an issue's text could steer qa-lead to change Kernel code or 
 | A contract of no shape is the Role's own code | `tests/test_guards.py::Contracted.test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code`, `guards/contracted.py`; mutant: "a contract of no shape is a path beyond it" |
 | Both new codes are the Role's | `tests/test_adapters.py::Push.test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is`, `adapters/push.py`; mutant: "a path beyond qa-lead's contract is a person's" |
 | A test's file is read once per contract | `tests/test_guards.py::Judged.test_tests_names_the_file_of_each_test_criterion_once_in_order`, `guards/judged.py`; mutant: "a test's file is given twice" |
-| A test's file is one `tests/test_*.py` name | `tests/test_guards.py::Contracted.test_a_test_is_one_test_file_under_tests_where_verify_finds_it`, `guards/contracted.py`; mutant: "a test in a folder below tests/ is pushed" |
+| A test's file is one `tests/test_*.py` name | `tests/test_guards.py::Contracted.test_a_test_is_one_test_file_under_tests_where_verify_finds_it`, `guards/contracted.py`; mutant: "a test of no module's name is pushed" |

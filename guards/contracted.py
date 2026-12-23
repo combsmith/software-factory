@@ -3,7 +3,7 @@ Solution Architect's ruling of 2026-12-23; design section 4.8).
 
 `refusal(issue, contract, changes, tree)` is None where the push writes `acceptance/<issue>.json` and the file of each
 `test` criterion, exactly those, none of them in the admitted `tree`, and removes and reads nothing. A test's file is
-`tests/test_*.py`, one name with no `*`, where verify finds it. `issue` is the admitted Decision's; `contract` is the
+`tests/test_*.py`, a module name, where verify finds it. `issue` is the admitted Decision's; `contract` is the
 Harness's read of the pushed contract, or None; `changes` is `patch.applied`'s. `BEYOND` and `UNREAD` are the Role's.
 An issue or changes in no shape give `push.NOT_PERMITTED`, and a tree `patch.TREE_UNREAD`.
 
@@ -18,13 +18,15 @@ BEYOND = "push_beyond_contract"      # a path beyond its contract and tests, a t
 UNREAD = "push_contract_unread"      # the pushed contract, read as none or in no shape `judged` reads
 FOLDER = "acceptance/"
 SUFFIX = ".json"
-TESTS, NAMED, PYTHON = "tests", "test_", ".py"
+TESTS, NAMED, PYTHON = "tests", "test_", "py"
+WORD = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"  # a module's name, after test_
 
 
 def _located(path) -> bool:
-    """A test's file is one name under `tests/`, `test_*.py` with no `*`: neither `conftest.py` nor `__init__.py`."""
+    """A test's file is `tests/test_*.py`, a module discovery imports from `tests/` alone: no conftest or package."""
     folder, _, name = path.partition("/")
-    return folder == TESTS and "/" not in name and name.startswith(NAMED) and name.endswith(PYTHON) and "*" not in name
+    stem, _, suffix = name.partition(".")
+    return folder == TESTS and stem.startswith(NAMED) and all(letter in WORD for letter in stem) and suffix == PYTHON
 
 
 def refusal(issue, contract, changes, tree):
