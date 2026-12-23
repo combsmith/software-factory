@@ -443,6 +443,11 @@ class Reverts(unittest.TestCase):
         self.assertEqual(found["skipped"]["undecodable"], 1)
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
 
+    def test_the_base_is_put_back_with_its_own_line_endings(self):
+        made, root, first, last = change({"pkg/a.py": b'S = """a\r\nb"""\r\n'}, {"pkg/a.py": b'S = """a\r\nc"""\r\n'})
+        with made:
+            self.assertEqual([h["text"] for h in untested.changed(root, first, last)["every"]], ['S = """a\r\nb"""\r\n'])
+
     def test_a_file_the_head_makes_a_folder_is_read_as_deleted(self):
         found = checked({"pkg/thing.py": "x = 1\n"}, {"pkg/thing.py": None, "pkg/thing.py/inner.py": "x = 1\n"})
         self.assertEqual(found["skipped"]["deleted"], 1)
@@ -680,6 +685,12 @@ class Trailers(unittest.TestCase):
         self.assertEqual(said[0], ([("pkg/a.py", 12, far)], []))
         self.assertEqual(said[1][0], [])
         self.assertIn("names lines no hunk changed", said[1][1][0])
+
+    def test_a_trailer_holding_a_break_other_than_a_newline_is_one_trailer(self):
+        made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": "X = 2\n"},
+                                         "Odd\n\nBehaviour-preserving: junk\u2028pkg/a.py:1-1\n")
+        with made:
+            self.assertEqual(untested.trailers(root, last), ["junk\u2028pkg/a.py:1-1"])
 
     def test_the_head_commits_trailer_covers_its_survivor(self):
         base = {"pkg/calc.py": CALC, "tests/test_calc.py": CALC_TEST}

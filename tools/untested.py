@@ -839,7 +839,7 @@ def _mutated(node, line: str):
 def trailers(root: pathlib.Path, head: str) -> list:
     """Each `Behaviour-preserving` trailer of the commit `head`, as git's own parser reads the message's last block."""
     said = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly,unfold)", head)
-    return [line.strip() for line in said.splitlines() if line.strip()]
+    return [line.strip() for line in said.split("\n") if line.strip()]
 
 
 def changed_lines(hunk: dict) -> set:
