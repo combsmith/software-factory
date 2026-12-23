@@ -42,8 +42,8 @@ import time
 from tools import check_decisions, mutants, walk
 from tools.jsonschema_lite import validate
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA, DATA_FOLDER, _literal, data_file, data_files, holds_data, hunks, imported,
-                                     imports, is_data, package_of, revert, shape)
+from tools.untested_verdict import (DATA_FOLDER, data_file, data_files, data_lines, holds_data, hunks, imported, imports,
+                                     is_data, package_of, revert, shape, source_lines)
 from tools.verify import SLOW
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -165,12 +165,6 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
-def source_lines(text: str) -> list:
-    """The lines of `text` as git and Python number them, each with its ending: ended by a newline alone, never by
-    the other breaks str.splitlines knows, as a form feed or U+2028 in a string."""
-    return [line for line in re.split(r"(?<=\n)", text) if line]
-
-
 def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
     """The tests that name `rel` in `tree`, the head: those its mutant lists give, and each test method of a case
     in a module that imports its module and reaches it; none where a list or a test cannot be read."""
@@ -208,118 +202,6 @@ def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
                      if isinstance(method, (ast.AsyncFunctionDef, ast.FunctionDef)) and method.name.startswith("test")
                      and _reaches(method, names | helpers, {module}))
     return tuple(sorted(found))
-
-
-def data_lines(text: str, names: tuple = DATA[1]) -> set:
-    """The lines of a mutants' file's `text` that are its data: each line of an entry of a list or a tuple within an
-    assignment to a name DATA names, where the entry is a literal, as `_literal` reads one, and each blank or comment
-    line of the assignment; but no line on which any other part of it starts or ends, so that code there, a
-    comprehension's clause or a condition, beside an entry or not, is never data."""
-    try:
-        tree = walk.parse(text)
-    except SyntaxError:
-        return set()
-    lines, found, code = source_lines(text), set(), set()
-    bound = {}
-    for node in tree.body:
-        listed = isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in names
-                                                      for target in node.targets)
-        _unsettle(bound, node)
-        if not listed:
-            _bind(bound, node)
-            continue
-        found.update(at for at in range(node.lineno, node.end_lineno + 1)
-                     if not lines[at - 1].strip() or lines[at - 1].strip().startswith("#"))
-        todo = [node.value]
-        while todo:
-            inner = todo.pop()
-            if hasattr(inner, "lineno"):
-                code.update((inner.lineno, inner.end_lineno))
-            for child in ast.iter_child_nodes(inner):
-                if isinstance(inner, (ast.List, ast.Tuple)) and child in inner.elts and _literal(child, bound):
-                    found.update(range(child.lineno, child.end_lineno + 1))
-                else:
-                    todo.append(child)
-        _bind(bound, node)
-    return found - code
-
-
-def _bind(bound: dict, node) -> None:
-    """Read into `bound` what the statement `node`, at the module's top, binds each name to, as the module runs in
-    order: "helper" for a function it defines, "text" for a text it gives, "value" for a value `_literal` takes, and
-    "code" for anything else any statement binds, an import's name wherever it stands among them, and for a name bound a
-    second time, which may then be anything. A name no statement binds before the list is in none, and is code."""
-    named = []
-    if isinstance(node, ast.FunctionDef):
-        # A decorator may make the name anything; a helper that says it gives a text is taken at its word.
-        gives = isinstance(node.returns, ast.Name) and node.returns.id == "str"
-        named = [(node.name, "code" if node.decorator_list else "text helper" if gives else "helper")]
-    elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        for target in targets:
-            # A, B = x, y binds each name to its own value; any other unpacking may bind anything.
-            pairs = [(target, node.value)] if isinstance(target, ast.Name) else (
-                list(zip(target.elts, node.value.elts)) if isinstance(target, ast.Tuple)
-                and isinstance(node.value, ast.Tuple) and len(target.elts) == len(node.value.elts)
-                and not any(isinstance(e, ast.Starred) for e in target.elts + node.value.elts) else [])
-            for name, value in pairs:
-                if not isinstance(name, ast.Name):
-                    named += [(inner.id, "code") for inner in ast.walk(name) if isinstance(inner, ast.Name)]
-                elif isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    named.append((name.id, "text"))
-                else:
-                    named.append((name.id, "value" if _literal(value, bound) else "code"))
-            if not pairs:
-                named += [(inner.id, "code") for inner in ast.walk(target) if isinstance(inner, ast.Name)]
-    else:
-        for inner in ast.walk(node):
-            if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Store):
-                named.append((inner.id, "code"))
-            elif isinstance(inner, (ast.Import, ast.ImportFrom)):
-                named += [(alias.asname or alias.name.split(".")[0], "code") for alias in inner.names]
-            elif isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                named.append((inner.name, "code"))
-    for name, kind in named:
-        bound[name] = "code" if name in bound else kind
-
-
-REFLECTS = ("globals", "locals", "vars", "exec", "eval", "setattr", "delattr")
-TEXT_METHODS = ("replace", "format", "join", "split", "strip", "startswith", "endswith", "upper", "lower", "index",
-                "count", "find", "splitlines", "partition")
-
-
-def _unsettle(bound: dict, node) -> None:
-    """Make code in `bound` each name the statement `node` may bind or change other than as an assignment's target: by
-    a walrus anywhere in it, a `global` or `nonlocal` in a function it defines, or a method called on it, at the top or
-    in a function where it is not the function's own; a text alone, which no method changes, is left as it is. A call
-    of `globals`, `exec` or the like may bind any name, so after one every name is code."""
-    for inner in ast.walk(node):
-        if isinstance(inner, ast.NamedExpr):
-            bound[inner.target.id] = "code"
-        elif isinstance(inner, (ast.Global, ast.Nonlocal)):
-            bound.update((name, "code") for name in inner.names)
-        elif isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id in REFLECTS:
-            bound["*"] = "code"
-    own = set()
-    for inner in ast.walk(node):
-        if isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-            own.update(arg.arg for arg in ast.walk(inner.args) if isinstance(arg, ast.arg))
-            own.update(name.id for name in ast.walk(inner) if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store))
-    for inner in ast.walk(node):
-        changed = None
-        if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute) and isinstance(inner.func.value, ast.Name):
-            # A method on a text changes nothing; on a name not bound yet, only one no text has may change what it
-            # will be, as a helper defined before its list fills it when called.
-            name = inner.func.value.id
-            if bound.get(name) != "text" and not (name not in bound and inner.func.attr in TEXT_METHODS):
-                changed = name
-        elif (isinstance(inner, (ast.Subscript, ast.Attribute)) and isinstance(inner.ctx, (ast.Store, ast.Del))
-              and isinstance(inner.value, ast.Name)):
-            changed = inner.value.id        # X[0] = ..., del X[0], X.y = ..., in a function or at the top
-        elif isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Del):
-            changed = inner.id              # del X: it may then be a builtin
-        if changed is not None and changed not in own:
-            bound[changed] = "code"
 
 
 def reached(root: pathlib.Path, rel: str) -> set:

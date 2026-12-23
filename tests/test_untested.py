@@ -117,7 +117,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual((outcomes(found), found["skipped"]["same"]), ([("pkg/label.py", 5, "killed", "revert")], 0))
         made = dict(untested.candidates(label % 2, {"new": 5, "new_n": 1}))
         self.assertEqual(made[5].split("\n")[4], "    return 3")
-        self.assertEqual(untested.data_lines('MUTANTS = [\n    "a b",\n\n    2,\n]\n'), {2, 3, 4})
+        self.assertEqual(untested_verdict.data_lines('MUTANTS = [\n    "a b",\n\n    2,\n]\n'), {2, 3, 4})
 
     def test_a_break_other_than_a_newline_in_a_changed_line_starts_no_hunk(self):  # issue 2390
         for mark in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
@@ -234,7 +234,7 @@ class Reverts(unittest.TestCase):
         deep = support.DEEP
         with support.unparsed(deep):
             self.assertRaises(SyntaxError, untested_verdict.shape, deep)
-            self.assertEqual(untested.data_lines(deep), set())
+            self.assertEqual(untested_verdict.data_lines(deep), set())
             self.assertEqual(untested.candidates(deep, {"new": 1, "new_n": 1}), [])
             self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, ("tests.test_a",), None, None, None, False)[0], "UNPARSABLE")
 
@@ -494,10 +494,10 @@ class Reverts(unittest.TestCase):
         text = ("def run():\n    return 4\n\n\nISSUE = [\n    1,\n]\nMUTANTS = [\n    2,\n    # a note\n"
                 "    3 if os.environ else 2,\n] + [m for m in (\n    (4, run(5)),\n) if m]\n\n\ndef main():\n"
                 "    return run()\n")
-        data = untested.data_lines(text)
+        data = untested_verdict.data_lines(text)
         self.assertEqual(data, {6, 9, 10, 13})
-        self.assertEqual(untested.data_lines("MUTANTS = [m for m in (1, 2) if True]\n"), set())
-        self.assertEqual(untested.data_lines("MUTANTS = [\n    (1, 2),\n    (3, 4)] + [\n    (5, 6)]\n"), {2})
+        self.assertEqual(untested_verdict.data_lines("MUTANTS = [m for m in (1, 2) if True]\n"), set())
+        self.assertEqual(untested_verdict.data_lines("MUTANTS = [\n    (1, 2),\n    (3, 4)] + [\n    (5, 6)]\n"), {2})
         self.assertTrue(untested_verdict.is_data({"new": 9, "new_n": 2, "old": 9, "old_n": 1}, data, data))
         # The lists of a file of tools/mutants_of/ are data as tools/mutants.py's are, and no other file's (issue 1101).
         # Of a file there, MUTANTS alone: an ISSUE there is a table some code may read, and is read as code.
@@ -507,7 +507,7 @@ class Reverts(unittest.TestCase):
                            ("tools/mutants_of/deep/common.py", ()), ("tools/mutants_of/C.py", ()), ("tools/mutants_of/x.y.py", ()),
                            ("tools/mutants_of/2x.py", ()), ("tools/mutants_of/x2.py", ("MUTANTS",)), ("tools/mutants_of/_2x.py", ("MUTANTS",))):
             self.assertEqual(untested_verdict.holds_data(rel), names, rel)
-        self.assertEqual(untested.data_lines("ISSUE = [\n    1,\n]\nMUTANTS = [\n    2,\n]\n", ("MUTANTS",)), {5})
+        self.assertEqual(untested_verdict.data_lines("ISSUE = [\n    1,\n]\nMUTANTS = [\n    2,\n]\n", ("MUTANTS",)), {5})
         # x.py holds code, so it is no file of data (issue 2291), and its lists alone are read so.
         listed = "ISSUE = [\n    ('q', True),\n]\nMUTANTS = [\n    ('a', 'b'),\n]\n\n\ndef f():\n    pass\n"
         found = checked({"tools/__init__.py": "", "tools/mutants_of/__init__.py": "", "tools/mutants_of/x.py": listed},
@@ -579,19 +579,19 @@ class Reverts(unittest.TestCase):
         head = ("import os\nimport sys\nimport pathlib\nTEXT = 'a'\nROOT = pathlib.Path('.')\n\n\n"
                 "def helper(text: str) -> str:\n    return text\n\n\n")
         # A text's replace is data, but ROOT's, a path's, renames a file; what is read of os or sys reads the runner.
-        self.assertEqual(untested.data_lines(head + text), {13, 18, 24, 25})
+        self.assertEqual(untested_verdict.data_lines(head + text), {13, 18, 24, 25})
         # Another module's replace renames a file, as does a path's; a name bound twice may be anything, as here, where
         # the list is read while helper is still os.getenv; a helper defined after the list is no helper of it.
-        self.assertEqual(untested.data_lines("import os\nMUTANTS = [\n    ('a', os.replace('x', 'y')),\n"
+        self.assertEqual(untested_verdict.data_lines("import os\nMUTANTS = [\n    ('a', os.replace('x', 'y')),\n"
                                              "    ('b', open('x').read().replace('a', 'b')),\n]\n"), set())
         shadowed = ("from os import getenv as helper\nMUTANTS = [\n    ('a', helper('X')),\n]\n\n\n"
                     "def helper(x):\n    return x\n")
-        self.assertEqual(untested.data_lines(shadowed), set())
+        self.assertEqual(untested_verdict.data_lines(shadowed), set())
         later = "MUTANTS = [\n    ('a', later('X')),\n]\n\n\ndef later(x):\n    return x\n"
-        self.assertEqual(untested.data_lines(later), set())
+        self.assertEqual(untested_verdict.data_lines(later), set())
         # A, B = x, y binds each name to its own value, as tools/mutants.py bound the issue Kernel's path and tests.
         paired = "PY, TESTS = 'kernel/issue.py', ('t',)\nMUTANTS = [\n    ('a', PY.replace('k', 'K'), TESTS),\n]\n"
-        self.assertEqual(untested.data_lines(paired), {3})
+        self.assertEqual(untested_verdict.data_lines(paired), {3})
         # Muse's and the Claude review's further cases. A walrus, a global in a helper, a method that fills a list, and
         # globals() or eval may each change a name past what its assignment says; a helper's __globals__ is the whole
         # module; a decorator may make a helper anything; and only a helper that says it gives a text gives one.
@@ -620,15 +620,15 @@ class Reverts(unittest.TestCase):
                      "MUTANTS = [\n    ('b', VAL),\n]\n",
                      "import os\nEMPTY = ()\nA, B = *EMPTY, *(os.getcwd(), os.getcwd())\nMUTANTS = [\n    ('a', A),\n]\n",
                      "TEXT = 'a'\nMUTANTS = [\n    ('a', TEXT.format(1)),\n]\n"):
-            self.assertEqual(untested.data_lines(case), set(), case)
+            self.assertEqual(untested_verdict.data_lines(case), set(), case)
         # A helper's own name, an annotated text, and a method on a text are no change to what a name is.
         kept = ("TEXT: str = 'a'\nPAIR = ('a', 'b')\n\n\ndef helper(text: str, PAIR=()) -> str:\n    text.upper()\n"
                 "    PAIR.index('a')\n    return text\n\n\nMUTANTS = [\n    ('a', TEXT.replace('a', 'b')),\n"
                 "    ('b', helper('x').replace('x', 'y')),\n    ('c', PAIR),\n]\n")
-        self.assertEqual(untested.data_lines(kept), {12, 13, 14})
+        self.assertEqual(untested_verdict.data_lines(kept), {12, 13, 14})
         later = ("def helper(x: str) -> str:\n    return LATER.replace('a', x)\n\n\nLATER = 'a'\nMUTANTS = [\n"
                  "    ('a', LATER.replace('a', 'b')),\n]\n")
-        self.assertEqual(untested.data_lines(later), {7})
+        self.assertEqual(untested_verdict.data_lines(later), {7})
         # An import behind an if, a try or a with binds its name as one at the top does; a star import binds names no
         # one can read, so a name nothing bound is code; and so is a name bound to what code gave, or by an unpacking.
         for fenced in ("if True:\n    import os\n", "try:\n    import os\nexcept ImportError:\n    os = None\n",
@@ -639,7 +639,7 @@ class Reverts(unittest.TestCase):
                        "ENV = 'a'\nENV, B = os.environ['X'].split()\n"):
             for read in ("os.environ['X']", "environ['X']", "ENV['X']", "A", "ENV.replace('x')"):
                 text = fenced + "MUTANTS = [\n    ('a', %s),\n]\n" % read
-                self.assertEqual(untested.data_lines(text), set(), text)
+                self.assertEqual(untested_verdict.data_lines(text), set(), text)
 
 
 CRASHED = ("=" * 70 + "\nERROR: test_x (tests.test_calc.Calc)\n" + "-" * 70 + "\nTraceback (most recent call last):\n"
