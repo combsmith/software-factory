@@ -1,6 +1,6 @@
 # 2438. An opening is never asked without its whole issue
 
-Status: accepted. 2026-12-23, the Solution Architect; issue 2434. Extends decisions 0146 and 0227.
+Status: accepted. 2026-12-23, the Solution Architect; issue 2434. Extends decisions 0146 and 0227, and settles what decision 2408 left to issue 2434.
 
 ## Decision
 
@@ -10,11 +10,11 @@ An author refuses by its own code, `issue_asks_nothing`, in `result/1`. `harness
 
 The refusal writes and removes nothing. A commit an earlier opening Run pushed stays on its branch with no pull request. A later opening Run admitted at that commit opens from it alone (decision 0238).
 
-Limits: a review that lists no Finding is still asked with its issue left out, though the eval stops such a case. No check holds that the branch is left to a person once the attempts run out. Nothing binds a recovered draft to the issue's current text. An author that pushes without opening is handed the review's code.
+Limits: a review that lists no Finding is still asked with its issue left out, though the eval stops such a case. No check holds that the branch is left to a person once the attempts run out. Nothing binds a recovered draft to the issue's current text. An author that pushes without opening is handed the review's code. A long outside text ranked before the issue, or a budget cut by mistake, spends the item's attempts, as for `findings_not_shown`.
 
 ## Why
 
-qa-lead could be asked for a contract from part of an issue, and spend a Run refusing it under the review's code. The Harness sees the omission before any model call, as it does for `findings_not_shown` (decision 0227). The name `issue_not_whole` is the eval's for the same case (decisions 0120 and 0228). Keeping the instruction as a second guard was rejected: once each Task is handed one refusal, the model has no true code for that case.
+qa-lead could be asked for a contract from part of an issue, and spend a Run refusing it under the review's code. The Harness sees the omission before any model call, as it does for `findings_not_shown` (decision 0227). The name `issue_not_whole` is the eval's for the same case (decisions 0120 and 0228). Keeping the instruction as a second guard was rejected: each Task is handed one refusal, so the model has no true code for it.
 
 ## Boundaries
 
