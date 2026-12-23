@@ -66,8 +66,9 @@ DYNAMIC = frozenset(("__import__", "import_module", "importlib", "imp", "pkgutil
 # The mutation runner, whose import closure over tools/ is held once it is protected, so that no file a push can change
 # decides which mutants it runs (issue 1388). It loads the tests by name and runs them, so only the list is asked of it.
 RUNNER, RUNNER_FILE = "tools.mutants", "tools/mutants.py"
-# What runs text as code: called by its own name, or imported under another, it is never read as closed.
-RUNS_TEXT = frozenset(("exec", "eval", "compile"))
+# What runs text as code, and the builtins every module holds them in: called by its own name, imported under another
+# or reached as an attribute of builtins, it is never read as closed (issue 2429).
+RUNS_TEXT = frozenset(("exec", "eval", "compile", "__builtins__"))
 # What starts a process, which a protected check may do only to run git (`_started`): a module imported, a function of
 # os, and every name of subprocess but these, which start nothing. The modules include the standard library's that
 # start one inside a function they offer (Carbon on #1434); one missed is for review.
@@ -227,10 +228,16 @@ def _leaves(start: str, held, root: pathlib.Path, within: str = "", checked: boo
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                 [node.module] + [node.module + "." + a.name for a in node.names] if isinstance(node, ast.ImportFrom) \
                 else []
-            for name in names:
+            for at, name in enumerate(names):
                 parts = name.split(".")
-                if checked and (any(part in DYNAMIC for part in parts) or parts[0] == "builtins" and parts[-1] in RUNS_TEXT):
+                if checked and (any(part in DYNAMIC for part in parts) or parts[0] == "builtins"):
                     return "%s imports %s, so its imports cannot be followed" % (rel, name)
+                # A module the tree does not hold is found only on a path the check changed (issue 2430); a name
+                # imported from a module may be an attribute of it, so only the module is asked.
+                if checked and (at == 0 or isinstance(node, ast.Import)) and not _standard(parts[0]) \
+                        and not _placed(name, root):
+                    return "%s imports %s, which no file of the tree holds, so its imports cannot be followed" \
+                        % (rel, name)
                 if not checked and at_top and not _standard(parts[0]) and parts[0] != within.rstrip("/"):
                     return "%s imports %s, which is outside %s" % (rel, name, within)
                 if not _standard(parts[0]):
@@ -410,6 +417,14 @@ def _found(name: str, root: pathlib.Path) -> list:
         if found.name != "__init__.py":     # a module holds no module: what follows its name is an attribute
             break
     return files
+
+
+def _placed(name: str, root: pathlib.Path) -> bool:
+    """Whether the tree holds the module `name`: a file for it or for a module above it, or a folder, which Python
+    imports as a package of no file."""
+    found = _found(name, root)
+    return root.joinpath(*name.split(".")).is_dir() or bool(found) and (
+        len(found) == name.count(".") + 1 or not found[-1].endswith("/__init__.py"))
 
 
 def _standard(name: str) -> bool:

@@ -18042,13 +18042,31 @@ class Verify(unittest.TestCase):
                     ("from kernel import terms\n", "", None),
                     # A module named as a builtin that runs text is no such builtin; the builtin, imported, is.
                     ("from harness import eval\n", "", None),
-                    ("from builtins import exec as run\n", "", "tools/check_repo.py imports builtins.exec, so its "
-                                                              "imports cannot be followed")):
+                    ("from builtins import exec as run\n", "", "tools/check_repo.py imports builtins, so its "
+                                                              "imports cannot be followed"),
+                    # builtins, by an attribute of it under any name, and the attribute of a loader (issue 2429).
+                    ("import builtins as b\nb.exec('import tools.desk')\n", "", "tools/check_repo.py imports builtins, "
+                                                                             "so its imports cannot be followed"),
+                    ("__builtins__.exec('import tools.desk')\n", "", "tools/check_repo.py imports by a name worked out "
+                                                                    "as it runs, relative to its package or of *, or "
+                                                                    "runs text as code, so its imports cannot be "
+                                                                    "followed"),
+                    ("import sys\nsys.modules['importlib'].import_module('tools.desk')\n", "",
+                     "tools/check_repo.py imports by a name worked out as it runs, relative to its package or of *, or "
+                     "runs text as code, so its imports cannot be followed"),
+                    # A module the tree does not hold, found on a path the check changed (issue 2430).
+                    ("import sys\nsys.path.insert(0, 'tools')\nimport desk\n", "",
+                     "tools/check_repo.py imports desk, which no file of the tree holds, so its imports cannot be "
+                     "followed")):
                 with self.subTest(line=line, walk=walk):
                     (root / "tools/check_repo.py").write_text(source + line)
                     (root / "tools/walk.py").write_text(helper + walk)
                     self.assertEqual(verify.unclosed([entry, other], root), [why] if why else [])
                     self.assertEqual(verify.phase_one([entry], root), [])
+            # A name imported from a package may be an attribute of it: only the module it is imported from is asked.
+            (root / "tools/check_repo.py").write_text(source + "from tools import ROOT\n")
+            self.assertEqual(verify.unclosed([entry, other], root), [])
+            self.assertEqual(verify.phase_one([entry], root), [entry])
             (root / "tools/check_repo.py").write_text(source)
             (root / "tools/walk.py").write_text("def (\n")      # a protected file that cannot be read leaves too
             self.assertEqual(verify.unclosed([entry], root), ["tools/walk.py cannot be read"])
