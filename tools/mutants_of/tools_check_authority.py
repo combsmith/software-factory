@@ -9,11 +9,9 @@ AGENT = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_has
 TARGETS = ("tools/check_authority.py",)
 MUTANTS = [
     # Decision 0027: a mutant is killed by a test that fails on it twice and passes without it.
-    ("a Role may write through the release App", "tools/check_authority.py",
-     'if key in ("controller", "reader", "release", "queue")}', 'if key in ("controller", "reader", "queue")}', ("tests.test_tools.Authority.test_a_role_writes_through_no_app_that_is_no_roles",)),
-    # Issue 2409: nor through the queue App, which enqueues.
-    ("a Role may write through the queue App", "tools/check_authority.py",
-     'if key in ("controller", "reader", "release", "queue")}', 'if key in ("controller", "reader", "release")}', ("tests.test_tools.Authority.test_a_role_writes_through_no_app_that_is_no_roles",)),
+    # Issue 2414: the Apps that are no Role's are check_apps.HOLDER's, not a copy of it.
+    ("a new App that is no Role's is taken for a Role's", "tools/check_authority.py",
+     'if key in check_apps.HOLDER}', 'if key in ("controller", "reader", "release", "queue")}', ("tests.test_tools.Authority.test_a_role_writes_through_no_app_that_is_no_roles",)),
     # Issue 808: no Role is named to open pull requests until open_pull_request has its writer.
     ('a Role named to open pull requests is never refused', "tools/check_authority.py",
      'intents.get("open-pull-request") is None:\n', 'True:\n', ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_its_writer",)),
