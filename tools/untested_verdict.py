@@ -1,23 +1,34 @@
 """The half of `tools/untested.py` that reads a change and gives its verdict, without running the head (issue 2278).
 
 It is a library: it runs nothing of the head and has no entry point. `tools/untested.py` imports what it shares from
-here, never the reverse, and this imports none of the tools but `walk` and `check_decisions`. Its parts come here
-one pull request at a time; these tell which files and lines of mutants are data, what a file imports, and
-what a hunk changes.
+here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`. Its
+parts come here one pull request at a time; these tell which files and lines of mutants are data, what a file imports,
+what a hunk changes and what the head's tests handed back.
 """
 from __future__ import annotations
 
 import ast
+import json
 import pathlib
 import re
 
 from tools import check_decisions, walk
+from tools.jsonschema_lite import validate
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # The lists in tools/mutants.py that are its data, the mutants themselves; the runner below them is read.
 # A file of tools/mutants_of/ holds the mutants of its targets, and its MUTANTS alone is data as well.
 DATA = ("tools/mutants.py", ("ISSUE", "MUTANTS"))
 DATA_FOLDER = ("tools/mutants_of/", ("MUTANTS",))
 HUNK = re.compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@")
+# What the half that runs the head's tests hands the verdict: one file of codes, in a folder of its own in the base's
+# checkout (issue 2278).
+OUTCOMES = "untested-outcomes"
+OUTCOMES_FILE = "outcomes.json"
+ARTIFACT = re.compile(r"untested-outcomes-[a-z0-9-]{1,40}")
+OUTCOMES_MOST = 2 * 1024 * 1024
+KEY = ("path", "old", "old_n", "new", "new_n")
 
 
 def package_of(rel: str) -> str:
@@ -318,3 +329,85 @@ def _unsettle(bound: dict, node) -> None:
             changed = inner.id              # del X: it may then be a builtin
         if changed is not None and changed not in own:
             bound[changed] = "code"
+
+
+def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict) -> tuple:
+    """(what is wrong with the artifact at `place`, or "", {key: outcome} it gives for `keys`)."""
+    if place.is_symlink() or not place.is_dir():
+        return "it is not a folder", {}
+    if sorted(item.name for item in place.iterdir()) != [OUTCOMES_FILE]:
+        return "it holds a file besides %s" % OUTCOMES_FILE, {}
+    path = place / OUTCOMES_FILE
+    if path.is_symlink() or not path.is_file():
+        return "its %s is not a file" % OUTCOMES_FILE, {}
+    with open(str(path), "rb") as held:
+        data = held.read(OUTCOMES_MOST + 1)
+    if len(data) > OUTCOMES_MOST:
+        return "it is larger than %d bytes" % OUTCOMES_MOST, {}
+    try:
+        value = json.loads(data.decode(), object_pairs_hook=_once)
+    except (ValueError, RecursionError):
+        return "it is not JSON, or names a key twice", {}
+    try:
+        wrong = validate(value, schema)
+    except (ValueError, RecursionError):    # a value nested deeper than the checker's frames
+        wrong = ["too deep"]
+    if wrong:
+        return "it does not hold to %s/1" % OUTCOMES, {}
+    if (value["base"], value["head"]) != (base, head):
+        return "it is of another base or head", {}
+    found = {}
+    for entry in value["outcomes"]:
+        key = tuple(entry[name] for name in KEY)
+        if key not in keys:
+            return "it gives an outcome of a hunk the verdict did not read to run", {}
+        if key in found:
+            return "it gives one hunk two outcomes", {}
+        if entry["why"] == "mutants_ran" and entry["ran"] > entry["mutants"]:     # the schema holds that both are given
+            return "it says more mutants ran than there were", {}
+        found[key] = entry
+    return "", found
+
+
+def _once(pairs: list) -> dict:
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("a key is written twice")
+    return dict(pairs)
+
+
+def outcome_schema() -> dict:
+    """The schema of what the head's tests hand back, read from this checkout before any of the head's code runs."""
+    return json.loads((ROOT / "schemas" / (OUTCOMES + ".schema.json")).read_text())
+
+
+def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict = None) -> tuple:
+    """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
+    Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
+    if folder.is_symlink() or not folder.is_dir():
+        return {}, []
+    schema = outcome_schema() if schema is None else schema
+    given, unread = {}, []
+    try:
+        places = sorted(folder.iterdir())
+    except OSError:     # the folder itself unreadable: every hunk is left unchecked
+        return {}, ["the folder of outcomes could not be read"]
+    for place in places:
+        if not ARTIFACT.fullmatch(place.name):
+            continue
+        try:
+            problem, found = _artifact(place, base, head, keys, schema)
+        except OSError:
+            problem, found = "it could not be read", {}
+        if problem:
+            unread.append("the outcomes in %s were left unread: %s" % (place.name, problem))
+        else:
+            given[place.name] = found
+    twice = {key for name, found in given.items() for key in found
+             if any(key in other for other_name, other in given.items() if other_name != name)}
+    back = {}
+    for name, found in sorted(given.items()):
+        if twice & set(found):
+            unread.append("the outcomes in %s were left unread: another artifact gives a hunk it gives" % name)
+        else:
+            back.update(found)
+    return back, unread

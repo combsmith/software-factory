@@ -40,13 +40,12 @@ import tempfile
 import time
 
 from tools import check_decisions, mutants, walk
-from tools.jsonschema_lite import validate
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, data_file, data_files, data_lines, holds_data, hunks, imported, imports,
-                                     is_data, package_of, revert, shape, source_lines)
+from tools.untested_verdict import (DATA_FOLDER, KEY, OUTCOMES, OUTCOMES_FILE, ROOT, data_file, data_files, data_lines,
+                                     holds_data, hunks, imported, imports, is_data, outcome_schema, package_of,
+                                     returned, revert, shape, source_lines)
 from tools.verify import SLOW
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
 SECONDS = 120          # for each git command
 BUDGET = 20 * 60       # seconds from the start before no new run of the tests begins; one begun runs to its end
 IMPORT_SECONDS = 60    # for the import of an edited module
@@ -73,15 +72,9 @@ HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.p
 NARROWED = "the tests that name it pass, not all that reach it"
 NAME = "untested: %s:%d-%d%s"
 SUMMARY = "untested/1"
-# What the half that runs the head's tests hands the verdict: one file of codes, in a folder of its own in the base's
-# checkout, both named here and opened through no link (issue 2278).
-OUTCOMES = "untested-outcomes"
-OUTCOMES_FILE = "outcomes.json"
+# The folder of outcomes is opened through no link (issue 2278).
 PART = OUTCOMES_FILE + ".part"     # written first, then moved over OUTCOMES_FILE once closed
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-ARTIFACT = re.compile(r"untested-outcomes-[a-z0-9-]{1,40}")
-OUTCOMES_MOST = 2 * 1024 * 1024
-KEY = ("path", "old", "old_n", "new", "new_n")
 LINES_MOST = 10_000_000     # as the outcomes' schema
 # Each code an outcome's `why` comes back as, and what the verdict prints for it; no text of the head's reaches it.
 WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
@@ -825,88 +818,6 @@ def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, at: in
     return found
 
 
-def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict) -> tuple:
-    """(what is wrong with the artifact at `place`, or "", {key: outcome} it gives for `keys`)."""
-    if place.is_symlink() or not place.is_dir():
-        return "it is not a folder", {}
-    if sorted(item.name for item in place.iterdir()) != [OUTCOMES_FILE]:
-        return "it holds a file besides %s" % OUTCOMES_FILE, {}
-    path = place / OUTCOMES_FILE
-    if path.is_symlink() or not path.is_file():
-        return "its %s is not a file" % OUTCOMES_FILE, {}
-    with open(str(path), "rb") as held:
-        data = held.read(OUTCOMES_MOST + 1)
-    if len(data) > OUTCOMES_MOST:
-        return "it is larger than %d bytes" % OUTCOMES_MOST, {}
-    try:
-        value = json.loads(data.decode(), object_pairs_hook=_once)
-    except (ValueError, RecursionError):
-        return "it is not JSON, or names a key twice", {}
-    try:
-        wrong = validate(value, schema)
-    except (ValueError, RecursionError):    # a value nested deeper than the checker's frames
-        wrong = ["too deep"]
-    if wrong:
-        return "it does not hold to %s/1" % OUTCOMES, {}
-    if (value["base"], value["head"]) != (base, head):
-        return "it is of another base or head", {}
-    found = {}
-    for entry in value["outcomes"]:
-        key = tuple(entry[name] for name in KEY)
-        if key not in keys:
-            return "it gives an outcome of a hunk the verdict did not read to run", {}
-        if key in found:
-            return "it gives one hunk two outcomes", {}
-        if entry["why"] == "mutants_ran" and entry["ran"] > entry["mutants"]:     # the schema holds that both are given
-            return "it says more mutants ran than there were", {}
-        found[key] = entry
-    return "", found
-
-
-def _once(pairs: list) -> dict:
-    if len({key for key, _ in pairs}) != len(pairs):
-        raise ValueError("a key is written twice")
-    return dict(pairs)
-
-
-def outcome_schema() -> dict:
-    """The schema of what the head's tests hand back, read from this checkout before any of the head's code runs."""
-    return json.loads((ROOT / "schemas" / (OUTCOMES + ".schema.json")).read_text())
-
-
-def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict = None) -> tuple:
-    """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
-    Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
-    if folder.is_symlink() or not folder.is_dir():
-        return {}, []
-    schema = outcome_schema() if schema is None else schema
-    given, unread = {}, []
-    try:
-        places = sorted(folder.iterdir())
-    except OSError:     # the folder itself unreadable: every hunk is left unchecked
-        return {}, ["the folder of outcomes could not be read"]
-    for place in places:
-        if not ARTIFACT.fullmatch(place.name):
-            continue
-        try:
-            problem, found = _artifact(place, base, head, keys, schema)
-        except OSError:
-            problem, found = "it could not be read", {}
-        if problem:
-            unread.append("the outcomes in %s were left unread: %s" % (place.name, problem))
-        else:
-            given[place.name] = found
-    twice = {key for name, found in given.items() for key in found
-             if any(key in other for other_name, other in given.items() if other_name != name)}
-    back = {}
-    for name, found in sorted(given.items()):
-        if twice & set(found):
-            unread.append("the outcomes in %s were left unread: another artifact gives a hunk it gives" % name)
-        else:
-            back.update(found)
-    return back, unread
-
-
 def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, schema: dict = None) -> dict:
     """What the change holds that no test notices, read by git and ast alone, with the outcome of each hunk to run taken
     from the head's tests' artifacts in `folder`: a hunk none of them gives is UNCHECKED, NOT_BACK."""
@@ -969,7 +880,7 @@ def report(found: dict, seconds: float) -> tuple:
 
 
 # `tests` runs the head's tests and writes their outcomes, as codes, to OUTCOMES; `verdict` runs no code of the head's
-# and reads each artifact ARTIFACT names in OUTCOMES, whole or not at all. One is named.
+# and reads each artifact untested_verdict.ARTIFACT names in OUTCOMES, whole or not at all. One is named.
 MODES = ("tests", "verdict")
 
 

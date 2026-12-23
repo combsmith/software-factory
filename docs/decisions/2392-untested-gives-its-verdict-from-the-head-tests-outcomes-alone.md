@@ -23,9 +23,9 @@ Issue 2278 splits `untested` so the verdict runs no head code. Decision 2377 wri
 
 | Boundary | Check |
 |---|---|
-| An artifact is read whole or left unread | `tests/test_untested.py::Halves.test_an_artifact_is_read_whole_or_left_unread`, `tools/untested.py`; mutant: "the verdict takes the outcomes of another base or head" |
-| Only a folder the pattern names, holding one file, is read | `tests/test_untested.py::Halves.test_a_folder_is_read_only_as_one_file_the_pattern_names`, `tools/untested.py`; mutant: "the verdict reads a folder through a link" |
+| An artifact is read whole or left unread | `tests/test_untested.py::Halves.test_an_artifact_is_read_whole_or_left_unread`, `tools/untested.py`, `tools/untested_verdict.py`; mutant: "the verdict takes the outcomes of another base or head" |
+| Only a folder the pattern names, holding one file, is read | `tests/test_untested.py::Halves.test_a_folder_is_read_only_as_one_file_the_pattern_names`, `tools/untested.py`, `tools/untested_verdict.py`; mutant: "the verdict reads a folder through a link" |
 | A hunk whose outcome does not come back is unchecked | `tests/test_untested.py::Halves.test_a_hunk_whose_outcome_does_not_come_back_is_unchecked`, `tools/untested.py`; mutant: "a hunk whose outcome did not come back is killed" |
 | A file of mutants that is data is skipped by the verdict too | `tests/test_untested.py::Halves.test_a_file_of_mutants_that_is_data_is_skipped_by_the_verdict_too`, `tools/untested.py`; mutant: "the verdict reads a data file of mutants as code" |
 | Record 2307's budget row ended when the skip moved to `judge` | `tests/test_untested.py::Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is data is read" |
-| An artifact that says more mutants ran than there were is left unread | `tests/test_untested.py::Halves.test_an_artifact_is_read_whole_or_left_unread`, `tools/untested.py`; mutant: "an artifact may say more mutants ran than there were" |
+| An artifact that says more mutants ran than there were is left unread | `tests/test_untested.py::Halves.test_an_artifact_is_read_whole_or_left_unread`, `tools/untested.py`, `tools/untested_verdict.py`; mutant: "an artifact may say more mutants ran than there were" |
