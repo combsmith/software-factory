@@ -120,9 +120,9 @@ def own() -> tuple:
 
 
 def granted(reader, repo, base, work, heads):
-    """None, or the first code, a failed read's first: default setup, each branch's rules and classic checks by
-    `guards/grant.py`'s `refusal`, then `heads`' reports by `reported` and runs by `_ran`. A branch unnamed, `work`
-    as `base`, or `heads` no tuple or empty, is `UNREADABLE`."""
+    """None, or the first code, a failed read's first: default setup, the rulesets, each branch's rules and classic
+    checks, by `guards/grant.py`, then `heads`' reports and runs. A branch unnamed, `work` as `base`, or `heads` no
+    tuple or empty, is `UNREADABLE`."""
     if not (type(base) is str and base and type(work) is str and work and type(heads) is tuple and heads):
         return grant.UNREADABLE
     if work == base:
@@ -132,7 +132,11 @@ def granted(reader, repo, base, work, heads):
         return why
     if scan == grant.CONFIGURED:
         return grant.SCAN
-    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).
+    # Read once for the repo, before any branch's rules are judged (decision 9967).
+    listed, why = settings.rulesets(reader, repo)
+    why = why or grant.evaluated(listed)
+    if why is not None:
+        return why
     for branch in (base, work):
         rules, why = settings.branch_rules(reader, repo, branch)
         why = why or grant.refusal(rules, scan, ACTIONS)

@@ -1,6 +1,6 @@
 # 2196. The push grant's rulesets read lands unwired until trial P-110
 
-Status: accepted. 2026-12-18, the Factory Builder, narrowing the Solution Architect's ruling of 2026-12-18 on issue 1967 to what the issue accepts. Keeps decision 0239's ruleset rows as they stand: the push loop does not ask for the rulesets yet.
+Status: replaced by `docs/decisions/9967-the-push-grant-refuses-a-repo-with-a-branch-ruleset-in-evaluate-mode.md`.
 
 ## Decision
 
@@ -18,4 +18,4 @@ Issue 1967 says the call is not wired until a canary trial, read with the grant'
 
 | Boundary | Check |
 |---|---|
-| The push grant asks for no rulesets until trial P-110 is recorded: it reads default setup, each branch's rules and each commit's reports, and nothing more | `tests/test_harness.py::PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins`, `harness/push_loop.py`, mutant: "the grant asks for the rulesets before trial P-110"; the call once P-110 is recorded, not held yet: `tests/test_settings.py::Waiting.test_the_push_grant_asks_the_rulesets` |
+| The push grant asks for no rulesets until trial P-110 is recorded: it reads default setup, each branch's rules and each commit's reports, and nothing more | `tests/test_harness.py::PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins`, `harness/push_loop.py`, mutant: "the rulesets are read before default setup" |
