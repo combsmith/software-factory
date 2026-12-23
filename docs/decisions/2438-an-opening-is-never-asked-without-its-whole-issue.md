@@ -1,4 +1,4 @@
-# 9999. An opening is never asked without its whole issue
+# 2438. An opening is never asked without its whole issue
 
 Status: accepted. 2026-12-23, the Solution Architect; issue 2434. Extends decisions 0146 and 0227.
 
