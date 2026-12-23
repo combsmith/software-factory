@@ -12,7 +12,7 @@
 # private key file, which only openssl reads: what an installation token records on a commit is the same for any App,
 # so this App answers for every Role's, and no other App is granted anything for it. REPO is the canary, owner/name, the
 # one repo beyond the Factory's own that config/apps.json installs an App on; BRANCH is a new branch's name in it, and
-# FILE a new file's path, which the commit adds. Needs curl, openssl and python3, and no other login.
+# FILE a new file's path, which the commit adds. Needs curl, git, openssl and python3, and no other login.
 #
 # The pass condition, written before the run (trials/P-116.md):
 #   pass: the commit, as POST git/commits answers it and as GET git/commits/{sha} reads it back, names the trial-author
