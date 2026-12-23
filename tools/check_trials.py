@@ -214,7 +214,7 @@ KEY_WHOLE = {"auth", "jwt"}
 KEY_HARMLESS = {"token_type"}
 # What a model's usage counts: the Azure Responses and Chat Completions APIs' cap a request asked for and its answer's
 # usage (issue 1156), the totals they share with the vendor's CLI, and the CLI's own counts (issue 1450). Harmless only
-# as a whole number, or as null for a cap no one set: such a name elsewhere may hold a credential.
+# as a whole number, or as null, which holds nothing (issue 2357): such a name elsewhere may hold a credential.
 KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens", "audio_prompt_tokens",
               "cached_tokens", "reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
               "rejected_prediction_tokens", "text_tokens", "image_tokens", "input_tokens", "output_tokens",
@@ -223,7 +223,6 @@ KEY_COUNTS = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "co
               # (issue 178); compared after lower(), so inputTokens is inputtokens here.
               "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",
               "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
-KEY_CAPS = {"max_output_tokens", "max_completion_tokens"}
 # The details under such a usage: harmless only as an object, whose own fields are read in their turn.
 KEY_DETAILS = {"input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details"}
 # The value of a name read where none is known, as in a line of text.
@@ -293,7 +292,7 @@ def refused_key(key: str, value=UNREAD) -> bool:
     if name in KEY_DETAILS:
         return not isinstance(value, dict)
     if name in KEY_COUNTS:
-        return not ((type(value) is int and value >= 0) or (value is None and name in KEY_CAPS))
+        return not ((type(value) is int and value >= 0) or value is None)
     return name not in KEY_HARMLESS and (name in KEY_WHOLE or any(part in name for part in KEY_PARTS))
 
 

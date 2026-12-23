@@ -27,4 +27,4 @@ The line is the one view of the answer that needs no second holder of the key (d
 
 | Boundary | Check |
 |---|---|
-| A trial fixture keeps a count's name only with a whole number, so the P-113 and P-112 fixtures list each null count in `removed`, the null case | `tools/check_trials.py`, `tests/test_tools.py::Trials.test_a_credential_in_a_fixture_is_caught`; mutant: "any Azure count may be null" |
+| A trial fixture keeps a count's name only with a whole number, so the P-113 and P-112 fixtures list each null count in `removed`, the null case | `tools/check_trials.py`, `tests/test_tools.py::Trials.test_a_credential_in_a_fixture_is_caught`; mutant: "a count may not be null" |

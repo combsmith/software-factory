@@ -10499,11 +10499,10 @@ class Trials(unittest.TestCase):
             self.assertNotIn(value, said)
         for key in PLAIN_KEYS:
             self.assertEqual(check_trials._credentials({key: "x"}, ""), [], key)
-        # The Azure APIs' counts (issue 1156) pass as a whole number, a cap no one set as null, and the details under
-        # them as an object; each as nothing else.
+        # The Azure APIs' counts (issue 1156) pass as a whole number or as null, which a host sends for a count it did
+        # not give (issue 2357), and the details under them as an object; each as nothing else.
         anything = ("x", "047291", -1, True, 1.5, None, ["violet-finch"], {}, {"api.example.com": "violet-finch"})
-        caps = {"max_output_tokens", "max_completion_tokens"}       # named here, so a wider KEY_CAPS fails
-        counts = caps | {"prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
+        counts = {"max_output_tokens", "max_completion_tokens", "prompt_tokens", "completion_tokens", "audio_prompt_tokens", "cached_tokens", "reasoning_tokens",
                          "audio_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens", "text_tokens",
                          "image_tokens",
                          # And the totals the vendor's CLI shares with them, and its own counts as it spells them
@@ -10513,9 +10512,9 @@ class Trials(unittest.TestCase):
                          "cacheCreationInputTokens", "maxOutputTokens", "thinkingTokens", "thinking_tokens",
                          "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}
         for key in sorted(counts) + ["Prompt-Tokens", "Total-Tokens"]:
-            for value in (0, 72000) + ((None,) if key in caps else ()):
+            for value in (0, 72000, None):
                 self.assertEqual(check_trials._credentials({key: value}, ""), [], (key, value))
-            for value in anything[:5] + anything[6:] + (() if key in caps else (None,)):
+            for value in anything[:5] + anything[6:]:
                 self.assertTrue(check_trials._credentials({"a": {key: value}}, ""), (key, value))
         details = ["input_tokens_details", "output_tokens_details", "prompt_tokens_details", "completion_tokens_details"]
         for key in details + ["Output-Tokens-Details"]:
@@ -15769,6 +15768,8 @@ class Redaction(unittest.TestCase):
         astra = {"input_tokens": 18000, "input_tokens_details": {"cached_tokens": 4000}, "output_tokens": 9000,
                  "output_tokens_details": {"reasoning_tokens": 6000, "text_tokens": 50, "image_tokens": 1000}}
         data["exchanges"][1]["response"]["body"]["usage"] = astra
+        # A count the host sent as null is kept as null, never listed as a credential (issue 2357).
+        data["exchanges"][1]["response"]["body"]["advice"] = {"input_tokens": None, "output_tokens": None}
         out, _ = self.redact(json.dumps(data))
         kept = json.loads(out)
         asked = kept["exchanges"][0]["request"]["body"]
@@ -15776,6 +15777,7 @@ class Redaction(unittest.TestCase):
         self.assertEqual(kept["exchanges"][1]["request"]["body"], {"max_output_tokens": None})
         self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
         self.assertEqual(kept["exchanges"][1]["response"]["body"]["usage"], astra)
+        self.assertEqual(kept["exchanges"][1]["response"]["body"]["advice"], {"input_tokens": None, "output_tokens": None})
         self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
         # Such a name holding anything but a count is a credential's field: a token cache, say.
@@ -15783,6 +15785,7 @@ class Redaction(unittest.TestCase):
                                                               "prompt_tokens": "047291", "max_completion_tokens": None,
                                                               "output_tokens_details": "violet-finch",
                                                               "note": '{"max_output_tokens": null}',
+                                                              "said": '{"input_tokens": null}',
                                                               "input_tokens_details": {"cached_tokens": 1,
                                                                                        "Authorization": "x"}}
         kept = json.loads(self.redact(json.dumps(data))[0])
@@ -15790,21 +15793,22 @@ class Redaction(unittest.TestCase):
                          {"max_completion_tokens": None, "input_tokens_details": {"cached_tokens": 1}})
         self.assertIn("exchanges[1].response.body.cache.input_tokens_details.Authorization", kept["removed"])
         # A count named in a string is refused, since its value is not read there: a stated limit, on the safe side.
-        for name in ("cached_tokens", "prompt_tokens", "output_tokens_details", "note"):
+        for name in ("cached_tokens", "prompt_tokens", "output_tokens_details", "note", "said"):
             self.assertIn("exchanges[1].response.body.cache." + name, kept["removed"])
 
     def test_a_usages_totals_are_kept_only_as_whole_numbers(self):
         # Issue 1450: the totals the vendor's CLI and the Azure APIs share are counts too, kept only as such.
         data = json.loads(fixture())
         usage = {"input_tokens": 18000, "output_tokens": 0, "total_tokens": 27000, "cache_read_input_tokens": 9000,
-                 "cache_creation_input_tokens": 0, "modelUsage": {"inputTokens": 18000, "outputTokens": 0}}
+                 "cache_creation_input_tokens": 0, "modelUsage": {"inputTokens": 18000, "outputTokens": 0},
+                 "Input-Tokens": None}  # Issue 2357: a null total holds nothing, so it is kept.
         data["exchanges"][0]["response"]["body"]["usage"] = dict(usage)
         out, _ = self.redact(json.dumps(data))
         kept = json.loads(out)
         self.assertEqual(kept["exchanges"][0]["response"]["body"]["usage"], usage)
         self.assertFalse([path for path in kept["removed"] if "tokens" in path], kept["removed"])
         self.assertEqual(check_trials.run(clone({"trials/P-12.json": out})), [])
-        held = {"input_tokens": "violet-finch", "output_tokens": -1, "total_tokens": True, "Input-Tokens": None,
+        held = {"input_tokens": "violet-finch", "output_tokens": -1, "total_tokens": True, "Input-Tokens": "27000",
                 "Output-Tokens": {"api.example.com": "violet-finch"}, "TOTAL_TOKENS": [27000], "Total-Tokens": 1.5,
                 "inputTokens": "violet-finch", "cache_read_input_tokens": "violet-finch"}
         data["exchanges"][0]["response"]["body"]["usage"] = held
