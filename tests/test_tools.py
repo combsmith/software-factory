@@ -18032,6 +18032,9 @@ class Verify(unittest.TestCase):
                     ("from . import desk\n", "", "tools/check_repo.py imports by a name worked out as it runs, "
                                                  "relative to its package or of *, or runs text as code, so its imports "
                                                  "cannot be followed"),
+                    ("from .walk import parse\n", "", "tools/check_repo.py imports by a name worked out as it runs, "
+                                                       "relative to its package or of *, or runs text as code, so its "
+                                                       "imports cannot be followed"),
                     ("from tools import *\n", "", "tools/check_repo.py imports by a name worked out as it runs, "
                                                   "relative to its package or of *, or runs text as code, so its "
                                                   "imports cannot be followed"),
@@ -18070,6 +18073,13 @@ class Verify(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             verify.led(verify.CHECKS, lambda checks: {})
         self.assertEqual(said.getvalue().splitlines()[0], "%-22s %s" % ("closure", "ok"))
+
+    def test_the_real_closure_of_check_authority_reaches_check_apps(self):  # issue 2425
+        # The real files, with tools/check_apps.py alone taken off the list: verify names check_authority's import of it.
+        listed = verify._held(ROOT)
+        with mock.patch.object(verify, "_held", lambda root: lambda rel: listed(rel) and rel != "tools/check_apps.py"):
+            self.assertEqual(verify.unclosed(verify.CHECKS),
+                             ["tools/check_authority.py imports tools/check_apps.py, which is not on the protected list"])
 
     def test_the_runners_closure_over_tools_is_held_once_the_runner_is_protected(self):  # issue 1388
         # Off the list, the runner is not asked. On it, each file of tools/ that importing it reaches must be on the

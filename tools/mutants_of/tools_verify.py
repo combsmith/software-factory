@@ -21,6 +21,8 @@ RUNNER_CLOSURE = ("tests.test_tools.Verify.test_the_runners_closure_over_tools_i
 CLOSED = ("tests.test_tools.Verify.test_a_protected_check_whose_closure_leaves_the_list_fails_verify_naming_the_file",)
 OUTSIDE = ("tests.test_tools.Verify.test_the_runners_closure_fails_on_an_import_from_outside_tools_at_the_top_of_a_file",)
 BESIDE = ("tests.test_tools.Verify.test_a_file_python_never_imports_moves_no_check_out_of_the_first_phase",)
+# Issue 2425: the real edge from check_authority to check_apps.
+AUTHORITY_APPS = ("tests.test_tools.Verify.test_the_real_closure_of_check_authority_reaches_check_apps",)
 
 # Issue 1887: make checks runs the check of mutant texts.
 STALE = ("tests.test_tools.Decisions.test_a_mutant_whose_text_is_not_once_in_its_target_is_stale",)
@@ -77,6 +79,15 @@ MUTANTS = [
     ("a star import is read as closed", "tools/verify.py",
      'isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names])',
      "isinstance(node, ast.ImportFrom) and node.level", CLOSED),
+    ("the closure reads a relative import as closed", "tools/verify.py",
+     'isinstance(node, ast.ImportFrom) and (node.level or "*" in [a.name for a in node.names])',
+     'isinstance(node, ast.ImportFrom) and ("*" in [a.name for a in node.names])', CLOSED),
+    ("the closure reads an import of a module that works out names as closed", "tools/verify.py",
+     "if checked and (any(part in DYNAMIC for part in parts) or ", "if checked and (", CLOSED),
+    ("the closure reads an import of a builtin that runs text as closed", "tools/verify.py",
+     ' or parts[0] == "builtins" and parts[-1] in RUNS_TEXT):', "):", CLOSED),
+    ("the closure follows a module but not the names imported from it", "tools/verify.py",
+     '[node.module] + [node.module + "." + a.name for a in node.names]', "[node.module]", AUTHORITY_APPS),
     ("the package's __init__.py is not read before the check", "tools/verify.py",
      '    seen, todo = {}, [(rel, "", True) for rel in found]\n', '    seen, todo = {}, [(found[-1], "", True)]\n', BESIDE),
     ("a check that cannot be found is read as closed", "tools/verify.py",
