@@ -2828,6 +2828,30 @@ for folder, _, names in os.walk(os.environ["TMPDIR"]):
                     said = "%s: holds statuses at write" % app
                     self.assertEqual(caught(self.check(), said), level == "write")
 
+    def test_an_app_that_pushes_commits_may_hold_no_report_at_write(self):
+        # harness/push_loop.py takes every App listed for the Factory's own reporter, so a pusher may not report on
+        # its push (issue 2393). The qa-lead App pushes; the controller and pr-review report and push nothing.
+        self.assertEqual([p for p in self.check() if "pushes commits" in p], [])
+        for name in ("checks", "statuses", "deployments"):
+            for level in ("read", "write"):
+                with self.subTest(name=name, level=level):
+                    self.setUp()
+                    self.apps["qa-lead"]["permissions"][name] = {"level": level, "needs": ["read:grant.x"]}
+                    said = "qa-lead: pushes commits and holds %s at write" % name
+                    self.assertEqual(caught(self.check(), said), level == "write")
+        # A push named under any permission makes a pusher; pr-review then holds checks at write.
+        self.setUp()
+        self.apps["pr-review"]["permissions"]["pull_requests"]["needs"].append(check_apps.PUSH)
+        self.assertTrue(caught(self.check(), "pr-review: pushes commits and holds checks at write"))
+        for broken in ("effect:push_commits", {check_apps.PUSH: 1}):
+            with self.subTest(needs=broken):
+                self.setUp()
+                self.apps["pr-review"]["permissions"]["pull_requests"]["needs"] = broken
+                self.assertFalse(caught(self.check(), "pushes commits"))
+        self.setUp()
+        self.apps["pr-review"]["permissions"]["pull_requests"] = None
+        self.assertFalse(caught(self.check(), "pushes commits"))
+
     def test_no_app_may_hold_an_organization_permission(self):
         self._refused_at_any_level("organization_administration")
         self._refused_at_any_level("organization_hooks")
