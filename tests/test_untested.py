@@ -865,14 +865,20 @@ class Outcomes(unittest.TestCase):
         (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")     # as the head's tests may
         self.assertRaises(TypeError, untested.written, {"hunks": [hunk]}, self.base, self.head, self.at)
         self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [])
+        (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")
+        (self.folder / untested.OUTCOMES / untested.PART).mkdir()     # nor where the part cannot be cleared
+        self.assertRaises(OSError, untested.written, {"hunks": []}, self.base, self.head, self.at)
+        self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [untested.PART])
 
     def test_a_hunk_past_the_line_numbers_the_outcomes_hold_is_skipped_as_unsafe(self):
-        made, root, base, head = change({"pkg/a.py": "a = 1\nb = 1\nc = 1\n"}, {"pkg/a.py": "a = 2\nb = 1\nc = 2\n"})
-        self.addCleanup(made.cleanup)
-        for most, kept in ((3, [1, 3]), (2, [1])):
+        made, root, base, head = change({"pkg/a.py": "a = 1\nb = 1\nc = 1\n", "pkg/b.py": "a = 1\nb = 1\nc = 1\n"},
+                                        {"pkg/a.py": "a = 2\nb = 1\nc = 2\n", "pkg/b.py": "a = 2\nb = 2\nc = 2\n"})
+        self.addCleanup(made.cleanup)       # pkg/b.py's one hunk starts at line 1 and runs past line 2
+        for most, kept in ((3, [("pkg/a.py", 1), ("pkg/a.py", 3), ("pkg/b.py", 1)]), (2, [("pkg/a.py", 1)])):
             with self.subTest(most), mock.patch.object(untested, "LINES_MOST", most):
                 said = untested.changed(root, base, head)
-                self.assertEqual(([h["new"] for h in said["every"]], said["skipped"]["unsafe_path"]), (kept, 3 - most))
+                self.assertEqual((sorted((h["path"], h["new"]) for h in said["every"]), said["skipped"]["unsafe_path"]),
+                                 (kept, 2 * (3 - most)))
 
     def test_each_why_the_schema_holds_is_a_code_of_why(self):
         held = self.schema["properties"]["outcomes"]["items"]["properties"]["why"]["enum"]
