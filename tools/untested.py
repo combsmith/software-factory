@@ -906,13 +906,10 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
             continue
         try:
             head_text = held.decode()    # its line endings as git holds them, as `attempt` reads them
+            base_text = (blob(root, since, rel) or b"").decode()     # empty for a file the change adds
         except UnicodeDecodeError:
             skipped["undecodable"] += 1
             continue
-        try:
-            base_text = git(root, "show", "%s:%s" % (since, rel))
-        except ValueError:
-            base_text = ""     # a file the change adds
         diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
         if data_file_of is not None and data_file_of(rel, head_text):
             listed = hunks(diff, rel)

@@ -437,6 +437,12 @@ class Reverts(unittest.TestCase):
         self.assertEqual((found["skipped"]["deleted"], found["skipped"]["undecodable"]), (1, 1))
         self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
 
+    def test_a_file_whose_base_is_undecodable_is_skipped(self):
+        found = checked({"pkg/latin.py": b"x = '\xe9'\n", "pkg/plain.py": "x = 1\n"},
+                        {"pkg/latin.py": "x = 2\n", "pkg/plain.py": "x = 2\n"})
+        self.assertEqual(found["skipped"]["undecodable"], 1)
+        self.assertEqual([h["path"] for h in found["hunks"]], ["pkg/plain.py"])
+
     def test_a_file_the_head_makes_a_folder_is_read_as_deleted(self):
         found = checked({"pkg/thing.py": "x = 1\n"}, {"pkg/thing.py": None, "pkg/thing.py/inner.py": "x = 1\n"})
         self.assertEqual(found["skipped"]["deleted"], 1)
