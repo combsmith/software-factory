@@ -1,0 +1,35 @@
+"""What qa-lead's push may change: its acceptance contract and the test files it names, each new (issue 2433; the
+Solution Architect's ruling of 2026-12-23; design section 4.8).
+
+`refusal(issue, contract, changes, tree)` is None where the push writes `acceptance/<issue>.json` and the file of each
+`test` criterion, exactly those, none of them in the admitted `tree`, and removes and reads nothing. `issue` is the
+admitted Decision's; `contract` is the Harness's read of the pushed contract, or None; `changes` is `patch.applied`'s.
+`BEYOND` and `UNREAD` are the Role's. An issue or changes in no shape give `push.NOT_PERMITTED`, and a tree
+`patch.TREE_UNREAD`.
+
+Limits: a test's ref may name any new path. That the contract names its own issue and protects itself is the prompt's.
+The caller gives every argument; this reads nothing itself.
+"""
+from __future__ import annotations
+
+from guards import judged, patch, push
+
+BEYOND = "push_beyond_contract"      # a path beyond the contract and its tests, or one the admitted tree holds
+UNREAD = "push_contract_unread"      # the pushed contract, read as none or in no shape `judged` reads
+FOLDER = "acceptance/"
+SUFFIX = ".json"
+
+
+def refusal(issue, contract, changes, tree):
+    """None for a push of its contract and the test files it names alone, each new; or the code why not."""
+    if type(issue) is not int or issue < 1:
+        return push.NOT_PERMITTED
+    there, why = push.existing(changes, tree)
+    if why is not None:
+        return why
+    files, why = judged.tests(contract)
+    if why is not None:
+        return UNREAD
+    if there or changes["read"] or set(changes["written"]) != set([FOLDER + str(issue) + SUFFIX] + files):
+        return BEYOND
+    return None
