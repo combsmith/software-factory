@@ -122,7 +122,7 @@ class Reverts(unittest.TestCase):
     def test_a_break_other_than_a_newline_in_a_changed_line_starts_no_hunk(self):  # issue 2390
         for mark in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
             diff = "@@ -2,0 +2,1 @@\n+LABEL = 'a%s@@ -3,0 +9,2 @@'\n" % mark
-            self.assertEqual(untested.hunks(diff, "pkg/a.py"), [{"path": "pkg/a.py", "old": 2, "old_n": 0, "new": 2,
+            self.assertEqual(untested_verdict.hunks(diff, "pkg/a.py"), [{"path": "pkg/a.py", "old": 2, "old_n": 0, "new": 2,
                                                                  "new_n": 1, "removes": False}], repr(mark))
         made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": 'X = 1\nY = """a\r@@ -1,1 +1,1 @@"""\n'})
         with made:      # read through git, whose text mode would make the carriage return a newline
@@ -142,14 +142,14 @@ class Reverts(unittest.TestCase):
             self.assertEqual((len(said), untested.read_trailers(said, [])[0]), (1, []))
 
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
-        same = untested.shape(CALC)
+        same = untested_verdict.shape(CALC)
         for text in (CALC.replace("The bigger of the two.", "Which is bigger."), CALC.replace("-> int:", "-> float:"),
                      CALC.replace("(a: int, b: int)", "(a: str, b)"), CALC.replace("    return b\n", "    return b  # b\n")):
-            self.assertEqual(untested.shape(text), same, text)
-        self.assertNotEqual(untested.shape(CALC.replace("x * 2", "x * 3")), same)
-        self.assertNotEqual(untested.shape(CALC.replace('"""The bigger of the two."""', "pass")), same)
+            self.assertEqual(untested_verdict.shape(text), same, text)
+        self.assertNotEqual(untested_verdict.shape(CALC.replace("x * 2", "x * 3")), same)
+        self.assertNotEqual(untested_verdict.shape(CALC.replace('"""The bigger of the two."""', "pass")), same)
         eager = CALC.replace("from __future__ import annotations\n", "")
-        self.assertNotEqual(untested.shape(eager.replace("-> int:", "-> float:")), untested.shape(eager))
+        self.assertNotEqual(untested_verdict.shape(eager.replace("-> int:", "-> float:")), untested_verdict.shape(eager))
 
     def test_an_edit_a_crash_alone_notices_falls_back_to_its_files_revert(self):
         base = {"pkg/calc.py": CALC.replace("    if a > b:\n        return a\n    return b\n", "    return a\n"),
@@ -206,7 +206,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual(len(untested.candidates(many, {"new": 2, "new_n": 20})), untested.MOST)
 
     def test_a_hunk_that_only_removes_is_put_back_where_it_was(self):
-        self.assertEqual(untested.revert(["a\n", "c\n"], ["a\n", "b\n", "c\n"], {"old": 2, "old_n": 1, "new": 1, "new_n": 0}),
+        self.assertEqual(untested_verdict.revert(["a\n", "c\n"], ["a\n", "b\n", "c\n"], {"old": 2, "old_n": 1, "new": 1, "new_n": 0}),
                          ["a\n", "b\n", "c\n"])
         base = {"pkg/calc.py": CALC.replace('two."""\n', 'two."""\n    noted = 1\n').replace("(x):\n", "(x):\n    x = x + 1\n"),
                 "tests/test_calc.py": CALC_TEST + "        self.assertEqual(calc.doubled(2), 4)\n"}
@@ -233,7 +233,7 @@ class Reverts(unittest.TestCase):
         # ast.parse on Python 3.9.6 crashes the process on a text deep enough; each read of a text is bounded first.
         deep = support.DEEP
         with support.unparsed(deep):
-            self.assertRaises(SyntaxError, untested.shape, deep)
+            self.assertRaises(SyntaxError, untested_verdict.shape, deep)
             self.assertEqual(untested.data_lines(deep), set())
             self.assertEqual(untested.candidates(deep, {"new": 1, "new_n": 1}), [])
             self.assertEqual(untested.edit("x", "pkg/a.py", "", deep, ("tests.test_a",), None, None, None, False)[0], "UNPARSABLE")
@@ -498,7 +498,7 @@ class Reverts(unittest.TestCase):
         self.assertEqual(data, {6, 9, 10, 13})
         self.assertEqual(untested.data_lines("MUTANTS = [m for m in (1, 2) if True]\n"), set())
         self.assertEqual(untested.data_lines("MUTANTS = [\n    (1, 2),\n    (3, 4)] + [\n    (5, 6)]\n"), {2})
-        self.assertTrue(untested.is_data({"new": 9, "new_n": 2, "old": 9, "old_n": 1}, data, data))
+        self.assertTrue(untested_verdict.is_data({"new": 9, "new_n": 2, "old": 9, "old_n": 1}, data, data))
         # The lists of a file of tools/mutants_of/ are data as tools/mutants.py's are, and no other file's (issue 1101).
         # Of a file there, MUTANTS alone: an ISSUE there is a table some code may read, and is read as code.
         for rel, names in (("tools/mutants.py", ("ISSUE", "MUTANTS")), ("tools/mutants_of/adapters_pull.py", ("MUTANTS",)),
@@ -514,11 +514,11 @@ class Reverts(unittest.TestCase):
                         {"tools/mutants_of/x.py": listed.replace("]\n", "    ('c', 'd'),\n]\n")})
         self.assertEqual((len(found["hunks"]), found["skipped"]["data"]), (1, 1))
         self.assertEqual(found["hunks"][0]["new"], 3)
-        self.assertTrue(untested.is_data({"new": 12, "new_n": 0, "old": 13, "old_n": 1}, data, data))
+        self.assertTrue(untested_verdict.is_data({"new": 12, "new_n": 0, "old": 13, "old_n": 1}, data, data))
         for hunk in ({"new": 11, "new_n": 1, "old": 11, "old_n": 1}, {"new": 12, "new_n": 1, "old": 12, "old_n": 1},
                      {"new": 14, "new_n": 1, "old": 14, "old_n": 1}, {"new": 18, "new_n": 1, "old": 18, "old_n": 1},
                      {"new": 2, "new_n": 1, "old": 2, "old_n": 1}, {"new": 9, "new_n": 1, "old": 11, "old_n": 1}):
-            self.assertFalse(untested.is_data(hunk, data, data), hunk)
+            self.assertFalse(untested_verdict.is_data(hunk, data, data), hunk)
 
     def test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read(self):  # issue 2291
         common = '"""Shared."""\nKILLS = ("tests.test_calc.Calc.test_the_bigger_is_given",)\n'
