@@ -104,11 +104,13 @@ case "$repo" in
     */*) ;;
     *) echo "trial_p116_app_commit: $repo is not owner/name" >&2; exit 2 ;;
 esac
+# Nor a name like the merge queue's own branches, which the trial reads after, nor one any part of which starts with a dot.
 case "$branch" in
-    ""|-*|/*|*/|*..*|*//*|*.lock|*[!A-Za-z0-9._/-]*|main|refs/*) echo "trial_p116_app_commit: $branch is not a new branch's name" >&2; exit 2 ;;
+    ""|-*|/*|*/|*..*|*//*|*.lock|*[!A-Za-z0-9._/-]*|main|HEAD|refs/*|gh-readonly-queue/*|.*|*/.*) echo "trial_p116_app_commit: $branch is not a new branch's name" >&2; exit 2 ;;
 esac
+# No part of FILE starts with a dot, so it names nothing under .git or .github, nor ./ itself.
 case "$file" in
-    ""|-*|/*|*/|*..*|*//*|.git/*|*[!A-Za-z0-9._/-]*) echo "trial_p116_app_commit: $file is not a new file's path inside REPO" >&2; exit 2 ;;
+    ""|-*|/*|*/|*..*|*//*|.*|*/.*|*[!A-Za-z0-9._/-]*) echo "trial_p116_app_commit: $file is not a new file's path inside REPO" >&2; exit 2 ;;
 esac
 
 API=https://api.github.com
@@ -210,6 +212,12 @@ print(found[0]["app_slug"], found[0]["app_id"], found[0]["id"], sys.argv[1].spli
 # shellcheck disable=SC2086  # the four words are split on purpose
 set -- $ids
 slug=$1 app_id=$2 installation=$3 name=$4
+# Each id reaches the JWT or the mint's URL: whole digits, or the run stops before it signs.
+for id in "$app_id" "$installation"; do
+    case "$id" in
+        ""|0*|*[!0-9]*) echo "trial_p116_app_commit: P-39 gives the trial-author App an id or installation that is not a number" >&2; exit 2 ;;
+    esac
+done
 
 # OUT is made here, by this script alone and for its user alone: one made since it was found absent is refused,
 # never written into, since what is in it may be a link to a file this run would overwrite.
@@ -378,7 +386,16 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
         minted="" minting=""
         exit 1
     fi
+    # What GitHub granted, held to what was asked before any call: a token of other access makes no write, and is
+    # revoked as the script stops (issue 1028).
+    same=1
+    printf '%s\n' "$minted" | sed '$d' | granted_as_asked "$out/token.json" "$PERMISSIONS" "$repo" || same=0
     minted="" minting=""
+    if [ "$same" = 0 ]; then
+        echo "trial_p116_app_commit: $slug: the mint answered other access than was asked, kept in $out/token.json;" \
+            "nothing asked with it, the token is revoked as the script stops, and the trial fails." >&2
+        exit 1
+    fi
     call_one 200 GET "repos/$repo/git/ref/heads/main"
     base=$(field_of "$n" object.sha "$SHA")
     call_one 200 GET "repos/$repo/git/commits/$base"
@@ -395,6 +412,7 @@ print(answer.get("token") or "" if isinstance(answer, dict) else "")' 2>/dev/nul
     call_one 201 POST "repos/$repo/git/commits" "$asks"
     commit=$(field_of "$n" sha "$SHA")
     call_one 200 GET "repos/$repo/git/commits/$commit"
+    field_of "$n" sha "$commit" > /dev/null    # the read names the commit just made, or the run stops
     asks=$(body_of ref "$branch" "$commit")
     call_one 201 POST "repos/$repo/git/refs" "$asks"
     asks=$(body_of pull "$branch")

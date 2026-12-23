@@ -13252,9 +13252,14 @@ plan = json.loads((here / "plan.json").read_text())
 with open(str(here / "calls"), "a") as log:
     log.write(json.dumps({"method": method, "url": url, "body": body, "auth": said.partition("Bearer ")[2].strip()}) + "\n")
 if url.endswith("/access_tokens"):
-    sys.stdout.write('{"token": "ghs_%s000001", "expires_at": "2026-10-29T23:00:00Z"}\n201' % ("Q" * 30))
+    granted = plan.get("@grant", {"contents": "write", "pull_requests": "write"})
+    sys.stdout.write('{"token": "ghs_%s000001", "expires_at": "2026-10-29T23:00:00Z", "permissions": %s, '
+                     '"repository_selection": "selected", "repositories": [{"full_name": "%s"}]}\n201'
+                     % ("Q" * 30, json.dumps(granted), plan["@repo"]))
 elif method == "DELETE":
-    sys.stdout.write("204")
+    revokes = plan.get("@revoke", ["204"])
+    done = [line for line in (here / "calls").read_text().splitlines() if '"DELETE"' in line]
+    sys.stdout.write(revokes[min(len(done), len(revokes)) - 1])
 else:
     for tail, (status, answer) in plan.items():
         if url.endswith(tail):
@@ -13290,7 +13295,7 @@ else:
         self.out = self.folder / "out"
 
     def run_script(self, plan, *args):
-        (self.folder / "plan.json").write_text(json.dumps(plan))
+        (self.folder / "plan.json").write_text(json.dumps(dict(plan, **{"@repo": self.CANARY})))
         argv = args or (self.CANARY, "trial-p116", "trial-notes/p-116.md")
         ran = subprocess.run(["sh", str(self.SCRIPT), str(self.out), str(self.folder / "key.pem"), *argv], capture_output=True,
                              text=True, stdin=subprocess.DEVNULL, cwd=str(self.folder), timeout=60,
@@ -13331,14 +13336,31 @@ else:
         self.assertEqual({a.get("narrowed_to", a.get("revoked")) for a in asked}, {"contents: write, pull_requests: write"})
         self.assertEqual(json.loads((self.out / "clean-5").read_text().partition("\n\n")[2])["committer"], self.BOT)
         self.assertIn("%s#7" % self.CANARY, ran.stdout)
+        self.assertTrue((self.out / "token.json").exists())
+
+    def test_a_grant_of_other_access_makes_no_call_and_the_token_is_revoked(self):
+        ran, calls = self.run_script(self.plan(**{"@grant": {"contents": "write", "pull_requests": "write",
+                                                             "administration": "write"}}))
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertIn("other access than was asked", ran.stderr)
+        self.assertEqual([c["method"] for c in calls], ["POST", "DELETE"])
+        self.assertTrue((self.out / "token.json").exists())
+
+    def test_a_last_revocation_that_fails_is_tried_again_and_noted(self):
+        ran, calls = self.run_script(self.plan(**{"@revoke": ["500", "204"]}))
+        self.assertEqual(ran.returncode, 1, ran.stderr)
+        self.assertEqual([c["method"] for c in calls][-3:], ["POST", "DELETE", "DELETE"])
+        self.assertIn("revoked after all", (self.out / "finish.log").read_text())
 
     def test_a_value_read_not_of_its_shape_is_sent_on_nowhere_and_the_token_is_revoked(self):
         for tail, answer in (("/git/ref/heads/main", {"object": {"sha": "main; rm -rf /"}}),
+                             ("/git/commits/" + self.BASE, {"tree": {"sha": "../" + self.TREE}}),
                              ("/git/blobs", {"sha": "AB" * 20}), ("/git/trees", {"sha": True}),
-                             ("/git/commits", {"sha": self.MADE + "0"}), ("/git/blobs", {})):
+                             ("/git/commits", {"sha": self.MADE + "0"}), ("/git/commits/" + self.MADE, {"sha": self.BASE}),
+                             ("/pulls", {"number": "7; x"}), ("/git/blobs", {})):
             with self.subTest(tail=tail, answer=answer):
                 self.setUp()
-                status = 200 if tail.endswith("main") else 201
+                status = self.plan()[tail][0]
                 ran, calls = self.run_script(self.plan(**{tail: (status, answer)}))
                 self.assertEqual(ran.returncode, 1, ran.stderr)
                 self.assertEqual(calls[-1]["method"], "DELETE")
@@ -13360,9 +13382,15 @@ else:
                           ((self.CANARY, "-x", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "a..b", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "trial p116", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "HEAD", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "gh-readonly-queue/main/pr-1", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "a/.b", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "trial-p116", "../a.md"), "is not a new file's path"),
                           ((self.CANARY, "trial-p116", "/a.md"), "is not a new file's path"),
                           ((self.CANARY, "trial-p116", ".git/config"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", "a/.git/config"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", ".github/workflows/a.yml"), "is not a new file's path"),
+                          ((self.CANARY, "trial-p116", "./a.md"), "is not a new file's path"),
                           ((self.CANARY, "trial-p116", 'a".md'), "is not a new file's path")):
             with self.subTest(args=args):
                 self.setUp()
