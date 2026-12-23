@@ -119,6 +119,7 @@ def an_issue(number=7, repo=REPO, title="An issue", **over) -> dict:
 # Its window opens after every run these tests list, so none is read as a dispatch no pass recorded.
 SEEN = {"schema": "seen/1", "since": "2026-10-12T00:00:00Z", "whole": True, "writes": [], "merged": []}
 RECORDED = {"applied": [], "written": [], "whole": True}
+NOT_FOUND = {"status": 404, "headers": {}, "body": None}    # GitHub holds no such variable: the ceiling's is unset
 
 
 def reads(pulls=None, runs=(), unidentified=(), complete=True, pause=None, event="schedule", actor=None,
@@ -493,6 +494,30 @@ class Record(unittest.TestCase):
         # A variable that could not be read, or a read the entry never handed, is never the configured figure.
         for odd in ("5 ", "abc", {"unreadable": True}, 5, KeyError):
             self.assertEqual(told_by(odd), ([False] * 3, unread), odd)
+
+    def test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause(self):  # issue 2382
+        def raised(lowered, **more) -> dict:
+            read = reads(**more)
+            if lowered is KeyError:
+                del read["advisory_ceiling"]
+            else:
+                read["advisory_ceiling"] = lowered
+            out = passed(read)
+            self.assertEqual((shared.errors(out["record"], "pass"), shared.errors(out["view"]["health"], "health")),
+                             ([], []))
+            self.assertEqual((out["record"]["alerts"], out["view"]["health"]["alerts"]), (out["alerts"], out["alerts"]))
+            return out
+        for odd in ("$5", "abc", {"unreadable": True}, 5, KeyError):
+            out = raised(odd)
+            self.assertEqual(out["alerts"], ["advisory_ceiling_unreadable"], odd)
+            self.assertEqual(out["view"]["health"]["pause"], {"state": "none", "by": []}, odd)
+            self.assertEqual(decisions(out)[0]["outcome"], "admit", odd)
+        # A ceiling lowered on purpose, to nought among others, or left unset, raises none.
+        for figure in (None, "0", "2", "9.5"):
+            self.assertEqual(raised(figure)["alerts"], [], figure)
+        # It joins the pass's other alerts and hides none of them.
+        self.assertEqual(raised("abc", pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
+                         ["advisory_ceiling_unreadable", "pause_unreadable"])
 
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
@@ -2227,7 +2252,7 @@ class Entry(unittest.TestCase):
     def setUpClass(cls):
         cls.key = test_apply.throwaway_key().decode()
 
-    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=None):
+    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND):
         from tests.test_adapters import a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
@@ -2259,12 +2284,12 @@ class Entry(unittest.TestCase):
                 {"status": pause if repo_pause is None else repo_pause, "headers": {}, "body": None},
             ("GET", "/repos/%s/pulls/7" % self.HOME): {"status": 502, "headers": {}, "body": None},
             ("DELETE", "/installation/token"): {"status": 204, "headers": {}, "body": None},
-            **({} if ceiling is None else {("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): ceiling}),
+            ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): dict(ceiling),
         }
 
     def test_the_entry_hands_the_pass_the_ceiling_variable_as_read(self):  # issue 2381
         configured = entry.configuration(ROOT, "factory/v0.3.1")["harness"]["advisory_ceiling_usd_per_day"]
-        for answer, held in (({"status": 404, "headers": {}, "body": None}, None),
+        for answer, held in ((NOT_FOUND, None),
                              ({"status": 200, "headers": {}, "body": {"name": entry.pause_.CEILING, "value": "0.5"}}, 0.5),
                              ({"status": 403, "headers": {}, "body": None}, "code")):
             with self.subTest(answer=answer["status"]):

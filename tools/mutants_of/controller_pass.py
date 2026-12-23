@@ -687,8 +687,8 @@ MUTANTS = [
      '        first_read.setdefault(run_, now)\n',
      '        first_read[run_] = now\n', ('tests.test_advisory_token.Alert.test_the_alert_stands_for_the_tokens_hour_from_the_pass_that_first_read_it',)),
     ('the token alert is raised from what this pass read alone', 'controller/pass_.py',
-     'bool(record["advisory_unrevoked"]))',
-     'bool(advisory_.unrevoked(reads.get("effects"))))', ('tests.test_advisory_token.Alert.test_the_alert_stands_for_the_tokens_hour_from_the_pass_that_first_read_it',)),
+     'bool(record["advisory_unrevoked"]),',
+     'bool(advisory_.unrevoked(reads.get("effects"))),', ('tests.test_advisory_token.Alert.test_the_alert_stands_for_the_tokens_hour_from_the_pass_that_first_read_it',)),
     ('a pass stamps only the first Run it read with a token not revoked', 'controller/pass_.py',
      '    for run_ in advisory_.unrevoked(reads.get("effects")):\n',
      '    for run_ in advisory_.unrevoked(reads.get("effects"))[:1]:\n',
@@ -745,4 +745,7 @@ MUTANTS = [
      'config.get("harness") or {}, lowered)', 'config.get("harness") or {})', ('tests.test_controller.Record.test_the_pass_tells_reviews_by_the_ceiling_the_variable_lowers_and_records_both',)),
     ("the pass record shows the ceiling as if no variable were set", 'controller/pass_.py',
      '.get(advisory_.CEILING), lowered)', '.get(advisory_.CEILING), None)', ('tests.test_controller.Record.test_the_pass_tells_reviews_by_the_ceiling_the_variable_lowers_and_records_both',)),
+    # Issue 2382: the pass raises the alert from the code its record holds.
+    ('the pass hands health no unreadable ceiling', 'controller/pass_.py',
+     'record["advisory_ceiling"].get("code") == advisory_.UNREADABLE)', 'False)', ('tests.test_controller.Record.test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause',)),
 ]
