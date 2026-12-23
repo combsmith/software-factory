@@ -409,21 +409,31 @@ def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
 
 
 def agent_problems(config: dict, controller) -> list:
-    """A Role named for `open-pull-request` whose bot, as `accounts.roles` of `controller/1` holds it, `accounts.agents`
-    does not list by login and id: a pull request it opened would read as an outsider's (issue 2394). None named passes."""
+    """A Role named for `open-pull-request` whose bot `accounts.agents` does not list, or is not the named App's: its
+    pull request would read as an outsider's (issue 2394)."""
     issues = config.get("issues") if isinstance(config, dict) else None
     intents = issues.get("intents") if isinstance(issues, dict) else None
     named = intents.get("open-pull-request") if isinstance(intents, dict) else None
     role = named.get("role") if isinstance(named, dict) else None
+    app = named.get("app") if isinstance(named, dict) else None
     accounts = controller.get("accounts") if isinstance(controller, dict) else None
     accounts = accounts if isinstance(accounts, dict) else {}
     roles = accounts.get("roles") if isinstance(accounts.get("roles"), dict) else {}
     agents = accounts.get("agents") if isinstance(accounts.get("agents"), list) else []
-    bot = roles.get(role) if isinstance(role, str) else None
-    if named is not None and (not isinstance(bot, dict) or {"login": bot.get("login"), "id": bot.get("id")} not in agents):
+    bot = _account(roles.get(role)) if isinstance(role, str) else None
+    if named is not None and (bot is None or bot not in {_account(agent) for agent in agents}):
         return ["the configuration names %r to open pull requests, and config/controller.json's accounts.agents does "
                 "not list its bot from accounts.roles; list it there in the same change (issue 2394)" % role]
+    if named is not None and bot[0] != "%s[bot]" % app:
+        return ["the configuration names %r to open pull requests through the App %r, and accounts.roles gives it the "
+                "bot %s; name the Role's own App (issue 2394)" % (role, app, bot[0])]
     return []
+
+
+def _account(entry):
+    """An account's (login, id), or None unless typed string and int: True equals 1."""
+    login, number = (entry.get("login"), entry.get("id")) if isinstance(entry, dict) else (None, None)
+    return (login, number) if isinstance(login, str) and type(number) is int else None
 
 
 def _read(path: pathlib.Path):
