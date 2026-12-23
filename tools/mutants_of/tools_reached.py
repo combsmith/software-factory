@@ -222,7 +222,7 @@ MUTANTS = [
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape")',
      '    return done.returncode, done.stdout.decode("utf-8", "surrogateescape").replace("\\r", "\\n")', GIT),
     ("a change the selection reads is not applied", "tools/reached.py",
-     "        tree = graph(root)\n", "        return None, why\n", READ),
+     "        tree = graph(root)\n", "        tree = graph(root)\n        return None, why\n", READ),
     # Issue 1583, part 4: a changed test module reaches the mutants naming the classes its lines are in, and those
     # naming them; the module whole where a line is outside them; and every mutant where its lines cannot be read.
     ("a change to the reader of a diff's lines reaches only the mutants it reaches", "tools/reached.py",

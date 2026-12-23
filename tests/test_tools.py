@@ -18857,6 +18857,31 @@ class Mutants(unittest.TestCase):
                 stale.append("%s: %s" % (rel, name))
         self.assertEqual(stale, [], "update each stale mutant to the code as it now reads")
 
+    def test_a_mutant_that_reads_a_name_its_target_binds_nowhere_or_does_not_parse_is_refused(self):
+        # Issue 2404: such a mutant dies by NameError, which counts as a kill, so its Boundary row holds no guard.
+        target = "import os\n\n\ndef f(x):\n    y = x\n    return os.sep + y\n"
+        planted = [("a name nothing binds", "m.py", "return os.sep + y", "return os.sep + z"),
+                   ("a binding dropped", "m.py", "    y = x\n", ""),
+                   ("a builtin", "m.py", "return os.sep + y", "return os.sep + str(y)"),
+                   ("a stray bracket", "m.py", "return os.sep + y", "return os.sep + y]"),
+                   ("not Python", "m.json", "a", "b")]
+        self.assertEqual(mutants.misnaming(planted, {"m.py": target, "m.json": "a"}),
+                         ["m.py: a name nothing binds: reads z, which the target binds nowhere",
+                          "m.py: a binding dropped: reads y, which the target binds nowhere",
+                          "m.py: a stray bracket: does not compile: unmatched ']'"])
+        if os.environ.get("MUTATING"):
+            self.skipTest("a copy broken on purpose no longer holds the text it was broken from")
+        texts = {}
+        for rel in {mutant[1] for mutant in mutants.MUTANTS if mutant[1].endswith(".py")}:
+            path = ROOT / rel
+            plain = rel == os.path.normpath(rel) and not rel.startswith(("/", "../")) and rel != ".."
+            try:
+                texts[rel] = path.read_bytes().decode() if plain and path.is_file() else None
+            except (OSError, UnicodeDecodeError):
+                texts[rel] = None
+        self.assertEqual(mutants.misnaming(mutants.MUTANTS, texts), [],
+                         "break each such mutant's rule with names its target binds, in text that parses")
+
     def test_a_test_module_is_read_in_a_process_of_its_own(self):  # issue 511
         # The runner learns whether a named test exists in another process, so a test module whose import patches the
         # runner, as an agent's test could, never runs in the runner's own: its patch and its pid are another's.

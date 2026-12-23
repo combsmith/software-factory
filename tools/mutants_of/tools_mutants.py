@@ -19,6 +19,8 @@ NAMED_TESTS = ("tests.test_tools.Mutants.test_the_tests_a_mutant_names_run_first
 
 SELECTION_TESTS = ("tests.test_tools.MutantSelection.test_a_merge_group_runs_only_what_its_change_reaches_and_every_mutant_on_a_fault",)
 BYTECODE_TESTS = ("tests.test_tools.Mutants.test_no_python_the_runner_starts_writes_bytecode",)
+MISNAMING_TESTS = ("tests.test_tools.Mutants."
+                   "test_a_mutant_that_reads_a_name_its_target_binds_nowhere_or_does_not_parse_is_refused",)
 DEAL_TESTS = ("tests.test_tools.Mutants.test_the_shards_are_dealt_by_the_weight_of_what_each_mutant_names",)
 
 TARGETS = ("tools/mutants.py",)
@@ -392,4 +394,11 @@ MUTANTS = [
      'CHILD_ENV = {"SIM_SEEDS": "40", "MUTATING": "1", "PYTHONDONTWRITEBYTECODE": "1"}', 'CHILD_ENV = {"SIM_SEEDS": "40", "MUTATING": "1"}', BYTECODE_TESTS),
     ("the child that reads a test's name writes bytecode", 'tools/mutants.py',
      '                                  env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))\n', '                                  env=dict(os.environ))\n', BYTECODE_TESTS),
+    # Issue 2404: a mutant that dies by NameError, or does not parse, holds no guard, and the tests refuse it.
+    ("a mutant that reads a name its target binds nowhere is let through", 'tools/mutants.py',
+     '        if added:\n', '        if False:\n', MISNAMING_TESTS),
+    ("a mutant that does not parse is let through", 'tools/mutants.py',
+     '            problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))\n', '', MISNAMING_TESTS),
+    ("a builtin a mutant reads is taken for a name its target lacks", 'tools/mutants.py',
+     'GIVEN = MODULE_NAMES | frozenset(dir(builtins))', 'GIVEN = MODULE_NAMES', MISNAMING_TESTS),
 ]
