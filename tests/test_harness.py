@@ -3273,7 +3273,7 @@ class PushLoop(unittest.TestCase):
     def test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped(self):
         from guards import push as guard
         from harness import push_loop
-        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "base", "workflows", "grant"))
+        self.assertEqual(push_loop.ORDER, ("consumer", "listed", "contracted", "base", "workflows", "grant"))
         asked = []
 
         def check(name, said=None):
@@ -3451,7 +3451,7 @@ class PushLoop(unittest.TestCase):
             return said
         self.assertEqual(push_loop.first([check(name) if name != "base" else ("base", given) for name in names]),
                          "refused_base")
-        self.assertEqual(asked, ["consumer", "listed"])
+        self.assertEqual(asked, ["consumer", "listed", "contracted"])
         # So is one whose only parameter is positional and has its default.
 
         def alone(repo=None, /):
@@ -3478,7 +3478,7 @@ class PushLoop(unittest.TestCase):
             del asked[:]
             self.assertEqual(push_loop.first([check(name, said if name == "base" else None) for name in names]),
                              guard.NOT_PERMITTED, said)
-            self.assertEqual(asked, names[:3])
+            self.assertEqual(asked, names[:names.index("base") + 1])
 
 
 
@@ -3508,7 +3508,8 @@ class Push(unittest.TestCase):
 
     def told(self, **over) -> dict:
         return dict({"repo": PUSH_REPO, "branch": PUSH_BRANCH, "parent": PUSH_A[0]["response"]["body"]["sha"], "head": None,
-                     "message": PUSH_A[9]["request"]["body"]["message"], "patch": self.PATCH, "judged": None}, **over)
+                     "message": PUSH_A[9]["request"]["body"]["message"], "patch": self.PATCH, "judged": None,
+                     "contracted": None}, **over)
 
     def exchanges(self) -> list:
         """What push A asks of GitHub: the reads of a push that writes nothing, with `gone.txt`'s blob, which P-71 did
@@ -3639,7 +3640,13 @@ class Push(unittest.TestCase):
         other = named(kept)
         written = [(name, mode, named(data), len(data)) for name, mode, data in files]
         before = port._tree_name([("100644", "kept.txt", other)])
-        after = port._tree_name([("100644", "kept.txt", other)] + [(mode, name, sha) for name, mode, sha, _ in written])
+        folders = {}
+        for name, mode, sha, _ in written:
+            folder, _, base = name.rpartition("/")
+            folders.setdefault(folder, []).append((mode, base, sha))
+        below = {folder: port._tree_name(entries) for folder, entries in folders.items() if folder}
+        after = port._tree_name([("100644", "kept.txt", other)] + folders.get("", [])
+                                + [(port.TREE_MODE, folder, sha) for folder, sha in below.items()])
         git = "/repos/%s/git/" % PUSH_REPO
         ref = {"ref": "refs/heads/" + PUSH_BRANCH, "object": {"type": "commit", "sha": commit}}
 
@@ -3647,9 +3654,10 @@ class Push(unittest.TestCase):
             return {"request": {"via": "rest", "call": call.replace(" ", " " + git, 1), "headers": {}, "body": body},
                     "response": {"status": status, "headers": {}, "body": answer}}
 
-        def listing(sha, entries):
-            tree = [{"path": path, "mode": mode, "type": "blob", "sha": blob, "size": size}
-                    for path, mode, blob, size in entries]
+        def listing(sha, entries, folders=()):
+            tree = [{"path": path, "mode": port.DIRECTORY, "type": "tree", "sha": blob} for path, blob in folders]
+            tree += [{"path": path, "mode": mode, "type": "blob", "sha": blob, "size": size}
+                     for path, mode, blob, size in entries]
             return exchange("GET trees/%s?recursive=1" % sha, None, 200, {"sha": sha, "truncated": False, "tree": tree})
         reads = [exchange("GET ref/heads/" + PUSH_BRANCH, None, 404, {"message": "Not Found"}),
                  exchange("GET commits/" + parent, None, 200, {"sha": parent, "tree": {"sha": before}}),
@@ -3659,7 +3667,7 @@ class Push(unittest.TestCase):
         writes = [exchange("POST trees", {"base_tree": before, "tree": [
                       {"path": path, "mode": mode, "type": "blob", "sha": blob} for path, mode, blob, _ in written]},
                            201, {"sha": after}),
-                  listing(after, [("kept.txt", "100644", other, len(kept))] + written),
+                  listing(after, [("kept.txt", "100644", other, len(kept))] + written, below.items()),
                   exchange("POST commits", {"message": "m", "tree": after, "parents": [parent]}, 201, {"sha": commit}),
                   exchange("GET commits/" + commit, None, 200, {"sha": commit, "message": "m", "tree": {"sha": after},
                                                                 "parents": [{"sha": parent}]}),
@@ -3681,6 +3689,40 @@ class Push(unittest.TestCase):
             said, live, _ = self.pushed(self.told(**told), exchanges=exchanges)
             self.assertEqual(said, ((commit, PUSH_BRANCH), None), files)
             self.assertEqual((live.replay._left, live.asked.count("POST")), ([], made + 3), files)
+
+    def test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list(self):  # issue 2439
+        from guards import contracted, push as guard
+        from tests.test_apply import own_list
+        from tests.test_guards import CONTRACT_AT, contract, criterion
+        test, spec = "tests/test_unbooked.py", ("tests/test_unbooked.py", "100644", b"import unittest\n")
+        said = contract(criteria=[criterion("test", test + "::test_a")], protected_paths=[CONTRACT_AT, test])
+        pushed = (CONTRACT_AT, "100644", json.dumps(said).encode() + b"\n")
+        exchanges, told, commit = self.twins([pushed, spec])
+        # Its contract and the test it names land.
+        got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
+        self.assertEqual((got, live.replay._left), (((commit, PUSH_BRANCH), None), []))
+        for name, files, over, code in (
+                ("a judged contract beside it", [pushed, spec], dict(judged=(said, CONTRACT_AT)), guard.NOT_PERMITTED),
+                ("a path beyond", [pushed, spec, ("docs/b.md", "100644", b"b\n")], {}, contracted.BEYOND),
+                ("its test left out", [pushed], {}, contracted.BEYOND),
+                ("its contract left out", [spec], {}, contracted.UNREAD),
+                ("another issue's contract", [pushed, spec], dict(contracted=513), contracted.UNREAD),
+                ("a contract of no JSON", [(CONTRACT_AT, "100644", b"{\n"), spec], {}, contracted.UNREAD),
+                ("a contract holding no JSON value", [(CONTRACT_AT, "100644", json.dumps(dict(said, x=float("nan"))).encode()
+                                                       + b"\n"), spec], {}, contracted.UNREAD),
+                ("a contract too deep to read", [(CONTRACT_AT, "100644", b"[" * 100000 + b"]" * 100000 + b"\n"), spec], {},
+                 contracted.UNREAD),
+                ("a contract of no text", [(CONTRACT_AT, "100644", b"\xff\n"), spec], {}, contracted.UNREAD),
+                ("an issue of no number", [pushed, spec], dict(contracted="512"), guard.NOT_PERMITTED)):
+            exchanges, told, _ = self.twins(files)
+            got, live, _ = self.pushed(self.told(**dict(dict(told, contracted=512), **over)), exchanges=exchanges)
+            # Only the push's reads are sent, and none where told a judged contract.
+            self.assertEqual((got, live.asked), ((None, code), [] if "judged" in over else ["GET"] * 3), name)
+        # The base's list still holds it, and is asked first.
+        exchanges, told, _ = self.twins([pushed, spec])
+        got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges,
+                                   lists=lambda sha: (own_list() + [test], None))
+        self.assertEqual((got, live.asked), ((None, "push_protected"), ["GET"] * 3))
 
     def test_the_loop_refuses_on_each_check(self):
         from adapters import rules, settings
