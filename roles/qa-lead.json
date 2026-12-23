@@ -1,0 +1,26 @@
+{
+  "schema": "role/1",
+  "name": "qa-lead",
+  "kind": "author",
+  "app": "combsmith-sf-qa-lead",
+  "lens": {
+    "scope": {
+      "paths": [],
+      "exclude": [],
+      "always": false
+    },
+    "raises": []
+  },
+  "intents": [
+    {
+      "name": "open-pull-request",
+      "tier": "deep",
+      "permitted_effects": [
+        "push_commits",
+        "open_pull_request"
+      ],
+      "budget_class": "gate",
+      "evals": "evals/qa-lead"
+    }
+  ]
+}
