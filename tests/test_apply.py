@@ -2531,7 +2531,7 @@ class Job(unittest.TestCase):
     def test_qa_leads_push_is_told_its_issue_and_no_judged_contract(self):  # issue 2439
         from guards import contracted
         from tests.test_guards import CONTRACT_AT, contract
-        data, judged = a_bundle(changed("docs/a.md")), (contract(), CONTRACT_AT)
+        data, judged = a_bundle(changed("acceptance/838.json"), changed("tests/test_x.py")), (contract(), CONTRACT_AT)
         effects = (("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]))
         # Another Role's push keeps its judged contract and is told no issue; qa-lead's is told its issue alone, and
         # its opening keeps the judged contract.
@@ -2548,6 +2548,24 @@ class Job(unittest.TestCase):
                                            work=a_work(data))
         self.assertEqual((ended["outcome"], ended["reason"], calls["mint"], sent.pushed),
                          ("person", "push_not_permitted", [], []))
+
+    def test_qa_leads_push_whose_names_go_beyond_its_contract_is_refused_before_any_mint(self):  # issue 2443
+        from guards import contracted
+        contract_at, test = "acceptance/838.json", "tests/test_x.py"
+        # Each is refused by `harness/push.py` after the mint as well, by the same code: so none it would pass.
+        for sections, code in (((changed(contract_at), changed("docs/a.md")), contracted.BEYOND),
+                               ((changed(contract_at), moved("tests/test_y.py", test)), contracted.BEYOND),
+                               ((changed(test),), contracted.UNREAD),
+                               ((changed("acceptance/839.json"), changed(test)), contracted.BEYOND)):
+            data = a_bundle(*sections)
+            with unittest.mock.patch.object(contracted, "ROLE", ROLE["name"]), Dispatch() as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+            self.assertEqual((ended["outcome"], ended["reason"], calls["mint"], sent.pushed), ("item", code, [], []), code)
+        # Another Role's push of the same names is not asked about its contract.
+        data = a_bundle(changed("docs/a.md"))
+        with unittest.mock.patch.object(contracted, "ROLE", "another"), Dispatch() as sent:
+            self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+        self.assertEqual(len(sent.pushed), 1)
 
     def test_a_push_and_its_opening_are_sent_in_order_from_the_commit_it_landed(self):  # issues 838, 342
         data = a_bundle(changed("docs/a.md"), moved("docs/b.md", "docs/c.md"))

@@ -2431,8 +2431,8 @@ class Contracted(unittest.TestCase):
         two = [criterion("test", "tests/test_x.py::a"), criterion("test", "tests/test_x.py::b")]
         self.assertIsNone(contracted.refusal(512, pushed(criteria=two), written(AT, "tests/test_x.py"), tree))
         beyond = (
-            # A path beyond the contract and its tests, a test or the contract left out, another issue's contract.
-            written(AT, SPEC, "docs/b.md"), written(AT, SPEC, "kernel/decide.py"), written(AT), written(SPEC),
+            # A path beyond the contract and its tests, a test left out, another issue's contract.
+            written(AT, SPEC, "docs/b.md"), written(AT, SPEC, "kernel/decide.py"), written(AT),
             written("acceptance/513.json", SPEC), written("Acceptance/512.json", SPEC), written(AT, SPEC.upper()),
             # A file already there, changed or removed, or one read by a rename or a copy.
             written(AT, SPEC, "docs/a.md"), written(AT, SPEC, removed=["tests/t.py"]),
@@ -2442,6 +2442,23 @@ class Contracted(unittest.TestCase):
         # The contract or a test the tree holds already is changed, never added.
         for there in (AT, SPEC):
             self.assertEqual(contracted.refusal(512, said, written(AT, SPEC), dict(tree, **{there: FILE})), contracted.BEYOND, there)
+        # A push that leaves its contract out holds no contract to read, as `named` finds before the mint.
+        self.assertEqual(contracted.refusal(512, said, written(SPEC), tree), contracted.UNREAD)
+
+    def test_names_that_go_beyond_its_contract_are_refused_as_its_full_refusal_would(self):  # issue 2443
+        self.assertIsNone(contracted.named(512, [AT, SPEC], []))
+        self.assertIsNone(contracted.named(512, (AT,), ()))
+        for written_, read, code in (([AT, SPEC, "docs/b.md"], [], contracted.BEYOND), ([AT, SPEC], ["docs/a.md"], contracted.BEYOND),
+                                     ([AT, "tests/a/test_x.py"], [], contracted.BEYOND),
+                                     (["acceptance/513.json", SPEC], [], contracted.BEYOND), ([SPEC], [], contracted.UNREAD)):
+            self.assertEqual(contracted.named(512, written_, read), code, (written_, read))
+            # The full refusal gives the same code, however the contract reads.
+            changes = dict(written(*written_), read=read)
+            self.assertEqual(contracted.refusal(512, pushed(), changes, {"docs/a.md": FILE}), code, (written_, read))
+        self.assertEqual(contracted.named(512, [], []), contracted.UNREAD)
+        for issue, written_, read in ((True, [AT], []), (0, [AT], []), ("512", [AT], []), (512, None, []),
+                                      (512, [AT], None), (512, [AT, 1], []), (512, [AT], [None]), (512, AT, [])):
+            self.assertEqual(contracted.named(issue, written_, read), push.NOT_PERMITTED, (issue, written_, read))
 
     def test_a_test_is_one_test_file_under_tests_where_verify_finds_it(self):
         for at in ("tests/test_x.py", "tests/test_.py", "tests/test_X_9.py"):

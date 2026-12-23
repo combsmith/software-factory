@@ -296,6 +296,10 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         mine = role["name"] == contracted.ROLE
         if mine and item["type"] != "issue":
             return None, _owned(NOT_PERMITTED)
+        # Names that `harness/push.py`'s check must refuse are refused before the mint (issue 2443).
+        why = contracted.named(issue, paths[0], paths[1]) if mine else None
+        if why is not None:
+            return None, _owned(why)
         told[PUSHED] = {"repo": item["repo"], "branch": branch, "parent": head, "head": work["branch_head"],
                         "message": MESSAGE % (role["name"], admit["run"], issue), "patch": data,
                         "judged": None if mine else work["judged"], "contracted": issue if mine else None}

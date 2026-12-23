@@ -3690,8 +3690,9 @@ class Push(unittest.TestCase):
             self.assertEqual(said, ((commit, PUSH_BRANCH), None), files)
             self.assertEqual((live.replay._left, live.asked.count("POST")), ([], made + 3), files)
 
-    def test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list(self):  # issue 2439
+    def test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list(self):  # issues 2439, 2443
         from guards import contracted, push as guard
+        from harness import push
         from tests.test_apply import own_list
         from tests.test_guards import CONTRACT_AT, contract, criterion
         test, spec = "tests/test_unbooked.py", ("tests/test_unbooked.py", "100644", b"import unittest\n")
@@ -3707,7 +3708,7 @@ class Push(unittest.TestCase):
                 ("a path beyond", [pushed, spec, ("docs/b.md", "100644", b"b\n")], {}, contracted.BEYOND),
                 ("its test left out", [pushed], {}, contracted.BEYOND),
                 ("its contract left out", [spec], {}, contracted.UNREAD),
-                ("another issue's contract", [pushed, spec], dict(contracted=513), contracted.UNREAD),
+                ("another issue's contract", [pushed, spec], dict(contracted=513), contracted.BEYOND),
                 ("a contract of no JSON", [(CONTRACT_AT, "100644", b"{\n"), spec], {}, contracted.UNREAD),
                 ("a contract holding no JSON value", [(CONTRACT_AT, "100644", json.dumps(dict(said, x=float("nan"))).encode()
                                                        + b"\n"), spec], {}, contracted.UNREAD),
@@ -3720,11 +3721,21 @@ class Push(unittest.TestCase):
                  contracted.UNREAD),
                 ("a contract giving a key twice", [(CONTRACT_AT, "100644", b'{"x": 1, "x": 1, ' + opened), spec], {},
                  contracted.UNREAD),
+                ("a contract past its bytes", [(CONTRACT_AT, "100644", b'{"x": "' + b"a" * push.CONTRACT_BYTES + b'", '
+                                                 + opened), spec], {}, contracted.UNREAD),
+                ("a contract holding a number of too many digits", [(CONTRACT_AT, "100644", b'{"x": -' + b"9" * push.DIGITS
+                                                                     + b', ' + opened), spec], {}, contracted.UNREAD),
                 ("an issue of no number", [pushed, spec], dict(contracted="512"), guard.NOT_PERMITTED)):
             exchanges, told, _ = self.twins(files)
             got, live, _ = self.pushed(self.told(**dict(dict(told, contracted=512), **over)), exchanges=exchanges)
             # Only the push's reads are sent, and none where told a judged contract.
             self.assertEqual((got, live.asked), ((None, code), [] if "judged" in over else ["GET"] * 3), name)
+        # A contract at its bounds is read: its whole bytes, and a number one digit short.
+        for name, text in (("its bytes", pushed[2][:-1] + b" " * (push.CONTRACT_BYTES - len(pushed[2])) + b"\n"),
+                           ("its digits", b'{"x": -' + b"9" * (push.DIGITS - 1) + b', ' + opened)):
+            exchanges, told, commit = self.twins([(CONTRACT_AT, "100644", text), spec])
+            got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
+            self.assertEqual(got, ((commit, PUSH_BRANCH), None), name)
         # The base's list still holds it, and is asked first.
         exchanges, told, _ = self.twins([pushed, spec])
         got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges,
