@@ -159,6 +159,8 @@ MUTANTS = [
      '    {"path": "tools/mutants_of/harness_unasked.*", "is"', '    {"path": "tools/mutants_of/harness_unasked.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     ("the verify job: its mutants are pushed by a Role at another suffix", "config/hooks.json",
      '    {"path": "tools/mutants_of/harness_verify.*", "is"', '    {"path": "tools/mutants_of/harness_verify.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
+    ("qa-lead's manifest: its mutants are pushed by a Role at another suffix", "config/hooks.json",
+     '    {"path": "tools/mutants_of/roles_qa_lead_json.*", "is"', '    {"path": "tools/mutants_of/roles_qa_lead_json.md", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),
     # Issue 1090: the title check the commits' check imports is protected too.
     ("the title check the commits' check imports is pushed by a Role", "config/hooks.json",
      '    {"path": "tools/pr_title.*", "is"', '    {"path": "tools/pr_title.py", "is"', ('tests.test_apply.Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list',)),

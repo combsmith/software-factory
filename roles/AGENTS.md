@@ -3,7 +3,7 @@
 The Role manifests, `role/1`, one to a file named for its Role: what each Role sees, raises, owns and may do, and each
 of its Intents with its tier, permitted Effects, budget class and eval set (design sections 3.11 and 5.1). `pr-review.json`
 is the review Role, the owner of every model-judged category, writing through its own App. `pr-review/prompt.md` is its instructions.
-`qa-lead.json` is the author of the acceptance contract, through its own App; it reviews nothing, so its Lens has no scope. Its manifest and own files are protected; the mutants of its manifest are owed (issue 2412). A manifest is a model Lens's
+`qa-lead.json` is the author of the acceptance contract, through its own App; it reviews nothing, so its Lens has no scope. Its manifest, its own files and the mutants of its manifest are protected (record 9999). A manifest is a model Lens's
 input: once the Factory reviews this repo, a change to one needs a second person's approval (decision 0052).
 `pr-review/checklist.json`, `checklist/1`, is the fault kinds each criterion covers, told only when a private replay switches it on (issue 581, "The review Role's recall on planted faults").
 

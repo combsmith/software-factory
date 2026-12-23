@@ -125,6 +125,7 @@
     {"path": "tools/mutants_of/harness_task.*", "is": "the mutants of a Run's Task, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_unasked.*", "is": "the mutants of the unasked step, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_verify.*", "is": "the mutants of the verify job, which reaches code a Role may push"},
+    {"path": "tools/mutants_of/roles_qa_lead_json.*", "is": "the mutants of qa-lead's manifest, which is itself protected"},
     {"path": "tools/check_workflows/", "is": "a package that Python would import in place of the check that holds each workflow"},
     {"path": "tools/commits_are_the_maintainers/", "is": "a package that Python would import in place of the check of the commits"},
     {"path": "tools/check_writes/", "is": "a package that Python would import in place of the check of who reaches a GitHub write"},
@@ -162,7 +163,7 @@
     {"path": "kernel/derive.py", "is": "the State, which reads the gate"},
     {"path": "kernel/terms.py", "is": "the Kernel's codes"},
     {"path": "tests/test_decide.py", "is": "the boundary cases"},
-    {"path": "tools/mutants_of/", "is": "the deliberate breaks that show each rule is tested, a file of data to each target, but those of a target a Role may not push that runs code a Role may push, or that such code calls as the gate, which are protected"}
+    {"path": "tools/mutants_of/", "is": "the deliberate breaks that show each rule is tested, a file of data to each target, but those of a target a Role may not push that runs code a Role may push, or that such code calls as the gate, or a Role's manifest that is itself protected, which are protected"}
   ],
   "lens_inputs": [
     {"lens": "verify", "path": "Makefile", "is": "how verify runs the checks and the tests"},
