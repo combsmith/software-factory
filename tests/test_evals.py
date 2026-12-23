@@ -3236,7 +3236,8 @@ class EvalJob(unittest.TestCase):
                      "Name no check of any other kind: no Lens reports one yet.",
                      "the test's file path, `::`, then the test",
                      "List in `protected_paths` the contract, every test file it names and each file already there that "
-                     "a test reads to judge the change, and no other path"):
+                     "a test reads as its expected data, and no other path",
+                     "Never list a file the issue asks to change."):
             self.assertIn(said, prompt)
         # Only `test` has a reporter; `human` is passed by a person's approval: any other kind would hold the contract.
         reporters = json.loads((ROOT / "config" / "defaults.json").read_text())["acceptance_reporters"]
@@ -3254,6 +3255,7 @@ class EvalJob(unittest.TestCase):
                      "A test starts no process, reaches no network, and reads no file outside the repository and no "
                      "environment variable.",
                      "It changes or removes no file already there",
+                     "Put each test file where the repository's test discovery already finds it.",
                      "adds no code the tests test, no fixture or data file beyond the tests themselves, no configuration "
                      "and no documentation",
                      "Give no verdict of pass or fail, on any criterion or on the whole",
@@ -3267,7 +3269,8 @@ class EvalJob(unittest.TestCase):
         prompt = " ".join((ROOT / "roles" / "qa-lead" / "prompt.md").read_text().split())
         for said in ("`refused` with reason `task_not_a_review` and no Effect: never invent a criterion",
                      "`completed` with reason null when you wrote the contract, even where each criterion is of kind "
-                     "`human`, or the draft alone where the Task permits no push.",
+                     "`human`. So too when you wrote the draft alone, where the Task permits no push.",
+                     "This refusal holds in both Runs, the draft-alone one too.",
                      "you have no tool and read no file, and you write the draft alone, from the issue.",
                      "Where the Task permits no `push_commits`, ask for the draft alone. Ask for no other Effect.",
                      "written to the rules you are told for your draft",
