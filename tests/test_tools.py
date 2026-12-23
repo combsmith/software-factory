@@ -1563,6 +1563,51 @@ class Authority(unittest.TestCase):
             "the configuration names 'qa-lead' to open pull requests through the App 'combsmith-sf-pr-review', and "
             "accounts.roles gives it the bot combsmith-sf-qa-lead[bot]; name the Role's own App (issue 2394)"])
 
+    def test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach(self):  # issue 1908
+        # Else the Role's own push could widen what it may do. The review Role is held as a model Lens's input.
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        hooks = (ROOT / "config" / "hooks.json").read_text()
+        self.assertEqual(check_authority.protection_problems(config, hooks), [])
+        named = copy.deepcopy(config)
+        named["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead", "app": "combsmith-sf-qa-lead"}
+        self.assertEqual(check_authority.protection_problems(named, hooks), [])
+        said = "the configuration names 'qa-lead', and config/hooks.json holds no roles/qa-lead"
+        data = json.loads(hooks)
+        for row in ("roles/qa-lead.*", "roles/qa-lead/"):
+            with self.subTest(row=row):
+                left = copy.deepcopy(data)
+                left["protected"] = [entry for entry in left["protected"] if entry["path"] != row]
+                self.assertEqual(check_authority.protection_problems(named, json.dumps(left)), [
+                    "the configuration names 'qa-lead', and config/hooks.json holds no %s from a push; list it under "
+                    "protected in the same change (issue 1908)" % row])
+                self.assertTrue(caught(check_authority.run(config=named, hooks=json.dumps(left)), said))
+                # A deterministic Lens's input is still pushed: only a model Lens's holds a push back.
+                left["lens_inputs"].append({"lens": "verify", "path": row, "is": "qa-lead's"})
+                self.assertTrue(caught(check_authority.protection_problems(named, json.dumps(left)), said))
+                left["lens_inputs"][-1]["lens"] = "pr-review"
+                self.assertEqual(check_authority.protection_problems(named, json.dumps(left)), [])
+        # Every Intent and the author Role are read, not the owner alone.
+        for where in ("judge-readiness", "author_role"):
+            with self.subTest(where=where):
+                other = copy.deepcopy(config)
+                if where == "author_role":
+                    other["author_role"] = "dev-lead"
+                else:
+                    other["issues"]["intents"][where] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
+                self.assertTrue(caught(check_authority.protection_problems(other, hooks), "names 'dev-lead'"))
+        # The review Role loses its hold with its input.
+        bare = copy.deepcopy(data)
+        bare["lens_inputs"] = [entry for entry in bare["lens_inputs"] if not entry["path"].startswith("roles/pr-review")]
+        self.assertEqual(check_authority.protection_problems(config, json.dumps(bare)), [
+            "the configuration names 'pr-review', and config/hooks.json holds no %s from a push; list it under protected "
+            "in the same change (issue 1908)" % row for row in ("roles/pr-review.*", "roles/pr-review/")])
+        for broken in (None, "{", "[]", json.dumps(dict(data, protected=["roles/pr-review.*"]))):
+            with self.subTest(hooks=broken):
+                self.assertEqual(check_authority.protection_problems(config, broken), [
+                    "config/hooks.json cannot be read, so whether a Role's push may change pr-review cannot be told "
+                    "(issue 1908)"])
+        self.assertEqual(check_authority.protection_problems(dict(config, owner_role=None), None), [])
+
     def test_a_role_named_to_open_pull_requests_waits_on_its_writer(self):  # issue 808
         # No Role is named to open pull requests until open_pull_request has its writer, issue 342's: an adapter that
         # sends a write to a repo's pulls, a step of the Harness that CALLERS lists as reaching it, and, in that step, a

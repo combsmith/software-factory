@@ -317,4 +317,9 @@ MUTANTS = [
      '    {"path": "sim/__init__.*", "is"', '    {"path": "sim/__init__.md", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
     ("the fixed seeds' package init is pushed by a Role at another suffix", "config/hooks.json",
      '    {"path": "tests/__init__.*", "is"', '    {"path": "tests/__init__.md", "is"', ('tests.test_apply.Push.test_a_package_at_the_name_of_a_protected_module_is_refused',)),
+    # Issue 1908: qa-lead's manifest and own files are held from its push before it is named.
+    ("qa-lead's manifest is pushed by a Role", "config/hooks.json",
+     '    {"path": "roles/qa-lead.*", "is"', '    {"path": "roles/qa-lead.md", "is"', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
+    ("qa-lead's own files are pushed by a Role", "config/hooks.json",
+     '    {"path": "roles/qa-lead/", "is"', '    {"path": "roles/qa-lead-x/", "is"', ('tests.test_tools.Authority.test_each_role_the_configuration_names_has_its_files_out_of_a_pushs_reach',)),
 ]

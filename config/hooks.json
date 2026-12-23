@@ -49,6 +49,8 @@
     {"path": ".git/packed-refs", "is": "git's packed branches, which a stop compares the branch with"},
     {"path": ".git/info/grafts", "is": "git's grafts, which change the history a stop compares the branch with"},
     {"path": "guards/", "is": "the guards: what a Role's own write may land"},
+    {"path": "roles/qa-lead.*", "is": "qa-lead's manifest: what the Role may do, and through which App"},
+    {"path": "roles/qa-lead/", "is": "qa-lead's own files: its instructions"},
     {"path": "release/decision-points.json", "is": "the Maintainer's continue or stop, which he alone decides"},
     {"path": "tools/check_workflows.*", "is": "the check that holds each workflow, and what a workflow beside a secret reads of a head"},
     {"path": "tools/commits_are_the_maintainers.*", "is": "the check that every commit a pull request carries names the Maintainer"},

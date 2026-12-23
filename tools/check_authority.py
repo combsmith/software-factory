@@ -430,6 +430,29 @@ def agent_problems(config: dict, controller) -> list:
     return []
 
 
+def protection_problems(config: dict, hooks) -> list:
+    """Each named Role whose manifest and own files `hooks` lists neither protected nor as a model Lens's input: its push
+    could widen what it may do (issue 1908). Read as rows: the hooks' reader starts processes."""
+    config = config if isinstance(config, dict) else {}
+    issues = config.get("issues") if isinstance(config.get("issues"), dict) else {}
+    intents = issues.get("intents") if isinstance(issues.get("intents"), dict) else {}
+    names = [config.get("owner_role"), config.get("author_role")]
+    names += [who.get("role") for who in intents.values() if isinstance(who, dict)]
+    names = sorted({name for name in names if isinstance(name, str)})
+    lenses = config.get("required_lenses") if isinstance(config.get("required_lenses"), dict) else {}
+    models = lenses.get("model") if isinstance(lenses.get("model"), list) else []
+    try:
+        data = json.loads(hooks)
+        held = {entry["path"] for entry in data["protected"]}
+        held |= {entry["path"] for entry in data["lens_inputs"] if entry["lens"] in models}
+    except (ValueError, TypeError, KeyError):
+        return ["config/hooks.json cannot be read, so whether a Role's push may change %s cannot be told (issue 1908)"
+                % ", ".join(names)] if names else []
+    return ["the configuration names %r, and config/hooks.json holds no %s from a push; list it under protected in the "
+            "same change (issue 1908)" % (name, row)
+            for name in names for row in ("roles/%s.*" % name, "roles/%s/" % name) if row not in held]
+
+
 def _account(entry):
     """An account's (login, id), or None unless the login is a string and the id an int, not a bool, since True equals 1."""
     login, number = (entry.get("login"), entry.get("id")) if isinstance(entry, dict) else (None, None)
@@ -440,6 +463,14 @@ def _read(path: pathlib.Path):
     """A JSON file, or None where it cannot be read."""
     try:
         return json.loads(path.read_text()) if path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _text(path: pathlib.Path):
+    """A file's text, or None where it cannot be read."""
+    try:
+        return path.read_text()
     except (OSError, ValueError):
         return None
 
@@ -550,7 +581,7 @@ def team(roles: dict, authority: dict, apps: dict, live, root: pathlib.Path = RO
 
 
 def run(authority: dict = None, config: dict = None, facts: dict = None, result: dict = None, role: dict = None,
-        case: dict = None, roles: dict = None, apps: dict = None, controller: dict = None) -> list:
+        case: dict = None, roles: dict = None, apps: dict = None, controller: dict = None, hooks: str = None) -> list:
     a = json.loads((ROOT / "config" / "authority.json").read_text()) if authority is None else authority
     c = json.loads((ROOT / "config" / "defaults.json").read_text()) if config is None else config
     problems = []
@@ -573,6 +604,7 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
     problems += branch_read_problems(c)
     problems += eval_set_problems(c)
     problems += agent_problems(c, _read(ROOT / "config" / "controller.json") if controller is None else controller)
+    problems += protection_problems(c, _text(ROOT / "config" / "hooks.json") if hooks is None else hooks)
     if a["max_rounds"] != c["limits"]["max_rounds"]:
         problems.append("max_rounds differs between the authority table and the configuration")
     # A Lens or a check named twice, deterministic or model, could pin two Apps or be read as the other, and which one
