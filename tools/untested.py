@@ -3,9 +3,9 @@
 "A changed line of Python that no test notices fails verify, unless the change says it keeps behaviour" (issue 589). The
 `untested` job runs this from a checkout of the base, never the head, as `commits` runs the base's tool: a change cannot
 set the rules it is read by (decision 0023). It fetches the head, exports it, and reads each hunk of
-`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: DATA, and a file of
-tools/mutants_of/ that is data. A hunk whose module reads the same to Python with the hunk reverted, its docstrings and
-its annotations aside, changes nothing and is never run.
+`git diff -U0 <merge base> <head>` in a `*.py` outside LEFT_OUT, but the mutants' data: `DATA` in
+tools/untested_verdict.py, and a file of tools/mutants_of/ that is data. A hunk whose module reads the same to Python
+with the hunk reverted, its docstrings and its annotations aside, changes nothing and is never run.
 
 Every other hunk is reverted, alone, and the head's tests run on that edit through tools/mutants.py's `attempt`,
 which confirms a kill by two runs of the test that failed (ruling 1 of 2026-11-07). An edit

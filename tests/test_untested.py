@@ -583,7 +583,7 @@ class Reverts(unittest.TestCase):
         # Another module's replace renames a file, as does a path's; a name bound twice may be anything, as here, where
         # the list is read while helper is still os.getenv; a helper defined after the list is no helper of it.
         self.assertEqual(untested_verdict.data_lines("import os\nMUTANTS = [\n    ('a', os.replace('x', 'y')),\n"
-                                             "    ('b', open('x').read().replace('a', 'b')),\n]\n"), set())
+                                                     "    ('b', open('x').read().replace('a', 'b')),\n]\n"), set())
         shadowed = ("from os import getenv as helper\nMUTANTS = [\n    ('a', helper('X')),\n]\n\n\n"
                     "def helper(x):\n    return x\n")
         self.assertEqual(untested_verdict.data_lines(shadowed), set())

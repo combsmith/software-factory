@@ -543,7 +543,7 @@ MUTANTS = [
     ("a file in a folder below tools/mutants_of holds data", "tools/untested_verdict.py",
      ' and re.fullmatch(\n        r"[a-z_][a-z0-9_]*\\.py", rel[len(DATA_FOLDER[0]):]) is not None', ' and True', UNTESTED_DATA),
     ("a mutants' file is read as code wherever it is", "tools/untested.py",
-     '        names = holds_data(rel)\n', '        names = holds_data(rel) if rel == DATA[0] else ()\n', UNTESTED_DATA),
+     '        names = holds_data(rel)\n', '        names = holds_data(rel) if rel == "tools/mutants.py" else ()\n', UNTESTED_DATA),
     ("every file's lists are read by the names of tools/mutants.py's", "tools/untested_verdict.py",
      'isinstance(target, ast.Name) and target.id in names', 'isinstance(target, ast.Name) and target.id in DATA[1]', UNTESTED_DATA),
     # Issue 1537: each text is bounded before ast.parse, which on Python 3.9.6 crashes the process on one deep enough.
