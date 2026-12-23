@@ -124,7 +124,7 @@ def git(root: pathlib.Path, *args: str) -> str:
         raise ValueError("git %s could not run: %s" % (args[0], err)) from None
     if done.returncode:
         raise ValueError("git %s failed: %s" % (args[0], done.stderr.decode(errors="replace").strip()[:200]))
-    return done.stdout.decode()     # bytes, so a carriage return stays one, never a newline as text mode makes it
+    return done.stdout.decode(errors="surrogateescape")     # a carriage return stays; a bad byte fails SAFE or SPAN
 
 
 def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:

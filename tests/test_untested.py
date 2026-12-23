@@ -128,6 +128,19 @@ class Reverts(unittest.TestCase):
         with made:      # read through git, whose text mode would make the carriage return a newline
             self.assertEqual([h["new"] for h in untested.changed(root, first, last)["read"]], [2])
 
+    def test_a_name_or_trailer_that_is_not_utf8_is_read_as_unsafe_and_never_stops_the_run(self):
+        made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": "X = 2\n"})
+        with made:      # a name the disk may refuse, so made in the index alone
+            def run(*args, given=None):
+                return subprocess.run(["git", *args], cwd=str(root), env=ENV, input=given, capture_output=True,
+                                      check=True).stdout.strip()
+            run("update-index", "--add", "--cacheinfo", b"100644," + run("hash-object", "-w", "pkg/a.py") + b",pkg/\xff.py")
+            head = run("commit-tree", run("write-tree").decode(), "-p", last, given=b"odd\n\nBehaviour-preserving: \xff\n").decode()
+            said = untested.changed(root, first, head)
+            self.assertEqual((len(said["read"]), said["skipped"]["unsafe_path"]), (1, 1))
+            said = untested.trailers(root, head)
+            self.assertEqual((len(said), untested.read_trailers(said, [])[0]), (1, []))
+
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
         same = untested.shape(CALC)
         for text in (CALC.replace("The bigger of the two.", "Which is bigger."), CALC.replace("-> int:", "-> float:"),
