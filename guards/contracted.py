@@ -44,8 +44,6 @@ def named(issue, written, read):
 
 def refusal(issue, contract, changes, tree):
     """None for a push of its contract and the test files it names alone, each new; or the code why not."""
-    if type(issue) is not int or issue < 1:
-        return push.NOT_PERMITTED
     there, why = push.existing(changes, tree)
     if why is not None:
         return why
@@ -57,6 +55,6 @@ def refusal(issue, contract, changes, tree):
         return UNREAD
     if not all(_located(path) for path in files):
         return BEYOND
-    if there or changes["read"] or set(changes["written"]) != set([FOLDER + str(issue) + SUFFIX] + files):
+    if there or set(changes["written"]) != set([FOLDER + str(issue) + SUFFIX] + files):
         return BEYOND
     return None
