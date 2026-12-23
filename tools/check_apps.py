@@ -75,6 +75,10 @@ READ_ONLY = {
     "actions_variables": "sets or clears the Pause and the release switch",
     "statuses": "sets a commit status under a required context's name, which might stand for a Lens's verdict",
 }
+# An App that pushes a change may not report on it: harness/push_loop.py takes each App config/apps.json lists for
+# the Factory's own reporter (issue 2393). `statuses` is held at read at most anyway.
+PUSH = "effect:push_commits"
+REPORTS = ("checks", "statuses", "deployments")
 REPO = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9._-]*$")
 # What trial P-39 recorded: in trials/P-39.json or a fixture of it, as P-39.grants.json and P-39.reach.json. Each read
 # is found by its call: the org's installations, an App's registration, and the repos an installation reaches.
@@ -452,6 +456,8 @@ def run(root: pathlib.Path = ROOT) -> list:
         if not isinstance(permissions, dict):
             problems.append("%s: no permissions can be read; give the App an object of permissions" % app)
             continue
+        pushes = any(isinstance(g, dict) and isinstance(g.get("needs"), list) and PUSH in g["needs"]
+                     for g in permissions.values())
         for name, grant in sorted(permissions.items()):
             if _refused(name) and EXCEPT.get(name) != app:
                 problems.append("%s: holds %s; no Factory App %smay, at any level: take it out"
@@ -459,6 +465,9 @@ def run(root: pathlib.Path = ROOT) -> list:
             if name in READ_ONLY and isinstance(grant, dict) and grant.get("level") == "write":
                 problems.append("%s: holds %s at write, which %s; no Factory App may, so make it read"
                                 % (app, name, READ_ONLY[name]))
+            if pushes and name in REPORTS and isinstance(grant, dict) and grant.get("level") == "write":
+                problems.append("%s: pushes commits and holds %s at write; an App that pushes a change may not report "
+                                "on it, so make it read" % (app, name))
             problems += _grant(app, name, grant, needs)
             for need in grant.get("needs", []) if isinstance(grant, dict) else []:
                 if isinstance(need, str) and need.startswith(WRITES):
