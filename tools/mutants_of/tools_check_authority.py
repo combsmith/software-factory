@@ -4,6 +4,8 @@
 BRANCH_READ = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_the_branch_read",)
 # Issue 1907: nor until its eval set lists a case.
 EVAL_SET = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set",)
+# Issue 2394: nor until its bot is listed as an agent.
+AGENT = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_has_its_bot_listed_as_an_agent",)
 TARGETS = ("tools/check_authority.py",)
 MUTANTS = [
     # Decision 0027: a mutant is killed by a test that fails on it twice and passes without it.
@@ -397,4 +399,15 @@ MUTANTS = [
     ("an adapter that cannot be read waits only where no other adapter opens", 'tools/check_authority.py',
      '    if unread:      # what it sends', '    if unread and not openers(root):      # what it sends',
      ('tests.test_tools.Authority.test_a_file_too_deep_for_ast_parse_is_read_as_one_that_cannot_be',)),
+    # Issue 2394: a Role named to open pull requests has its bot listed as an agent.
+    ('an opening Role need not have its bot listed as an agent', "tools/check_authority.py",
+     '    problems += agent_problems(c, _read(ROOT / "config" / "controller.json") if controller is None else controller)\n', '', AGENT),
+    ('the controller given to the check is not the one read', "tools/check_authority.py",
+     ' if controller is None else controller)\n', ')\n', AGENT),
+    ('an opening Role named none waits on the agents list', "tools/check_authority.py",
+     '    if named is not None and (not isinstance(bot, dict)', '    if (not isinstance(bot, dict)', AGENT),
+    ('an agent of the bot\'s id under another login is its bot', "tools/check_authority.py",
+     '{"login": bot.get("login"), "id": bot.get("id")} not in agents', 'bot.get("id") not in [a.get("id") for a in agents if isinstance(a, dict)]', AGENT),
+    ('an agent of the bot\'s login under another id is its bot', "tools/check_authority.py",
+     '{"login": bot.get("login"), "id": bot.get("id")} not in agents', 'bot.get("login") not in [a.get("login") for a in agents if isinstance(a, dict)]', AGENT),
 ]

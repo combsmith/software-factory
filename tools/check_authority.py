@@ -408,6 +408,24 @@ def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
     return []
 
 
+def agent_problems(config: dict, controller) -> list:
+    """A Role named for `open-pull-request` whose bot, as `accounts.roles` of `controller/1` holds it, `accounts.agents`
+    does not list by login and id: a pull request it opened would read as an outsider's (issue 2394). None named passes."""
+    issues = config.get("issues") if isinstance(config, dict) else None
+    intents = issues.get("intents") if isinstance(issues, dict) else None
+    named = intents.get("open-pull-request") if isinstance(intents, dict) else None
+    role = named.get("role") if isinstance(named, dict) else None
+    accounts = controller.get("accounts") if isinstance(controller, dict) else None
+    accounts = accounts if isinstance(accounts, dict) else {}
+    roles = accounts.get("roles") if isinstance(accounts.get("roles"), dict) else {}
+    agents = accounts.get("agents") if isinstance(accounts.get("agents"), list) else []
+    bot = roles.get(role) if isinstance(role, str) else None
+    if named is not None and (not isinstance(bot, dict) or {"login": bot.get("login"), "id": bot.get("id")} not in agents):
+        return ["the configuration names %r to open pull requests, and config/controller.json's accounts.agents does "
+                "not list its bot from accounts.roles; list it there in the same change (issue 2394)" % role]
+    return []
+
+
 def _read(path: pathlib.Path):
     """A JSON file, or None where it cannot be read."""
     try:
@@ -522,7 +540,7 @@ def team(roles: dict, authority: dict, apps: dict, live, root: pathlib.Path = RO
 
 
 def run(authority: dict = None, config: dict = None, facts: dict = None, result: dict = None, role: dict = None,
-        case: dict = None, roles: dict = None, apps: dict = None) -> list:
+        case: dict = None, roles: dict = None, apps: dict = None, controller: dict = None) -> list:
     a = json.loads((ROOT / "config" / "authority.json").read_text()) if authority is None else authority
     c = json.loads((ROOT / "config" / "defaults.json").read_text()) if config is None else config
     problems = []
@@ -544,6 +562,7 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
     problems += opening_problems(c)
     problems += branch_read_problems(c)
     problems += eval_set_problems(c)
+    problems += agent_problems(c, _read(ROOT / "config" / "controller.json") if controller is None else controller)
     if a["max_rounds"] != c["limits"]["max_rounds"]:
         problems.append("max_rounds differs between the authority table and the configuration")
     # A Lens or a check named twice, deterministic or model, could pin two Apps or be read as the other, and which one
