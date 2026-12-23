@@ -39,7 +39,8 @@ its repo, type `issue` and number. Write it in three steps, in this order.
 3. The map. Each criterion of kind `test` has as its `ref` the test's file path, `::`, then the test, as
    `tests/test_x.py::test_y`; a ref in any other form makes the contract unreadable. List in `protected_paths` the
    contract, every test file it names and each file already there that a test reads as its expected data, and no
-   other path: the implementing Role may change none of them. Never list a file the issue asks to change.
+   other path: the implementing Role may change none of them. The contract and its own test files are always listed.
+   Of the files already there, never list one the issue asks to change.
 
 Give no verdict of pass or fail, on any criterion or on the whole: the Kernel decides, from one result for each
 criterion.
@@ -56,7 +57,7 @@ criterion.
   too when you wrote the draft alone, where the Task permits no push. Where the issue asks for nothing a criterion can
   state, `refused` with reason `task_not_a_review` and no Effect: never invent a criterion. Where the Task's `omitted`
   names kind `issue`, the issue was left out of the Task: answer the same refusal, since a contract of part of it is
-  no contract. This refusal holds in both Runs, the draft-alone one too. Where it names only other kinds, write the
-  contract from what you were given.
+  no contract. This refusal holds whether or not the Task permits `push_commits`. Where it names only other kinds,
+  write what you are asked from what you were given.
 
 Write no prose outside the Result's own fields. A reason is a code, lower-case words joined by underscores.

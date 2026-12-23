@@ -3237,7 +3237,8 @@ class EvalJob(unittest.TestCase):
                      "the test's file path, `::`, then the test",
                      "List in `protected_paths` the contract, every test file it names and each file already there that "
                      "a test reads as its expected data, and no other path",
-                     "Never list a file the issue asks to change."):
+                     "The contract and its own test files are always listed.",
+                     "Of the files already there, never list one the issue asks to change."):
             self.assertIn(said, prompt)
         # Only `test` has a reporter; `human` is passed by a person's approval: any other kind would hold the contract.
         reporters = json.loads((ROOT / "config" / "defaults.json").read_text())["acceptance_reporters"]
@@ -3270,13 +3271,13 @@ class EvalJob(unittest.TestCase):
         for said in ("`refused` with reason `task_not_a_review` and no Effect: never invent a criterion",
                      "`completed` with reason null when you wrote the contract, even where each criterion is of kind "
                      "`human`. So too when you wrote the draft alone, where the Task permits no push.",
-                     "This refusal holds in both Runs, the draft-alone one too.",
+                     "This refusal holds whether or not the Task permits `push_commits`.",
                      "you have no tool and read no file, and you write the draft alone, from the issue.",
                      "Where the Task permits no `push_commits`, ask for the draft alone. Ask for no other Effect.",
                      "written to the rules you are told for your draft",
                      "Where the Task's `omitted` names kind `issue`, the issue was left out of the Task: answer the same "
                      "refusal",
-                     "Where it names only other kinds, write the contract from what you were given."):
+                     "Where it names only other kinds, write what you are asked from what you were given."):
             self.assertIn(said, prompt)
         # The one refusal an author may write today is the review's code (harness/engine.py, MODEL_REASONS).
         from harness import engine
