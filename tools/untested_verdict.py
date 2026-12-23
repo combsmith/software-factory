@@ -1,10 +1,10 @@
 """The half of `tools/untested.py` that reads a change and gives its verdict, without running the head (issue 2278).
 
-It is a library: it runs nothing of the head and has no entry point. `tools/untested.py` imports what it shares from
-here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`. Its
-parts come here one pull request at a time; these tell which files and lines of mutants are data, what a file imports,
-what a hunk changes, what the head's tests handed back, which trailers stand, what the counts are and what
-the log says.
+It is a library: it runs git, nothing of the head, and has no entry point. `tools/untested.py` imports what it shares
+from here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`.
+Its parts come here one pull request at a time; these run git, tell which files and lines of mutants are data, what a
+file imports, what a hunk changes, what the head's tests handed back, which trailers stand, what the counts are and
+what the log says.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import ast
 import json
 import pathlib
 import re
+import subprocess
 
 from tools import check_decisions, walk
 from tools.jsonschema_lite import validate
@@ -43,6 +44,7 @@ LINES_MOST = 10_000_000     # as the outcomes' schema
 # The verdict's words for a hunk whose outcome did not come back, and the start of its last line.
 NOT_BACK = "its outcome did not come back"
 SUMMARY = "untested/1"
+SECONDS = 120          # for each git command
 
 
 def package_of(rel: str) -> str:
@@ -530,3 +532,61 @@ def report(found: dict, seconds: float) -> tuple:
         summary += ["| Outcome | Lines | Notes |", "|---|---|---|"] + rows + [""]
     summary += ["- %s" % _flat(problem) for problem in found["problems"] + list(found.get("unread", ()))]
     return log, "\n".join(summary) + "\n"
+
+
+def git(root: pathlib.Path, *args: str) -> str:
+    """What git prints for `args` in `root`; raises ValueError where it fails or takes too long."""
+    try:
+        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, timeout=SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise ValueError("git %s could not run: %s" % (args[0], err)) from None
+    if done.returncode:
+        raise ValueError("git %s failed: %s" % (args[0], done.stderr.decode(errors="replace").strip()[:200]))
+    return done.stdout.decode(errors="surrogateescape")     # a carriage return stays; a bad byte fails SAFE or SPAN
+
+
+def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
+    """Write the tree of `head` to `to`, a directory that exists, as git archive gives it, with no .git."""
+    try:
+        archive = subprocess.Popen(["git", "archive", "--format=tar", head], cwd=str(root), stdout=subprocess.PIPE)
+        untar = subprocess.run(["tar", "-x", "-C", str(to)], stdin=archive.stdout, capture_output=True, timeout=SECONDS)
+        archive.stdout.close()
+        status = archive.wait(timeout=SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise ValueError("the head could not be exported: %s" % err) from None
+    if status or untar.returncode:
+        raise ValueError("the head could not be exported: git archive %s, tar %s" % (status, untar.returncode))
+
+
+def blob(root: pathlib.Path, head: str, rel: str):
+    """The bytes git holds for `rel` at `head`, read with no file of the head written; None where it holds no file.
+    A blob git names and cannot give is an error, never a file the change deletes."""
+    meta, _, path = git(root, "--literal-pathspecs", "ls-tree", "-z", head, "--", rel).split("\0")[0].partition("\t")
+    fields = meta.split()       # <mode> <type> <sha>, of `rel` alone; a folder, a submodule or a link holds no file
+    if path != rel or len(fields) != 3 or fields[0] not in ("100644", "100755"):
+        return None
+    try:
+        done = subprocess.run(["git", "cat-file", "blob", fields[2]], cwd=str(root), capture_output=True,
+                              timeout=SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise ValueError("git cat-file could not run: %s" % err) from None
+    if done.returncode != 0:
+        raise ValueError("git cat-file could not read %s: %d" % (rel, done.returncode))
+    return done.stdout
+
+
+def trailers(root: pathlib.Path, head: str) -> list:
+    """Each `Behaviour-preserving` trailer of the commit `head`, as git's own parser reads the message's last block."""
+    said = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly,unfold)", head)
+    return [line.strip() for line in said.split("\n") if line.strip()]
+
+
+def finish(root: pathlib.Path, head: str, change: dict) -> dict:
+    """What `change` holds that no test notices, once each hunk has its outcome, with the head commit's trailers read."""
+    # A trailer is held to every hunk of the change, those never run among them, so that one on a docstring is no problem.
+    spans, problems = read_trailers(trailers(root, head), change["read"])
+    for hunk in change["every"]:
+        hunk["covered"] = hunk["outcome"] in ("SURVIVED", "UNCHECKED") and covered(hunk, spans)
+        hunk.pop("text", None)
+    return {"hunks": change["every"], "problems": problems, "skipped": change["skipped"],
+            "trailers": len(spans) + len(problems)}

@@ -42,12 +42,11 @@ import time
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
 from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, LINES_MOST, NARROWED, NOT_BACK, OUTCOMES, OUTCOMES_FILE,
-                                     ROOT, SAFE, SUMMARY, TRAILER, UNREACHED, _flat, covered, data_files, data_lines,
-                                     exported, holds_data, hunks, imported, imports, is_data, judge, outcome_schema,
-                                     package_of, read_trailers, report, returned, revert, shape, source_lines)
+                                     ROOT, SAFE, SUMMARY, UNREACHED, _flat, blob, data_files, data_lines, export,
+                                     exported, finish, git, holds_data, hunks, imported, imports, is_data, judge,
+                                     outcome_schema, package_of, report, returned, revert, shape, source_lines)
 from tools.verify import SLOW
 
-SECONDS = 120          # for each git command
 BUDGET = 20 * 60       # seconds from the start before no new run of the tests begins; one begun runs to its end
 IMPORT_SECONDS = 60    # for the import of an edited module
 LARGE = 40             # the lines a hunk adds, above which an edit of it that cannot run falls back to mutants of them
@@ -94,47 +93,6 @@ class Unreached(Exception):
 
 class Unimportable(Exception):
     """The edited module will not import."""
-
-
-def git(root: pathlib.Path, *args: str) -> str:
-    """What git prints for `args` in `root`; raises ValueError where it fails or takes too long."""
-    try:
-        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, timeout=SECONDS)
-    except (OSError, subprocess.TimeoutExpired) as err:
-        raise ValueError("git %s could not run: %s" % (args[0], err)) from None
-    if done.returncode:
-        raise ValueError("git %s failed: %s" % (args[0], done.stderr.decode(errors="replace").strip()[:200]))
-    return done.stdout.decode(errors="surrogateescape")     # a carriage return stays; a bad byte fails SAFE or untested_verdict.SPAN
-
-
-def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
-    """Write the tree of `head` to `to`, a directory that exists, as git archive gives it, with no .git."""
-    try:
-        archive = subprocess.Popen(["git", "archive", "--format=tar", head], cwd=str(root), stdout=subprocess.PIPE)
-        untar = subprocess.run(["tar", "-x", "-C", str(to)], stdin=archive.stdout, capture_output=True, timeout=SECONDS)
-        archive.stdout.close()
-        status = archive.wait(timeout=SECONDS)
-    except (OSError, subprocess.TimeoutExpired) as err:
-        raise ValueError("the head could not be exported: %s" % err) from None
-    if status or untar.returncode:
-        raise ValueError("the head could not be exported: git archive %s, tar %s" % (status, untar.returncode))
-
-
-def blob(root: pathlib.Path, head: str, rel: str):
-    """The bytes git holds for `rel` at `head`, read with no file of the head written; None where it holds no file.
-    A blob git names and cannot give is an error, never a file the change deletes."""
-    meta, _, path = git(root, "--literal-pathspecs", "ls-tree", "-z", head, "--", rel).split("\0")[0].partition("\t")
-    fields = meta.split()       # <mode> <type> <sha>, of `rel` alone; a folder, a submodule or a link holds no file
-    if path != rel or len(fields) != 3 or fields[0] not in ("100644", "100755"):
-        return None
-    try:
-        done = subprocess.run(["git", "cat-file", "blob", fields[2]], cwd=str(root), capture_output=True,
-                              timeout=SECONDS)
-    except (OSError, subprocess.TimeoutExpired) as err:
-        raise ValueError("git cat-file could not run: %s" % err) from None
-    if done.returncode != 0:
-        raise ValueError("git cat-file could not read %s: %d" % (rel, done.returncode))
-    return done.stdout
 
 
 def module_of(rel: str) -> str:
@@ -514,12 +472,6 @@ def _mutated(node, line: str):
     return None
 
 
-def trailers(root: pathlib.Path, head: str) -> list:
-    """Each `Behaviour-preserving` trailer of the commit `head`, as git's own parser reads the message's last block."""
-    said = git(root, "log", "-1", "--format=%(trailers:key=" + TRAILER + ",valueonly,unfold)", head)
-    return [line.strip() for line in said.split("\n") if line.strip()]
-
-
 def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict:
     """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
     to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}; a file
@@ -579,17 +531,6 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
                 pass
             every.append(hunk)
     return {"every": every, "read": read, "skipped": skipped, "texts": texts}
-
-
-def finish(root: pathlib.Path, head: str, change: dict) -> dict:
-    """What `change` holds that no test notices, once each hunk has its outcome, with the head commit's trailers read."""
-    # A trailer is held to every hunk of the change, those never run among them, so that one on a docstring is no problem.
-    spans, problems = read_trailers(trailers(root, head), change["read"])
-    for hunk in change["every"]:
-        hunk["covered"] = hunk["outcome"] in ("SURVIVED", "UNCHECKED") and covered(hunk, spans)
-        hunk.pop("text", None)
-    return {"hunks": change["every"], "problems": problems, "skipped": change["skipped"],
-            "trailers": len(spans) + len(problems)}
 
 
 def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, workers: int = None) -> dict:
