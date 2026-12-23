@@ -69,25 +69,43 @@ def _check(criterion):
     return kind, ref
 
 
-def paths(contract, at) -> tuple:
-    """`(patterns, None)`: the contract's file, its protected paths and each test it names, each once; or
-    `(None, UNREADABLE)`."""
+def _tests(contract):
+    """The file of each criterion of kind `test`, in order, or None for a contract of no shape read here."""
     schema = contract.get("schema") if type(contract) is dict else None
-    if type(schema) is not str or schema != SCHEMA or not _path(at, False):
-        return None, UNREADABLE
+    if type(schema) is not str or schema != SCHEMA:
+        return None
     protected, criteria = contract.get("protected_paths"), contract.get("criteria")
     if type(protected) is not list or not protected or not all(_path(path, True) for path in protected) \
             or type(criteria) is not list or not criteria:
-        return None, UNREADABLE
+        return None
     checks = [_check(criterion) for criterion in criteria]
     if None in checks:
-        return None, UNREADABLE
-    tests = [ref.partition(SEPARATOR)[0] for kind, ref in checks if kind == TEST]
+        return None
+    return [ref.partition(SEPARATOR)[0] for kind, ref in checks if kind == TEST]
+
+
+def _once(paths) -> list:
     out = []
-    for path in [at] + protected + tests:
+    for path in paths:
         if path not in out:
             out.append(path)
-    return out, None
+    return out
+
+
+def paths(contract, at) -> tuple:
+    """`(patterns, None)`: the contract's file, its protected paths and each test it names, each once; or
+    `(None, UNREADABLE)`."""
+    files = _tests(contract)
+    if files is None or not _path(at, False):
+        return None, UNREADABLE
+    return _once([at] + contract["protected_paths"] + files), None
+
+
+def tests(contract) -> tuple:
+    """`(files, None)`: the file of each criterion of kind `test`, each once, in order; or
+    `(None, UNREADABLE)`."""
+    files = _tests(contract)
+    return (None, UNREADABLE) if files is None else (_once(files), None)
 
 
 def _repo(said) -> bool:

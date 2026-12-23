@@ -13,7 +13,7 @@ import tempfile
 import unicodedata
 import unittest
 
-from guards import grant, judged as judging, opening, patch, push, workflows
+from guards import contracted, grant, judged as judging, opening, patch, push, workflows
 
 FILE = "100644"
 OLD = b"a\nb\nc\nd\ne\nf\ng\nh\n"
@@ -2385,6 +2385,90 @@ class Judged(unittest.TestCase):
                            (" ", " "), ("combsmith", "combsmith"), ("a/b/c", "a/b/c"), ("/b", "/b"), ("a/", "a/"), ("a/..", "a/.."),
                            ("./b", "./b"), ("a b/c", "a b/c"), ("a/b\n", "a/b\n")):
             self.assertEqual(judging.consumer(repo, ours), judging.CONSUMER, (repo, ours))
+
+    def test_tests_names_the_file_of_each_test_criterion_once_in_order(self):
+        two = [criterion("test", "spec/x_test.py::test_a"), criterion("static", "dependency-diff"),
+               criterion("test", "a.py::t"), criterion("test", "spec/x_test.py::test_b")]
+        self.assertEqual(judging.tests(contract(criteria=two)), (["spec/x_test.py", "a.py"], None))
+        self.assertEqual(judging.tests(contract(criteria=[criterion("human", "the Maintainer")])), ([], None))
+        for said in (None, contract(schema="acceptance/2"), contract(protected_paths=[]), contract(criteria=[]),
+                     contract(criteria=[criterion("test", "npm test")])):
+            self.assertEqual(judging.tests(said), (None, judging.UNREADABLE), said)
+
+
+AT = "acceptance/512.json"
+SPEC = "tests/test_availability.py"
+
+
+def pushed(**over) -> dict:
+    """qa-lead's contract for issue 512, its one test where verify finds it, with `over` in place of its fields."""
+    said = {"schema": judging.SCHEMA, "protected_paths": [AT, SPEC], "criteria": [criterion("test", SPEC + "::test_a")]}
+    said.update(over)
+    return said
+
+
+def written(*paths, removed=(), read=()) -> dict:
+    """Changes as `guards/patch.py`'s `applied` gives them, writing a file at each of `paths`."""
+    return {"written": {path: (FILE, b"x\n") for path in paths}, "removed": list(removed), "read": list(read)}
+
+
+class Contracted(unittest.TestCase):
+    def test_qa_leads_push_writes_its_contract_and_the_tests_it_names_alone_each_new(self):
+        self.assertEqual((contracted.BEYOND, contracted.UNREAD), ("push_beyond_contract", "push_contract_unread"))
+        tree = {"docs/a.md": FILE, "tests/t.py": FILE}
+        said = pushed()
+        self.assertIsNone(contracted.refusal(512, said, written(AT, SPEC), tree))
+        self.assertIsNone(contracted.refusal(512, said, written(SPEC, AT), {}))
+        # A contract with no criterion of kind test is pushed alone.
+        alone = pushed(criteria=[criterion("static", "dependency-diff")])
+        self.assertIsNone(contracted.refusal(512, alone, written(AT), tree))
+        self.assertEqual(contracted.refusal(512, alone, written(AT, SPEC), tree), contracted.BEYOND)
+        # Two tests in one file write it once.
+        two = [criterion("test", "tests/test_x.py::a"), criterion("test", "tests/test_x.py::b")]
+        self.assertIsNone(contracted.refusal(512, pushed(criteria=two), written(AT, "tests/test_x.py"), tree))
+        beyond = (
+            # A path beyond the contract and its tests, a test or the contract left out, another issue's contract.
+            written(AT, SPEC, "docs/b.md"), written(AT, SPEC, "kernel/decide.py"), written(AT), written(SPEC),
+            written("acceptance/513.json", SPEC), written("Acceptance/512.json", SPEC), written(AT, SPEC.upper()),
+            # A file already there, changed or removed, or one read by a rename or a copy.
+            written(AT, SPEC, "docs/a.md"), written(AT, SPEC, removed=["tests/t.py"]),
+            written(AT, SPEC, read=["docs/a.md"]), written(AT, SPEC, removed=["docs/a.md"], read=["docs/a.md"]))
+        for changes in beyond:
+            self.assertEqual(contracted.refusal(512, said, changes, tree), contracted.BEYOND, changes)
+        # The contract or a test the tree holds already is changed, never added.
+        for there in (AT, SPEC):
+            self.assertEqual(contracted.refusal(512, said, written(AT, SPEC), dict(tree, **{there: FILE})), contracted.BEYOND, there)
+
+    def test_a_test_is_one_test_file_under_tests_where_verify_finds_it(self):
+        for at in ("tests/test_x.py", "tests/test_.py", "tests/test_X_9.py"):
+            self.assertIsNone(contracted.refusal(512, pushed(criteria=[criterion("test", at + "::a")]), written(AT, at), {}), at)
+        # Each is refused though the push writes exactly the contract and it: a file outside `tests/`, in a folder
+        # below it, of another name or suffix, or no module's name, which discovery passes over without a word.
+        for at in ("docs/test_x.py", "test_x.py", "kernel/test_x.py", "Tests/test_x.py", "tests/a/test_x.py",
+                   "tests/test_a/test_x.py",
+                   "tests/acceptance/test_availability.py", "tests/x_test.py", "tests/conftest.py", "tests/__init__.py",
+                   "tests/test_x.pyc", "tests/test_x.txt", "tests/test_x.PY", "tests/test_*.py", "tests/*.py", AT,
+                   "tests/test_x.tests.py", "tests/test_a-b.py", "tests/test_.x.py", "tests/test_x.py.py"):
+            said = pushed(criteria=[criterion("test", at + "::a")])
+            self.assertEqual(contracted.refusal(512, said, written(AT, at), {}), contracted.BEYOND, at)
+        # The schema's example names a Consumer's test, below `tests/`: until the manifest says where, it is refused.
+        example = contract()
+        self.assertEqual(contracted.refusal(512, example, written(*judging.tests(example)[0], AT), {}), contracted.BEYOND)
+
+    def test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code(self):
+        said, changes = pushed(), written(AT, SPEC)
+        # The pushed contract is the Role's text: one read here as none is its attempt.
+        for bad in (None, [], {}, pushed(schema="acceptance/2"), pushed(criteria=[criterion("test", "npm test")]),
+                    pushed(protected_paths=None)):
+            self.assertEqual(contracted.refusal(512, bad, changes, {}), contracted.UNREAD, bad)
+        # The issue is the admitted Decision's, and changes or a tree in no shape the Factory's telling or the port's read.
+        for issue in (True, 0, -512, "512", 512.0, None):
+            self.assertEqual(contracted.refusal(issue, said, changes, {}), push.NOT_PERMITTED, issue)
+        self.assertEqual(contracted.refusal(1, pushed(criteria=[criterion("human", "x")]), written("acceptance/1.json"), {}), None)
+        for bad in (None, {}, written(), dict(written(AT), read="x"), {"written": {AT: ("120000", b"x")}, "removed": [], "read": []}):
+            self.assertEqual(contracted.refusal(512, said, bad, {}), push.NOT_PERMITTED, bad)
+        self.assertEqual(contracted.refusal(512, said, changes, None), patch.TREE_UNREAD)
+        self.assertEqual(contracted.refusal(512, None, None, {}), push.NOT_PERMITTED)
 
 
 TEST_AT = ".github/workflows/test.yml"

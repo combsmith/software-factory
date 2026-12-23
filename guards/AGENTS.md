@@ -1,5 +1,5 @@
 # guards/
-Pure guards on a Role's writes: what each may land, or a code why not. `patch.py` a patch, `push.py` a push, `opening.py` a draft, `workflows.py` a job, `judged.py` a Role's judges, `grant.py` a push grant.
+Pure guards on a Role's writes: what each may land, or a code why not. `patch.py` a patch, `push.py` a push, `opening.py` a draft, `workflows.py` a job, `judged.py` a Role's judges, `grant.py` a push grant, `contracted.py` qa-lead's push.
 A guard binds the Role that writes this repo's code. So it lives here, never in `kernel/` or `adapters/`, where that Role may push; a port hands a guard what it read, and the Harness calls it. A guard reads nothing itself.
 
 | Rule | Held by |
@@ -9,7 +9,7 @@ A guard binds the Role that writes this repo's code. So it lives here, never in 
 | Only `__future__` and `guards` are imported, `guards` by its name and never relatively. Never the Kernel: it is not protected whole, so no guard rests on it | `tests/test_tools.py::test_the_guards_are_held_as_the_kernel_is_and_import_themselves_alone` |
 | Every folder here has an `__init__.py` and holds the source the check reads and an `AGENTS.md` alone, no link: Python imports what was read | `tests/test_tools.py::test_the_guards_are_the_package_python_imports_and_read_nothing_off_a_value` |
 | Nothing is read of a value but by a built-in type's method called; a module's name is bound by its import alone | `tests/test_tools.py::test_the_guards_are_the_package_python_imports_and_read_nothing_off_a_value` |
-| A Role's push that touches `guards/` is refused: it is a protected path | `tests/test_apply.py::test_a_push_is_held_to_the_bases_list_by_each_class_of_path` |
+| A Role's push touching `guards/` is refused: a protected path | `tests/test_apply.py::test_a_push_is_held_to_the_bases_list_by_each_class_of_path` |
 | A package at the top of the repo is one of verify's inputs, whole, and this one is | `tests/test_tools.py::test_every_package_at_the_top_of_the_repo_is_a_lens_input_whole` |
 | A patch is read section by section as git writes it: each one's kind, its two names and its modes | `tests/test_guards.py::test_a_patch_is_read_section_by_section_as_git_writes_it` |
 | A name is read one way: unquoted, of a narrow set of characters and no more parts than a bound; each line that names a file agrees with the header | `tests/test_guards.py::test_a_name_is_read_one_way_or_not_at_all` |

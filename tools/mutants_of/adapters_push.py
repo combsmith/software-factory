@@ -322,4 +322,9 @@ MUTANTS = [
      'judged.UNREADABLE: PERSON,', 'judged.UNREADABLE: ROLE,', PUSH_WHOSE),
     ("a refused credential is a person's", PUSH_PY,
      'TOKEN_REFUSED: PORT,', 'TOKEN_REFUSED: PERSON,', PUSH_WHOSE + APPLY_OPENED),
+    # Issue 2433: qa-lead's push beyond its contract, or of one read as none, is its attempt.
+    ("a path beyond qa-lead's contract is a person's", PUSH_PY,
+     'contracted.BEYOND: ROLE,', 'contracted.BEYOND: PERSON,', PUSH_WHOSE),
+    ("qa-lead's contract read as none is the environment's", PUSH_PY,
+     'contracted.UNREAD: ROLE}', 'contracted.UNREAD: PORT}', PUSH_WHOSE),
 ]

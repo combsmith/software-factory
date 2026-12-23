@@ -49,7 +49,7 @@ import re
 from adapters import base, rules, settings
 from adapters.effects import TOKEN_REFUSED, Allowed
 from adapters.github import JSON, LARGEST, Unanswered, request
-from guards import grant, judged, patch, workflows
+from guards import contracted, grant, judged, patch, workflows
 from guards import push as guard
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -125,9 +125,10 @@ WHOSE = {patch.UNREADABLE: ROLE, patch.NOT_APPLIED: ROLE, patch.NOT_A_FILE: ROLE
          rules.UNREADABLE: PORT, rules.WORKFLOWS_UNREADABLE: PORT,
          judged.CONSUMER: PORT, base.PUSH_BASE_UNREAD: PORT, base.OPENING_BASE_UNREAD: PORT, base.ONE_UNREAD: PORT,
          base.OPENING_PUSHES_UNREAD: PORT, TOKEN_REFUSED: PORT,
-         # What the Role's own work asks for: the list's paths, its draft's text, a commit it never pushed.
+         # What the Role's own work asks for: the list's paths, its draft's text, a commit it never pushed, qa-lead's
+         # contract and the paths beyond it.
          rules.PROTECTED: ROLE, base.OPENING_TITLE_BYTES: ROLE, base.OPENING_BODY_BYTES: ROLE,
-         base.OPENING_UNREADABLE: ROLE, base.OPENING_NOT_PUSHED: ROLE}
+         base.OPENING_UNREADABLE: ROLE, base.OPENING_NOT_PUSHED: ROLE, contracted.BEYOND: ROLE, contracted.UNREAD: ROLE}
 
 
 def _plain(value) -> bool:
