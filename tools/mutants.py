@@ -281,7 +281,7 @@ def _names(text: str, rel: str) -> tuple:
              if (table is top or symbol.is_declared_global())
              and (symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace())}
     read = {symbol.get_name() for table in tables for symbol in table.get_symbols()
-            if symbol.is_referenced() and (table is top or symbol.is_global())}
+            if symbol.is_referenced() and symbol.is_global()}      # each name at the top is global
     return frozenset(bound), frozenset(read)
 
 

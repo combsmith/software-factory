@@ -409,9 +409,6 @@ MUTANTS = [
      "             if (symbol.is_assigned()", MISNAMING_TESTS),
     ("a global statement binds nothing", 'tools/mutants.py',
      "             if (table is top or symbol.is_declared_global())\n", "             if (table is top)\n", MISNAMING_TESTS),
-    ("a read at a module's top is left unread", 'tools/mutants.py',
-     "if symbol.is_referenced() and (table is top or symbol.is_global())",
-     "if symbol.is_referenced() and symbol.is_global()", MISNAMING_TESTS),
     ("the lines of a target are split as splitlines splits them", 'tools/mutants.py',
      '[line + "\\n" for line in text.split("\\n")]', 'text.splitlines(keepends=True)', MISNAMING_TESTS),
 ]
