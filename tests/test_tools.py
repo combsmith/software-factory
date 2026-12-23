@@ -19167,7 +19167,8 @@ class Mutants(unittest.TestCase):
                    ("a name a module is given", "m.py", "return os.sep + y", "return __file__ + y"),
                    ("a name no module is given from 3.14", "m.py", "return os.sep + y", "return __annotations__ + y"),
                    ("a name the target reads unbound elsewhere", "m.py", "return os.sep + y", "return os.sep + q"),
-                   ("a read the target already makes", "m.py", "return q\n", "return (q)\n"),
+                   ("a statement that reads it already", "m.py", "if False:\n        return q", "return q"),
+                   ("a local of that name", "m.py", "    y = x\n", "    q = x\n    y = q\n"),
                    ("a name site adds", "m.py", "return os.sep + y", "return os.sep + y + exit"),
                    ("a stray bracket", "m.py", "return os.sep + y", "return os.sep + y]"),
                    ("not Python", "m.json", "a", "b")]
@@ -19178,6 +19179,7 @@ class Mutants(unittest.TestCase):
                           "m.py: a read at the top: reads T, which the target binds nowhere",
                           "m.py: a name no module is given from 3.14: reads __annotations__, which the target binds nowhere",
                           "m.py: a name the target reads unbound elsewhere: reads q, which the target binds nowhere",
+                          "m.py: a statement that reads it already: reads q, which the target binds nowhere",
                           "m.py: a name site adds: reads exit, which the target binds nowhere",
                           "m.py: a stray bracket: does not compile: unmatched ']'"])
         if os.environ.get("MUTATING"):

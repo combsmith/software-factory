@@ -291,11 +291,6 @@ def _pieces(text: str, rel: str) -> list:
             for node in ast.parse(text, rel).body]
 
 
-def _reads(text: str, rel: str) -> list:
-    """Each name Python `text` reads, once for each read."""
-    return [node.id for node in ast.walk(ast.parse(text, rel)) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)]
-
-
 def _unbound(pieces: list) -> frozenset:
     """The names read and bound nowhere, of the (bound, read) of each piece of one module."""
     bound = frozenset().union(*[b for b, _ in pieces])
@@ -332,14 +327,12 @@ def misnaming(mutants: list, texts: dict) -> list:
         chunk = "".join(lines[top:bottom])
         at = start - len("".join(lines[:top]))
         try:
-            changed = chunk[:at] + new + chunk[at + len(old):]
-            mutated = _names(changed, rel)
+            mutated = _names(chunk[:at] + new + chunk[at + len(old):], rel)
         except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
             problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))
             continue
         unbound = _unbound(names[:low] + [mutated] + names[high + 1:])
-        added = unbound - _unbound(names) | {
-            n for n in unbound if _reads(changed, rel).count(n) > _reads(chunk, rel).count(n)}
+        added = unbound - _unbound(names) | unbound & mutated[1]
         if added:
             problems.append("%s: %s: reads %s, which the target binds nowhere" % (rel, name, ", ".join(sorted(added))))
     return problems
