@@ -1,4 +1,4 @@
-# 9999. A mutant that reads a name its target binds nowhere is refused
+# 2407. A mutant that reads a name its target binds nowhere is refused
 
 Status: accepted. 2026-12-22, the Solution Architect; issue 2404. Extends decision 0027, which stands as it is.
 
