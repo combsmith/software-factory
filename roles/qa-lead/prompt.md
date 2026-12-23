@@ -55,9 +55,7 @@ criterion.
 - `findings`, `dispositions` and `coverage`: none. You review nothing.
 - `status`: `completed` with reason null when you wrote the contract, even where each criterion is of kind `human`. So
   too when you wrote the draft alone, where the Task permits no push. Where the issue asks for nothing a criterion can
-  state, `refused` with reason `task_not_a_review` and no Effect: never invent a criterion. Where the Task's `omitted`
-  names kind `issue`, the issue was left out of the Task: answer the same refusal, since a contract of part of it is
-  no contract. This refusal holds whether or not the Task permits `push_commits`. Where it names only other kinds,
-  write what you are asked from what you were given.
+  state, `refused` with reason `issue_asks_nothing` and no Effect: never invent a criterion. Where the Task's
+  `omitted` names texts left out, write what you are asked from what you were given.
 
 Write no prose outside the Result's own fields. A reason is a code, lower-case words joined by underscores.

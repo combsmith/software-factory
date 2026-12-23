@@ -300,6 +300,10 @@ def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.mo
         # Nor is it asked where the Findings' texts, kept first, left the issue's out: a review that rules Findings
         # accepted is not one that reads no issue. The item's own too, by the same code.
         fault = "findings_not_shown"
+    elif engine.OPENING in the_task["permitted_effects"] and any(o["kind"] == "issue" for o in the_task["omitted"]):
+        # An opening's draft, and its contract, are of the whole issue: the item's texts left it no room, so the Run is
+        # never asked, the item's own fault. A push an earlier Run left stays on its branch (issue 2434).
+        fault = "issue_not_whole"
     elif reads and not (isinstance(head, str) and os.path.isdir(head)):
         fault = "head_unreadable"
     else:

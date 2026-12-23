@@ -80,9 +80,9 @@ UNREADABLE_PATH = re.compile(r"[\x00-\x1f\x7f\\]")
 # So does one another model answered: an item's text can call a fallback model, by a refusal, and must not pause the
 # Factory either (decision 0147).
 THE_ROLES = ("result_invalid", "task_too_large", "no_answer", "engine_model")
-# A Run never asked because a Finding it lists could not be shown: the thread's own state, an edited comment among them,
-# which anyone who can write may make, so it is the item's and must not pause the Factory either (issue 856).
-THE_ITEMS = THE_ROLES + ("findings_not_shown",)
+# A Run never asked because a Finding it lists could not be shown (issue 856), or an opening's issue had no room (issue
+# 2434): the item's own state, which anyone who can write may make, so it must not pause the Factory either.
+THE_ITEMS = THE_ROLES + ("findings_not_shown", "issue_not_whole")
 STANDS = "finding_stands"       # why a review sets a criterion aside whose only fault is a Finding it rules rejected
 # The branch a pull request the Factory opens stands on: the issue it serves and the count opened for it (decision 0068).
 WORK_BRANCH = re.compile(t.WORK_BRANCH)

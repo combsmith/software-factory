@@ -45,6 +45,7 @@
         null,
         "change_not_reviewed_whole",
         "task_not_a_review",
+        "issue_asks_nothing",
         "credential_missing",
         "engine_version",
         "engine_model",
@@ -56,7 +57,8 @@
         "diff_not_whole",
         "head_unreadable",
         "rubric_unreadable",
-        "findings_not_shown"
+        "findings_not_shown",
+        "issue_not_whole"
       ]
     },
     "dispositions": {
