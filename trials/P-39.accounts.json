@@ -214,6 +214,10 @@
       }
     }
   ],
-  "removed": [],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization"
+  ],
   "verdict": "pass"
 }

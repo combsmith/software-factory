@@ -480,6 +480,15 @@ class TokenNeeds(unittest.TestCase):
                                         "deployments", "issues", "metadata", "pull_requests", "statuses"])
         self.assertEqual(set(held.values()), {"read"})
 
+    def test_qa_leads_key_reaches_no_workflow_while_no_role_opens(self):
+        # qa-lead's App is registered before any Role opens a pull request: while the intent names no Role, no workflow
+        # names its key, as tools/check_workflows.py holds the row's workflows to the files that name it (issue 1852).
+        defaults = json.loads((ROOT / "config" / "defaults.json").read_text())
+        rows = json.loads((ROOT / "config" / "credential-ages.json").read_text())["credentials"]
+        key = APPS["apps"]["qa-lead"]["key"]["secret"]
+        self.assertIsNone(defaults["issues"]["intents"]["open-pull-request"])
+        self.assertEqual([row["workflows"] for row in rows if row["name"] == key], [[]])
+
     def test_an_app_may_hold_each_permission_a_need_names(self):
         # A need's permission is one an App's grant may name: an App, here the controller's, granted apply.ISSUE_READS is
         # valid apps/1.
