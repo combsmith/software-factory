@@ -13386,6 +13386,8 @@ else:
                           ((self.CANARY, "HEAD", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "gh-readonly-queue/main/pr-1", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "a/.b", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "a.lock/b", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "trial-p116.", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "trial-p116", "../a.md"), "is not a new file's path"),
                           ((self.CANARY, "trial-p116", "/a.md"), "is not a new file's path"),
                           ((self.CANARY, "trial-p116", ".git/config"), "is not a new file's path"),
@@ -13398,6 +13400,28 @@ else:
                 ran, calls = self.run_script(self.plan(), *args)
                 self.assertNotEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn(why, ran.stderr)
+                self.assertEqual(calls, [])
+
+    def test_an_id_in_p39_not_a_number_signs_nothing(self):
+        for given in ("12 34", "1x", True, 0):
+            with self.subTest(given=given):
+                self.setUp()
+                copy = self.folder / "root"
+                for part in ("tools/trial_p116_app_commit.sh", "tools/token_trial.sh", "tools/redact_trial.py",
+                             "config/apps.json", "trials/P-39.grants.json"):
+                    (copy / part).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(str(ROOT / part), str(copy / part))
+                fixture = json.loads((copy / "trials/P-39.grants.json").read_text())
+                for exchange in fixture["exchanges"]:
+                    if exchange["request"]["call"] == "GET /orgs/combsmith/installations":
+                        for found in exchange["response"]["body"]["installations"]:
+                            if found["app_slug"] == "combsmith-sf-trial-author":
+                                found["app_id"] = given
+                (copy / "trials/P-39.grants.json").write_text(json.dumps(fixture))
+                self.SCRIPT = copy / "tools/trial_p116_app_commit.sh"
+                ran, calls = self.run_script(self.plan())
+                self.assertEqual(ran.returncode, 1, ran.stderr)
+                self.assertIn("not a number", ran.stderr)
                 self.assertEqual(calls, [])
 
 

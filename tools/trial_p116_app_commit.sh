@@ -109,6 +109,11 @@ esac
 case "$branch" in
     ""|-*|/*|*/|*..*|*//*|*.lock|*[!A-Za-z0-9._/-]*|main|HEAD|refs/*|gh-readonly-queue/*|.*|*/.*) echo "trial_p116_app_commit: $branch is not a new branch's name" >&2; exit 2 ;;
 esac
+# And git's own rule for a branch's name, asked locally, so a name GitHub would refuse stops the run before any write.
+if ! git check-ref-format --branch "$branch" > /dev/null 2>&1; then
+    echo "trial_p116_app_commit: $branch is not a new branch's name" >&2
+    exit 2
+fi
 # No part of FILE starts with a dot, so it names nothing under .git or .github, nor ./ itself.
 case "$file" in
     ""|-*|/*|*/|*..*|*//*|.*|*/.*|*[!A-Za-z0-9._/-]*) echo "trial_p116_app_commit: $file is not a new file's path inside REPO" >&2; exit 2 ;;
@@ -208,10 +213,19 @@ read = [e for e in fixture["exchanges"] if e["request"]["call"] == "GET /orgs/co
 found = [i for i in read[0]["response"]["body"]["installations"] if i["app_slug"] == "combsmith-sf-trial-author"]
 if len(found) != 1:
     sys.exit("trial_p116_app_commit: P-39 found %d installations of the trial-author App, not one" % len(found))
-print(found[0]["app_slug"], found[0]["app_id"], found[0]["id"], sys.argv[1].split("/")[1])
+numbers = [found[0][key] for key in ("app_id", "id")]
+if any(type(number) is not int or number < 1 for number in numbers):
+    sys.exit("trial_p116_app_commit: P-39 gives the trial-author App an id or installation that is not a number")
+print(found[0]["app_slug"], *numbers, sys.argv[1].split("/")[1])
 ' "$repo")
 # shellcheck disable=SC2086  # the four words are split on purpose
+set -f
 set -- $ids
+set +f
+if [ "$#" != 4 ]; then
+    echo "trial_p116_app_commit: P-39 gives the trial-author App other than one slug, id and installation" >&2
+    exit 2
+fi
 slug=$1 app_id=$2 installation=$3 name=$4
 # Each id reaches the JWT or the mint's URL: whole digits, or the run stops before it signs.
 for id in "$app_id" "$installation"; do
