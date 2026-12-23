@@ -880,7 +880,7 @@ def report(found: dict, seconds: float) -> tuple:
 
 
 # `tests` runs the head's tests and writes their outcomes, as codes, to OUTCOMES; `verdict` runs no code of the head's
-# and reads each artifact ARTIFACT names in OUTCOMES, whole or not at all. One is named.
+# and reads each artifact untested_verdict.ARTIFACT names in OUTCOMES, whole or not at all. One is named.
 MODES = ("tests", "verdict")
 
 
