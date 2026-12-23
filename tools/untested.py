@@ -79,8 +79,10 @@ SUMMARY = "untested/1"
 # checkout, both named here and opened through no link (issue 2278).
 OUTCOMES = "untested-outcomes"
 OUTCOMES_FILE = "outcomes.json"
+PART = OUTCOMES_FILE + ".part"     # moved over OUTCOMES_FILE once closed
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 KEY = ("path", "old", "old_n", "new", "new_n")
+LINES_MOST = 10_000_000     # as the outcomes' schema
 # Each code an outcome's `why` is written as, and its words; no text of the head's reaches it.
 WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
        "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
@@ -909,6 +911,9 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
             head_shape = None
         for hunk in hunks(diff, rel):
             read.append(hunk)
+            if max(hunk[name] for name in KEY[1:]) > LINES_MOST:
+                skipped["unsafe_path"] += 1
+                continue
             if is_data(hunk, *data):
                 skipped["data"] += 1
                 continue
@@ -1065,21 +1070,33 @@ def outcomes_folder(root: pathlib.Path) -> int:
         folder = os.open(OUTCOMES, FOLDER, dir_fd=at)
     finally:
         os.close(at)
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(OUTCOMES_FILE, dir_fd=folder)
+    try:
+        for name in (OUTCOMES_FILE, PART):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=folder)
+    except OSError:
+        os.close(folder)
+        raise
     return folder
 
 
 def written(found: dict, base: str, head: str, at: int) -> None:
-    """Write each outcome of the head's tests in `found` to OUTCOMES_FILE in the folder `at`, as a new file: a link
-    left there is removed, never written through."""
+    """Write each outcome of the head's tests in `found` to PART in the folder `at`, as a new file, then move it over
+    OUTCOMES_FILE: a link left there is replaced, never written through."""
     document = {"schema": OUTCOMES + "/1", "base": base, "head": head,
                 "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(OUTCOMES_FILE, dir_fd=at)
-    fd = os.open(OUTCOMES_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
-    with os.fdopen(fd, "w") as out:
-        out.write(json.dumps(document, sort_keys=True) + "\n")
+    try:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(PART, dir_fd=at)
+        fd = os.open(PART, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
+        with os.fdopen(fd, "w") as out:
+            out.write(json.dumps(document, sort_keys=True) + "\n")
+    except BaseException:
+        for name in (OUTCOMES_FILE, PART):     # a failed write leaves no file, nor one the head's tests left
+            with contextlib.suppress(OSError):
+                os.unlink(name, dir_fd=at)
+        raise
+    os.replace(PART, OUTCOMES_FILE, src_dir_fd=at, dst_dir_fd=at)     # whole or not at all; a link there is replaced
 
 
 def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, at: int) -> dict:
@@ -1146,15 +1163,16 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
     try:
         if not all(re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (base, head)):
             raise ValueError("BASE_SHA and HEAD_SHA must be full commit ids from the event")
-        git(root, "fetch", "--no-tags", "origin", head)
         if mode == "tests":
-            at = outcomes_folder(root)      # before any test runs
+            at = outcomes_folder(root)      # before the fetch and any test: a run that fails leaves no outcomes
             try:
+                git(root, "fetch", "--no-tags", "origin", head)
                 found = head_tests(root, base, head, started + BUDGET, at)
             finally:
                 os.close(at)
             print("untested: the outcomes of %d hunks are written" % len([h for h in found["hunks"] if "by" in h]))
             return 0
+        git(root, "fetch", "--no-tags", "origin", head)
         found = check(root, base, head, started + BUDGET)
     except Exception as err:    # advisory: whatever fails is said, and the job stays green
         print("untested could not run: %s: %s" % (type(err).__name__, _flat(err)[:300]))

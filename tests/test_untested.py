@@ -849,13 +849,36 @@ class Outcomes(unittest.TestCase):
                          [("pkg/calc.py", 6, "killed", "none", "revert"), ("pkg/calc.py", 12, "SURVIVED", "none", "revert")])
 
     def test_a_hunk_unreached_or_unexported_is_written_with_its_code(self):
-        made, root, base, head = change({"pkg/lone.py": "x = 1\n", "pkg/calc.py": CALC, "pkg/bad.py": "x = 1\n"},
-                                        {"pkg/lone.py": "x = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
+        made, root, base, head = change({"pkg/lone.py": "x = 1\nz = 1\n", "pkg/calc.py": CALC, "pkg/bad.py": "x = 1\n"},
+                                        {"pkg/lone.py": "w = 0\nx = 1\nz = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
                                          ".gitattributes": "pkg/calc.py export-ignore\n", "pkg/bad.py": "x = (\n"})
         self.addCleanup(made.cleanup)
         document = self.written(root, base, head)     # pkg/bad.py's head does not parse: no test ran, and none is written
-        self.assertEqual(sorted((o["path"], o["why"], o["by"]) for o in document["outcomes"]),
-                         [("pkg/calc.py", "unexported", "export"), ("pkg/lone.py", "no_test_reaches", "revert")])
+        self.assertEqual(sorted(tuple(o[name] for name in untested.KEY + ("why", "by")) for o in document["outcomes"]),
+                         [("pkg/calc.py", 12, 1, 12, 1, "unexported", "export"),
+                          ("pkg/lone.py", 0, 0, 1, 1, "no_test_reaches", "revert"),
+                          ("pkg/lone.py", 2, 1, 3, 1, "no_test_reaches", "revert")])
+
+    def test_outcomes_that_fail_as_they_are_written_leave_no_file_behind(self):
+        hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": "killed", "why": "", "by": "revert",
+                "tried": [object()]}     # no JSON holds it: the write fails once the file is open
+        (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")     # as the head's tests may
+        self.assertRaises(TypeError, untested.written, {"hunks": [hunk]}, self.base, self.head, self.at)
+        self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [])
+        (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")
+        (self.folder / untested.OUTCOMES / untested.PART).mkdir()     # nor where the part cannot be cleared
+        self.assertRaises(OSError, untested.written, {"hunks": []}, self.base, self.head, self.at)
+        self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [untested.PART])
+
+    def test_a_hunk_past_the_line_numbers_the_outcomes_hold_is_skipped_as_unsafe(self):
+        made, root, base, head = change({"pkg/a.py": "a = 1\nb = 1\nc = 1\n", "pkg/b.py": "a = 1\nb = 1\nc = 1\n"},
+                                        {"pkg/a.py": "a = 2\nb = 1\nc = 2\n", "pkg/b.py": "a = 2\nb = 2\nc = 2\n"})
+        self.addCleanup(made.cleanup)       # pkg/b.py's one hunk starts at line 1 and runs past line 2
+        for most, kept in ((3, [("pkg/a.py", 1), ("pkg/a.py", 3), ("pkg/b.py", 1)]), (2, [("pkg/a.py", 1)])):
+            with self.subTest(most), mock.patch.object(untested, "LINES_MOST", most):
+                said = untested.changed(root, base, head)
+                self.assertEqual((sorted((h["path"], h["new"]) for h in said["every"]), said["skipped"]["unsafe_path"]),
+                                 (kept, 2 * (3 - most)))
 
     def test_each_why_the_schema_holds_is_a_code_of_why(self):
         held = self.schema["properties"]["outcomes"]["items"]["properties"]["why"]["enum"]
@@ -951,6 +974,15 @@ class Job(unittest.TestCase):
                 with mock.patch.object(untested, "check", None):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # fails: the first run's go
                 self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
+                with mock.patch.object(untested, "check", lambda *args: found):
+                    self.assertEqual(untested.main(given, root, argv=["tests"]), 0)
+                self.assertTrue((root / untested.OUTCOMES / untested.OUTCOMES_FILE).is_file())
+
+                def fetch(*args):
+                    raise subprocess.CalledProcessError(128, "git")
+                with mock.patch.object(untested, "git", fetch):
+                    self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # a failed fetch leaves none
+                self.assertEqual(os.listdir(root / untested.OUTCOMES), [])
 
     def test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs(self):
         with tempfile.TemporaryDirectory() as made:
@@ -960,8 +992,9 @@ class Job(unittest.TestCase):
             (elsewhere / "kept").write_text("kept\n")
             given = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40}
 
-            def check(*args):       # the head's tests leave a link where the outcomes go
-                (root / untested.OUTCOMES / untested.OUTCOMES_FILE).symlink_to(elsewhere / "kept")
+            def check(*args):       # the head's tests leave a link where the outcomes go, and where they are written first
+                for name in (untested.OUTCOMES_FILE, untested.PART):
+                    (root / untested.OUTCOMES / name).symlink_to(elsewhere / "kept")
                 return {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
@@ -978,6 +1011,33 @@ class Job(unittest.TestCase):
                     self.assertEqual(untested.main(given, root, argv=["tests"]), 0)     # check is None: no test runs
                 self.assertRegex(said.getvalue(), r"untested could not run: (OSError|NotADirectoryError): .*'untested-outcomes'")
                 self.assertEqual(os.listdir(elsewhere), ["kept"])
+
+    def test_the_outcomes_are_written_into_no_file_made_between_their_clearing_and_their_open(self):
+        with tempfile.TemporaryDirectory() as made:
+            kept = pathlib.Path(made) / "kept"
+            kept.write_text("kept\n")
+            at = untested.outcomes_folder(pathlib.Path(made))
+            self.addCleanup(os.close, at)
+            unlink = os.unlink
+
+            def raced(name, dir_fd=None):       # the head's tests link a file there as soon as it is cleared
+                with contextlib.suppress(FileNotFoundError):
+                    unlink(name, dir_fd=dir_fd)
+                os.link(kept, name, dst_dir_fd=dir_fd)
+            with mock.patch.object(untested.os, "unlink", raced), self.assertRaises(FileExistsError):
+                untested.written({"hunks": []}, "a" * 40, "b" * 40, at)
+            self.assertEqual(kept.read_text(), "kept\n")
+
+    def test_the_outcomes_folder_is_closed_when_it_cannot_be_cleared(self):
+        opened, closed, open_, close = [], [], os.open, os.close
+
+        def unlink(*args, **named):
+            raise PermissionError("held")
+        with tempfile.TemporaryDirectory() as made, mock.patch.object(untested.os, "unlink", unlink), \
+                mock.patch.object(untested.os, "open", lambda *args, **named: opened.append(open_(*args, **named)) or opened[-1]), \
+                mock.patch.object(untested.os, "close", lambda fd: closed.append(fd) or close(fd)):
+            self.assertRaises(PermissionError, untested.outcomes_folder, pathlib.Path(made))
+        self.assertEqual((len(opened), sorted(closed)), (2, sorted(opened)))
 
     def test_a_survivor_is_warned_of_on_its_lines_and_told_its_trailer(self):
         found = {"hunks": [{"path": "pkg/a.py", "new": 4, "new_n": 2, "removes": False, "outcome": "SURVIVED", "why": "",
