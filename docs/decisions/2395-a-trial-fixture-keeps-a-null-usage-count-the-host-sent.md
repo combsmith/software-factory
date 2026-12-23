@@ -1,10 +1,12 @@
 # 2395. A trial fixture keeps a null usage count the host sent
 
-Status: accepted. 2026-12-22, the Solution Architect; issue 2357. Amends the Limits line "A fixture keeps no null count" and the Boundaries row of decision 2367, which stands in all else; the rule was issue 1156's, which no record held.
+Status: accepted. 2026-12-22, the Solution Architect; issue 2357. Amends decision 2367, as the Decision says; the rule was issue 1156's, which no record held.
 
 ## Decision
 
 The fixtures' check lets a usage count's name through with a whole number or null, as `refused_key` in `tools/check_trials.py` says. The redaction, `tools/redact_trial.py`, uses the same rule, so it keeps a null count.
+
+This record supersedes three parts of decision 2367: its Limits line "A fixture keeps no null count", its Decision row "P-112's null counts", and its Boundary row's text, which stays unedited because a record is never edited. This pull request renames that row's mutant to "a count may not be null". 2367 stands in all else.
 
 | What | Decided |
 |---|---|

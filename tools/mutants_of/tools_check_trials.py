@@ -481,7 +481,7 @@ MUTANTS = [
      '              "inputtokens", "outputtokens", "cachereadinputtokens", "cachecreationinputtokens", "maxoutputtokens",\n'
      '              "thinkingtokens", "thinking_tokens", "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens"}\n',
      "              }\n", ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",)),
-    # Issue 1156: the Azure APIs' counts, let through only as a whole number (or null for a cap), their details only
+    # Issue 1156: the Azure APIs' counts, let through only as a whole number or null, their details only
     # as an object.
     ("the Azure APIs' counts are credentials", "tools/check_trials.py", "    if name in KEY_COUNTS:\n", "    if False:\n",
      ("tests.test_tools.Trials.test_a_credential_in_a_fixture_is_caught",
