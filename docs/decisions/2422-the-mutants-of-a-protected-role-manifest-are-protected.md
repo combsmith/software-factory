@@ -1,4 +1,4 @@
-# 9999. The mutants of a protected Role manifest are protected
+# 2422. The mutants of a protected Role manifest are protected
 
 Status: accepted. 2026-12-23, the Solution Architect; issue 2412, split from issue 1908. Narrows record 1663's limit on targets that are not Python.
 

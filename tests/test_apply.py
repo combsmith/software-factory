@@ -1661,7 +1661,7 @@ class Push(unittest.TestCase):
             return any(apply.push_refusal([path], [None], pushed) is None for path in seen)
         three = tuple("tools/mutants_of/kernel_" + name for name in ("gate", "brakes", "coverage"))
         # And the mutants of a Role's manifest on the protected list itself, so a Role's push cannot weaken the test of
-        # what it may do; a model Lens's input does not count, so the review Role's stay reported (record 9999).
+        # what it may do; a model Lens's input does not count, so the review Role's stay reported (record 2422).
         alone = protected.push_of(protected.load(), [])
         manifests = {"tools/mutants_of/" + area.name for area in mutants.areas(ROOT)[0]
                      if any(re.fullmatch(r"roles/[a-z][a-z-]*[a-z]\.json", target) and apply.push_refusal([target], [None], alone)
