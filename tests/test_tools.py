@@ -2113,7 +2113,7 @@ class Authority(unittest.TestCase):
                         "from guards import contracted, judged\n\njudged.refusal()\n"):
             with self.subTest(harness=harness):
                 self.assertEqual(check_authority.contract_problems(named, tree(harness=harness)), [uncalled])
-        # run() asks it of this repo, where harness/push.py does not call it yet (issue 2439).
+        # run() asks it; this repo passes only because it names no Role to open pull requests.
         with mock.patch.object(check_authority, "contract_problems", return_value=["probe 2440"]):
             self.assertTrue(caught(check_authority.run(config=named), "probe 2440"))
         self.assertEqual(check_authority.contract_problems(config), [])
