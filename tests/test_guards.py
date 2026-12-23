@@ -2420,6 +2420,10 @@ class Contracted(unittest.TestCase):
         # Two tests in one file write it once; a ref with `*` names that file alone, never one it would match.
         two = [criterion("test", "spec/x_test.py::a"), criterion("test", "spec/x_test.py::b")]
         self.assertIsNone(contracted.refusal(512, contract(criteria=two), written(AT, "spec/x_test.py"), tree))
+        # A test whose file is the contract's own adds no path: the contract is pushed alone.
+        own = contract(criteria=[criterion("test", AT + "::a")])
+        self.assertIsNone(contracted.refusal(512, own, written(AT), tree))
+        self.assertEqual(contracted.refusal(512, own, written(AT, SPEC), tree), contracted.BEYOND)
         star = contract(criteria=[criterion("test", "spec/*_test.py::a")])
         self.assertEqual(contracted.refusal(512, star, written(AT, "spec/x_test.py"), tree), contracted.BEYOND)
         self.assertIsNone(contracted.refusal(512, star, written(AT, "spec/*_test.py"), tree))
