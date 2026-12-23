@@ -11,13 +11,13 @@ Status: accepted. 2026-12-22, the Solution Architect, issues 2278 (part 2b) and 
 | A hunk with no outcome | UNCHECKED, counted as `not_back`, with why it was left unread | A missing outcome is never read as a pass |
 | Its sentences | `said` prints each `why` from its code | No text of the head's reaches the log |
 | The bare mode | Writes the tests' outcomes to a folder made after they ran, then gives the verdict from it | One path gives every verdict |
-| The write | The tests half clears OUTCOMES_FILE and PART before the fetch, opens PART new and through no link, and moves it over OUTCOMES_FILE once closed; a write that fails unlinks both | A failed run leaves no file, stale, half written or planted |
+| The write | The tests half clears OUTCOMES_FILE and PART before the fetch, opens PART new and through no link, and moves it over OUTCOMES_FILE once closed; a write that fails unlinks both | A failed run leaves no file: stale, partial or planted |
 
-Limits: the head's tests run as the same user and may forge the file; only the schema and the closed codes hold (decision 0023). `re.ASCII` in SAFE also skips a short path with a letter outside ASCII, in the bare mode too.
+Limits: the head's tests run as the same user and may forge the file; only the schema and the closed codes hold (decision 0023). A link check, not O_NOFOLLOW, guards the read: the artifact is downloaded and no head code runs in the verdict's job. `re.ASCII` in SAFE also skips a short path with a letter outside ASCII, in the bare mode too.
 
 ## Why
 
-Issue 2278 splits `untested` so that the verdict runs no code of the head's. Decision 2377 wrote the outcomes; this reads them, as decision 0039 holds a document that crosses a boundary whole. Decision 2377's rows predate its write's fixes in pull request 2389, so the write is stated here.
+Issue 2278 splits `untested` so that the verdict runs no code of the head's. Decision 2377 wrote the outcomes; this reads them, as decision 0039 holds a document that crosses a boundary whole. Pull request 2389 changed decision 2377's write, so it is stated here.
 
 ## Boundaries
 
