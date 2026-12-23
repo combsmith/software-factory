@@ -1,43 +1,29 @@
 #!/bin/sh
-# Trial P-116, issue 2397: what GitHub records on a commit an App's installation token makes through the git data API,
-# POST /repos/{repo}/git/commits with only message, tree and parents in the body, as adapters/push.py's make_commit sends
-# it, and what it records when the commit is read back; and the pull request that App then opens from a branch at it,
-# for the Maintainer to put through the canary's merge queue (decisions 0041, 0087, 0102).
+# Trial P-116, issue 2397: what GitHub records as author and committer on a commit an App's installation token makes
+# through POST git/commits with only message, tree and parents, as adapters/push.py's make_commit sends it, and on its
+# read back; and the pull request that App opens from it, for the Maintainer's merge queue half (decisions 0041, 0087).
 #
 #   tools/trial_p116_app_commit.sh [--keep-raw] OUT TRIAL_AUTHOR_KEY REPO BRANCH FILE
 #   --keep-raw, given first, keeps the raw answers in a private scratch directory and says where; delete it once read.
 #
-# The Maintainer runs it at his own terminal, from anywhere; no session runs it, since it mints a credential.
-# OUT is a directory that does not exist yet, outside this repo. TRIAL_AUTHOR_KEY is the path of the trial-author App's
-# private key file, which only openssl reads: what an installation token records on a commit is the same for any App,
-# so this App answers for every Role's, and no other App is granted anything for it. REPO is the canary, owner/name, the
-# one repo beyond the Factory's own that config/apps.json installs an App on; BRANCH is a new branch's name in it, and
-# FILE a new file's path, which the commit adds. Needs curl, git, openssl and python3, and no other login.
+# The Maintainer runs it at his own terminal; no session runs it, since it mints a credential. OUT is a new directory
+# outside this repo; TRIAL_AUTHOR_KEY the trial-author App's private key file, read by openssl alone; REPO the canary,
+# owner/name; BRANCH a new branch's name; FILE a new file's path, not checked against main's tree, by ruling. Needs
+# curl, git, openssl and python3, and no other login.
 #
 # The pass condition, written before the run:
-#   pass: the commit, as POST git/commits answers it and as GET git/commits/{sha} reads it back, names the trial-author
-#   App's bot as both author and committer: name exactly the pull request's user.login, combsmith-sf-trial-author[bot],
-#   and email exactly <id>+combsmith-sf-trial-author[bot]@users.noreply.github.com, <id> being that pull request's
-#   user.id, whose user.type is Bot; its verification is recorded as GitHub gives it. A committer of GitHub
-#   <noreply@github.com> fails it, and the shape ruled for issue 2397 goes back to the Solution Architect.
-#   fail otherwise. The qa-lead App's own login and id are not asked here: the check reads them live, from the opener.
-#   The queue's half, who the merge queue's head and squash commits name, is the Maintainer's to run after, through the queue.
+#   pass: both answers name the trial-author App's bot as author and committer: name exactly the pull request's
+#   user.login, combsmith-sf-trial-author[bot], email exactly <id>+combsmith-sf-trial-author[bot]@users.noreply.github.com,
+#   <id> its user.id, of user.type Bot. A committer of GitHub <noreply@github.com> fails it, and issue 2397's shape
+#   goes back to the Solution Architect; fail otherwise. The queue's half is the Maintainer's, through the queue.
 #
-# Once: sign a JWT with the key; mint a token for the trial-author App's installation that P-39 found
-# (trials/P-39.grants.json), on REPO alone, narrowed to contents: write, metadata: read and pull_requests: write; read main's head and
-# its tree; make a blob, a tree, and the commit; read the commit back; make BRANCH at it; open a pull request from
-# BRANCH to main; and revoke the token, recording the revocation's status. A token or a JWT is held in a shell variable
-# only, reaches curl on its standard input, and is never printed, logged or written to a file. Each response is
-# captured in a scratch directory outside the repo, redacted there by tools/redact_trial.py, and deleted; OUT receives
-# only the redacted response (clean-N), what was asked (requests.json) and when the run started (ran_at). A call GitHub
-# answers with any status but the one it was asked for stops the run, kept with its status. A session then builds the
-# fixture from OUT alone.
-# FILE is not checked against main's tree, by ruling: a path that exists there, a file or a folder, is replaced.
-# OUT may also hold finish.log, the script's own words alone on a token that may be live (issue 1338).
-#
-# A mint that curl fails or GitHub refuses, or a revocation that does not return 204, stops the script with a
-# non-zero exit; a refused mint shows its status and GitHub's answer, redacted, and a token that may be live is told
-# to the Maintainer.
+# Once: sign a JWT; mint a token for the installation P-39 found (trials/P-39.grants.json), on REPO alone, narrowed to
+# PERMISSIONS; make a blob, a tree and the commit on main's head; read it back; make BRANCH at it; open a pull request;
+# revoke the token. A token or a JWT is held in a shell variable only, reaches curl on its standard input, and is never
+# printed, logged or written to a file. Each response is redacted by tools/redact_trial.py in a scratch directory,
+# deleted after; OUT receives only clean-N, requests.json, ran_at, token.json (the grant), and finish.log, the
+# script's own words on a token that may be live (issue 1338). A call answered with another status than asked stops
+# the run, kept with its status, as does a refused mint or a revocation not 204; a token that may be live is told.
 set -eu
 # Nothing of the shell's environment steers it: no assignment is exported unasked, and no cd looks along CDPATH
 # (issue 1215).
