@@ -310,7 +310,8 @@ def misnaming(mutants: list, texts: dict) -> list:
         if rel not in read:
             try:
                 spans = _pieces(text, rel)
-                lines = [line + "\n" for line in text.split("\n")]    # as ast counts lines, unlike splitlines
+                # On "\n" alone, as ast counts lines and splitlines does not; no target holds a lone "\r".
+                lines = [line + "\n" for line in text.split("\n")]
                 read[rel] = (spans, lines, [_names("".join(lines[a - 1:b]), rel) for a, b in spans])
             except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
                 read[rel] = None
