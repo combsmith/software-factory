@@ -241,6 +241,8 @@ def data_files(tree: pathlib.Path) -> tuple:
         name = path.relative_to(tree).as_posix()
         if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
             continue
+        if path.is_symlink():       # read through no link, as check_decisions reads one
+            return common, True
         try:
             found = imported(walk.parse(path.read_text()), package_of(name))
         except (SyntaxError, ValueError, OSError):
@@ -1182,7 +1184,11 @@ def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict
         return {}, []
     schema = outcome_schema() if schema is None else schema
     given, unread = {}, []
-    for place in sorted(folder.iterdir()):
+    try:
+        places = sorted(folder.iterdir())
+    except OSError:     # the folder itself unreadable: every hunk is left unchecked
+        return {}, ["the folder of outcomes could not be read"]
+    for place in places:
         if not ARTIFACT.fullmatch(place.name):
             continue
         try:
@@ -1252,7 +1258,7 @@ def report(found: dict, seconds: float) -> tuple:
                        "say so in the head commit: %s: %s" % (hunk["path"], first, first + max(hunk["new_n"], 1) - 1,
                                                                TRAILER, span if hunk["new_n"] else "%s:%d-%d" % (hunk["path"], first, first)))
     log += ["PROBLEM    %s" % _flat(problem) for problem in found["problems"]]
-    log += ["UNREAD     %s" % _flat(said) for said in found.get("unread", ())]
+    log += ["UNREAD     %s" % _flat(line) for line in found.get("unread", ())]
     total = counts(found, seconds)
     log.append("%s %s" % (SUMMARY, json.dumps(total, sort_keys=True)))
     summary = ["## untested (advisory)", "",
@@ -1303,7 +1309,7 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
             found = verdict(root, base, head, root / OUTCOMES, schema)
         else:
             tested = check(root, base, head, started + BUDGET)
-            with tempfile.TemporaryDirectory() as made:     # made after the head's tests ran, so none of them reaches it
+            with tempfile.TemporaryDirectory() as made:     # made after the head's tests ran; the bare mode is no boundary (record 2392's Limits)
                 place = pathlib.Path(made) / (OUTCOMES + "-bare")
                 place.mkdir()
                 at = os.open(place, FOLDER)

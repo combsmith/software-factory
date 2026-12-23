@@ -803,6 +803,14 @@ class FirstTests(unittest.TestCase):
             self.assertTrue(untested.data_files(self.root)[1], reused)
             self.assertIn("pkg.uses", untested.reached(self.root, "tools/mutants_of/common.py"), reused)
 
+    def test_a_link_among_the_heads_python_is_read_as_one_that_cannot_tell(self):
+        self.assertFalse(untested.data_files(self.root)[1])
+        with tempfile.TemporaryDirectory() as made:
+            (pathlib.Path(made) / "far.py").write_text("x = 1\n")
+            tree(self.root, {"pkg/__init__.py": ""})
+            (self.root / "pkg" / "near.py").symlink_to(pathlib.Path(made) / "far.py")
+            self.assertTrue(untested.data_files(self.root)[1])
+
     def test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice(self):  # issue 2321
         tree(self.root, {"tests/test_twice.py": "import unittest\n\n\nclass Twice(unittest.TestCase):\n"
                                                 "    def test_a(self):\n        import kernel.rule as r, json as r\n"})
@@ -886,6 +894,20 @@ class Halves(unittest.TestCase):
         self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
         self.assertEqual(counted(said)["unreached"], 1)
         self.assertEqual(untested.report(said, 0), untested.report(tested, 0))
+
+    def test_a_hunk_the_verdict_decided_itself_is_not_awaited(self):
+        made, root, base, head = change({"pkg/calc.py": CALC}, {"pkg/calc.py": CALC.replace("if a > b:", "if a > b")})
+        self.addCleanup(made.cleanup)
+        tested = self.run_tests(root, base, head)
+        said = untested.verdict(root, base, head, self.folder)
+        self.assertEqual((outcomes(said), said["unread"], counted(said)), (outcomes(tested), [], counted(tested)))
+        self.assertEqual(counted(said)["not_back"], 0)
+
+    def test_an_unreadable_folder_of_artifacts_leaves_every_hunk_unchecked(self):
+        with mock.patch.object(untested.pathlib.Path, "iterdir", side_effect=PermissionError("held")):
+            said = self.verdict()
+        self.assertEqual([h["outcome"] for h in said["hunks"]], ["UNCHECKED", "UNCHECKED"])
+        self.assertEqual(said["unread"][0], "the folder of outcomes could not be read")
 
     def test_a_file_of_mutants_that_is_data_is_skipped_by_the_verdict_too(self):  # issue 2291
         area = '"""Mutants."""\nTARGETS = ("pkg/calc.py",)\nMUTANTS = []\n'
@@ -996,8 +1018,10 @@ class Halves(unittest.TestCase):
 
         def plain(lines):
             last = untested.json.loads(lines[-1].split(" ", 1)[1])
-            return lines[:-1], dict(last, seconds=0, not_back=0)
-        self.assertEqual(plain(out.getvalue().splitlines()), plain(log))
+            return lines[:-1], dict(last, seconds=0)
+        bare = out.getvalue().splitlines()
+        self.assertEqual(untested.json.loads(bare[-1].split(" ", 1)[1])["not_back"], 0)
+        self.assertEqual(plain(bare), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
         order = []
         schema = untested.outcome_schema()
@@ -1208,9 +1232,9 @@ class Job(unittest.TestCase):
             root, summary = pathlib.Path(made) / "base", pathlib.Path(made) / "summary.md"
             root.mkdir()
             given = {"EVENT": "pull_request", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40, "GITHUB_STEP_SUMMARY": str(summary)}
-            found = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}
+            found, read = {"hunks": [], "problems": [], "skipped": {}, "trailers": 0}, []
             with mock.patch.dict(os.environ), mock.patch.object(untested, "git", lambda *args: ""), \
-                    mock.patch.object(untested, "verdict", lambda *args: dict(found, unread=[])), \
+                    mock.patch.object(untested, "verdict", lambda *args: read.append(args[3]) or dict(found, unread=[])), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
                 for _ in range(2):      # the second run writes into the folder the first one made
                     with mock.patch.object(untested, "check", lambda *args: found):
@@ -1234,6 +1258,7 @@ class Job(unittest.TestCase):
                 with mock.patch.object(untested, "check", None):     # the verdict runs none of the head's tests
                     self.assertEqual(untested.main(given, root, argv=["verdict"]), 0)
                 self.assertIn("## untested (advisory)", summary.read_text())
+                self.assertEqual(read, [root / untested.OUTCOMES])
 
     def test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs(self):
         with tempfile.TemporaryDirectory() as made:
