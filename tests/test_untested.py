@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 from tests import support
-from tools import check_workflows, untested
+from tools import check_workflows, untested, untested_verdict
 from tools.jsonschema_lite import validate
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
@@ -506,7 +506,7 @@ class Reverts(unittest.TestCase):
                            ("tools/untested.py", ()), ("pkg/tools/mutants_of/x.py", ()), ("tools/mutants_of/deep/x.py", ()),
                            ("tools/mutants_of/deep/common.py", ()), ("tools/mutants_of/C.py", ()), ("tools/mutants_of/x.y.py", ()),
                            ("tools/mutants_of/2x.py", ()), ("tools/mutants_of/x2.py", ("MUTANTS",)), ("tools/mutants_of/_2x.py", ("MUTANTS",))):
-            self.assertEqual(untested.holds_data(rel), names, rel)
+            self.assertEqual(untested_verdict.holds_data(rel), names, rel)
         self.assertEqual(untested.data_lines("ISSUE = [\n    1,\n]\nMUTANTS = [\n    2,\n]\n", ("MUTANTS",)), {5})
         # x.py holds code, so it is no file of data (issue 2291), and its lists alone are read so.
         listed = "ISSUE = [\n    ('q', True),\n]\nMUTANTS = [\n    ('a', 'b'),\n]\n\n\ndef f():\n    pass\n"
@@ -566,7 +566,7 @@ class Reverts(unittest.TestCase):
             self.assertEqual(found["skipped"]["data_file"], 0, rel)
         root = pathlib.Path(__file__).resolve().parent.parent
         # This repo's files of mutants are data.
-        self.assertTrue(untested.data_file(root, folder + "tools_untested.py", *untested.data_files(root)))
+        self.assertTrue(untested_verdict.data_file(root, folder + "tools_untested.py", *untested_verdict.data_files(root)))
 
     def test_a_call_in_the_mutant_lists_is_data_only_of_the_modules_own_helpers(self):
         # Muse's read of #634: a call of a builtin or of another module's function may read the world, so the entry
@@ -832,23 +832,23 @@ class FirstTests(unittest.TestCase):
                                        ("from .... import mod\n", "pkg.sub", {}),
                                        ("from . import mod\n", "", {}),
                                        ("from ... import nope\nfrom .. import mod\n", "pkg.sub", {"mod": "pkg.mod", "from pkg": "pkg"})):
-            self.assertEqual(untested.imports(ast.parse(source), package), bound, source)
+            self.assertEqual(untested_verdict.imports(ast.parse(source), package), bound, source)
 
     def test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name(self):  # issue 2321
-        self.assertFalse(untested.data_files(self.root)[1])
+        self.assertFalse(untested_verdict.data_files(self.root)[1])
         for reused in ("def f():\n    import tools.mutants_of.common as cfg\n\n\ndef g():\n    import json as cfg\n",
                        "import tools.mutants_of.common as cfg, json as cfg\n"):
             tree(self.root, {"pkg/__init__.py": "", "pkg/uses.py": reused})
-            self.assertTrue(untested.data_files(self.root)[1], reused)
+            self.assertTrue(untested_verdict.data_files(self.root)[1], reused)
             self.assertIn("pkg.uses", untested.reached(self.root, "tools/mutants_of/common.py"), reused)
 
     def test_a_link_among_the_heads_python_is_read_as_one_that_cannot_tell(self):
-        self.assertFalse(untested.data_files(self.root)[1])
+        self.assertFalse(untested_verdict.data_files(self.root)[1])
         with tempfile.TemporaryDirectory() as made:
             (pathlib.Path(made) / "far.py").write_text("x = 1\n")
             tree(self.root, {"pkg/__init__.py": ""})
             (self.root / "pkg" / "near.py").symlink_to(pathlib.Path(made) / "far.py")
-            self.assertTrue(untested.data_files(self.root)[1])
+            self.assertTrue(untested_verdict.data_files(self.root)[1])
 
     def test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice(self):  # issue 2321
         tree(self.root, {"tests/test_twice.py": "import unittest\n\n\nclass Twice(unittest.TestCase):\n"
