@@ -2224,11 +2224,18 @@ class Authority(unittest.TestCase):
         self.assertTrue(caught(self.team(apps=apps), "pr-review permits submit_review, beyond the ceiling"))
 
     def test_a_role_writes_through_no_app_that_is_no_roles(self):
-        # The Controller's, reader's, release and queue Apps are no Role's (decision 0114, issue 2409): a manifest may
-        # not name them, whatever it permits.
-        for app in ("combsmith-sf-controller", "combsmith-sf-reader", "combsmith-sf-release", "combsmith-sf-queue"):
-            quiet = self.review(app=app, intents=[dict(self.review()["intents"][0], permitted_effects=[])])
-            self.assertTrue(caught(self.team({"pr-review": quiet}), "pr-review names %s, which is no Role's App" % app), app)
+        # Every App check_apps.HOLDER names is no Role's (decision 0114, issues 2409, 2414): a manifest may not name
+        # one, whatever it permits, nor one added to HOLDER later.
+        from tools import check_apps
+        apps = json.loads((ROOT / "config" / "apps.json").read_text())
+        apps["apps"]["view"] = {"name": "combsmith-sf-view"}
+        self.assertLessEqual({"controller", "reader", "release", "queue"}, set(check_apps.HOLDER))
+        with mock.patch.dict(check_apps.HOLDER, {"view": "view"}):
+            for key in check_apps.HOLDER:
+                app = apps["apps"][key]["name"]
+                quiet = self.review(app=app, intents=[dict(self.review()["intents"][0], permitted_effects=[])])
+                found = self.team({"pr-review": quiet}, apps)
+                self.assertTrue(caught(found, "pr-review names %s, which is no Role's App" % app), app)
 
     def test_a_writer_spends_from_gate_and_no_role_is_named_for_no_one(self):  # the Claude review
         # An Intent that writes spends from gate, so it is held to an eval set before it writes.

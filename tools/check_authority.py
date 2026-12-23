@@ -7,7 +7,7 @@ import re
 import pathlib
 
 from kernel import terms
-from tools import walk
+from tools import check_apps, walk
 from tools.jsonschema_lite import validate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -484,8 +484,8 @@ def team(roles: dict, authority: dict, apps: dict, live, root: pathlib.Path = RO
     held to `role/1`."""
     problems = []
     cats = authority["categories"]
-    # The Controller's, reader's, release and queue Apps are no Role's, and a Role writes through none of them.
-    no_role = {entry.get("name") for key, entry in apps["apps"].items() if key in ("controller", "reader", "release", "queue")}
+    # An App whose key `check_apps.HOLDER` holds outside `ROLE_HOLDER` (apply) is no Role's; a Role writes through none.
+    no_role = {entry.get("name") for key, entry in apps["apps"].items() if key in check_apps.HOLDER}
     unread = sorted(stem for stem, m in roles.items() if not isinstance(m, dict))
     for stem in unread:
         problems.append("roles/%s.json cannot be read as a manifest" % stem)
