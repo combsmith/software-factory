@@ -18860,9 +18860,13 @@ class Mutants(unittest.TestCase):
     def test_a_mutant_that_reads_a_name_its_target_binds_nowhere_or_does_not_parse_is_refused(self):
         # Issue 2404: such a mutant dies by NameError, which counts as a kill, so its Boundary row holds no guard.
         # A form feed in a string ends a line for splitlines, not for ast.
-        target = "import os\nS = '\x0c'\n\n\ndef f(x):\n    y = x\n    return os.sep + y\n"
+        target = ("import os\nS = '\x0c'\n\n\ndef g():\n    w = 1\n    return w\n\n\ndef h():\n    global G\n    G = 1\n\n\n"
+                  "def f(x):\n    y = x\n    return os.sep + y\n")
         planted = [("a name nothing binds", "m.py", "return os.sep + y", "return os.sep + z"),
                    ("a binding dropped", "m.py", "    y = x\n", ""),
+                   ("a name another function binds", "m.py", "return os.sep + y", "return os.sep + w"),
+                   ("a name a global statement binds", "m.py", "return os.sep + y", "return os.sep + G"),
+                   ("a read at the top", "m.py", "S = '\x0c'", "S = T"),
                    ("a builtin", "m.py", "return os.sep + y", "return os.sep + str(y)"),
                    ("a name a module is given", "m.py", "return os.sep + y", "return __file__ + y"),
                    ("a name site adds", "m.py", "return os.sep + y", "return os.sep + y + exit"),
@@ -18871,6 +18875,8 @@ class Mutants(unittest.TestCase):
         self.assertEqual(mutants.misnaming(planted, {"m.py": target, "m.json": "a"}),
                          ["m.py: a name nothing binds: reads z, which the target binds nowhere",
                           "m.py: a binding dropped: reads y, which the target binds nowhere",
+                          "m.py: a name another function binds: reads w, which the target binds nowhere",
+                          "m.py: a read at the top: reads T, which the target binds nowhere",
                           "m.py: a name site adds: reads exit, which the target binds nowhere",
                           "m.py: a stray bracket: does not compile: unmatched ']'"])
         if os.environ.get("MUTATING"):
