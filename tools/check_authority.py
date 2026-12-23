@@ -440,7 +440,7 @@ def protection_problems(config: dict, hooks) -> list:
     names += [who.get("role") for who in intents.values() if isinstance(who, dict)]
     lenses = config.get("required_lenses") if isinstance(config.get("required_lenses"), dict) else {}
     models = lenses.get("model") if isinstance(lenses.get("model"), list) else []
-    # A model Lens is a Role too, as the Harness reads it; a name not a Role's protects nothing, and is refused above.
+    # A model Lens is a Role too, as the Harness reads it; a name not a Role's protects nothing, and run() refuses it.
     names = sorted({name for name in names + models if type(name) is str and ROLE_NAME.fullmatch(name)})
     try:
         data = json.loads(hooks)
@@ -601,6 +601,14 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
         elif not (ROOT / "roles" / ("%s.json" % name)).is_file():
             problems.append("the configuration's %s is %r, and roles/ holds no %s.json%s"
                             % (field, name, name, "; name none until it does" if field == "author_role" else ""))
+    # So is each Role an Intent or a model Lens names, which protection_problems reads, lest a typo pass unread.
+    issues = c.get("issues") if isinstance(c.get("issues"), dict) else {}
+    intents = issues.get("intents") if isinstance(issues.get("intents"), dict) else {}
+    lenses = c.get("required_lenses") if isinstance(c.get("required_lenses"), dict) else {}
+    fed = [("intent %s's role" % key, who.get("role")) for key, who in sorted(intents.items()) if isinstance(who, dict)]
+    fed += [("model Lens", lens) for lens in (lenses.get("model") if isinstance(lenses.get("model"), list) else [])]
+    problems += ["the configuration's %s is %r, which is no Role's name" % (field, name) for field, name in fed
+                 if not (type(name) is str and ROLE_NAME.fullmatch(name))]
     problems += opening_problems(c)
     problems += branch_read_problems(c)
     problems += eval_set_problems(c)

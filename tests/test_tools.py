@@ -1602,8 +1602,17 @@ class Authority(unittest.TestCase):
         # A name that is no Role's protects nothing at roles/.* or roles//, and is refused as no Role's name instead.
         empty = json.dumps(dict(data, protected=data["protected"] + [{"path": "roles/.*", "is": "x"}, {"path": "roles//", "is": "x"}]))
         self.assertEqual(check_authority.protection_problems(dict(named, owner_role=""), empty), [])
+        self.assertEqual(check_authority.protection_problems(dict(named, owner_role=""), hooks), [])
         self.assertTrue(caught(check_authority.run(config=dict(named, owner_role=""), hooks=empty), "no Role's name"))
         self.assertFalse(caught(check_authority.run(config=dict(named, owner_role=""), hooks=empty), "names ''"))
+        # An Intent's or a model Lens's name that is no Role's is refused in run(), not dropped unread.
+        typo = copy.deepcopy(named)
+        typo["issues"]["intents"]["judge-readiness"] = {"role": "Dev_Lead", "app": "combsmith-sf-dev-lead"}
+        typo["required_lenses"]["model"] = ["pr-review", "Pr-Review"]
+        refused = check_authority.run(config=typo, hooks=hooks)
+        self.assertTrue(caught(refused, "intent judge-readiness's role is 'Dev_Lead', which is no Role's name"))
+        self.assertTrue(caught(refused, "model Lens is 'Pr-Review', which is no Role's name"))
+        self.assertFalse(caught(check_authority.run(config=named, hooks=hooks), "which is no Role's name"))
         # The review Role loses its hold with its input.
         bare = copy.deepcopy(data)
         bare["lens_inputs"] = [entry for entry in bare["lens_inputs"] if not entry["path"].startswith("roles/pr-review")]
