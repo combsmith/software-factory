@@ -1,4 +1,4 @@
-"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_p98_queue_reads.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
+"""The mutants of `tools/context_eval.sh`, `tools/trial_p12_status.sh`, `tools/trial_p13_cli.sh`, `tools/trial_p13_ended.sh`, `tools/trial_p26_sandbox.sh`, `tools/trial_p39_reach.sh`, `tools/trial_p4_narrow.sh`, `tools/trial_p50_linux_sandbox.sh`, `tools/trial_p51_sandbox_writes.sh`, `tools/trial_p54_issue_lookup.sh`, `tools/trial_p56_comments.sh`, `tools/trial_p58_edits.sh`, `tools/trial_p59_read_confinement.sh`, `tools/trial_p61_timeline.sh`, `tools/trial_p8_cost.sh`, `tools/trial_p80_branch_reads.sh`, `tools/trial_p81_review_order.sh`, `tools/trial_p84_left_issues.sh`, `tools/trial_p98_queue_reads.sh`, `tools/trial_p116_app_commit.sh`, `tools/trial_reader_reads.sh`: tools/mutants.py runs them."""
 
 from tools.mutants_of.common import ISOLATED_1373, ISOLATED_TEST, MINTED_READ_1373, TESTS_1303, TESTS_1399, UNPROXIED
 CUT_1303 = "test_a_mint_curl_says_failed_or_cut_before_its_trailer_has_its_token_revoked_at_once"
@@ -19,6 +19,10 @@ P98_REFUSED = "tests.test_tools.QueueReadsTrial.test_each_refusal_comes_before_a
 P98_OTHER = "tests.test_tools.QueueReadsTrial.test_a_mint_answered_other_access_than_asked_reads_nothing_and_its_token_is_revoked"
 P98_BOUNDS = "tests.test_tools.QueueReadsTrial.test_a_pull_request_of_one_digit_or_of_nine_is_taken_and_read"
 P98_MOVED = "tests.test_tools.QueueReadsTrial.test_a_pull_request_answered_by_a_redirect_is_kept_as_one_and_not_followed"
+P116 = "tools/trial_p116_app_commit.sh"
+P116_RUN = "tests.test_tools.AppCommitTrial.test_the_commit_is_made_as_make_commit_sends_it_and_the_token_is_revoked"
+P116_SHAPE = "tests.test_tools.AppCommitTrial.test_a_value_read_not_of_its_shape_is_sent_on_nowhere_and_the_token_is_revoked"
+P116_ARGS = "tests.test_tools.AppCommitTrial.test_a_repo_but_the_canary_and_a_branch_or_file_of_another_shape_ask_nothing"
 STICKY = "tests.test_tools.OutputMadeAlone.test_an_output_directory_under_one_others_can_write_to_is_refused_unless_it_is_sticky"
 # Issue 502: the scripts that read an ACL above OUT, each named without its .sh (P-52's mutants are in its own file),
 # what they read it for, and the tests that hold the reading: the one that holds each to the same words first, as it
@@ -92,7 +96,7 @@ RETRIED_1338 = 'if [ "$last" = 204 ] && [ -n "$failed" ]; then'
 CUT_1338 = "token may be live for up to an hour; no one holds it to revoke, so to end it sooner"
 
 
-TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_p98_queue_reads.sh", "tools/trial_reader_reads.sh",)
+TARGETS = ("tools/context_eval.sh", "tools/trial_p12_status.sh", "tools/trial_p13_cli.sh", "tools/trial_p13_ended.sh", "tools/trial_p26_sandbox.sh", "tools/trial_p39_reach.sh", "tools/trial_p4_narrow.sh", "tools/trial_p50_linux_sandbox.sh", "tools/trial_p51_sandbox_writes.sh", "tools/trial_p54_issue_lookup.sh", "tools/trial_p56_comments.sh", "tools/trial_p58_edits.sh", "tools/trial_p59_read_confinement.sh", "tools/trial_p61_timeline.sh", "tools/trial_p8_cost.sh", "tools/trial_p80_branch_reads.sh", "tools/trial_p81_review_order.sh", "tools/trial_p84_left_issues.sh", "tools/trial_p98_queue_reads.sh", "tools/trial_p116_app_commit.sh", "tools/trial_reader_reads.sh",)
 # Issue 1281: each family's read tells a curl that failed apart from an answer whose status line cannot be read.
 MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "tools/%s.sh" % script,
             '        [ "$%s" = 0 ] || why=' % ok, '        [ "$%s" = 1 ] || why=' % ok,
@@ -1255,6 +1259,16 @@ MUTANTS = [("%s.sh swaps a failed curl and an unread status line" % script, "too
     ("P-98 refuses a pull request of one digit", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{1,8}"', (P98_BOUNDS,)),
     ("P-98 refuses a pull request of nine digits", P98, 'r"[1-9][0-9]{0,8}"', 'r"[1-9][0-9]{0,7}"', (P98_BOUNDS,)),
     ("P-98 holds the first number's shape alone", P98, 'for name in names:\n', 'for name in names[:1]:\n', (P98_REFUSED,)),
+    # Trial P-116 (issue 2397): its own guards on what its one token writes.
+    ("P-116's token reaches every repo", P116, '"{\\"repositories\\":[\\"$name\\"],', '"{', (P116_RUN,)),
+    ("P-116 writes with a grant of other access", P116, '    if [ "$same" = 0 ]; then\n', '    if false; then\n',
+     ("tests.test_tools.AppCommitTrial.test_a_grant_of_other_access_makes_no_call_and_the_token_is_revoked",)),
+    ("P-116 takes a commit read back of another sha", P116, '    field_of "$n" sha "$commit" > /dev/null', '    true', (P116_SHAPE,)),
+    ("P-116 takes a branch under refs/", P116, "|main|HEAD|refs/*|", "|main|HEAD|", (P116_ARGS,)),
+    ("P-116 takes a branch git refuses", P116, 'if ! git check-ref-format --branch "$branch"', "if false", (P116_ARGS,)),
+    ("P-116 takes a file under a dot", P116, '    ""|-*|/*|*/|*..*|*//*|.*|*/.*|', '    ""|-*|/*|*/|*..*|*//*|', (P116_ARGS,)),
+    ("P-116 signs with an id not a number", P116, "type(number) is not int or number < 1", "number is None",
+     ("tests.test_tools.AppCommitTrial.test_an_id_in_p39_not_a_number_signs_nothing",)),
     # The family's own mutants that hold each token script, held to P-98 too (issue 711).
     ("P-98 follows a redirect", P98, '--max-redirs 0 "$@"', '-L "$@"', (P98_MOVED,)),
     ("P-98 sends its token across a redirect", P98, '--max-redirs 0 "$@"', '--location-trusted "$@"', (P98_MOVED,)),

@@ -13384,6 +13384,7 @@ else:
                           ((self.CANARY, "a..b", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "trial p116", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "HEAD", "a.md"), "is not a new branch's name"),
+                          ((self.CANARY, "refs/heads/x", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "gh-readonly-queue/main/pr-1", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "a/.b", "a.md"), "is not a new branch's name"),
                           ((self.CANARY, "a.lock/b", "a.md"), "is not a new branch's name"),

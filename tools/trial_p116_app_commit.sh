@@ -14,7 +14,7 @@
 # one repo beyond the Factory's own that config/apps.json installs an App on; BRANCH is a new branch's name in it, and
 # FILE a new file's path, which the commit adds. Needs curl, git, openssl and python3, and no other login.
 #
-# The pass condition, written before the run (trials/P-116.md):
+# The pass condition, written before the run:
 #   pass: the commit, as POST git/commits answers it and as GET git/commits/{sha} reads it back, names the trial-author
 #   App's bot as both author and committer: name exactly the pull request's user.login, combsmith-sf-trial-author[bot],
 #   and email exactly <id>+combsmith-sf-trial-author[bot]@users.noreply.github.com, <id> being that pull request's
