@@ -124,6 +124,9 @@ class Reverts(unittest.TestCase):
             diff = "@@ -2,0 +2,1 @@\n+LABEL = 'a%s@@ -3,0 +9,2 @@'\n" % mark
             self.assertEqual(untested.hunks(diff, "pkg/a.py"), [{"path": "pkg/a.py", "old": 2, "old_n": 0, "new": 2,
                                                                  "new_n": 1, "removes": False}], repr(mark))
+        made, root, first, last = change({"pkg/a.py": "X = 1\n"}, {"pkg/a.py": 'X = 1\nY = """a\r@@ -1,1 +1,1 @@"""\n'})
+        with made:      # read through git, whose text mode would make the carriage return a newline
+            self.assertEqual([h["new"] for h in untested.changed(root, first, last)["read"]], [2])
 
     def test_a_hunk_that_changes_nothing_python_sees_is_never_run(self):
         same = untested.shape(CALC)

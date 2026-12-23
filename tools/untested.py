@@ -119,12 +119,12 @@ class Unimportable(Exception):
 def git(root: pathlib.Path, *args: str) -> str:
     """What git prints for `args` in `root`; raises ValueError where it fails or takes too long."""
     try:
-        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, timeout=SECONDS)
+        done = subprocess.run(["git", *args], cwd=str(root), capture_output=True, timeout=SECONDS)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise ValueError("git %s could not run: %s" % (args[0], err)) from None
     if done.returncode:
-        raise ValueError("git %s failed: %s" % (args[0], done.stderr.strip()[:200]))
-    return done.stdout
+        raise ValueError("git %s failed: %s" % (args[0], done.stderr.decode(errors="replace").strip()[:200]))
+    return done.stdout.decode()     # bytes, so a carriage return stays one, never a newline as text mode makes it
 
 
 def export(root: pathlib.Path, head: str, to: pathlib.Path) -> None:
