@@ -1515,6 +1515,54 @@ class Authority(unittest.TestCase):
                                 (field, name))
         self.assertTrue(caught(check_authority.run(config=dict(config, owner_role=None)), "no Role's name"))
 
+    def test_a_role_named_to_open_pull_requests_has_its_bot_listed_as_an_agent(self):  # issue 2394
+        # Else a pull request its bot opened would read as an outsider's. None is named on main, so main passes.
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        controller = json.loads((ROOT / "config" / "controller.json").read_text())
+        self.assertIsNone(config["issues"]["intents"]["open-pull-request"])
+        self.assertEqual(check_authority.agent_problems(config, controller), [])
+        named = copy.deepcopy(config)
+        named["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead", "app": "combsmith-sf-qa-lead"}
+        said = "the configuration names 'qa-lead' to open pull requests, and config/controller.json's accounts.agents"
+        self.assertTrue(caught(check_authority.run(config=named), said))
+        self.assertTrue(caught(check_authority.run(config=named, controller=controller), said))
+        bot = controller["accounts"]["roles"]["qa-lead"]
+        listed = copy.deepcopy(controller)
+        listed["accounts"]["agents"].append({"login": bot["login"], "id": bot["id"]})
+        self.assertEqual(check_authority.agent_problems(named, listed), [])
+        self.assertFalse(caught(check_authority.run(config=named, controller=listed), said))
+        # Every agent is read, not the first alone.
+        second = copy.deepcopy(listed)
+        second["accounts"]["agents"].insert(0, {"login": "combsmith-sf-other[bot]", "id": 2})
+        self.assertEqual(check_authority.agent_problems(named, second), [])
+        # An agent of the bot's id under another login, or the reverse, is not its bot; nor is a Role with no bot.
+        for agent in ({"login": "combsmith-sf-other[bot]", "id": bot["id"]}, {"login": bot["login"], "id": 1}):
+            with self.subTest(agent=agent):
+                wrong = copy.deepcopy(controller)
+                wrong["accounts"]["agents"].append(agent)
+                self.assertTrue(caught(check_authority.agent_problems(named, wrong), said))
+        other = copy.deepcopy(named)
+        other["issues"]["intents"]["open-pull-request"]["role"] = "dev-lead"
+        self.assertTrue(caught(check_authority.agent_problems(other, listed), "names 'dev-lead' to open pull requests"))
+        # What cannot be read lists no agent.
+        for broken in (None, [], {"accounts": None}, {"accounts": {"roles": listed["accounts"]["roles"], "agents": None}}):
+            with self.subTest(controller=broken):
+                self.assertTrue(caught(check_authority.agent_problems(named, broken), said))
+        # A bot of no login matches no agent of none, and an id of true is no id, though true equals 1.
+        for role, agent in (({}, {"login": None, "id": None}), ({"login": bot["login"], "id": True}, {"login": bot["login"], "id": 1}),
+                            (dict(bot, id=1), {"login": bot["login"], "id": True})):
+            with self.subTest(role=role, agent=agent):
+                odd = copy.deepcopy(controller)
+                odd["accounts"]["roles"]["qa-lead"] = role
+                odd["accounts"]["agents"].append(agent)
+                self.assertTrue(caught(check_authority.agent_problems(named, odd), said))
+        # The intent names the Role's own App: through another, its bot is not the Role's.
+        through = copy.deepcopy(named)
+        through["issues"]["intents"]["open-pull-request"]["app"] = "combsmith-sf-pr-review"
+        self.assertEqual(check_authority.agent_problems(through, listed), [
+            "the configuration names 'qa-lead' to open pull requests through the App 'combsmith-sf-pr-review', and "
+            "accounts.roles gives it the bot combsmith-sf-qa-lead[bot]; name the Role's own App (issue 2394)"])
+
     def test_a_role_named_to_open_pull_requests_waits_on_its_writer(self):  # issue 808
         # No Role is named to open pull requests until open_pull_request has its writer, issue 342's: an adapter that
         # sends a write to a repo's pulls, a step of the Harness that CALLERS lists as reaching it, and, in that step, a
