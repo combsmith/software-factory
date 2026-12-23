@@ -4,17 +4,15 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 2433. Extends decisi
 
 ## Decision
 
-A push by qa-lead writes `acceptance/<issue>.json` and the file of each `test` criterion of that contract, exactly those. `guards/contracted.py` holds it. None of them is a file the admitted tree holds, and the push removes and reads nothing. A contract with no `test` criterion is pushed alone.
+A push by qa-lead writes `acceptance/<issue>.json` and the file of each `test` criterion of that contract, exactly those, none of them a file the admitted tree holds; it removes and reads nothing. `guards/contracted.py` holds it. Each test's file is one `tests/test_*.py` name with no `*`: no conftest, no package file, no name that shadows the standard library.
 
-`push_beyond_contract` and `push_contract_unread` are the Role's, counted as its attempt. The pushed contract is the Role's own text, so it never takes the person's `contract_unreadable`. An issue or changes in no shape stay `push_not_permitted`, and a tree unread `push_tree_unreadable`.
+`push_beyond_contract` and `push_contract_unread` are the Role's, counted as its attempt; the pushed contract is its own text, never the person's `contract_unreadable`. `guards/judged.py`'s `tests` is the one reading of a ref.
 
-`guards/judged.py`'s `tests` reads a test's file, the one reading of a ref.
-
-Limits: no step of the Harness calls the guard yet, so only the prompt holds qa-lead's push until that wiring lands; that pull request amends record 2408's prompt-only row. A ref may name any new path, even another issue's contract or a new file under `kernel/` the list does not name, so only the base's list and the contract's approval stand behind where a test lives. The wiring keeps the base's list on this push, gives it no judged contract, and reads `contract` from the bytes it writes at `acceptance/<issue>.json`. That the contract names its own issue and protects itself is the prompt's. A reopened issue whose contract merged ends at the attempts' Hold.
+Limits: no step of the Harness calls the guard yet; the wiring amends record 2408's prompt-only row, keeps the base's list on this push, gives it no judged contract, and reads `contract` from the bytes it writes. What a new test does when verify runs it is not held here. The schema's example names a Consumer's test below `tests/`, refused until the Consumer's manifest gives a location, by a record of its own. That the contract names its own issue and protects itself is the prompt's. A reopened issue whose contract merged ends at the attempts' Hold.
 
 ## Why
 
-Without the guard, an issue's text could steer qa-lead to change Kernel code or delete a test it does not own: only the base's protected list refuses a path today. Design section 4.8 has qa-lead write the contract and failing tests first. A test already on a green base passes and shows nothing, so each test file is new. A list of tests parsed by the Harness was rejected: a second reading of a ref is a second place to go wrong.
+Without the guard, an issue's text could steer qa-lead to change Kernel code or delete a test it does not own; the base's list alone refuses a path today. Design section 4.8 has qa-lead write the contract and failing tests first, and a test already on a green base shows nothing, so each is new. The prompt puts each test where the repository's test discovery finds it; `tools/verify.py` finds them directly under `tests/` (design 1.2; decisions 0020 and 0215). A Harness-parsed list of tests would be a second reading of a ref.
 
 ## Boundaries
 
@@ -25,3 +23,4 @@ Without the guard, an issue's text could steer qa-lead to change Kernel code or 
 | A contract of no shape is the Role's own code | `tests/test_guards.py::Contracted.test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code`, `guards/contracted.py`; mutant: "a contract of no shape is a path beyond it" |
 | Both new codes are the Role's | `tests/test_adapters.py::Push.test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is`, `adapters/push.py`; mutant: "a path beyond qa-lead's contract is a person's" |
 | A test's file is read once per contract | `tests/test_guards.py::Judged.test_tests_names_the_file_of_each_test_criterion_once_in_order`, `guards/judged.py`; mutant: "a test's file is given twice" |
+| A test's file is one `tests/test_*.py` name | `tests/test_guards.py::Contracted.test_a_test_is_one_test_file_under_tests_where_verify_finds_it`, `guards/contracted.py`; mutant: "a test in a folder below tests/ is pushed" |

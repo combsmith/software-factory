@@ -2,6 +2,7 @@
 
 # The tests of guards/contracted.py (issue 2433; the Solution Architect's ruling of 2026-12-23).
 ALONE = ('tests.test_guards.Contracted.test_qa_leads_push_writes_its_contract_and_the_tests_it_names_alone_each_new',)
+PLACED = ('tests.test_guards.Contracted.test_a_test_is_one_test_file_under_tests_where_verify_finds_it',)
 SHAPE = ('tests.test_guards.Contracted.test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code',)
 
 TARGETS = ("guards/contracted.py",)
@@ -36,4 +37,14 @@ MUTANTS = [
     ("the contract of another issue is written", 'guards/contracted.py',
      'FOLDER + str(issue) + SUFFIX',
      'FOLDER + str(issue + 1) + SUFFIX', ALONE),
+    ("a test outside tests/ is pushed", 'guards/contracted.py',
+     'folder == TESTS and ', '', PLACED),
+    ("a test in a folder below tests/ is pushed", 'guards/contracted.py',
+     '"/" not in name and ', '', PLACED),
+    ("a test of a name not test_ is pushed", 'guards/contracted.py',
+     ' name.startswith(NAMED) and', '', PLACED),
+    ("a test of a suffix not .py is pushed", 'guards/contracted.py',
+     ' and name.endswith(PYTHON)', '', PLACED),
+    ("a test with a * in its name is pushed", 'guards/contracted.py',
+     ' and "*" not in name', '', PLACED),
 ]
