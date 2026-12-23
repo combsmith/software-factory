@@ -17,6 +17,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "effect:push_commits",
+        "effect:open_pull_request",
         "effect:submit_review",
         "effect:resolve_thread",
         "effect:comment",
@@ -248,7 +250,8 @@
         "pr-review",
         "reader",
         "queue",
-        "release"
+        "release",
+        "qa-lead"
       ],
       "properties": {
         "controller": {
