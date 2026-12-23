@@ -5,6 +5,7 @@ One JSON Schema for each message that crosses a boundary, and for each data file
 | Rule | Held by |
 |---|---|
 | Use only the keywords `tools/jsonschema_lite.py` implements; any other is refused | `tests/test_tools.py::test_rejects_a_schema_it_cannot_enforce` |
+| `role.schema.json` is protected, at its own path alone: its only job is the authority check's verdict. The other schemas stay pushable (record 0240) | `tests/test_apply.py::Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list` |
 | An object never accepts unknown fields: `additionalProperties` is false, or a schema | `tests/test_tools.py::test_a_schema_that_accepts_unknown_fields_is_caught` |
 | Every schema has an example in `examples/`, or is the schema of a data file | `tools/check_examples.py` |
 | What a schema exists to refuse is a file in `examples/invalid/`, which must be rejected | `tools/check_examples.py` |
