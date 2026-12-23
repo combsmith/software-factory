@@ -2102,10 +2102,11 @@ class Authority(unittest.TestCase):
                         "from guards.contracted import refusal\n\nrefusal()\n",
                         "def push():\n    from guards import contracted\n    contracted.refusal()\n",
                         "from .guards import contracted\n\ncontracted.refusal()\n",
-                        "from guards import contracted\ncontracted = None\ncontracted.refusal()\n",
-                        "from guards import contracted\n\nglobals()\ncontracted.refusal()\n"):
+                        "from guards import contracted\ncontracted = None\ncontracted.refusal()\n"):
             with self.subTest(harness=harness):
                 self.assertEqual(check_authority.contract_problems(named, tree(harness=harness)), [unimported])
+        self.assertEqual(check_authority.contract_problems(named, tree(harness=wired + "globals()\n")), [
+            said + "harness/push.py names what may rebind a name unseen" + wait])
         uncalled = said + "harness/push.py never calls guards/contracted.py's refusal" + wait
         for harness in ("from guards import contracted\n\ncontracted.other()\n",
                         "from guards import contracted\n\ncheck = contracted.refusal\n",

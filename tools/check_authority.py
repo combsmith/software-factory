@@ -388,9 +388,7 @@ GUARD, STEP = "guards/contracted.py", "harness/push.py"
 
 def contracted_names(tree) -> set:
     """The names a module binds once at its top for GUARD, as `from guards import contracted` or `import
-    guards.contracted as X`; none where it names anything in DYNAMIC."""
-    if _dynamic(tree):
-        return set()
+    guards.contracted as X`."""
     names = set()
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "guards":
@@ -401,8 +399,9 @@ def contracted_names(tree) -> set:
 
 
 def contract_problems(config: dict, root: pathlib.Path = None) -> list:
-    """qa-lead named for `open-pull-request` while GUARD defines no `refusal` (`_functions`), or STEP never calls it
-    through `contracted_names`, read from the syntax; the first part missing is named. Limits: an unreached call passes."""
+    """qa-lead named for `open-pull-request` while GUARD defines no `refusal`, or STEP never calls it through
+    `contracted_names`; the first part missing is named. Limits: syntax read in good faith, so an unreached call, a
+    dropped answer or a crafted rebinding passes."""
     issues = config.get("issues") if isinstance(config, dict) else None
     intents = issues.get("intents") if isinstance(issues, dict) else None
     who = intents.get("open-pull-request") if isinstance(intents, dict) else None
@@ -419,6 +418,8 @@ def contract_problems(config: dict, root: pathlib.Path = None) -> list:
     step = _parsed(root / STEP)
     if step is None:
         return [said + "%s, qa-lead's push, is missing or cannot be read%s" % (STEP, wait)]
+    if _dynamic(step):
+        return [said + "%s names what may rebind a name unseen%s" % (STEP, wait)]
     names = contracted_names(step)
     if not names:
         return [said + "%s does not import %s at its top%s" % (STEP, GUARD, wait)]
