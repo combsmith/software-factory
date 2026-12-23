@@ -260,7 +260,7 @@ def unnamed(mutants: list, root: pathlib.Path = ROOT) -> list:
 
 # The names every module may read unbound: those a module is given before its first line runs, and the builtins but
 # those site adds, which CI's `python3 -S` lacks, so that a desk's run refuses what CI's does.
-MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__", "__annotations__"))
+MODULE_NAMES = frozenset(("__file__", "__builtins__", "__cached__"))
 SITE_NAMES = frozenset(("exit", "quit", "help", "copyright", "credits", "license"))
 GIVEN = MODULE_NAMES | frozenset(dir(builtins)) - SITE_NAMES
 
@@ -331,7 +331,8 @@ def misnaming(mutants: list, texts: dict) -> list:
         except (SyntaxError, ValueError, RecursionError, MemoryError) as err:
             problems.append("%s: %s: does not compile: %s" % (rel, name, getattr(err, "msg", err)))
             continue
-        added = _unbound(names[:low] + [mutated] + names[high + 1:]) - _unbound(names)
+        unbound = _unbound(names[:low] + [mutated] + names[high + 1:])
+        added = unbound - _unbound(names) | unbound & mutated[1]
         if added:
             problems.append("%s: %s: reads %s, which the target binds nowhere" % (rel, name, ", ".join(sorted(added))))
     return problems

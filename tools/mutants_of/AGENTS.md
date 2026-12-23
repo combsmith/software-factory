@@ -12,6 +12,6 @@ those paths share one file, named for one of them, whose `TARGETS` names them al
 |---|---|
 | A mutant of a path a file here names in `TARGETS` is in that file and in no other, and the file is named for one of them; each file is found and loaded | `tests/test_tools.py::test_each_file_of_mutants_is_loaded_and_holds_its_targets_alone` |
 | Every mutant's text is found once in its target, or `make checks` fails on the pull request | `tools/check_decisions.py`, `tests/test_tools.py::test_every_mutant_finds_its_text_once_in_its_target` |
-| A mutant of a Python target reads only names its target binds, in text that parses, or a test fails on the pull request | `tests/test_tools.py::test_a_mutant_that_reads_a_name_its_target_binds_nowhere_or_does_not_parse_is_refused` |
+| A mutant of a Python target parses and reads no name bound nowhere in it, builtins and module names aside, or a test fails on the pull request | `tests/test_tools.py::test_a_mutant_that_reads_a_name_its_target_binds_nowhere_or_does_not_parse_is_refused` |
 | A file here may name gh or git as text only in a top-level assignment, and only while it imports no module, and imports only from files here that import none either | `tools/check_writes.py` |
 | A file here is reported, but protected where a target a Role may not push runs pushable code or, as the gate, is called by that code; those import nothing | `tests/test_apply.py::Push.test_the_checks_that_hold_a_trust_boundary_are_on_the_repos_own_list` |
