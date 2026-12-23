@@ -6,11 +6,11 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 2433. Extends decisi
 
 A push by qa-lead writes `acceptance/<issue>.json` and the file of each `test` criterion of that contract, exactly those. `guards/contracted.py` holds it. None of them is a file the admitted tree holds, and the push removes and reads nothing. A contract with no `test` criterion is pushed alone.
 
-`push_beyond_contract` and `push_contract_unread` are the Role's, counted as its attempt. The pushed contract is the Role's own text, so it never takes the person's `contract_unreadable`. An issue or changes in no shape stay `push_not_permitted`.
+`push_beyond_contract` and `push_contract_unread` are the Role's, counted as its attempt. The pushed contract is the Role's own text, so it never takes the person's `contract_unreadable`. An issue or changes in no shape stay `push_not_permitted`, and a tree unread `push_tree_unreadable`.
 
 `guards/judged.py`'s `tests` reads a test's file, the one reading of a ref.
 
-Limits: no step of the Harness calls the guard yet, so only the prompt holds qa-lead's push until that wiring lands; that pull request amends record 2408's prompt-only row. A ref may name any new path, so only the base's list and the contract's approval stand behind where a test lives. That the contract names its own issue and protects itself is the prompt's. A reopened issue whose contract merged ends at the attempts' Hold.
+Limits: no step of the Harness calls the guard yet, so only the prompt holds qa-lead's push until that wiring lands; that pull request amends record 2408's prompt-only row. A ref may name any new path, even another issue's contract or a new file under `kernel/` the list does not name, so only the base's list and the contract's approval stand behind where a test lives. The wiring keeps the base's list on this push, gives it no judged contract, and reads `contract` from the bytes it writes at `acceptance/<issue>.json`. That the contract names its own issue and protects itself is the prompt's. A reopened issue whose contract merged ends at the attempts' Hold.
 
 ## Why
 
