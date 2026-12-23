@@ -3,7 +3,8 @@
 It is a library: it runs nothing of the head and has no entry point. `tools/untested.py` imports what it shares from
 here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`. Its
 parts come here one pull request at a time; these tell which files and lines of mutants are data, what a file imports,
-what a hunk changes, what the head's tests handed back, which trailers stand and what the counts are.
+what a hunk changes, what the head's tests handed back, which trailers stand, what the counts are and what
+the log says.
 """
 from __future__ import annotations
 
@@ -34,6 +35,14 @@ TRAILER = "Behaviour-preserving"
 SPAN = re.compile(r"^([\w./-]+\.py):([1-9][0-9]*)-([1-9][0-9]*)$")
 UNREACHED = "no test reaches it"
 NARROWED = "the tests that name it pass, not all that reach it"
+# Where a changed line is not read: the tests themselves (the issue's own rule), and the trees that hold no Python.
+LEFT_OUT = ("tests/", "trials/", "examples/", "schemas/")
+# A path this prints: a path a pull request named, so held to plain characters before it reaches a log or a summary.
+SAFE = re.compile(r"[\w./-]{1,297}\.py", re.ASCII)     # held whole, and as long as the outcomes' schema lets a path be
+LINES_MOST = 10_000_000     # as the outcomes' schema
+# The verdict's words for a hunk whose outcome did not come back, and the start of its last line.
+NOT_BACK = "its outcome did not come back"
+SUMMARY = "untested/1"
 
 
 def package_of(rel: str) -> str:
@@ -469,3 +478,55 @@ def counts(found: dict, seconds: float) -> dict:
             "fallback_mutants": len([h for h in every if "mutants" in h.get("tried", ())]),
             "covered": len([h for h in every if h["covered"]]), "trailers": found["trailers"],
             "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
+
+
+def exported(path: pathlib.Path, text: str) -> bool:
+    """Whether git archive wrote `path` as the blob `text` was read from: a plain file, not a link, of its bytes."""
+    return not path.is_symlink() and path.is_file() and path.read_bytes() == text.encode()
+
+
+def judge(tree: pathlib.Path, shared: list):
+    """`changed`'s data_file_of over `tree`, an export of the head: a file of mutants the export writes otherwise is code.
+    `shared` keeps `data_files(tree)` once read."""
+
+    def data_file_of(rel: str, text: str) -> bool:
+        if rel.startswith(DATA_FOLDER[0]) and not shared:
+            shared.append(data_files(tree))
+        return data_file(tree, rel, *(shared[0] if shared else (None, True))) and exported(tree / rel, text)
+    return data_file_of
+
+
+def _flat(text: str) -> str:
+    """`text` on one line, so that nothing of it can stand at the start of a line of the log."""
+    return " ".join(str(text).split())
+
+
+def report(found: dict, seconds: float) -> tuple:
+    """(the lines for the job's log, the job's summary in Markdown)."""
+    log, rows = [], []
+    for hunk in found["hunks"]:
+        span = "%s:%d-%d" % (hunk["path"], hunk["new"], hunk["new"] + max(hunk["new_n"], 1) - 1)
+        notes = [note for note, on in (("by its file's revert", hunk.get("by") == "file"),
+                                       ("by mutants of its lines", hunk.get("by") == "mutants"),
+                                       ("only removes", hunk["removes"]), ("covered by its trailer", hunk["covered"])) if on]
+        log.append("%-10s %s%s%s" % (hunk["outcome"], span, " (%s)" % _flat(hunk["why"]) if hunk["why"] else "",
+                                       "; " + ", ".join(notes) if notes else ""))
+        if hunk["outcome"] != "killed" or hunk.get("by") == "file":
+            rows.append("| %s | `%s` | %s |" % (hunk["outcome"], span, ", ".join(notes)))
+        if (hunk["outcome"] == "SURVIVED" or hunk["why"] == UNREACHED) and not hunk["covered"]:
+            first = hunk["new"] if hunk["new_n"] else hunk["new"] + 1
+            log.append("::warning file=%s,line=%d,endLine=%d::no test notices this hunk reverted; if it keeps behaviour, "
+                       "say so in the head commit: %s: %s" % (hunk["path"], first, first + max(hunk["new_n"], 1) - 1,
+                                                               TRAILER, span if hunk["new_n"] else "%s:%d-%d" % (hunk["path"], first, first)))
+    log += ["PROBLEM    %s" % _flat(problem) for problem in found["problems"]]
+    log += ["UNREAD     %s" % _flat(line) for line in found.get("unread", ())]
+    total = counts(found, seconds)
+    log.append("%s %s" % (SUMMARY, json.dumps(total, sort_keys=True)))
+    summary = ["## untested (advisory)", "",
+               "%(hunks)d hunks read: %(killed)d noticed by a test, %(killed_by_file)d only with their file's every hunk, "
+               "%(survived)d survived, %(unchecked)d unchecked, "
+               "%(flaky)d flaky, %(error)d in error, in %(seconds)d s." % total, ""]
+    if rows:
+        summary += ["| Outcome | Lines | Notes |", "|---|---|---|"] + rows + [""]
+    summary += ["- %s" % _flat(problem) for problem in found["problems"] + list(found.get("unread", ()))]
+    return log, "\n".join(summary) + "\n"
