@@ -382,6 +382,52 @@ def branch_read_problems(config: dict, root: pathlib.Path = None) -> list:
     return []
 
 
+# qa-lead opens only once STEP calls GUARD's `refusal` (decision 2437; issue 2440).
+GUARD, STEP = "guards/contracted.py", "harness/push.py"
+
+
+def contracted_names(tree) -> set:
+    """The names a module binds once at its top for GUARD, as `from guards import contracted` or `import
+    guards.contracted as X`; none where it names anything in DYNAMIC."""
+    if _dynamic(tree):
+        return set()
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "guards":
+            names |= {a.asname or a.name for a in node.names if a.name == "contracted"}
+        elif isinstance(node, ast.Import):
+            names |= {a.asname for a in node.names if a.name == "guards.contracted" and a.asname}
+    return {name for name in names if len(_binds(tree, name)) == 1}
+
+
+def contract_problems(config: dict, root: pathlib.Path = None) -> list:
+    """qa-lead named for `open-pull-request` while GUARD defines no `refusal` (`_functions`), or STEP never calls it
+    through `contracted_names`, read from the syntax; the first part missing is named. Limits: an unreached call passes."""
+    issues = config.get("issues") if isinstance(config, dict) else None
+    intents = issues.get("intents") if isinstance(issues, dict) else None
+    who = intents.get("open-pull-request") if isinstance(intents, dict) else None
+    if (who.get("role") if isinstance(who, dict) else None) != "qa-lead":
+        return []
+    root = ROOT if root is None else root
+    said = "the configuration names 'qa-lead' to open pull requests, and "
+    wait = "; name none until it does (issue 2440)"
+    guard = _parsed(root / GUARD)
+    if guard is None:
+        return [said + "%s, qa-lead's push guard, is missing or cannot be read%s" % (GUARD, wait)]
+    if _dynamic(guard) or "refusal" not in dict(_functions(guard)):
+        return [said + "%s defines no refusal at its top%s" % (GUARD, wait)]
+    step = _parsed(root / STEP)
+    if step is None:
+        return [said + "%s, qa-lead's push, is missing or cannot be read%s" % (STEP, wait)]
+    names = contracted_names(step)
+    if not names:
+        return [said + "%s does not import %s at its top%s" % (STEP, GUARD, wait)]
+    if not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "refusal"
+               and isinstance(node.func.value, ast.Name) and node.func.value.id in names for node in ast.walk(step)):
+        return [said + "%s never calls %s's refusal%s" % (STEP, GUARD, wait)]
+    return []
+
+
 def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
     """A Role named for `open-pull-request` while no `evals/*/cases.json` of its Role and Intent lists a case (issue
     1907, design 4.8). Any set may be the one. An unread manifest stays red; none named passes."""
@@ -615,6 +661,7 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
             problems.append("the configuration's %s is %r, and roles/ holds no %s.json" % (field, name, name))
     problems += opening_problems(c)
     problems += branch_read_problems(c)
+    problems += contract_problems(c)
     problems += eval_set_problems(c)
     problems += agent_problems(c, _read(ROOT / "config" / "controller.json") if controller is None else controller)
     problems += protection_problems(c, _text(ROOT / "config" / "hooks.json") if hooks is None else hooks)
