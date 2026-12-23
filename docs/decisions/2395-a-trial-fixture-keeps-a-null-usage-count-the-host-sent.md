@@ -1,4 +1,4 @@
-# 0000. A trial fixture keeps a null usage count the host sent
+# 2395. A trial fixture keeps a null usage count the host sent
 
 Status: accepted. 2026-12-22, the Solution Architect; issue 2357. Amends the Limits line "A fixture keeps no null count" and the Boundaries row of decision 2367, which stands in all else; the rule was issue 1156's, which no record held.
 
