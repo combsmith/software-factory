@@ -69,10 +69,12 @@ ENGINE_WRITES = ["completed", "incomplete", "refused"]
 OPENING = "open_pull_request"
 # The reason a Result that did not complete gives, one of these codes and never another (decision 0146): the model's,
 # by the status it writes, and the Harness's, with the `failed` Result it writes whole, here or in `harness/run.py`.
-MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",), "refused": ("task_not_a_review",)}
+MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",), "refused": ("task_not_a_review", "issue_asks_nothing")}
+# The one refusal each Task is handed: an opening's is the author's, any other's the review's (issue 2434).
+REFUSAL = {True: "issue_asks_nothing", False: "task_not_a_review"}
 HARNESS_REASONS = ("credential_missing", "engine_version", "engine_model", "task_too_large", "engine_failed",
                    "engine_timeout", "no_answer", "result_invalid", "diff_not_whole", "head_unreadable", "rubric_unreadable",
-                   "findings_not_shown")
+                   "findings_not_shown", "issue_not_whole")
 REASONS = dict(MODEL_REASONS, failed=HARNESS_REASONS)
 FILLED = ("release", "usage", "shown")
 PUSH = "push_commits"       # the Effect whose bundle the Harness fills, and whose Task's Run reads the commit it writes on
@@ -148,6 +150,8 @@ def handed(task: dict) -> dict:
     schema["properties"]["status"] = {"enum": list(ENGINE_WRITES)}
     # The model's codes as result/1 lists them: narrowed from it, never a copy of it that could drift (decision 0146).
     model = {r for s in ENGINE_WRITES for r in MODEL_REASONS.get(s, ())}
+    # The refusal of the other kind of Task is not this one's to write.
+    model.discard(REFUSAL[OPENING not in task["permitted_effects"]])
     reason = schema["properties"]["reason"]
     schema["properties"]["reason"] = dict(reason, enum=[r for r in reason["enum"] if r is None or r in model])
     schema["properties"]["run"] = {"const": task["run"]}

@@ -2645,8 +2645,9 @@ class EvalJob(unittest.TestCase):
             set(re.findall(r'fault = "([a-z_]+)"', said))
         self.assertGreater(len(reasons), 5)
         # `findings_not_shown` is neither yet: no case lists a Finding, so none can end so, until a case shows a review
-        # its Lens's open Findings (issue 886), which rules whose it is then.
-        self.assertEqual(sorted(reasons - set(job.ENGINE_FAULTS) - {"result_invalid", "diff_not_whole", "findings_not_shown"}), [])
+        # its Lens's open Findings (issue 886), which rules whose it is then. Nor is `issue_not_whole`: a case stops so first.
+        self.assertEqual(sorted(reasons - set(job.ENGINE_FAULTS) - {"result_invalid", "diff_not_whole", "findings_not_shown",
+                                                                    "issue_not_whole"}), [])
         self.assertNotIn("result_invalid", job.ENGINE_FAULTS)
 
     def test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone(self):  # decision 0105
@@ -3268,20 +3269,21 @@ class EvalJob(unittest.TestCase):
 
     def test_the_contract_is_told_when_to_refuse_and_when_to_ask_for_the_draft_alone(self):  # issue 1905
         prompt = " ".join((ROOT / "roles" / "qa-lead" / "prompt.md").read_text().split())
-        for said in ("`refused` with reason `task_not_a_review` and no Effect: never invent a criterion",
+        for said in ("`refused` with reason `issue_asks_nothing` and no Effect: never invent a criterion",
                      "`completed` with reason null when you wrote the contract, even where each criterion is of kind "
                      "`human`. So too when you wrote the draft alone, where the Task permits no push.",
-                     "This refusal holds whether or not the Task permits `push_commits`.",
                      "you have no tool and read no file, and you write the draft alone, from the issue.",
                      "Where the Task permits no `push_commits`, ask for the draft alone. Ask for no other Effect.",
                      "written to the rules you are told for your draft",
-                     "Where the Task's `omitted` names kind `issue`, the issue was left out of the Task: answer the same "
-                     "refusal",
-                     "Where it names only other kinds, write what you are asked from what you were given."):
+                     "Where the Task's `omitted` names texts left out, write what you are asked from what you were "
+                     "given."):
             self.assertIn(said, prompt)
-        # The one refusal an author may write today is the review's code (harness/engine.py, MODEL_REASONS).
+        # The refusal an author may write is its own code, and the Harness asks no opening that left the issue out, so
+        # the instructions name neither the review's code nor that case (issue 2434).
         from harness import engine
-        self.assertIn("task_not_a_review", engine.MODEL_REASONS["refused"])
+        self.assertIn("issue_asks_nothing", engine.MODEL_REASONS["refused"])
+        for unsaid in ("task_not_a_review", "kind `issue`"):
+            self.assertNotIn(unsaid, prompt)
 
     def test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises(self):  # 0138
         # The private replay's misses, as counts alone: the right problem placed in another changed file or a few lines

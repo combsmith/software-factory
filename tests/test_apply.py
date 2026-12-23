@@ -404,6 +404,8 @@ class Apply(unittest.TestCase):
                            # So is a Run never asked because a Finding it lists could not be shown: an edited comment
                            # is the thread's own state, which anyone who can write may make (issue 856).
                            ({"status": "failed", "reason": "findings_not_shown"}, ("item", "findings_not_shown")),
+                           # So is an opening never asked because the item's texts left its issue no room (issue 2434).
+                           ({"status": "failed", "reason": "issue_not_whole"}, ("item", "issue_not_whole")),
                            ({"status": "failed", "reason": "engine_failed"}, ("environment", "engine_failed")),
                            # A timeout cannot tell a slow provider from a slow item (issue 433, until issue 314).
                            ({"status": "failed", "reason": "engine_timeout"}, ("environment", "engine_timeout")),
@@ -415,7 +417,8 @@ class Apply(unittest.TestCase):
 
     def test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give(self):  # issue 567
         model = [(s, r) for s, rs in engine.MODEL_REASONS.items() for r in rs]
-        self.assertEqual(model, [("incomplete", "change_not_reviewed_whole"), ("refused", "task_not_a_review")])
+        self.assertEqual(model, [("incomplete", "change_not_reviewed_whole"), ("refused", "task_not_a_review"),
+                                 ("refused", "issue_asks_nothing")])
         for status, reason in model:
             self.assertEqual(refused(res=result(status=status, reason=reason)), ("item", reason), reason)
             self.assertEqual(refused(res=result(status=status, reason=None)), ("item", status), status)
@@ -440,7 +443,9 @@ class Apply(unittest.TestCase):
         for code in schema["enum"]:
             self.assertEqual(shared.errors(result(status="failed", reason=code), "result"), [], code)
         handed = engine.handed(the_task())["properties"]["reason"]
-        self.assertEqual(handed, {"type": ["string", "null"], "enum": [None] + [r for _, r in model]})
+        # A review is handed the review's refusal alone, never the author's (issue 2434).
+        self.assertEqual(handed, {"type": ["string", "null"],
+                                  "enum": [None] + [r for _, r in model if r != "issue_asks_nothing"]})
 
     def test_a_findings_lines_are_held_last_and_left_out_only_when_asked(self):  # issue 573
         # A Finding's lines are the last check, the one that needs the diff: a Result another check refuses is refused

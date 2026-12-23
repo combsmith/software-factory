@@ -450,4 +450,14 @@ MUTANTS = [
     ("a sum past its most after a fallback is counted", 'harness/engine.py',
      '            out[k] = out[k] if out[k] <= MOST[k] else None\n', '',
      ("tests.test_harness.Engine.test_api_key_fallback",)),
+    # Issue 2434: an author refuses by its own code, and each Task is handed its own kind's refusal alone.
+    ("an opening is handed the review's refusal", 'harness/engine.py',
+     'model.discard(REFUSAL[OPENING not in task["permitted_effects"]])',
+     'model.discard(REFUSAL[OPENING in task["permitted_effects"]])', ('tests.test_harness.Engine.test_the_schema_handed_is_result_1_narrowed_and_never_a_copy_of_it',)),
+    ("a Task is handed both refusals", 'harness/engine.py',
+     '    model.discard(REFUSAL[OPENING not in task["permitted_effects"]])\n',
+     '', ('tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result',)),
+    ("an author has no refusal of its own", 'harness/engine.py',
+     '"refused": ("task_not_a_review", "issue_asks_nothing")}',
+     '"refused": ("task_not_a_review",)}', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
 ]

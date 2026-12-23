@@ -135,6 +135,18 @@ def pushed(body=PATCH, **push) -> dict:
     return judged(findings=[], effects={"push_commits": [dict({"id": "e1", "patch": {"body": body}}, **push)]})
 
 
+def opening_task(example="issue-decision.the-first-opening-run.json", texts=(), config_=None) -> dict:
+    """The Task of an issue's opening Run, admitted by the Decision in `examples/` named `example`."""
+    opener = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
+    r = copy.deepcopy(RECORD)
+    entry = r["issues"][0]
+    decision = json.loads((ROOT / "examples" / example).read_text())
+    decision["item"], decision["admit"]["content_id"] = entry["facts"]["item"], entry["facts"]["content_id"]
+    decision["admit"]["role"] = opener["name"]
+    entry.update(run="r_01JA7R", decision=decision)
+    return task.build(r, "r_01JA7R", copy.deepcopy(entry["facts"]), list(texts), opener, [], config_ or config())
+
+
 def sha(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
@@ -266,6 +278,35 @@ class Task(unittest.TestCase):
             self.assertEqual(asked([said], ()), ("completed", None, True))
         self.assertIn("findings_not_shown", engine.HARNESS_REASONS)
         failed = engine.failed(t, "findings_not_shown", engine.usage_of(t, HARNESS, SESSION))
+        self.assertEqual(shared.errors(failed, "result"), [])
+
+    def test_an_opening_is_never_asked_with_its_issue_left_out(self):  # issue 2434
+        # The draft-alone Task, admitted at a commit, and the first opening's, which pushes, alike. A review with no
+        # Finding listed is asked with its issue left out, as before.
+        issue = text("issue:7")
+        other = text("comment:9", body="x" * 500)
+        room = config(texts={"characters": len(issue["body"]) + 5})
+        opening = opening_task
+        with tempfile.TemporaryDirectory() as d:
+            def asked(the_task, head=d):
+                cli = CLI()
+                r = run.answer(the_task, JOB, dict(run.configuration(), release=the_task["release"]), cli, Clock(),
+                               SESSION, head)
+                return r["status"] == "failed" and r["reason"] == "issue_not_whole", len(cli.calls) > 0
+            for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
+                left = opening(example, [issue], config(texts={"characters": 10}))
+                self.assertEqual([o["kind"] for o in left["omitted"]], ["issue"], example)
+                self.assertEqual(asked(left), (True, False), example)
+                # Refused before the head is looked for: no Run of that Task could be asked.
+                self.assertEqual(asked(left, None), (True, False), example)
+                self.assertEqual(asked(opening(example, [issue], config())), (False, True), example)
+                # Another kind left out, the issue kept, is asked as before.
+                kept = opening(example, [other, issue], room)
+                self.assertEqual([o["kind"] for o in kept["omitted"]], ["comment"], example)
+                self.assertEqual(asked(kept), (False, True), example)
+            self.assertEqual(asked(built([issue], config=config(texts={"characters": 10}))), (False, True))
+        self.assertIn("issue_not_whole", engine.HARNESS_REASONS)
+        failed = engine.failed(left, "issue_not_whole", engine.usage_of(left, HARNESS, SESSION))
         self.assertEqual(shared.errors(failed, "result"), [])
 
     def test_a_run_no_decision_admitted_finds_none_and_does_nothing(self):  # section 3.5
@@ -1268,6 +1309,10 @@ class Engine(unittest.TestCase):
             self.assertEqual(engine.handed(task_)["properties"]["reason"]["enum"], [None, "change_not_reviewed_whole"])
         self.assertEqual(engine.handed(task_)["properties"]["reason"]["enum"],
                          [None, "change_not_reviewed_whole", "task_not_a_review"])
+        # A refusal is its Task's own: an opening's is the author's code, never the review's (issue 2434).
+        for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
+            self.assertEqual(engine.handed(opening_task(example))["properties"]["reason"]["enum"],
+                             [None, "change_not_reviewed_whole", "issue_asks_nothing"], example)
 
     def test_a_review_is_handed_no_push_and_no_patch(self):  # issue 880
         # `effect/1` holds a push and its patch, and a review's Task permits no push: the schema its CLI is handed
@@ -1546,6 +1591,15 @@ class Engine(unittest.TestCase):
         refused = engined(CLI(said=answer(result=judged(status="refused", reason="task_not_a_review", findings=[],
                                                          effects={}))))
         self.assertEqual((refused["status"], refused["reason"]), ("refused", "task_not_a_review"))
+        # Each refusal is its own Task's alone: the author's code on a review, or the review's on an opening, is no Result.
+        authors = judged(status="refused", reason="issue_asks_nothing", findings=[], effects={})
+        self.assertEqual(engined(CLI(said=answer(result=authors)))["reason"], "result_invalid")
+        opening = opening_task("issue-decision.json")
+        for reason, want in (("issue_asks_nothing", ("refused", "issue_asks_nothing")),
+                             ("task_not_a_review", ("failed", "result_invalid"))):
+            said = answer(result=judged(run=opening["run"], status="refused", reason=reason, findings=[], effects={}))
+            r = engined(CLI(said=said), opening)
+            self.assertEqual((r["status"], r["reason"]), want, reason)
 
     def test_an_answer_python_cannot_parse_or_a_call_it_refuses_is_the_engines(self):  # decision 0131
         # Neither raises past the Engine, where the eval job would read it as a case unanswered.

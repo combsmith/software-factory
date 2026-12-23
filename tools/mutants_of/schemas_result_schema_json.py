@@ -87,4 +87,11 @@ MUTANTS = [
      '"input_tokens": {\n          "type": [\n            "integer",\n            "null"\n          ],\n          "minimum": 0,\n          "maximum": 1000000000\n',
      '"input_tokens": {\n          "type": [\n            "integer",\n            "null"\n          ],\n          "minimum": 0,\n          "maximum": 1000000001\n',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
+    # Issue 2434: the author's refusal, and the Harness's code for an opening whose issue was left out.
+    ("result/1 holds no author's refusal", 'schemas/result.schema.json',
+     '        "task_not_a_review",\n        "issue_asks_nothing",\n',
+     '        "task_not_a_review",\n', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
+    ("result/1 holds no code for an issue left out", 'schemas/result.schema.json',
+     '        "findings_not_shown",\n        "issue_not_whole"\n',
+     '        "findings_not_shown"\n', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
 ]
