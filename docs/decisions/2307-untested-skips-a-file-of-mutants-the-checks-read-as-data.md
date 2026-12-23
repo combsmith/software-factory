@@ -24,7 +24,7 @@ Limits: an entry naming the wrong text or test is the mutant run's. A dynamic im
 | Boundary | Check |
 |---|---|
 | A file of mutants that is data is never read, and its hunks are counted apart | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is data is read" |
-| A file of mutants is skipped as data past the budget too | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants is skipped as data only within the budget" |
+| A file of mutants is skipped as data past the budget too | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is data is read" |
 | A file of mutants that is not data is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants that is not data is skipped" |
 | A file below the folder, or not named as a module, is read as code | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants not named as a module is skipped as data" |
 | A file of mutants is read with the head's `tools/mutants_of/common.py`, and is code when that is not data | `tests/test_untested.py::test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read`, `tools/untested.py`; mutant: "a file of mutants is read with the base's common.py" |
