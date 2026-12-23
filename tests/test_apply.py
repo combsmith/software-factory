@@ -1750,10 +1750,11 @@ class Push(unittest.TestCase):
                 self.assertEqual(apply.push_refusal([path], [None], own_list()), "push_protected", path)
             # The entry is the package alone, not every name it begins.
             self.assertIsNone(apply.push_refusal([name + "_x/__init__.py"], [None], [name + ".py", name + "/"]), name)
-        # Each package init above a protected module runs first: refused, and on disk. mutants_of is data (record 1608).
+        # Each package init above a protected module runs first: refused, and on disk. mutants_of is data (record 1608),
+        # and so is a Role's manifest (issue 1908).
         protected = [entry["path"] for entry in json.loads((ROOT / "config" / "hooks.json").read_text())["protected"]]
         loaded = [path.rpartition(".")[0] for path in protected
-                  if path.endswith((".py", ".*")) and not path.startswith("tools/mutants_of/")]
+                  if path.endswith((".py", ".*")) and not path.startswith(("tools/mutants_of/", "roles/"))]
         self.assertLessEqual({"kernel/gate", "sim/world", "tests/test_simulator", "tools/check_repo"}, set(loaded))
         for name in loaded:
             folders = name.split("/")[:-1]
