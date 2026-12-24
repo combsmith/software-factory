@@ -336,4 +336,14 @@ MUTANTS = [
      'self.status, self.listing = status, listing', 'self.status, self.listing = 0, listing', ('tests.test_adapters.Closed.test_a_runs_record_that_will_never_be_read_is_unreadable',)),
     ("every answer is told as a list's", 'adapters/github.py',
      'self.status, self.listing = status, listing', 'self.status, self.listing = status, True', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
+    # Issue 2487: a GraphQL rate limit is told by its code alone.
+    ("a rate limit is read from an error's text", 'adapters/github.py',
+     'e.get("type") == LIMITED for e', 'LIMITED in str(e) for e',
+     ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
+    ("a rate limit is read from a type that holds it", 'adapters/github.py',
+     'e.get("type") == LIMITED for e', 'LIMITED in str(e.get("type")) for e',
+     ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
+    ("a rate limit stands in as another status than 429", 'adapters/github.py',
+     'raise Answered(429, what)', 'raise Answered(503, what)',
+     ('tests.test_adapters.Closed.test_a_rate_limited_read_of_threads_stops_the_run_as_github_unavailable',)),
 ]

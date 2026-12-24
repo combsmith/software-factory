@@ -29,6 +29,8 @@ WITHIN = ("tests.test_later.Later.test_merges_within_the_bound_are_mapped_and_me
 LATCH = ("tests.test_later.Later.test_a_persons_label_is_told_after_a_fix_left_untold",)
 EMPTY = ("tests.test_later.Later.test_a_file_with_no_lines_left_is_passed_where_a_later_diff_cannot_place_it",)
 TOLD_FALSE = ("tests.test_later.Later.test_a_fix_told_false_leaves_the_flag_whole",)
+# Issue 2487: a GraphQL rate limit, told by its code alone.
+RATED = ("tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -150,4 +152,6 @@ MUTANTS = [
     ("a fix told false makes the flag not whole", 'adapters/later.py',
      'complete["defect"] and entry["defect"] is not None',
      'complete["defect"] and entry["defect"] is True', TOLD_FALSE),
+    ("a rate-limited read of the closing references is unanswered", 'adapters/later.py',
+     'limited(answer, "the closing', '(answer, "the closing', RATED),
 ]

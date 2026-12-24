@@ -12444,13 +12444,18 @@ class Closed(unittest.TestCase):
         with self.assertRaises(github.Unanswered, msg=msg):
             self.places(*pages)
 
+    def test_a_rate_limited_read_of_threads_stops_the_run_as_github_unavailable(self):  # issue 2487
+        with self.assertRaises(github.Answered) as limited:
+            self.places(places_answer(trial_threads("P-88", 6), more={"errors": [{"type": "RATE_LIMITED"}]}))
+        self.assertEqual(limited.exception.status, 429)
+
     def test_threads_places_that_may_yet_be_read_whole_skip_the_date(self):
         nodes = trial_threads("P-88", 6)
         two = self.places(places_answer(nodes[:1], total=2, cursor="c1"), places_answer(nodes[1:], total=2, after="c1"))
         self.assertEqual(sorted(two), [self.A, self.B])
         short = (places_answer(nodes[:1], total=2),
                  places_answer(nodes + nodes[:1], total=2),
-                 places_answer(nodes, more={"errors": [{"type": "RATE_LIMITED"}]}),
+                 places_answer(nodes, more={"errors": [{"type": "NOT_FOUND"}]}),
                  places_answer(nodes, total=True))
         for answer in short:
             self.skips(answer)
@@ -13196,6 +13201,12 @@ class PushedLines(unittest.TestCase):
             self.assertEqual((closed.posted_on(asked, [first, self.kept(bare, self.SECOND)]), asked._left),
                              ({self.RUN: self.FIRST, self.LATER: self.SECOND}, []), head)
 
+    def test_a_rate_limited_read_of_a_check_run_stops_the_run_as_github_unavailable(self):  # issue 2487
+        found = check_run_read("CR_kwDOA7", check_run_on("CR_kwDOA7", self.FIRST), more={"errors": [{"type": "RATE_LIMITED"}]})
+        with self.assertRaises(github.Answered) as limited:
+            closed.posted_on(github.Replay([found]), self.pair("CR_kwDOA7"))
+        self.assertEqual(limited.exception.status, 429)
+
     def test_a_check_run_github_does_not_answer_whole_skips_the_date(self):
         on = check_run_on("CR_kwDOA7", self.FIRST)
         cases = [check_run_read("CR_kwDOA7", on, status=status) for status in (401, 403, 404, 429, 502)]
@@ -13732,9 +13743,16 @@ class ClosedList(unittest.TestCase):
             node.update(updatedAt="2026-12-15T19:00:55Z")
         self.skips(found[:2] + [self.reread(self.nodes(found, 0) + self.nodes(found, 1)[:1])], moved=False)
 
+    def test_a_rate_limited_page_of_the_closed_list_stops_the_run_as_github_unavailable(self):  # issue 2487
+        found = self.pages()
+        found[1]["response"]["body"]["errors"] = [{"type": "RATE_LIMITED"}]
+        with self.assertRaises(github.Answered) as limited:
+            self.listed(found)
+        self.assertEqual(limited.exception.status, 429)
+
     def test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date(self):
         for break_it in (lambda body: body["data"]["repository"].update(nameWithOwner="o/r"),
-                         lambda body: body.update(errors=[{"type": "RATE_LIMITED"}]),
+                         lambda body: body.update(errors=[{"type": "NOT_FOUND"}]),
                          lambda body: body["data"]["repository"]["pullRequests"]["pageInfo"].pop("hasNextPage")):
             found = self.pages()
             break_it(found[1]["response"]["body"])
