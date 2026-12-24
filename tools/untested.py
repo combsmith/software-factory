@@ -58,8 +58,9 @@ CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError"
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
-# Files whose reach outlasts the budget (records 2341 and 2353).
-HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
+# Files whose reach outlasts the budget (records 2341, 2353 and 0000).
+HUBS = ("adapters/advice.py", "adapters/azure.py", "guards/contracted.py", "harness/bundle.py", "tools/check_context.py",
+        "tools/check_examples.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
         "tools/untested.py", "tools/verify.py", "tools/walk.py")
 NAME = "untested: %s:%d-%d%s"
 # The folder of outcomes is opened through no link (issue 2278).
