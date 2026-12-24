@@ -856,7 +856,7 @@ class Waiting(unittest.TestCase):
 
     @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 9967's limit: whether the list names a ruleset in evaluate mode to a token holding only the grant's
+        # Decision 2455's limit: whether the list names a ruleset in evaluate mode to a token holding only the grant's
         # need for it is untested until trial P-110 records it (issue 2454); no other trial's list is taken.
         need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
         trial = ROOT / "trials" / "P-110.json"

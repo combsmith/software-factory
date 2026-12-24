@@ -229,10 +229,10 @@ MUTANTS = [
     ("the rulesets are read before default setup", LOOP_PY,
      '    scan, why = settings.scan_setup(reader, repo)\n    if why is not None:\n        return why\n'
      '    if scan == grant.CONFIGURED:\n        return grant.SCAN\n'
-     '    # Read once for the repo, before any branch\'s rules are judged (decision 9967).\n'
+     '    # Read once for the repo, before any branch\'s rules are judged (decision 2455).\n'
      '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n'
      '    if why is not None:\n        return why\n',
-     '    # Read once for the repo, before any branch\'s rules are judged (decision 9967).\n'
+     '    # Read once for the repo, before any branch\'s rules are judged (decision 2455).\n'
      '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n'
      '    if why is not None:\n        return why\n'
      '    scan, why = settings.scan_setup(reader, repo)\n    if why is not None:\n        return why\n'

@@ -1,6 +1,6 @@
 # 2196. The push grant's rulesets read lands unwired until trial P-110
 
-Status: replaced by `docs/decisions/9967-the-push-grant-refuses-a-repo-with-a-branch-ruleset-in-evaluate-mode.md`.
+Status: replaced by `docs/decisions/2455-the-push-grant-refuses-a-repo-with-a-branch-ruleset-in-evaluate-mode.md`.
 
 ## Decision
 

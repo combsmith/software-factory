@@ -132,7 +132,7 @@ def granted(reader, repo, base, work, heads):
         return why
     if scan == grant.CONFIGURED:
         return grant.SCAN
-    # Read once for the repo, before any branch's rules are judged (decision 9967).
+    # Read once for the repo, before any branch's rules are judged (decision 2455).
     listed, why = settings.rulesets(reader, repo)
     why = why or grant.evaluated(listed)
     if why is not None:

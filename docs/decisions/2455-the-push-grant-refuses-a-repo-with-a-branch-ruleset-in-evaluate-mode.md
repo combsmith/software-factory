@@ -1,4 +1,4 @@
-# 9967. The push grant refuses a repo with a branch ruleset in evaluate mode
+# 2455. The push grant refuses a repo with a branch ruleset in evaluate mode
 
 Status: accepted. Replaces `docs/decisions/2196-the-push-grants-rulesets-read-lands-unwired-until-trial-p-110.md`, 2026-12-23, the Solution Architect; issue 1967.
 
