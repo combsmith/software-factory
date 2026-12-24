@@ -250,7 +250,7 @@ class Reverts(unittest.TestCase):
             texts = {name: (work / "pkg" / name).read_text() for name in heads}
             if any(not text.strip() for text in texts.values()):
                 return 1, CRASHED
-            if self.mode == "spent" and not only:      # as bounded() runs it, a kill's confirmation is never cut
+            if self.mode == "spent" and not only:      # bounded() still begins a kill's confirmation past the budget
                 raise untested.OverBudget()
             if self.mode == "mixed" and texts != heads:     # a mutant: the dropped statement hangs, the rest are noticed
                 return (None, "") if "    pass\n" in texts["f41.py"] else (1, NOTICED)
