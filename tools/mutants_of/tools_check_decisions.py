@@ -337,4 +337,9 @@ MUTANTS = [
      'for at in range(1, len(parts) + 1)) or not', 'for at in range(1, len(parts))) or not', STALE),
     ('a target not UTF-8 stops the check', 'tools/check_decisions.py',
      '    except (OSError, UnicodeDecodeError):\n        return None\n', '    except OSError:\n        return None\n', STALE),
+    # Issue 2403: the verdict's library imports this runner, so a loader imported here would reach the verdict too.
+    ("the decisions check imports tools.mutants", 'tools/check_decisions.py',
+     'that record\'s path" % (rel, "; ".join(why)))\n    return problems\n',
+     'that record\'s path" % (rel, "; ".join(why)))\n    return problems\n\n\nfrom tools import mutants  # noqa: E402\n',
+     ('tests.test_untested.Halves.test_the_verdicts_library_loads_no_tools_mutants_when_imported',)),
 ]

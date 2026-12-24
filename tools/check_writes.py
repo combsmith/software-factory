@@ -68,9 +68,9 @@ TEST_IMPORTERS = ("tools/make_corpus.py",)
 # Python that sets a name of another module's, with each name it sets: tools/make_corpus.py records the Kernel's decisions
 # by putting its recorder in sim.world's place (issue 640). A new one is the Maintainer's to allow.
 PATCHERS = {"tools/make_corpus.py": {"sim.world.decide"}}
-# Python that may hold `gh` or `git` as a command's name: each runs git to read, or reads a command it is given or a
-# workflow's text it checks, and none runs gh or git to write to GitHub, which is an adapter's (issue 596). The Maintainer
-# allows each new one (tools/untested_verdict.py, 2026-12-23).
+# Python that may hold `gh` or `git` as a command: each runs git to read, reads a command it is given or a
+# workflow's text it checks, or imports tools/mutants.py (record 2456); none runs gh or git to write to GitHub, an
+# adapter's (issue 596). The Maintainer allows each new one (tools/untested_verdict.py, 2026-12-23).
 RUNNERS = ("harness/steps.py", "tools/check_decisions.py", "tools/check_trials.py", "tools/check_workflows.py",
            "tools/commits_are_the_maintainers.py", "tools/desk.py", "tools/reached.py",
            "tools/hooks/before_stop.py", "tools/hooks/identity.py", "tools/hooks/make.py", "tools/hooks/protected.py",
@@ -1208,7 +1208,7 @@ def _run(root: pathlib.Path) -> list:
     inert = {}      # each file of the mutants read once in a run, whichever file names from it
     texting = _texting(mods, inert)
     loaders = _loading(mods)
-    writers, commanding, patching = set(), set(), set()
+    writers, commanding, loading, patching = set(), set(), set(), set()
     for mod in mods.values():
         _AT[:] = [mod.rel]
         if mod.name != GITHUB:
@@ -1236,11 +1236,12 @@ def _run(root: pathlib.Path) -> list:
             problems += ["%s:%d imports from a file of the mutants' data that names a command as text, which only "
                          "another such file, or one tools/check_writes.py's RUNNERS names, may do" % (mod.rel, line)
                          for line, names in _imported(mod) if texting.intersection(names)]
+        importing = [line for line, names in _imported(mod) if loaders.intersection(names)]
+        loading |= {mod.rel} if importing else set()
         if mod.rel not in RUNNERS:
             problems += ["%s:%d imports tools/mutants.py, or a module that imports it when imported, which hands on the "
                          "text of every file of the mutants' data; only a file tools/check_writes.py's RUNNERS names may"
-                         % (mod.rel, line)
-                         for line, names in _imported(mod) if loaders.intersection(names)]
+                         % (mod.rel, line) for line in importing]
         if mod.rel not in RUNNERS:
             data = _mutant_data(mod, mods, inert)
             problems += ["%s:%d names gh or git as a command, which may write to GitHub past adapters/; a write is an "
@@ -1290,7 +1291,9 @@ def _run(root: pathlib.Path) -> list:
             problems.append("%s reaches %s, and CALLERS lists %s; name what it reaches, in the change that changes it" %
                             (node_mod.rel, ", ".join(sorted(found)) or "no write", ", ".join(sorted(listed))))
     problems += ["CALLERS names %s, which is not here; take it off" % rel for rel in sorted(CALLERS) if _name(rel) not in mods]
-    problems += ["RUNNERS names %s, which holds no command; take it off" % rel for rel in RUNNERS if rel not in commanding]
+    problems += ["RUNNERS names %s, which holds no command and imports neither tools/mutants.py nor a "
+                 "module that imports it when imported; take it off" % rel
+                 for rel in RUNNERS if rel not in commanding | loading]
     problems += ["PATCHERS names %s for %s, which it does not set; take it off" % (rel, what) for rel, names in
                  sorted(PATCHERS.items()) for what in sorted(names) if (rel, what) not in patching]
     return problems
