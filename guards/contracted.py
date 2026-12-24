@@ -42,6 +42,16 @@ def named(issue, written, read):
     return None if own in written else UNREAD
 
 
+def created(data):
+    """`patch.applied`'s answer for a bundle of new files alone, on a tree holding none; `(None, BEYOND)` for any other
+    section. Asked before the mint (issue 2453). Limits: a new file the admitted tree holds passes, `refusal` refusing
+    it later."""
+    sections = patch.read(data)
+    if sections is not None and any(section["kind"] != "new" for section in sections):
+        return None, BEYOND
+    return patch.applied(data, {}, {})
+
+
 def refusal(issue, contract, changes, tree):
     """None for a push of its contract and the test files it names alone, each new; or the code why not."""
     there, why = push.existing(changes, tree)

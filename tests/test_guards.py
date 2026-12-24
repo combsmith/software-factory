@@ -2468,6 +2468,19 @@ class Contracted(unittest.TestCase):
                                       (512, Names([AT]), []), (512, [AT], Names())):
             self.assertEqual(contracted.named(issue, written_, read), push.NOT_PERMITTED, (issue, written_, read))
 
+    def test_a_bundle_is_refused_before_the_mint_unless_each_section_makes_a_new_file(self):  # issue 2453
+        made = EMPTY % (AT.encode(), AT.encode()) + NEW
+        self.assertEqual(contracted.created(made), ({"written": {AT: (FILE, b""), "docs/n.md": (FILE, b"x\ny\n")},
+                                                     "removed": [], "read": []}, None))
+        # A removal, a change, a rename, a copy and a change of mode are beyond, beside a new file or alone.
+        for section_ in (GONE, CHANGE, RENAMED, COPIED, MODE):
+            self.assertEqual(contracted.created(made + section_), (None, contracted.BEYOND), section_)
+            self.assertEqual(contracted.created(section_), (None, contracted.BEYOND), section_)
+        # Else it is refused as `patch.applied` refuses it on a tree that holds none of its files.
+        twins = EMPTY % (b"docs/x", b"docs/x") + EMPTY % (b"docs/X", b"docs/X")
+        for data, code in ((b"x", patch.UNREADABLE), (None, patch.UNREADABLE), (twins, patch.PATH_TWIN)):
+            self.assertEqual(contracted.created(data), (None, code), data)
+
     def test_a_test_is_one_test_file_under_tests_where_verify_finds_it(self):
         for at in ("tests/test_x.py", "tests/test_.py", "tests/test_X_9.py"):
             self.assertIsNone(contracted.refusal(512, pushed(criteria=[criterion("test", at + "::a")]), written(AT, at), {}), at)
