@@ -467,6 +467,12 @@ def mapped(hunks, start: int, end: int):
 def pushed(transport, repo: str, earlier: str, later: str):
     """`changes` from head `earlier` to `later` by their compare; None where it never can be read (P-89: a force push;
     decision 1997). `Unanswered` where a read may yet be whole, as `Answered` for the compare's status."""
+    read = compared(transport, repo, earlier, later)
+    return None if read is None else read[1]
+
+
+def compared(transport, repo: str, earlier: str, later: str):
+    """`(diff text, changes)` as `pushed` reads them, for a reader of the text too (`adapters/later.py`)."""
     if not all(isinstance(at, str) and pull.SHA.fullmatch(at) for at in (earlier, later)):
         raise Unanswered("a head is not known")
     path = "/repos/%s/compare/%s...%s" % (repo, earlier, later)
@@ -498,7 +504,7 @@ def pushed(transport, repo: str, earlier: str, later: str):
             or any(found[f["filename"]] is not None and [sum(m == k for h in found[f["filename"]] for m in h[2])
                                                          for k in "+-"] != [f["additions"], f["deletions"]] for f in files):
         raise Unanswered("the diff of %s was not read whole" % later)
-    return found
+    return text["body"], found
 
 
 def _lasting(text: str, files: list) -> bool:
