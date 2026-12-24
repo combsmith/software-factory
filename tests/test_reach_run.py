@@ -528,7 +528,7 @@ class Select(unittest.TestCase):
     def test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it(self):  # issue 2472
         case = "import unittest\n\nfrom %s import %s\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
         files = {"pkg/__init__.py": "__all__ = [\"calc\", \"deep\"]\n", "pkg/deep/__init__.py": "__all__ = [\"leaf\"]\n",
-                 "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from pkg import *\n", "other/inner.py": "from pkg.deep import *\n",
+                 "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from . import *\n", "other/inner.py": "from pkg.deep import *\n",
                  "tests/test_wrap.py": case % ("pkg", "wrap", "W", "wrap.calc"),
                  "tests/test_inner.py": case % ("other", "inner", "I", "inner.leaf")}
         with tree(files) as at:
