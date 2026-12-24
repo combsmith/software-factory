@@ -120,8 +120,7 @@ def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
                 return ()
     cases = _cases(parsed)[0]
     for name, test in parsed.items():
-        names = {bound for bound, named in imports(test, package_of(name)).items()
-                 if not bound.startswith("from ") and module in _prefixes(named)}
+        names = _bound(test, package_of(name), lambda named: module in _prefixes(named))
         helpers, grown = set(), bool(names)    # as first_tests: a helper that reaches the module carries it
         while grown:
             more = {node.name for node in test.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
@@ -154,6 +153,18 @@ def reached(root: pathlib.Path, rel: str) -> set:
         if name not in found:
             found.add(name)
             todo.extend(importers.get(name, ()))
+    return found
+
+
+def _bound(tree: ast.AST, package: str, reaches) -> set:
+    """The names imports in `tree` bind to a module `reaches` holds of, each import of each name read alone:
+    `imports()` keeps only a name's last binding (issue 2473)."""
+    found = set()
+    for node in ast.walk(tree):
+        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():
+            one = ast.Import([alias]) if isinstance(node, ast.Import) else ast.ImportFrom(node.module, [alias], node.level)
+            found.update(bound for bound, named in imports(one, package).items()
+                         if not bound.startswith("from ") and reaches(named))
     return found
 
 
@@ -208,8 +219,7 @@ def first_tests(root: pathlib.Path, rel: str) -> tuple:
     cases, bases = _cases(parsed)
     reaching, known, imported_names = set(), {}, {}
     for name, tree in parsed.items():
-        names = {bound for bound, named in imports(tree, package_of(name)).items()
-                 if not bound.startswith("from ") and any(p in modules for p in _prefixes(named))}
+        names = _bound(tree, package_of(name), lambda named: any(p in modules for p in _prefixes(named)))
         if not names and not _reaches(tree, set(), modules):
             continue
         # A helper at the top that reaches the module carries it to whatever calls the helper or derives from it. So

@@ -18,6 +18,7 @@ UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreach
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice",)
 BUDGET_CUT = ("tests.test_untested.Reverts.test_a_confirmation_the_budget_cut_short_is_over_budget_and_a_run_past_its_own_limit_is_not",)
+BOUND_AGAIN = ("tests.test_untested.FirstTests.test_a_name_a_test_module_binds_again_inside_a_helper_still_reaches_the_edit",)
 CHAINED = ("tests.test_untested.FirstTests.test_code_that_reaches_the_mutants_folder_through_a_test_helper_makes_it_code",)
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
@@ -581,8 +582,8 @@ MUTANTS = [
      '    return (name[:-len(".__init__")] if name.endswith(".__init__") else name).rpartition(".")[0]\n',
      ("tests.test_untested.FirstTests.test_a_relative_import_in_an_init_reaches_the_package_and_its_importers",)),
     ("a test module's relative import starts from the edited file's package", "tools/untested.py",
-     "        names = {bound for bound, named in imports(tree, package_of(name)).items()\n",
-     "        names = {bound for bound, named in imports(tree, package_of(rel)).items()\n",
+     "        names = _bound(tree, package_of(name), lambda named: any(",
+     "        names = _bound(tree, package_of(rel), lambda named: any(",
      ("tests.test_untested.FirstTests.test_a_relative_import_in_a_test_module_starts_from_the_tests_package",)),
     # Issue 1537's readers: a tree is dumped and written within the bound, or refused.
     ('a tree too deep for ast.dump ends the check', 'tools/untested_verdict.py',
@@ -718,8 +719,23 @@ MUTANTS = [
     ("a mutant of another file names a hub file's tests", "tools/untested.py",
      "if mutant[1] == rel for test", "if True for test", HUB),
     ("a test module that imports a hub file's module names no test", "tools/untested.py",
-     "if not bound.startswith(\"from \") and module in _prefixes(named)}\n        helpers, grown",
-     "if False}\n        helpers, grown", HUB),
+     "lambda named: module in _prefixes(named))\n        helpers, grown",
+     "lambda named: False)\n        helpers, grown", HUB),
+    # Issue 2473: a name bound twice in a test module is read through each binding, not only its last.
+    ("a name a test module binds twice is read through its last binding alone", "tools/untested.py",
+     "found.update(bound for bound, named in imports(one, package).items()",
+     "found.update(bound for bound, named in imports(tree, package).items()", BOUND_AGAIN),
+    ("a plain import's name bound twice is read through its last binding alone", "tools/untested.py",
+     "        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():\n            one = ast.Import(",
+     "        for alias in node.names if isinstance(node, ast.ImportFrom) else ():\n            one = ast.Import(", BOUND_AGAIN),
+    ("the tests first run read a name bound twice through its last binding alone", "tools/untested.py",
+     "        names = _bound(tree, package_of(name), lambda named: any(p in modules for p in _prefixes(named)))\n",
+     "        names = {bound for bound, named in imports(tree, package_of(name)).items()\n"
+     "                 if not bound.startswith(\"from \") and any(p in modules for p in _prefixes(named))}\n", BOUND_AGAIN),
+    ("a hub file's named tests read a name bound twice through its last binding alone", "tools/untested.py",
+     "        names = _bound(test, package_of(name), lambda named: module in _prefixes(named))\n",
+     "        names = {bound for bound, named in imports(test, package_of(name)).items()\n"
+     "                 if not bound.startswith(\"from \") and module in _prefixes(named)}\n", BOUND_AGAIN),
     ("a test method that does not reach a hub file's module is named", "tools/untested.py",
      "                     and _reaches(method, names | helpers, {module}))\n", "                     )\n", HUB),
     ("a test method that reaches a hub file's module by a helper is not named", "tools/untested.py",

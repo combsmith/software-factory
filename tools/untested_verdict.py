@@ -130,6 +130,8 @@ def data_file(tree: pathlib.Path, rel: str, common, imported: bool) -> bool:
     return True
 
 
+# harness/structure.py's imports() keeps a copy of this loop, as the Harness may not import this file (decisions
+# 0052, 0188); a test holds the two alike.
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module it names} of each import in `tree`, a file of the dotted
     `package`. A name brought from a module may be a module itself, so both are given."""
