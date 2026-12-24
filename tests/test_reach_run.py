@@ -525,6 +525,20 @@ class Select(unittest.TestCase):
                     self.assertIn(run, reach_run.select(pathlib.Path(at), (changed,), {}))
             self.assertNotIn("tests.test_other.O", reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}))
 
+    def test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it(self):  # issue 2472
+        case = "import unittest\n\nfrom %s import %s\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
+        files = {"pkg/__init__.py": "__all__ = [\"calc\", \"deep\"]\n", "pkg/deep/__init__.py": "__all__ = [\"leaf\"]\n",
+                 "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from . import *\n", "other/inner.py": "from pkg.deep import *\n",
+                 "tests/test_wrap.py": case % ("pkg", "wrap", "W", "wrap.calc"),
+                 "tests/test_inner.py": case % ("other", "inner", "I", "inner.leaf")}
+        with tree(files) as at:
+            for changed, run, apart in (("pkg/calc.py", ["tests.test_wrap.W"], "tests.test_inner.I"),
+                                        ("pkg/deep/leaf.py", ["tests.test_inner.I", "tests.test_wrap.W"], None)):
+                with self.subTest(changed=changed):
+                    selected = reach_run.select(pathlib.Path(at), (changed,), {})
+                    self.assertEqual(sorted(test for test in selected if test in ("tests.test_wrap.W", "tests.test_inner.I")), run)
+                    self.assertNotIn(apart, selected)
+
     def test_a_linked_module_is_not_read(self):
         with tree({}) as at:
             (pathlib.Path(at) / "tests" / "test_link.py").symlink_to("test_show.py")

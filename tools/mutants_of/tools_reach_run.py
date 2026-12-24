@@ -24,6 +24,7 @@ SCOPES = ("tests.test_reach_run.Select.test_a_name_imported_in_two_scopes_reache
 TWICE = ("tests.test_reach_run.Select.test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module",)
 RELATIVE = ("tests.test_reach_run.Select.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module",)
 STAR = ("tests.test_reach_run.Select.test_a_star_import_of_a_changed_module_runs_each_class_of_the_test_module",)
+CARRIED_STAR = ("tests.test_reach_run.Select.test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it",)
 BASES = ("tests.test_reach_run.Select.test_a_class_whose_base_is_named_in_two_scopes_is_a_case_if_either_module_holds_one",)
 CYCLE = ("tests.test_reach_run.Select.test_a_cycle_two_scopes_make_hides_no_case_whatever_the_order_of_the_files",)
 MANY = ("tests.test_reach_run.Select.test_a_base_named_in_more_scopes_than_are_read_may_be_a_case",)
@@ -178,6 +179,12 @@ MUTANTS = [
      'and (star or _reaches(', 'and (_reaches(', STAR),
     ("a star import of a package skips the reached submodules its __all__ may name", "tools/reach_run.py",
      'any(r.startswith(m[:-1]) for r in modules)', 'm[:-2] in modules', STAR),
+    ("reach_run carries no change through a star import of a package above it", "tools/reach_run.py",
+     '                todo.extend(importers.get(package + ".*", ()))\n', "                pass\n", CARRIED_STAR),
+    ("reach_run reads a star import of the nearest package alone", "tools/reach_run.py",
+     '                package = package.rpartition(".")[0]\n', '                package = ""\n', CARRIED_STAR),
+    ("reach_run reads any import of a package above a change as its star import", "tools/reach_run.py",
+     'importers.get(package + ".*", ())', 'importers.get(package, ())', CARRIED_STAR),
     # Issue 2139: a module of the tree bound alone to a base's name is no class.
     ("a module of the tree bound alone is a base that may be a TestCase", "tools/reach_run.py",
      "                elif not rest and named in under and not (", "                elif False and not (", BASES),
