@@ -338,8 +338,12 @@ MUTANTS = [
      'self.status, self.listing = status, listing', 'self.status, self.listing = status, True', ('tests.test_adapters.Closed.test_a_runs_record_that_may_yet_be_read_skips_the_date',)),
     # Issue 2487: a GraphQL rate limit is told by its code alone.
     ("a rate limit is read from an error's text", 'adapters/github.py',
-     'e.get("type") == LIMITED for e', 'LIMITED in str(e) for e',
+     'e.get("type") == LIMITED for e', 'e.get("type") == LIMITED or isinstance(e, dict) and LIMITED in str(e.get("message")) for e',
      ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
+    # Issue 2502: an error that is no rate limit skips the date, never stops the run.
+    ("any error is read as a rate limit", 'adapters/github.py', 'e.get("type") == LIMITED for e', 'True for e',
+     ('tests.test_adapters.Closed.test_threads_places_that_may_yet_be_read_whole_skip_the_date',
+      'tests.test_adapters.ClosedList.test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date')),
     ("a rate limit is read from a type that holds it", 'adapters/github.py',
      'e.get("type") == LIMITED for e', 'LIMITED in str(e.get("type")) for e',
      ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
