@@ -463,7 +463,7 @@ class Reverts(unittest.TestCase):
             with made, self.subTest(attributes):
                 found = untested.check(root, first, last, float("inf"), run=run, workers=1)
                 self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]],
-                                 [("UNCHECKED", untested.UNEXPORTED)])
+                                 [("UNCHECKED", untested_verdict.UNEXPORTED)])
 
     def test_a_file_the_head_makes_a_link_is_read_as_deleted(self):
         made, root, first, _ = change({"pkg/thing.py": "x = 1\n", "pkg/other.py": "y = 1\n"}, {"pkg/thing.py": None})
@@ -903,7 +903,7 @@ class Halves(unittest.TestCase):
         return dict({"schema": "untested-outcomes/1", "base": self.base, "head": self.head, "outcomes": outcomes}, **changed)
 
     def verdict(self) -> dict:
-        return untested.verdict(self.root, self.base, self.head, self.folder)
+        return untested_verdict.verdict(self.root, self.base, self.head, self.folder)
 
     def run_tests(self, root, base, head) -> dict:
         """The head's tests run, and their outcomes written as one artifact in the verdict's folder."""
@@ -973,9 +973,9 @@ class Halves(unittest.TestCase):
                                          ".gitattributes": "pkg/calc.py export-ignore\n"})
         self.addCleanup(made.cleanup)
         tested = self.run_tests(root, base, head)
-        said = untested.verdict(root, base, head, self.folder)
+        said = untested_verdict.verdict(root, base, head, self.folder)
         self.assertEqual(sorted((h["path"], h["why"], h["by"]) for h in said["hunks"]),
-                         [("pkg/calc.py", untested.UNEXPORTED, "export"),
+                         [("pkg/calc.py", untested_verdict.UNEXPORTED, "export"),
                           ("pkg/lone.py", untested_verdict.UNREACHED, "revert")])
         self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
         self.assertEqual(counted(said)["unreached"], 1)
@@ -985,7 +985,7 @@ class Halves(unittest.TestCase):
         made, root, base, head = change({"pkg/calc.py": CALC}, {"pkg/calc.py": CALC.replace("if a > b:", "if a > b")})
         self.addCleanup(made.cleanup)
         tested = self.run_tests(root, base, head)
-        said = untested.verdict(root, base, head, self.folder)
+        said = untested_verdict.verdict(root, base, head, self.folder)
         self.assertEqual((outcomes(said), said["unread"], counted(said)), (outcomes(tested), [], counted(tested)))
         self.assertEqual(counted(said)["not_back"], 0)
 
@@ -1003,7 +1003,7 @@ class Halves(unittest.TestCase):
                                          "pkg/calc.py": CALC.replace("x * 2", "x * 3")})
         self.addCleanup(made.cleanup)
         tested = self.run_tests(root, base, head)
-        said = untested.verdict(root, base, head, self.folder)
+        said = untested_verdict.verdict(root, base, head, self.folder)
         self.assertEqual([h["path"] for h in said["hunks"]], ["pkg/calc.py"])
         self.assertEqual((said["unread"], counted(said)["data_file"]), ([], 1))
         self.assertEqual(counted(said), counted(tested))
@@ -1045,7 +1045,7 @@ class Halves(unittest.TestCase):
         self.assertIn("- the outcomes of 1 hunk did not come back", summary)
 
     def test_with_no_folder_every_hunk_to_run_is_unchecked(self):
-        said = untested.verdict(self.root, self.base, self.head, self.folder / "none")
+        said = untested_verdict.verdict(self.root, self.base, self.head, self.folder / "none")
         self.assertEqual([h["outcome"] for h in said["hunks"]], ["UNCHECKED", "UNCHECKED"])
         self.assertEqual(counted(said)["not_back"], 2)
 
@@ -1138,7 +1138,7 @@ class Halves(unittest.TestCase):
         linked = pathlib.Path(tempfile.mkdtemp()) / "outcomes"
         self.addCleanup(shutil.rmtree, linked.parent)
         linked.symlink_to(self.folder)       # the folder itself through a link: nothing in it is read
-        self.assertEqual(counted(untested.verdict(self.root, self.base, self.head, linked))["not_back"], 2)
+        self.assertEqual(counted(untested_verdict.verdict(self.root, self.base, self.head, linked))["not_back"], 2)
 
     def test_two_artifacts_that_give_one_hunk_are_both_left_unread(self):
         given = self.given()
@@ -1171,7 +1171,7 @@ class Halves(unittest.TestCase):
             with self.subTest(why):
                 hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": outcome, "why": why,
                         "by": "revert"}
-                self.assertEqual(untested.said(untested.coded(hunk)), again)
+                self.assertEqual(untested_verdict.said(untested.coded(hunk)), again)
 
 
 class Outcomes(unittest.TestCase):
@@ -1236,7 +1236,7 @@ class Outcomes(unittest.TestCase):
 
     def test_each_why_the_schema_holds_is_a_code_of_why(self):
         held = self.schema["properties"]["outcomes"]["items"]["properties"]["why"]["enum"]
-        self.assertEqual(set(held), set(untested.WHY))
+        self.assertEqual(set(held), set(untested_verdict.WHY))
 
     def test_a_path_the_outcomes_cannot_hold_is_skipped_as_unsafe(self):
         deep = "pkg/" + "dd/" * 97      # 295 characters of folders: a path of 300 is held, one of 301 is not

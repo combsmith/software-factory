@@ -41,10 +41,10 @@ import time
 
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, NARROWED, NOT_BACK, OUTCOMES, OUTCOMES_FILE, ROOT,
-                                     SUMMARY, UNREACHED, _flat, changed, data_files, export, exported, finish, git,
-                                     holds_data, imported, imports, judge, outcome_schema, package_of, report, returned,
-                                     shape, source_lines)
+from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, NARROWED, OUTCOMES, OUTCOMES_FILE, ROOT, SUMMARY,
+                                     UNEXPORTED, UNREACHED, WHY, _flat, changed, data_files, export, exported, finish,
+                                     git, holds_data, imported, imports, judge, outcome_schema, package_of, report,
+                                     shape, source_lines, verdict)
 from tools.verify import SLOW
 
 BUDGET = 20 * 60       # seconds from the start before no new run of the tests begins; one begun runs to its end
@@ -58,7 +58,6 @@ CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError"
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
-UNEXPORTED = "git archive writes it other than as its blob"
 # Files whose reach outlasts the budget (records 2341 and 2353).
 HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
         "tools/untested.py", "tools/verify.py", "tools/walk.py")
@@ -66,13 +65,6 @@ NAME = "untested: %s:%d-%d%s"
 # The folder of outcomes is opened through no link (issue 2278).
 PART = OUTCOMES_FILE + ".part"     # written first, then moved over OUTCOMES_FILE once closed
 FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-# Each code an outcome's `why` comes back as, and what the verdict prints for it; no text of the head's reaches it.
-WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
-       "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
-       "timed_out": "a run took longer than its limit", "run_failed": "the run of its edit failed and no one test was shown to fail",
-       "flaky": "a test failed on it and the failure was not confirmed", "stale": "the code it mutates has changed",
-       "mutants_ran": "%d of %d mutants of its added lines ran", "no_test_reaches": UNREACHED,
-       "unexported": UNEXPORTED, "narrowed": NARROWED}
 # The start of each `why` the run gives, as its code; an UNCHECKED one says first which edit could not run.
 STARTS = (("unparsable", ("UNPARSABLE:", "the edit does not parse")),
           ("unimportable", ("UNIMPORTABLE:", "the edited module does not import")),
@@ -563,16 +555,6 @@ def coded(hunk: dict) -> dict:
     return entry
 
 
-def said(entry: dict) -> str:
-    """What the verdict prints for an outcome's `why`, from its code alone."""
-    code = entry["why"]
-    if code == "mutants_ran":
-        return WHY[code] % (entry.get("ran", 0), entry.get("mutants", 0))
-    if entry["outcome"] == "UNCHECKED" and code in ("unparsable", "unimportable", "crashed"):
-        return "%s: %s" % (code.upper(), WHY[code])
-    return WHY[code]
-
-
 def outcomes_folder(root: pathlib.Path) -> int:
     """The folder OUTCOMES in `root`, made if it is not there, held open through no link, and with no outcomes an
     earlier run left: a run that fails writes none."""
@@ -616,31 +598,6 @@ def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, at: in
     """Run the head's tests on the change as `check` does, and write each outcome they gave in the folder `at`."""
     found = check(root, base, head, deadline)
     written(found, base, head, at)
-    return found
-
-
-def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, schema: dict = None) -> dict:
-    """What the change holds that no test notices, read by git and ast alone, with the outcome of each hunk to run taken
-    from the head's tests' artifacts in `folder`: a hunk none of them gives is UNCHECKED, NOT_BACK."""
-    with tempfile.TemporaryDirectory() as made:     # the head's files, written by git alone, and none of them run
-        export(root, head, pathlib.Path(made))
-        change = changed(root, base, head, judge(pathlib.Path(made), []))
-    waiting = {tuple(hunk[name] for name in KEY): hunk for hunk in change["every"] if "outcome" not in hunk}
-    back, unread = returned(folder, base, head, set(waiting), schema)
-    missing = 0
-    for key, hunk in waiting.items():
-        entry = back.get(key)
-        if entry is None:
-            missing += 1
-            hunk.update(outcome="UNCHECKED", why=NOT_BACK, not_back=True)
-            continue
-        hunk.update(outcome=entry["outcome"], why=said(entry), by=entry["by"])
-        hunk.update({name: entry[name] for name in ("tried", "mutants") if name in entry})
-    found = finish(root, head, change)
-    if missing:
-        unread.append("the outcomes of %d hunk%s did not come back from the head's tests"
-                      % (missing, "" if missing == 1 else "s"))
-    found["unread"] = unread
     return found
 
 
