@@ -358,11 +358,21 @@ def reached(trees: dict, changed: tuple, paths: _Paths) -> set:
                 importers.setdefault(prefix, set()).add(module_of(rel))
         if not _test(rel) and files and paths.first(_strings(tree), files=True):
             todo.append(module_of(rel))
+    packages = set()
     while todo:
         name = todo.pop()
         if name not in found:
             found.add(name)
             todo.extend(importers.get(name, ()))
+            # A star import of a package above may bind it, as its __all__ can name it (issue 2472). Each package is
+            # read once, to CHAIN - 1 parts: _prefixes keys a star import of a deeper package without its .*.
+            parts = name.split(".", structure.CHAIN)[:structure.CHAIN]
+            for end in range(len(parts) - 1, 0, -1):
+                package = ".".join(parts[:end])
+                if package in packages:
+                    break
+                packages.add(package)
+                todo.extend(importers.get(package + ".*", ()))
     return found
 
 
