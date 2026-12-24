@@ -843,6 +843,19 @@ class FirstTests(unittest.TestCase):
             self.assertTrue(untested_verdict.data_files(self.root)[1], reused)
             self.assertIn("pkg.uses", untested.reached(self.root, "tools/mutants_of/common.py"), reused)
 
+    def test_code_that_reaches_the_mutants_folder_through_a_test_helper_makes_it_code(self):  # issue 2329
+        tree(self.root, {"tests/helper.py": "from tools.mutants_of.common import KILLS\n", "tests/broken.py": "def (\n",
+                         "tests/test_y.py": "from tests import helper, broken\n", "pkg/__init__.py": ""})
+        self.assertFalse(untested_verdict.data_files(self.root)[1])     # tests/ alone keeps the folder data
+        for files in ({"pkg/uses.py": "from tests import helper\n"},
+                      {"pkg/uses.py": "import pkg.mid\n", "pkg/mid.py": "from tests.helper import KILLS\n"},
+                      {"pkg/uses.py": "import tests.pack.leaf\n", "tests/pack/leaf.py": "",
+                       "tests/pack/__init__.py": "from tools.mutants_of import common\n"},
+                      {"pkg/uses.py": "from tests import broken\n"}):     # one that cannot be read may reach it
+            tree(self.root, files)
+            self.assertTrue(untested_verdict.data_files(self.root)[1], files)
+            tree(self.root, dict.fromkeys(files))
+
     def test_a_link_among_the_heads_python_is_read_as_one_that_cannot_tell(self):
         self.assertFalse(untested_verdict.data_files(self.root)[1])
         with tempfile.TemporaryDirectory() as made:
