@@ -18,6 +18,7 @@ AS_RUN = ('tests.test_harness.Reach.test_a_file_of_mutants_is_read_from_its_byte
 TWICE = ('tests.test_harness.Reach.test_a_class_whose_one_import_binds_a_name_twice_reaches_the_first_module',)
 RELATIVE = ('tests.test_harness.Reach.test_a_class_whose_relative_import_binds_a_name_it_never_uses_reaches_the_module',)
 STAR = ('tests.test_harness.Reach.test_a_star_import_of_a_changed_module_reaches_each_class_of_the_test_module',)
+CARRIED_STAR = ('tests.test_harness.Reach.test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it',)
 TOLD = ('tests.test_harness.Reach.test_what_a_change_reaches_is_told_within_the_room_whatever_its_files_are_named',)
 # The misses of issue 2327, rows 7 to 14.
 HUNKLESS = ('tests.test_harness.Reach.test_a_change_with_no_hunk_is_read_by_its_header',)
@@ -153,6 +154,12 @@ MUTANTS = [
      'else "*" if star else ', 'else ', STAR),
     ("the reach selector skips a star import of a package above a reached module", REACH_PY,
      'm[:-2] in packages', 'm[:-2] in modules', STAR),
+    ("the reach selector carries no change through a star import of a package above it", REACH_PY,
+     'todo.extend(importers.get(package + ".*", ()))', 'pass', CARRIED_STAR),
+    ("the reach selector reads a star import of the nearest package alone", REACH_PY,
+     'range(len(parts) - 1, 0, -1)', 'range(len(parts) - 1, len(parts) - 2, -1)', CARRIED_STAR),
+    ("the reach selector reads any import of a package above a change as its star import", REACH_PY,
+     'importers.get(package + ".*", ())', 'importers.get(package, ())', CARRIED_STAR),
     ("a definition is carried again for each name it binds", REACH_PY,
      'fresh = [node for node in users.get(name, ()) if id(node) not in carried]', 'fresh = list(users.get(name, ()))',
      CARRIED),

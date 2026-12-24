@@ -401,7 +401,7 @@ MUTANTS = [
     ("a refusal loses Unreached through the transport's raise", AZURE,
      '            kind = type(err)\n', '', AZURE_UNREACHED),
     ("a request written and not answered is Unreached", AZURE,
-     '        kind, why = Unanswered, "unnamed"       #', '        kind, why = Unreached, "unnamed"       #', AZURE_UNREACHED),
+     '        kind = Unanswered       #', '        kind = Unreached       #', AZURE_UNREACHED),
     # Record 2371: an Unanswered request names why by a listed code, kept through the transport's raise.
     ("a refusal loses its why through the transport's raise", AZURE,
      '            why = getattr(err, "why", "unnamed")\n', '            why = "unnamed"\n', AZURE_WHY),
