@@ -2768,10 +2768,10 @@ shown apart; a miss needs place; and each event counts the lines F reached, so a
 Precision is not measured; the least sample is its only guard.
 
 Limits: a fix that only adds lines elsewhere, or that has no closing reference, is not seen; the references are read as
-they stand when the window closes, so an edit of F's description after its merge that names an unrelated later defect
-issue counts a fix at M's lines; a fix to a base
-other than the default branch has no closing reference (P-33); a label placed after the file is written is not
-seen; a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
+they stand when the file is written, so an edit of F's description after its merge that names an unrelated later defect
+issue counts a fix at M's lines; a fix to a base other than the default branch has no closing reference made by
+keyword (P-33), though a link set by hand keeps one (P-69); a label placed after the file is written is not seen;
+a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
 or a partial one, is not a revert; a change elsewhere in a file that is the exact inverse of M's text counts as one;
 a change of a file's mode alone has no lines and is not measured; a revert that is itself reverted counts as `reverted`.
 
