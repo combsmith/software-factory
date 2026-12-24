@@ -7,6 +7,8 @@ Solution Architect's ruling of 2026-12-23; design section 4.8).
 Harness's read of the pushed contract, or None; `changes` is `patch.applied`'s. `BEYOND` and `UNREAD` are the Role's.
 An issue or changes in no shape give `push.NOT_PERMITTED`, and a tree `patch.TREE_UNREAD`.
 
+Before the mint: `named`, `created`.
+
 Limits: what a new test does when verify runs it is not held here. That the contract names its own issue and protects
 itself is the prompt's. The caller gives every argument; this reads nothing itself.
 """
@@ -40,6 +42,16 @@ def named(issue, written, read):
     if read or not all(path == own or _located(path) for path in written):
         return BEYOND
     return None if own in written else UNREAD
+
+
+def created(data):
+    """`patch.applied`'s answer for new files on an empty tree; else `(None, BEYOND)`. Asked before the mint
+    (issue 2453). Limits: a refusal resting on the admitted tree (a path it holds, a twin, a folder held as no
+    directory) comes later."""
+    sections = patch.read(data)
+    if sections is not None and any(section["kind"] != "new" for section in sections):
+        return None, BEYOND
+    return patch.applied(data, {}, {})
 
 
 def refusal(issue, contract, changes, tree):

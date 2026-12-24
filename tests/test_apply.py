@@ -1804,6 +1804,20 @@ def moved(old: str, new: str) -> str:
     return "diff --git a/%s b/%s\nsimilarity index 100%%\nrename from %s\nrename to %s\n" % (old, new, old, new)
 
 
+def newly(path: str, text: str = "x") -> str:
+    """A section that makes `path` a new file of the one line `text`, as git writes it."""
+    return ("diff --git a/%s b/%s\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1 @@\n"
+            "+%s\n" % (path, path, path, text))
+
+
+def qa_contract(*tests) -> str:
+    """qa-lead's contract for issue 838 as one line of JSON, a criterion of kind test on each of `tests`."""
+    from tests.test_guards import contract, criterion
+    at = "acceptance/838.json"
+    return json.dumps(contract(criteria=[criterion("test", test + "::test_a") for test in tests],
+                               protected_paths=[at] + list(tests)))
+
+
 def a_bundle(*sections) -> bytes:
     return "".join(sections).encode()
 
@@ -2531,7 +2545,8 @@ class Job(unittest.TestCase):
     def test_qa_leads_push_is_told_its_issue_and_no_judged_contract(self):  # issue 2439
         from guards import contracted
         from tests.test_guards import CONTRACT_AT, contract
-        data, judged = a_bundle(changed("acceptance/838.json"), changed("tests/test_x.py")), (contract(), CONTRACT_AT)
+        data = a_bundle(newly("acceptance/838.json", qa_contract("tests/test_x.py")), newly("tests/test_x.py"))
+        judged = (contract(), CONTRACT_AT)
         effects = (("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]))
         # Another Role's push keeps its judged contract and is told no issue; qa-lead's is told its issue alone, and
         # its opening keeps the judged contract.
@@ -2566,6 +2581,36 @@ class Job(unittest.TestCase):
         with unittest.mock.patch.object(contracted, "ROLE", "another"), Dispatch() as sent:
             self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
         self.assertEqual(len(sent.pushed), 1)
+
+    def test_qa_leads_bundle_of_more_than_its_contracts_new_files_is_refused_before_any_mint(self):  # issue 2453
+        from guards import contracted
+        at, test = "acceptance/838.json", "tests/test_x.py"
+        own = (newly(at, qa_contract(test)), newly(test))
+        # Each section below, beside what it may write, is refused before any mint, as is a contract it cannot read.
+        # A rename or a copy reads a file, so `named` refuses it first; the rest reach `created`.
+        other = "tests/test_y.py"
+        for extra, code in (("diff --git a/%s b/%s\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/%s\n"
+                             "+++ /dev/null\n@@ -1 +0,0 @@\n-x\n" % (other, other, other), contracted.BEYOND),
+                            (changed(other), contracted.BEYOND), (moved(other, "tests/test_z.py"), contracted.BEYOND),
+                            ("diff --git a/%s b/tests/test_z.py\nsimilarity index 100%%\ncopy from %s\n"
+                             "copy to tests/test_z.py\n" % (other, other), contracted.BEYOND),
+                            ("diff --git a/%s b/%s\nold mode 100644\nnew mode 100755\n" % (other, other), contracted.BEYOND),
+                            (newly(other), contracted.BEYOND)):
+            data = a_bundle(*own + (extra,))
+            with unittest.mock.patch.object(contracted, "ROLE", ROLE["name"]), Dispatch() as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+            self.assertEqual((ended["outcome"], ended["reason"], calls["mint"], sent.pushed), ("item", code, [], []), extra)
+        for sections, code in (((newly(at, "{"), newly(test)), contracted.UNREAD),
+                               ((newly(at, qa_contract(test)),), contracted.BEYOND)):
+            data = a_bundle(*sections)
+            with unittest.mock.patch.object(contracted, "ROLE", ROLE["name"]), Dispatch() as sent:
+                record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+            self.assertEqual((ended["outcome"], ended["reason"], calls["mint"], sent.pushed), ("item", code, [], []), code)
+        # Its contract and the test it names, each new, go on to the mint and are sent.
+        data = a_bundle(*own)
+        with unittest.mock.patch.object(contracted, "ROLE", ROLE["name"]), Dispatch() as sent:
+            record, ended, calls = self.opening(("push_commits", [push_effect(data)]), work=a_work(data))
+        self.assertEqual((len(calls["mint"]), len(sent.pushed)), (1, 1))
 
     def test_a_push_and_its_opening_are_sent_in_order_from_the_commit_it_landed(self):  # issues 838, 342
         data = a_bundle(changed("docs/a.md"), moved("docs/b.md", "docs/c.md"))

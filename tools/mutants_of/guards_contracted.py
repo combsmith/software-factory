@@ -6,6 +6,7 @@ PLACED = ('tests.test_guards.Contracted.test_a_test_is_one_test_file_under_tests
 SHAPE = ('tests.test_guards.Contracted.test_a_contract_issue_or_push_in_no_shape_is_refused_under_its_owners_code',)
 NAMED = ('tests.test_guards.Contracted.test_the_role_it_holds_is_qa_leads_by_its_manifest',)
 NAMES = ('tests.test_guards.Contracted.test_names_that_go_beyond_its_contract_are_refused_as_its_full_refusal_would',)
+CREATED = ('tests.test_guards.Contracted.test_a_bundle_is_refused_before_the_mint_unless_each_section_makes_a_new_file',)
 
 TARGETS = ("guards/contracted.py",)
 MUTANTS = [
@@ -61,4 +62,11 @@ MUTANTS = [
      'type(names) in (list, tuple)', 'isinstance(names, (list, tuple))', NAMES),
     ("names in a string are read as its letters", 'guards/contracted.py',
      'type(names) in (list, tuple) and ', '', NAMES),
+    ("a bundle's section other than a new file's is let through before the mint", 'guards/contracted.py',
+     '    if sections is not None and any(section["kind"] != "new" for section in sections):\n',
+     '    if False:\n', CREATED),
+    ("a bundle's removal alone is beyond before the mint", 'guards/contracted.py',
+     'section["kind"] != "new"', 'section["kind"] == "deleted"', CREATED),
+    ("a bundle is read on no tree before the mint", 'guards/contracted.py',
+     '    return patch.applied(data, {}, {})\n', '    return patch.applied(data, None, {})\n', CREATED),
 ]
