@@ -6,7 +6,7 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 2403. Amends decisio
 
 `tools/check_writes.py` refuses a RUNNERS entry only when its file neither holds a command nor imports `tools/mutants.py`. The import counts whether direct or through a module that imports the loader when imported, as the rule that sends such a file to RUNNERS reads it. No second list is kept.
 
-Limits: an import inside a function is not followed, as 0167 and issue 1176 say. A runner kept for the import alone may still run no git.
+Limits: a module that imports the loader only inside a function is not counted as an importer, as 0167 and issue 1176 say. An entry kept for the import still lets its file hold gh or git; a command it gains later is not flagged, as for any runner.
 
 ## Why
 
