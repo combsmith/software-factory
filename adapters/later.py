@@ -1,6 +1,6 @@
 """What the later merges of a merge M show of it, for the `later` line of `controller/outcomes.py` (design section 8.7,
 issue 1675; trial P-86): which reverted M, which reached M's lines or a Finding's, and which fixed M forward. Each of
-the three answers carries a flag; an answer not whole is None, never told as absent (decision 0000).
+the three answers carries a flag; an answer not whole is None, never told as absent (decision 2474).
 
 The caller lists the later merges, from `closed.listed`; each diff is a compare of a merge's parent and its commit, as
 `closed.compared` reads it. A revert is told by content, asked only of a merge whose counts are M's swapped. A fix is

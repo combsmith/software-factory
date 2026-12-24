@@ -1,4 +1,4 @@
-# 0000. A later merge tells a revert by content and a fix by a person's label
+# 2474. A later merge tells a revert by content and a fix by a person's label
 
 Status: accepted. 2026-12-23, the Solution Architect; issue 1675, part 3 of 4. Extends decisions 1994 and 1997, which stand as they are.
 
@@ -6,19 +6,19 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 1675, part 3 of 4. E
 
 | What | Decided |
 |---|---|
-| Answers | Each later merge carries reverted, reached, at, issue and defect. The three answers each have a flag in `complete`; under a false flag an answer is None, never told absent. |
-| Which merges | Merges to M's base within 60 days after M, read once that window has closed, at most 3000; past the bound every flag is false. Merges out of order, named twice or on another base are refused. |
-| Chain | Each merge's parent is the one before it, M first. A break leaves the lines and the fix untold, not the revert. |
-| Revert | Asked only where a merge's counts are M's swapped, and M's listed counts match its diff. Told by content: the same files, each side the other's lines in order. A binary file of M's leaves it None. |
-| Lines | M's added lines and each Finding's are mapped through each merge. A line removed, replaced or with a line put beside it is reached; one only moved is not. A rename or binary diff of a tracked file leaves them untold. |
-| Fix | A merge that reached M's lines and is no revert, closing an issue of the repo created after M whose defect label stands by its latest event, a removal first in a second, put by a User who can write, no App acting. |
-| Not whole | References naming a next page or counting other than they list, or another repo's issue or a cut timeline before the fix, leave it None. A wrong shape is `Unanswered` (decision 1994). |
+| Answers | Reverted, reached and defect each have a flag in `complete`; under a false flag an answer is None, never told absent. |
+| Merges | To M's base, within 60 days after M, read once that window closed; at most 3000, past which no flag holds. Any out of order or named twice is refused. |
+| Chain | Each merge's parent is the one before, M's first. A break leaves the lines and the fix untold, not the revert. |
+| Revert | Asked only where a merge's counts are M's swapped and M's counts match its diff; told by content, each side the other's lines in order. M's binary file leaves it None. |
+| Lines | M's added lines and each Finding's are mapped through each merge: removed, replaced or with a line beside them is reached, only moved is not. A rename or binary diff leaves them untold. |
+| Fix | A merge reaching M's lines, no revert, closing an issue of the repo created after M whose defect label a writing User, no App acting, put by its latest event, a removal first in a second. |
+| Not whole | References with a next page or a count unlike their nodes, another repo's issue or a cut timeline leave the fix None; a wrong shape is `Unanswered` (decision 1994). |
 
-`adapters/later.py` holds the exact form. Limits: the bound, the defect label's name and the date it is kept from are the Maintainer's to set, by the story that wires the later line; with no label, no fix is measured. Issue 1675 closes with part 4, which adds the port's fixture of trial P-86 and its replay test.
+Limits: the bound, the label's name and the date it is kept from are the Maintainer's, set where the later line is wired; with no label no fix is measured. Issue 1675 closes with part 4, the port's fixture of trial P-86.
 
 ## Why
 
-Design section 8.7 asks of each merge whether a later one reverted it, changed its lines or fixed it forward. An author writes every message, title and comment, so none is read: content, place and a person's label are facts no author can claim. The counts keep diffs read to the merges that could be reverts. Only the chain makes a line mapped through the merges M's own; a push to the base between them moves lines that no merge's diff shows.
+Design section 8.7 asks whether a later merge reverted a merge, changed its lines or fixed it forward. No message or title is read: an author writes them. The counts keep diffs read to likely reverts; only the chain makes a mapped line M's.
 
 ## Boundaries
 

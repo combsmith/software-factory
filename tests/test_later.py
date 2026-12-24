@@ -1,4 +1,4 @@
-"""The later merges of a merge, as `adapters/later.py` reads them (issue 1675, design section 8.7; decision 0000)."""
+"""The later merges of a merge, as `adapters/later.py` reads them (issue 1675, design section 8.7; decision 2474)."""
 import hashlib
 import re
 import unittest
@@ -7,7 +7,7 @@ from unittest import mock
 from adapters import later, timeline
 from adapters.github import Unanswered
 
-REPO = "combsmith/software-factory-canary"
+REPO = "combsmith/example"
 AT = "2026-12-01T10:00:00Z"     # M merged
 NOW = "2027-01-30T10:00:00Z"     # sixty days after, the window closed
 MAINTAINER = {"login": "maint", "id": 7, "type": "User"}
