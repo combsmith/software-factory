@@ -250,6 +250,13 @@ class Later(unittest.TestCase):
             found = self.read(after)
         self.assertEqual(found["complete"], {"reverted": False, "lines": False, "defect": False})
         self.assertNotIn(after[2]["merge_commit"], self.asked())
+        after = self.chain((11, LATER, SAME_COUNTS), (12, LATEST, FIXING))     # the last merge within it is read
+        self.fake.closes(12, BUG)
+        self.fake.labelled(20, PUT)
+        with mock.patch.object(later, "BOUND", 2):
+            found = self.read(after)
+        self.assertEqual((found["complete"], [(e["number"], e["issue"], e["defect"]) for e in found["by"]]),
+                         ({"reverted": True, "lines": True, "defect": True}, [(12, 20, True)]))
 
     def test_merges_within_the_bound_are_mapped_and_measured_past_it(self):  # issue 2480
         self.fake.closes(11, BUG)
@@ -334,6 +341,10 @@ class Later(unittest.TestCase):
                          [(11, None, None), (12, 20, True)])
         self.assertEqual(found["complete"]["defect"], False)
 
+    def test_a_fix_told_false_leaves_the_flag_whole(self):  # issue 2480
+        found = self.read(self.chain((11, LATER, FIXING)))     # it closes no issue
+        self.assertEqual((self.entry(found, 11)["defect"], found["complete"]["defect"]), (False, True))
+
     def test_lists_not_whole_leave_the_fix_untold(self):
         self.assertEqual(self.fixing(BUG, cut=True)["defect"], None)
         after = self.chain((11, LATER, FIXING))
@@ -362,6 +373,12 @@ class Later(unittest.TestCase):
             with self.assertRaises(Unanswered) as raised:
                 self.read(after)
             self.assertNotIsInstance(raised.exception, Answered)
+        self.fake.closes(11, BUG)     # whole data beside an error is no answer
+        self.fake.labelled(20, PUT)
+        self.fake.refs[11]["body"]["errors"] = [{"message": "partial"}]
+        with self.assertRaises(Unanswered) as raised:
+            self.read(after)
+        self.assertNotIsInstance(raised.exception, Answered)
 
     def test_no_label_configured_measures_no_fix(self):
         after = self.chain((11, LATER, FIXING))

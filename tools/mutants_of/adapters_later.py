@@ -28,6 +28,7 @@ ONCE = ("tests.test_later.Later.test_each_diff_is_read_once_for_all_its_readers"
 WITHIN = ("tests.test_later.Later.test_merges_within_the_bound_are_mapped_and_measured_past_it",)
 LATCH = ("tests.test_later.Later.test_a_persons_label_is_told_after_a_fix_left_untold",)
 EMPTY = ("tests.test_later.Later.test_a_file_with_no_lines_left_is_passed_where_a_later_diff_cannot_place_it",)
+TOLD_FALSE = ("tests.test_later.Later.test_a_fix_told_false_leaves_the_flag_whole",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -141,4 +142,12 @@ MUTANTS = [
     ("a 200 that is no answer keeps its status", 'adapters/later.py',
      'raise Unanswered("the closing references of %d could not be read" % number)',
      'raise Answered(answer["status"], "the closing references of %d" % number)', SHAPE),
+    ("the last merge within the bound is not read", 'adapters/later.py',
+     'whole, after = len(after) <= BOUND, after[:BOUND]',
+     'whole, after = len(after) <= BOUND, after[:BOUND - 1]', BOUND),
+    ("a 200 with errors beside its data is trusted", 'adapters/later.py',
+     ' and not answer["body"].get("errors")', '', SHAPE),
+    ("a fix told false makes the flag not whole", 'adapters/later.py',
+     'complete["defect"] and entry["defect"] is not None',
+     'complete["defect"] and entry["defect"] is True', TOLD_FALSE),
 ]
