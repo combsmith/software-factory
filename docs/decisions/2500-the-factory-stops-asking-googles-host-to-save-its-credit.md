@@ -1,4 +1,4 @@
-# 0000. The Factory stops asking Google's host to save its credit
+# 2500. The Factory stops asking Google's host to save its credit
 
 Status: accepted. 2026-12-24, the Maintainer, issue 2497. Extends decision 1893; amends decision 2293's Decision and decision 2322's Worst case row.
 
