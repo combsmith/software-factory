@@ -79,4 +79,16 @@ MUTANTS = [
     ('a header of other prefixes is read', 'harness/bundle.py',
      '    if not a or not b or not a.startswith("a/") or not b.startswith("b/") or len(a) == 2 or len(b) == 2:\n',
      '    if not a or not b or len(a) == 2 or len(b) == 2:\n', ('tests.test_apply.Bundle.test_what_is_not_a_patch_of_text_is_unreadable',)),
+    # Issue 2448: a bundle past the bound is the Role's, refused before it is hashed or read.
+    ('a bundle of any size is taken', 'harness/bundle.py',
+     '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n',
+     '', ('tests.test_apply.Bundle.test_a_bundle_of_the_bound_is_taken_and_one_a_byte_larger_is_refused_unread',)),
+    ('a bundle past the bound is hashed before it is refused', 'harness/bundle.py',
+     '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n'
+     '        if not isinstance(data, bytes) or bundle["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():\n'
+     '            return "item", "bundle_digest_differs"\n',
+     '        if not isinstance(data, bytes) or bundle["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():\n'
+     '            return "item", "bundle_digest_differs"\n'
+     '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n',
+     ('tests.test_apply.Bundle.test_a_bundle_of_the_bound_is_taken_and_one_a_byte_larger_is_refused_unread',)),
 ]

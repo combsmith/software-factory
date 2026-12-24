@@ -251,6 +251,8 @@ def _fetched(said: dict, fetch) -> tuple:
         return None, ("item", "bundle_not_handed_over")
     except (bundle.Unfetched, github.Unanswered, OSError):
         return None, ("environment", "bundle_unfetched")
+    if isinstance(data, bytes) and len(data) > bundle.LARGEST:
+        return None, ("item", "bundle_too_large")
     if not isinstance(data, bytes) or said["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():
         return None, ("item", "bundle_digest_differs")
     return data, None

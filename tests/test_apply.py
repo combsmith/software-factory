@@ -1887,6 +1887,12 @@ def push_effect(data: bytes) -> dict:
     return {"id": "e9", "bundle": {"artifact": "bundle", "digest": "sha256:" + hashlib.sha256(data).hexdigest()}}
 
 
+def of_size(size: int) -> bytes:
+    """A clean patch of `size` bytes: one changed line of docs/a.md, padded."""
+    data = a_bundle(changed("docs/a.md"))
+    return data[:-1] + b"c" * (size - len(data)) + b"\n"
+
+
 class Bundle(unittest.TestCase):
     """What a Role's push hands over, held to the base's list before anything is minted (issue 139)."""
     BASE = "b" * 40
@@ -2088,6 +2094,22 @@ class Bundle(unittest.TestCase):
         with unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: self.fail("read")):
             self.assertIsNone(bundle.held({"submit_review": []}, self.BASE, "t", REPO))
             self.assertIsNone(bundle.held({"push_commits": []}, self.BASE, "t", REPO))
+
+    def test_a_bundle_of_the_bound_is_taken_and_one_a_byte_larger_is_refused_unread(self):  # issue 2448
+        # The bound is effect/1's patch text at four bytes a character, read from the schema.
+        push = shared.SCHEMAS["effect"]["properties"]["push_commits"]["items"]
+        body = push["properties"]["patch"]["properties"]["body"]["maxLength"]
+        self.assertEqual(bundle.LARGEST, 4 * body)
+        self.assertIsNone(self.held(of_size(bundle.LARGEST))[0])
+        # Past it the bundle is the Role's, though its digest is the one named, and it is neither hashed nor read.
+        data, real = of_size(bundle.LARGEST + 1), bundle.hashlib.sha256
+        effect = push_effect(data)
+        with unittest.mock.patch.object(bundle, "names", lambda data: self.fail("read")), \
+                unittest.mock.patch.object(bundle.hashlib, "sha256", lambda *a: self.fail("hashed") if a and a[0] == data
+                                           else real(*a)), \
+                unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
+            self.assertEqual(bundle.held({"push_commits": [effect]}, self.BASE, "t", REPO, lambda a, d: data),
+                             ("item", "bundle_too_large"))
 
 
 class Opened(unittest.TestCase):
@@ -2770,6 +2792,19 @@ class Job(unittest.TestCase):
                                                 held=lambda effects: ("environment", "bundle_unfetched"))
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order),
                          (("environment", "consumer_manifest_unread"), [], []))
+
+    def test_a_bundle_past_the_bound_is_refused_before_anything_is_minted(self):  # issue 2448
+        real = apply.hashlib.sha256
+        for size, why, pushed in ((bundle.LARGEST, None, 1), (bundle.LARGEST + 1, ("item", "bundle_too_large"), 0)):
+            data = of_size(size)
+            effect, work = push_effect(data), dict(a_work(data), fetch=lambda a, d, data=data: data)
+            # A bundle past the bound is refused before it is hashed.
+            hashing = (lambda *a, data=data: self.fail("hashed") if a and a[0] == data else real(*a)) if why else real
+            with Dispatch() as sent, unittest.mock.patch.object(apply.hashlib, "sha256", hashing):
+                record, ended, calls = self.opening(("push_commits", [effect]), work=work)
+            self.assertEqual(len(sent.pushed), pushed, size)
+            if why is not None:
+                self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"]), (why, []))
 
     def test_a_push_or_an_opening_with_no_work_given_is_refused_before_anything_is_minted(self):  # issue 838
         data = a_bundle(changed("docs/a.md"))
