@@ -3803,6 +3803,8 @@ class Push(unittest.TestCase):
                  refused, first_reads),
                 ("default setup configured", dict(grant=lambda name, _: ("configured", None) if name == "scan_setup" else None),
                  grant.SCAN, first_reads),
+                ("a ruleset in evaluate mode", dict(grant=lambda name, _: ((("branch", "evaluate"),), None) if name == "rulesets"
+                 else None), grant.EVALUATED, first_reads),
                 ("the work branch's rules unread", dict(grant=lambda name, at: (None, settings.RULES_UNREADABLE)
                  if (name, at) == ("branch_rules", PUSH_BRANCH) else None), settings.RULES_UNREADABLE, first_reads),
                 ("the branch made by someone else first", dict(exchanges=self.exchanges()[:-2] + [PUSH_A[12], PUSH_A[13]]),
