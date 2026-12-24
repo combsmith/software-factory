@@ -1291,7 +1291,7 @@ def _run(root: pathlib.Path) -> list:
             problems.append("%s reaches %s, and CALLERS lists %s; name what it reaches, in the change that changes it" %
                             (node_mod.rel, ", ".join(sorted(found)) or "no write", ", ".join(sorted(listed))))
     problems += ["CALLERS names %s, which is not here; take it off" % rel for rel in sorted(CALLERS) if _name(rel) not in mods]
-    # A runner that only imports the mutants' loader stays: that import alone needs RUNNERS (record 9999).
+    # A runner that only imports the mutants' loader stays: that import alone needs RUNNERS (record 2456).
     problems += ["RUNNERS names %s, which holds no command and imports no tools/mutants.py; take it off" % rel
                  for rel in RUNNERS if rel not in commanding | loading]
     problems += ["PATCHERS names %s for %s, which it does not set; take it off" % (rel, what) for rel, names in

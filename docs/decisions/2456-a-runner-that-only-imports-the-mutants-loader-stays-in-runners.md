@@ -1,4 +1,4 @@
-# 9999. A runner that only imports the mutants' loader stays in RUNNERS
+# 2456. A runner that only imports the mutants' loader stays in RUNNERS
 
 Status: accepted. 2026-12-23, the Solution Architect; issue 2403. Amends decision 0167's row `gh or git run from Python`, on a stale entry.
 

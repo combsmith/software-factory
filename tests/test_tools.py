@@ -17540,7 +17540,7 @@ class Writes(unittest.TestCase):
         # So does a RUNNERS entry that holds no command (issue 596).
         with mock.patch.object(check_writes, "RUNNERS", check_writes.RUNNERS + ("harness/approve.py",)):
             self.assertTrue(caught(check_writes.run(), "RUNNERS names harness/approve.py, which holds no command"))
-        # But not one that imports tools/mutants.py, itself or through a module that imports it when imported (record 9999).
+        # But not one that imports tools/mutants.py, itself or through a module that imports it when imported (record 2456).
         loads = {"tools/loads.py": "from tools import mutants\n", "tools/loads_through.py": "from tools import loads\n"}
         with mock.patch.object(check_writes, "RUNNERS", check_writes.RUNNERS + tuple(loads)):
             problems = check_writes.run(clone(loads))
