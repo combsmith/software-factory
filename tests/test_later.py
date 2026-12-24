@@ -412,6 +412,32 @@ class Later(unittest.TestCase):
         self.read(after, held=held)
         self.assertEqual(len(self.fake.asked), asked)
 
+    def test_each_merges_references_and_each_issues_timeline_are_read_once_for_all_its_readers(self):  # issue 2477
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.closes(11, BUG)
+        self.fake.labelled(20, PUT)
+        first = self.read(after, held=held)
+        self.assertEqual([(e["issue"], e["defect"]) for e in first["by"]], [(20, True)])
+        self.fake.asked = []
+        self.assertEqual(self.read(after, held=held), first)
+        self.assertNotIn("/graphql", self.asked())
+        self.assertNotIn("/timeline", self.asked())
+
+    def test_references_or_a_timeline_not_read_whole_are_asked_again(self):  # issue 2477
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.labelled(20, PUT)
+        for unread in ("refs", "timelines"):
+            if unread == "refs":
+                self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}}
+            else:
+                self.fake.closes(11, BUG)
+                self.fake.timelines[20] = {"status": 200, "headers": {}, "body": {}}     # no list: not whole
+            with self.assertRaises(Unanswered):
+                self.read(after, held=held)
+        self.fake.labelled(20, PUT)
+        found = self.read(after, held=held)
+        self.assertEqual([(e["issue"], e["defect"]) for e in found["by"]], [(20, True)])
+
     def test_ms_own_diff_never_read_is_none(self):
         self.unread(self.m)
         self.assertIsNone(self.read([]))

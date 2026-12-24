@@ -31,6 +31,9 @@ EMPTY = ("tests.test_later.Later.test_a_file_with_no_lines_left_is_passed_where_
 TOLD_FALSE = ("tests.test_later.Later.test_a_fix_told_false_leaves_the_flag_whole",)
 # Issue 2487: a GraphQL rate limit, told by its code alone.
 RATED = ("tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable",)
+# Issue 2477: each merge's closing references and each issue's timeline, read once a job.
+HELD = ("tests.test_later.Later.test_each_merges_references_and_each_issues_timeline_are_read_once_for_all_its_readers",)
+AGAIN = ("tests.test_later.Later.test_references_or_a_timeline_not_read_whole_are_asked_again",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -154,4 +157,16 @@ MUTANTS = [
      'complete["defect"] and entry["defect"] is True', TOLD_FALSE),
     ("a rate-limited read of the closing references is unanswered", 'adapters/later.py',
      'limited(answer, "the closing', '(answer, "the closing', RATED),
+    ("a merge's closing references are asked again by each reader", 'adapters/later.py',
+     'if ("references", number) not in held:', 'if True:', HELD),
+    ("an issue's timeline is asked again by each reader", 'adapters/later.py',
+     'if ("timeline", issue) not in held:', 'if True:', HELD),
+    ("closing references not answered are held", 'adapters/later.py',
+     'raise Answered(answer["status"], "the closing',
+     'held[("references", number)] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}; '
+     'raise Answered(answer["status"], "the closing', AGAIN),
+    ("a timeline not read whole is held", 'adapters/later.py',
+     'raise Unanswered("the timeline of issue %d was not read whole" % issue)',
+     'held[("timeline", issue)] = events, cut; raise Unanswered("the timeline of issue %d was not read whole" % issue)',
+     AGAIN),
 ]
