@@ -855,11 +855,12 @@ class Advise(unittest.TestCase):
         readers = [shipped["readers"][lens] for lens in shipped["advisory"] if lens in shipped["readers"]]
         self.assertEqual(advise.within(shipped["advisory_ceiling_usd_per_run"], readers), len(readers))
         # A reader shipped on Google's host is asked a chat of its own pin, effort and output cap, under Google's key.
-        # None is shipped while record 2500's pause holds; the loop holds one only once it returns.
+        # None is shipped while record 2500's pause holds, so a shipped reader moved there stands in for one.
         google = azure.family("generativelanguage.googleapis.com")
-        for lens, block in shipped["readers"].items():
-            if azure.family(block["host"]) != google:
-                continue
+        held = {lens: block for lens, block in shipped["readers"].items() if azure.family(block["host"]) == google}
+        kimi = shipped["readers"]["kimi"]
+        stand_in = dict(kimi, host="generativelanguage.googleapis.com", deployment=kimi["model"])
+        for lens, block in (held or {"kimi": stand_in}).items():
 
             def alone(changed: dict, lens=lens, block=block) -> None:
                 changed["readers"], changed["advisory"] = {lens: block}, [lens]
