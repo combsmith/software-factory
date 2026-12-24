@@ -2111,7 +2111,10 @@ class Bundle(unittest.TestCase):
             self.assertEqual(bundle.held({"push_commits": [effect]}, self.BASE, "t", REPO, lambda a, d: data),
                              ("item", "bundle_too_large"))
         # Past it a digest that differs is still too large, so the size is asked first however the bytes are hashed.
-        with unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
+        with unittest.mock.patch.object(bundle, "names", lambda data: self.fail("read")), \
+                unittest.mock.patch.object(bundle.hashlib, "sha256", lambda *a: self.fail("hashed") if a and a[0] == data
+                                           else real(*a)), \
+                unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
             self.assertEqual(bundle.held({"push_commits": [push_effect(b"another")]}, self.BASE, "t", REPO,
                                          lambda a, d: data), ("item", "bundle_too_large"))
 
