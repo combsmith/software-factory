@@ -2586,8 +2586,8 @@ class Job(unittest.TestCase):
         from guards import contracted
         at, test = "acceptance/838.json", "tests/test_x.py"
         own = (newly(at, qa_contract(test)), newly(test))
-        # A removal, change, rename, copy or change of mode of a test's file, or a test the contract leaves out, beside
-        # what it may write, is refused before any token is minted; so is a contract it cannot read.
+        # Each section below, beside what it may write, is refused before any mint, as is a contract it cannot read.
+        # A rename or a copy reads a file, so `named` refuses it first; the rest reach `created`.
         other = "tests/test_y.py"
         for extra, code in (("diff --git a/%s b/%s\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/%s\n"
                              "+++ /dev/null\n@@ -1 +0,0 @@\n-x\n" % (other, other, other), contracted.BEYOND),
