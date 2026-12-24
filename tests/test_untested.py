@@ -1124,15 +1124,15 @@ class Halves(unittest.TestCase):
 
     def test_the_lines_seconds_are_the_most_an_artifact_taken_gives(self):  # issue 2466
         given = self.given()
-        handed(self.folder, "untested-outcomes-a", self.given(outcomes=given["outcomes"][:1], seconds=900))
+        handed(self.folder, "untested-outcomes-a", self.given(outcomes=given["outcomes"][:1], seconds=700))
         said = self.verdict()
-        self.assertEqual(counted(said)["seconds"], 900)
-        self.assertIn("in error, in 900 s.", untested_verdict.report(said)[1])
-        handed(self.folder, "untested-outcomes-b", self.given(outcomes=given["outcomes"][1:], seconds=700))
-        self.assertEqual(counted(self.verdict())["seconds"], 900)     # the most, whatever the order
+        self.assertEqual(counted(said)["seconds"], 700)
+        self.assertIn("in error, in 700 s.", untested_verdict.report(said)[1])
+        handed(self.folder, "untested-outcomes-b", self.given(outcomes=given["outcomes"][1:], seconds=900))
+        self.assertEqual(counted(self.verdict())["seconds"], 900)     # the most, not the first
         handed(self.folder, "untested-outcomes-c", self.given(outcomes=given["outcomes"][1:], seconds=2000))
         said = self.verdict()       # b and c give one hunk: both are unread, and their seconds add nothing
-        self.assertEqual((len(said["unread"]), counted(said)["seconds"]), (3, 900))
+        self.assertEqual((len(said["unread"]), counted(said)["seconds"]), (3, 700))
 
     def test_with_no_artifact_taken_the_line_gives_no_seconds(self):  # issue 2466
         handed(self.folder, "untested-outcomes-pr", self.given(head="c" * 40))
@@ -1163,6 +1163,8 @@ class Halves(unittest.TestCase):
         place = self.root / untested.OUTCOMES / "untested-outcomes-tests"      # where the verdict's job downloads them
         place.mkdir()
         (self.root / untested.OUTCOMES / untested.OUTCOMES_FILE).rename(place / untested.OUTCOMES_FILE)
+        document = untested.json.loads((place / untested.OUTCOMES_FILE).read_text())
+        (place / untested.OUTCOMES_FILE).write_text(untested.json.dumps(dict(document, seconds=900)))     # not the verdict's own time
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(untested.main(environ, self.root, argv=["verdict"]), 0)
@@ -1173,7 +1175,7 @@ class Halves(unittest.TestCase):
             return lines[:-1], dict(last, seconds=0)
         said = out.getvalue().splitlines()
         line = untested.json.loads(said[-1].split(" ", 1)[1])
-        self.assertEqual((line["not_back"], type(line["seconds"]), 0 <= line["seconds"] <= untested_verdict.SECONDS_MOST), (0, int, True))
+        self.assertEqual((line["not_back"], line["seconds"]), (0, 900))
         self.assertEqual(plain(said), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
 
