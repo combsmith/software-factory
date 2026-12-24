@@ -526,10 +526,11 @@ class Select(unittest.TestCase):
             self.assertNotIn("tests.test_other.O", reach_run.select(pathlib.Path(at), ("pkg/calc.py",), {}))
 
     def test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it(self):  # issue 2472
-        case = "import unittest\n\nfrom pkg import %s\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
+        case = "import unittest\n\nfrom %s import %s\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
         files = {"pkg/__init__.py": "__all__ = [\"calc\", \"deep\"]\n", "pkg/deep/__init__.py": "__all__ = [\"leaf\"]\n",
-                 "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from pkg import *\n", "pkg/inner.py": "from pkg.deep import *\n",
-                 "tests/test_wrap.py": case % ("wrap", "W", "wrap.calc"), "tests/test_inner.py": case % ("inner", "I", "inner.leaf")}
+                 "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from pkg import *\n", "other/inner.py": "from pkg.deep import *\n",
+                 "tests/test_wrap.py": case % ("pkg", "wrap", "W", "wrap.calc"),
+                 "tests/test_inner.py": case % ("other", "inner", "I", "inner.leaf")}
         with tree(files) as at:
             for changed, run, apart in (("pkg/calc.py", ["tests.test_wrap.W"], "tests.test_inner.I"),
                                         ("pkg/deep/leaf.py", ["tests.test_inner.I", "tests.test_wrap.W"], None)):
