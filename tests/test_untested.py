@@ -159,7 +159,7 @@ class Reverts(unittest.TestCase):
                 + "\n\ndef pick(a, b):\n    return a if a > b else b\n"}
         found = checked(base, head)
         self.assertEqual(outcomes(found), [("pkg/calc.py", 6, "killed", "revert"), ("pkg/calc.py", 11, "killed", "file")])
-        said = untested_verdict.counts(found, 0)
+        said = untested_verdict.counts(found)
         self.assertEqual((said["killed"], said["killed_by_file"]), (1, 1))
         self.assertEqual(untested.crashed(CRASHED), "NameError")
         self.assertEqual(untested.crashed(CRASHED.replace("ERROR:", "FAIL:")), "")
@@ -214,10 +214,10 @@ class Reverts(unittest.TestCase):
         found = checked(base, {"pkg/calc.py": CALC})
         self.assertEqual([(h["new"], h["removes"], h["outcome"], h["by"]) for h in found["hunks"]],
                          [(5, True, "SURVIVED", "revert"), (11, True, "killed", "revert")])
-        log = "\n".join(untested_verdict.report(found, 1)[0])
+        log = "\n".join(untested_verdict.report(found)[0])
         self.assertIn("::warning file=pkg/calc.py,line=6,endLine=6::", log)
         self.assertIn("Behaviour-preserving: pkg/calc.py:6-6", log)
-        self.assertEqual(untested_verdict.counts(found, 1)["survived_removing"], 1)
+        self.assertEqual(untested_verdict.counts(found)["survived_removing"], 1)
 
     def test_an_edit_that_does_not_parse_or_import_is_never_a_kill(self):
         listed = "def f():\n    return (1,\n            0,\n            2)\n"
@@ -227,7 +227,7 @@ class Reverts(unittest.TestCase):
                         {"pkg/a.py": "\n\n" + listed.replace("(1,", "[1,").replace("2)", "2]")})
         self.assertEqual([(h["new"], h["outcome"], h["why"].split(":")[0]) for h in found["hunks"]],
                          [(0, "UNCHECKED", "UNIMPORTABLE"), (4, "UNCHECKED", "UNPARSABLE"), (6, "UNCHECKED", "UNPARSABLE")])
-        said = untested_verdict.counts(found, 0)
+        said = untested_verdict.counts(found)
         self.assertEqual((said["fallback_file"], said["fallback_mutants"]), (3, 0))     # tried, and no edit of it ran
 
     def test_an_edit_too_deep_for_ast_parse_is_never_parsed(self):  # issue 1537
@@ -271,7 +271,7 @@ class Reverts(unittest.TestCase):
             self.assertEqual((by_path["pkg/f41.py"]["outcome"], by_path["pkg/f41.py"]["by"]), f41)
             if mode in ("spent", "partial"):
                 self.assertEqual(by_path["pkg/f41.py"]["why"], "over budget")
-                self.assertEqual(untested_verdict.counts(found, 0)["over_budget"], 1)
+                self.assertEqual(untested_verdict.counts(found)["over_budget"], 1)
 
     def test_no_run_lasts_past_one_timeout_after_the_budget(self):
         seen = []
@@ -346,7 +346,7 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"]) for h in found["hunks"]], [("UNCHECKED", "no test reaches it")])
         self.assertEqual(probed, ["pkg.lone"])      # the head's import alone; no edit of it is probed
-        self.assertEqual({k: untested_verdict.counts(found, 0)[k] for k in ("unchecked", "over_budget", "unreached")},
+        self.assertEqual({k: untested_verdict.counts(found)[k] for k in ("unchecked", "over_budget", "unreached")},
                          {"unchecked": 1, "over_budget": 0, "unreached": 1})
 
     def test_a_large_hunk_no_test_reaches_is_unreached_and_warned_of(self):  # issue 2277
@@ -358,8 +358,8 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
-        self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
-        log, _ = untested_verdict.report(found, 0)
+        self.assertEqual(untested_verdict.counts(found)["unreached"], 1)
+        log, _ = untested_verdict.report(found)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/big.py,line=1,endLine=41::")]), 1)
 
     def test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked(self):  # issue 2277
@@ -402,8 +402,8 @@ class Reverts(unittest.TestCase):
             with mock.patch.object(untested, "HUBS", hubs), mock.patch.object(untested.mutants, "attempt", attempt):
                 found = checked(dict(base, **files), {"pkg/calc.py": CALC.replace("x * 2", "x * 3")})
             self.assertEqual(([(h["outcome"], h["why"]) for h in found["hunks"]], given), ([outcome], [tests]), files)
-            self.assertEqual(untested_verdict.counts(found, 0)["narrowed"], int(outcome[1] == untested_verdict.NARROWED))
-            log, _ = untested_verdict.report(found, 0)
+            self.assertEqual(untested_verdict.counts(found)["narrowed"], int(outcome[1] == untested_verdict.NARROWED))
+            log, _ = untested_verdict.report(found)
             self.assertEqual(any(line.startswith("::warning") for line in log), outcome[0] == "SURVIVED")
 
     def test_a_large_hunk_of_a_hub_file_whose_mutants_pass_the_tests_that_name_it_is_unchecked_as_such(self):  # issue 2277
@@ -429,8 +429,8 @@ class Reverts(unittest.TestCase):
             found = untested.check(root, first, last, float("inf"), run=run, workers=1)
         self.assertEqual([(h["outcome"], h["why"], h["by"]) for h in found["hunks"]],
                          [("UNCHECKED", "no test reaches it", "revert")])
-        self.assertEqual(untested_verdict.counts(found, 0)["unreached"], 1)
-        log, _ = untested_verdict.report(found, 0)
+        self.assertEqual(untested_verdict.counts(found)["unreached"], 1)
+        log, _ = untested_verdict.report(found)
         self.assertEqual(len([line for line in log if line.startswith("::warning file=pkg/small.py,line=1,endLine=2::")]), 1)
 
     def test_a_path_a_pull_request_names_is_read_only_in_plain_characters(self):
@@ -553,7 +553,7 @@ class Reverts(unittest.TestCase):
             self.assertEqual(paths(found), code, deadline)
             self.assertEqual((found["problems"], found["trailers"]), ([], 1))   # a trailer may name a hunk never read
             self.assertEqual(found["skipped"]["data_file"], 4, deadline)
-            self.assertEqual(untested_verdict.counts(found, 0)["data_file"], 4)
+            self.assertEqual(untested_verdict.counts(found)["data_file"], 4)
         # With common.py at the head no longer data, a file that imports it is read as code; __init__.py needs none.
         unread = head[folder + "common.py"] + "\n\ndef g():\n    return 2\n"
         found = checked(base, dict(head, **{folder + "common.py": unread}))
@@ -905,7 +905,7 @@ class FirstTests(unittest.TestCase):
 
 
 def counted(found: dict) -> dict:
-    return dict(untested_verdict.counts(found, 0), seconds=0)
+    return untested_verdict.counts(found)
 
 
 def handed(folder: pathlib.Path, name: str, document) -> pathlib.Path:
@@ -935,7 +935,8 @@ class Halves(unittest.TestCase):
                      "by": "revert"},
                     {"path": "pkg/calc.py", "old": 12, "old_n": 1, "new": 12, "new_n": 1, "outcome": "SURVIVED",
                      "why": "none", "by": "revert"}]
-        return dict({"schema": "untested-outcomes/1", "base": self.base, "head": self.head, "outcomes": outcomes}, **changed)
+        return dict({"schema": "untested-outcomes/1", "base": self.base, "head": self.head, "seconds": 12,
+                     "outcomes": outcomes}, **changed)
 
     def verdict(self) -> dict:
         return untested_verdict.verdict(self.root, self.base, self.head, self.folder)
@@ -955,7 +956,7 @@ class Halves(unittest.TestCase):
         self.assertEqual(outcomes(said), [("pkg/calc.py", 6, "killed", "revert"), ("pkg/calc.py", 12, "SURVIVED", "revert")])
         self.assertEqual(counted(said), counted(tested))
         self.assertEqual(said["unread"], [])
-        self.assertEqual(untested_verdict.report(said, 0), untested_verdict.report(tested, 0))
+        self.assertEqual(untested_verdict.report(said), untested_verdict.report(tested))
 
     def test_the_verdicts_library_imports_no_tool_but_walk_check_decisions_and_jsonschema_lite(self):  # issue 2278
         tree = ast.parse(pathlib.Path(untested_verdict.__file__).read_text())
@@ -1014,7 +1015,7 @@ class Halves(unittest.TestCase):
                           ("pkg/lone.py", untested_verdict.UNREACHED, "revert")])
         self.assertEqual((said["unread"], counted(said)), ([], counted(tested)))
         self.assertEqual(counted(said)["unreached"], 1)
-        self.assertEqual(untested_verdict.report(said, 0), untested_verdict.report(tested, 0))
+        self.assertEqual(untested_verdict.report(said), untested_verdict.report(tested))
 
     def test_a_hunk_the_verdict_decided_itself_is_not_awaited(self):
         made, root, base, head = change({"pkg/calc.py": CALC}, {"pkg/calc.py": CALC.replace("if a > b:", "if a > b")})
@@ -1075,7 +1076,7 @@ class Halves(unittest.TestCase):
                          [("killed", ""), ("UNCHECKED", untested_verdict.NOT_BACK)])
         self.assertEqual(counted(said)["not_back"], 1)
         self.assertEqual(said["unread"], ["the outcomes of 1 hunk did not come back from the head's tests"])
-        log, summary = untested_verdict.report(said, 0)
+        log, summary = untested_verdict.report(said)
         self.assertIn("UNREAD     the outcomes of 1 hunk did not come back", "\n".join(log))
         self.assertIn("- the outcomes of 1 hunk did not come back", summary)
 
@@ -1117,6 +1118,41 @@ class Halves(unittest.TestCase):
         handed(self.folder, "untested-outcomes-pr", counted_not)
         self.assertEqual(self.verdict()["unread"], [])
 
+    def test_an_artifact_without_its_seconds_or_past_their_bound_is_left_unread(self):  # issue 2466
+        unsaid = self.given()
+        del unsaid["seconds"]
+        for case, document in (("no seconds", unsaid), ("past the bound", self.given(seconds=untested_verdict.SECONDS_MOST + 1)),
+                               ("not whole", self.given(seconds=1.5)), ("below none", self.given(seconds=-1)),
+                               ("a bool", self.given(seconds=True)), ("a whole float", self.given(seconds=72.0))):
+            with self.subTest(case):
+                place = handed(self.folder, "untested-outcomes-pr", document)
+                said = self.verdict()
+                self.assertEqual(([h["outcome"] for h in said["hunks"]], "seconds" in said), (["UNCHECKED", "UNCHECKED"], False))
+                self.assertIn("it does not hold to untested-outcomes/1", said["unread"][0])
+                (place / untested.OUTCOMES_FILE).unlink()
+                place.rmdir()
+        handed(self.folder, "untested-outcomes-pr", self.given(seconds=untested_verdict.SECONDS_MOST))
+        self.assertEqual((self.verdict()["unread"], counted(self.verdict())["seconds"]), ([], untested_verdict.SECONDS_MOST))
+
+    def test_the_lines_seconds_are_the_most_an_artifact_taken_gives(self):  # issue 2466
+        given = self.given()
+        handed(self.folder, "untested-outcomes-a", self.given(outcomes=given["outcomes"][:1], seconds=700))
+        said = self.verdict()
+        self.assertEqual(counted(said)["seconds"], 700)
+        self.assertIn("in error, in 700 s.", untested_verdict.report(said)[1])
+        handed(self.folder, "untested-outcomes-b", self.given(outcomes=given["outcomes"][1:], seconds=900))
+        self.assertEqual(counted(self.verdict())["seconds"], 900)     # the most, not the first
+        handed(self.folder, "untested-outcomes-c", self.given(outcomes=given["outcomes"][1:], seconds=2000))
+        said = self.verdict()       # b and c give one hunk: both are unread, and their seconds add nothing
+        self.assertEqual((len(said["unread"]), counted(said)["seconds"]), (3, 700))
+
+    def test_with_no_artifact_taken_the_line_gives_no_seconds(self):  # issue 2466
+        handed(self.folder, "untested-outcomes-pr", self.given(head="c" * 40))
+        for said in (self.verdict(), untested_verdict.verdict(self.root, self.base, self.head, self.folder / "none")):
+            log, summary = untested_verdict.report(said)
+            self.assertNotIn("seconds", untested.json.loads(log[-1].split(" ", 1)[1]))
+            self.assertIn("0 in error.\n", summary)
+
     def test_a_value_too_deep_for_the_schemas_checker_leaves_its_artifact_unread(self):
         handed(self.folder, "untested-outcomes-pr", self.given())
 
@@ -1139,16 +1175,19 @@ class Halves(unittest.TestCase):
         place = self.root / untested.OUTCOMES / "untested-outcomes-tests"      # where the verdict's job downloads them
         place.mkdir()
         (self.root / untested.OUTCOMES / untested.OUTCOMES_FILE).rename(place / untested.OUTCOMES_FILE)
+        document = untested.json.loads((place / untested.OUTCOMES_FILE).read_text())
+        (place / untested.OUTCOMES_FILE).write_text(untested.json.dumps(dict(document, seconds=900)))     # not the verdict's own time
         with mock.patch.dict(os.environ), mock.patch.object(untested, "git", git), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(untested.main(environ, self.root, argv=["verdict"]), 0)
-        log, _ = untested_verdict.report(untested.check(self.root, self.base, self.head, float("inf")), 0)
+        log, _ = untested_verdict.report(untested.check(self.root, self.base, self.head, float("inf")))
 
         def plain(lines):
             last = untested.json.loads(lines[-1].split(" ", 1)[1])
             return lines[:-1], dict(last, seconds=0)
         said = out.getvalue().splitlines()
-        self.assertEqual(untested.json.loads(said[-1].split(" ", 1)[1])["not_back"], 0)
+        line = untested.json.loads(said[-1].split(" ", 1)[1])
+        self.assertEqual((line["not_back"], line["seconds"]), (0, 900))
         self.assertEqual(plain(said), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
 
@@ -1237,6 +1276,17 @@ class Outcomes(unittest.TestCase):
         self.assertEqual([(o["path"], o["new"], o["outcome"], o["why"], o["by"]) for o in document["outcomes"]],
                          [("pkg/calc.py", 6, "killed", "none", "revert"), ("pkg/calc.py", 12, "SURVIVED", "none", "revert")])
 
+    def test_the_tests_half_writes_its_seconds_cut_to_their_bound(self):  # issue 2466
+        for took, written in ((10.6, 11), (2159.4, 2159), (untested_verdict.SECONDS_MOST * 2, untested_verdict.SECONDS_MOST)):
+            with self.subTest(took), mock.patch.object(untested, "check", lambda *args: {"hunks": []}), \
+                    mock.patch.object(untested.time, "monotonic", mock.Mock(side_effect=[100.0, 100.0 + took])):
+                self.assertEqual(self.written(self.root, self.base, self.head)["seconds"], written)
+
+    def test_the_bound_on_seconds_is_the_tests_jobs_limit(self):  # issue 2466
+        job = re.search(r"(?m)^  head-tests:\n(?:    .*\n)*?    timeout-minutes: ([0-9]+)$", (WORKFLOWS / "untested.yml").read_text())
+        self.assertEqual((untested_verdict.SECONDS_MOST, self.schema["properties"]["seconds"]["maximum"]),
+                         (int(job.group(1)) * 60,) * 2)
+
     def test_a_hunk_unreached_or_unexported_is_written_with_its_code(self):
         made, root, base, head = change({"pkg/lone.py": "x = 1\nz = 1\n", "pkg/calc.py": CALC, "pkg/bad.py": "x = 1\n"},
                                         {"pkg/lone.py": "w = 0\nx = 1\nz = 2\n", "pkg/calc.py": CALC.replace("x * 2", "x * 3"),
@@ -1252,11 +1302,11 @@ class Outcomes(unittest.TestCase):
         hunk = {"path": "pkg/a.py", "old": 1, "old_n": 1, "new": 1, "new_n": 1, "outcome": "killed", "why": "", "by": "revert",
                 "tried": [object()]}     # no JSON holds it: the write fails once the file is open
         (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")     # as the head's tests may
-        self.assertRaises(TypeError, untested.written, {"hunks": [hunk]}, self.base, self.head, self.at)
+        self.assertRaises(TypeError, untested.written, {"hunks": [hunk], "seconds": 0}, self.base, self.head, self.at)
         self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [])
         (self.folder / untested.OUTCOMES / untested.OUTCOMES_FILE).write_text("{}\n")
         (self.folder / untested.OUTCOMES / untested.PART).mkdir()     # nor where the part cannot be cleared
-        self.assertRaises(OSError, untested.written, {"hunks": []}, self.base, self.head, self.at)
+        self.assertRaises(OSError, untested.written, {"hunks": [], "seconds": 0}, self.base, self.head, self.at)
         self.assertEqual(os.listdir(self.folder / untested.OUTCOMES), [untested.PART])
 
     def test_a_hunk_past_the_line_numbers_the_outcomes_hold_is_skipped_as_unsafe(self):
@@ -1427,7 +1477,7 @@ class Job(unittest.TestCase):
                     unlink(name, dir_fd=dir_fd)
                 os.link(kept, name, dst_dir_fd=dir_fd)
             with mock.patch.object(untested.os, "unlink", raced), self.assertRaises(FileExistsError):
-                untested.written({"hunks": []}, "a" * 40, "b" * 40, at)
+                untested.written({"hunks": [], "seconds": 0}, "a" * 40, "b" * 40, at)
             self.assertEqual(kept.read_text(), "kept\n")
 
     def test_the_outcomes_folder_is_closed_when_it_cannot_be_cleared(self):
@@ -1447,7 +1497,7 @@ class Job(unittest.TestCase):
                            {"path": "pkg/a.py", "new": 9, "new_n": 1, "removes": False, "outcome": "killed", "why": "",
                             "by": "revert", "covered": False}],
                  "problems": [], "skipped": {}, "trailers": 0}
-        log, summary = untested_verdict.report(found, 3)
+        log, summary = untested_verdict.report(found)
         self.assertIn("::warning file=pkg/a.py,line=4,endLine=5::", "\n".join(log))
         self.assertIn("Behaviour-preserving: pkg/a.py:4-5", "\n".join(log))
         self.assertTrue(log[-1].startswith("untested/1 {"))
