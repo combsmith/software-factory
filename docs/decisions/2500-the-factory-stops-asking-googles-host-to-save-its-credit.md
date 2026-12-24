@@ -13,7 +13,7 @@ The shipped configuration names no reader on Google's host, so that host's credi
 | Kept | The host family, its key in the advise step and the workflow, and the schema's host (decision 1893) |
 | Return | A configuration change on the Maintainer's word, with the worst case raised again, and then a Release |
 
-Limits: no check holds the pause. It takes effect only once a Release carries it.
+Limits: no check holds the pause itself; a change back waits for a person (decision 0052). It takes effect only once a Release carries it.
 
 ## Why
 
@@ -25,3 +25,4 @@ The Maintainer ruled on 2026-12-24: "Let's pause the Factory [reads on Google's 
 |---|---|
 | A reader block not named under `advisory` is refused | `tests/test_tools.py::Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default`, `tools/check_examples.py`; mutant: "a reader may be no advisory Lens" |
 | The worst case is no less than the shipped readers' caps let one Run cost | `tests/test_tools.py::Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default`, `tools/check_examples.py`; mutant: "the worst case may be under what a read may cost" |
+| A change back to `config/harness.json` waits for a person | `tests/test_decide.py::TheFactorysOwnRules.test_a_change_to_a_model_lenss_own_input_waits_for_a_person`, `kernel/derive.py`; mutant: "a change to a model Lens's input waits for nobody" |
