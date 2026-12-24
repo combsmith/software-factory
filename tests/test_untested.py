@@ -384,9 +384,15 @@ class Reverts(unittest.TestCase):
                 (hub, "SURVIVED", {}, ("UNCHECKED", untested_verdict.NARROWED), named),
                 (hub, "killed", {}, ("killed", "noticed"), named),     # a kill of the named tests stands
                 (("pkg/mid.py",), "SURVIVED", {}, ("SURVIVED", ""), reach),     # a file HUBS does not name
-                # None is named where a list or a test may not be read: common.py or a list not data, a test unparsed.
+                # None is named where a list or a test may not be read: common.py or a list not data, a test unparsed,
+                # a list tools/mutants.py would not run, or code that imports the lists.
                 (hub, "SURVIVED", {folder + "common.py": code}, ("SURVIVED", ""), reach),
                 (hub, "SURVIVED", {folder + "area.py": area + code}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area.split("MUTANTS")[0] + "MUTANTS = None\n"}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area.split("MUTANTS")[0] + "MUTANTS = 0\n"}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area.split("MUTANTS")[0]}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {folder + "area.py": area.replace('("tests.test_far",)', '["tests.test_far"]')}, ("SURVIVED", ""), reach),
+                (hub, "SURVIVED", {"pkg/reads.py": "from tools.mutants_of import area\n"}, ("SURVIVED", ""), reach),
                 (hub, "SURVIVED", {"tests/test_bad.py": "def (\n"}, ("SURVIVED", ""), reach)):
             given = []
 

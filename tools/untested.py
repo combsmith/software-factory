@@ -58,8 +58,9 @@ CRASH = ("SyntaxError", "IndentationError", "ImportError", "ModuleNotFoundError"
 KIND = re.compile(r"^={70}\n(FAIL|ERROR): ", re.M)
 # The outcomes of an edit that no test was shown to notice, and that do not finish its hunk.
 UNRUN = ("UNPARSABLE", "UNIMPORTABLE", "CRASHED")
-# Files whose reach outlasts the budget (records 2341 and 2353).
-HUBS = ("tools/check_context.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
+# Files whose reach outlasts the budget (records 2341, 2353 and 2490).
+HUBS = ("adapters/advice.py", "adapters/azure.py", "guards/contracted.py", "harness/bundle.py", "tools/check_context.py",
+        "tools/check_examples.py", "tools/check_purity.py", "tools/check_trials.py", "tools/check_writes.py", "tools/mutants.py",
         "tools/untested.py", "tools/verify.py", "tools/walk.py")
 NAME = "untested: %s:%d-%d%s"
 # The folder of outcomes is opened through no link (issue 2278).
@@ -107,8 +108,9 @@ def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
             bound = check_decisions.data(check_decisions._bytes(path), common)
         except check_decisions.NotData:
             return ()
-        found.update(test for mutant in bound.get("MUTANTS", ()) if isinstance(mutant, tuple) and len(mutant) > 4
-                     and mutant[1] == rel and isinstance(mutant[4], tuple) for test in mutant[4] if isinstance(test, str))
+        if not check_decisions._a_file_of_mutants(bound):     # as tools/mutants.py runs them
+            return ()
+        found.update(test for mutant in bound["MUTANTS"] if mutant[1] == rel for test in mutant[4])
     parsed = {}
     for path in walk.files(tree, "tests"):
         if path.suffix == ".py" and path.name.startswith("test"):
