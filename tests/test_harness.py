@@ -4742,16 +4742,19 @@ class Structure(unittest.TestCase):
     def test_the_import_loop_is_untested_verdicts_but_for_three_differences(self):  # issue 2416
         long = "z" * (structure.MODULE + 1)
         tree = structure.parse("import a, b.c as d, e.f\nfrom g import h, i as j\nfrom . import k\nfrom .m import n\n"
-                               "from ..o import p\nfrom .... import q\nfrom %s import r\nimport s.t\nimport u as s\n" % long)
-        theirs, ours = untested_verdict.imports(tree, "pkg.sub"), structure.imports(tree, "pkg.sub")
-        # 1. untested_verdict also keys the module each from-import names, as "from <module>"; the copy keeps none.
-        theirs = {name: module for name, module in theirs.items() if not name.startswith("from ")}
-        # 2. A from-import of a module past MODULE characters binds nothing in the copy.
-        self.assertEqual(theirs.pop("r"), long + ".r")
-        # 3. A dotted import whose first name one later top import rebinds is dropped by _rebound.
-        self.assertEqual(theirs.pop("s.t"), "s.t")
-        self.assertEqual(ours, theirs)
-        self.assertEqual(sorted(ours), ["a", "d", "e.f", "h", "j", "k", "n", "p", "s"])
+                               "from ..o import p\nfrom ... import q\nfrom %s import r\nimport s.t\nimport u as s\n"
+                               "import w as a\ndef f():\n    import v\n    from g import x as j\n" % long)
+        for package, names in (("pkg.sub", ["a", "d", "e.f", "h", "j", "k", "n", "p", "s", "v"]),
+                               ("", ["a", "d", "e.f", "h", "j", "s", "v"])):
+            theirs, ours = untested_verdict.imports(tree, package), structure.imports(tree, package)
+            # 1. untested_verdict also keys the module each from-import names, as "from <module>"; the copy keeps none.
+            theirs = {name: module for name, module in theirs.items() if not name.startswith("from ")}
+            # 2. A from-import of a module past MODULE characters binds nothing in the copy.
+            self.assertEqual(theirs.pop("r"), long + ".r")
+            # 3. A dotted import whose first name one later top import rebinds is dropped by _rebound.
+            self.assertEqual(theirs.pop("s.t"), "s.t")
+            self.assertEqual(ours, theirs)
+            self.assertEqual((sorted(ours), ours["a"], ours["j"]), (names, "w", "g.x"))
 
     def test_a_name_rebound_by_a_later_import_drops_each_dotted_import_bound_under_it(self):
         def imports(text):
