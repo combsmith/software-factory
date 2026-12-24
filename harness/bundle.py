@@ -50,9 +50,9 @@ class NotHandedOver(Exception):
 
 
 def fetch_bundle(artifact: str, digest: str) -> bytes:
-    """The bundle `run` handed over, by its artifact, read to `LARGEST` and one byte at most (decision 1953). Filling it
-    is issue 838's, "harness: the opening Run pushes its one commit and opens the draft", box "The hand-over". It raises
-    NotHandedOver for an artifact this Run did not hand over, and Unfetched for a fetch that failed or none made."""
+    """The bundle `run` handed over, by its artifact: at most `LARGEST` and one byte, never raising on more (issue
+    2448). Filling it is issue 838's, "harness: the opening Run pushes its one commit and opens the draft", box "The
+    hand-over". It raises NotHandedOver for an artifact not handed over, and Unfetched for a fetch failed or unmade."""
     raise Unfetched("no bundle is fetched yet (issue 838)")
 
 

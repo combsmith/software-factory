@@ -83,4 +83,12 @@ MUTANTS = [
     ('a bundle of any size is taken', 'harness/bundle.py',
      '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n',
      '', ('tests.test_apply.Bundle.test_a_bundle_of_the_bound_is_taken_and_one_a_byte_larger_is_refused_unread',)),
+    ('a bundle past the bound is hashed before it is refused', 'harness/bundle.py',
+     '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n'
+     '        if not isinstance(data, bytes) or bundle["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():\n'
+     '            return "item", "bundle_digest_differs"\n',
+     '        if not isinstance(data, bytes) or bundle["digest"] != "sha256:" + hashlib.sha256(data).hexdigest():\n'
+     '            return "item", "bundle_digest_differs"\n'
+     '        if isinstance(data, bytes) and len(data) > LARGEST:\n            return "item", "bundle_too_large"\n',
+     ('tests.test_apply.Bundle.test_a_bundle_of_the_bound_is_taken_and_one_a_byte_larger_is_refused_unread',)),
 ]
