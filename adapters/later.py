@@ -1,11 +1,12 @@
 """What the later merges of a merge M show of it, for the `later` line of `controller/outcomes.py` (design section 8.7,
 issue 1675; trial P-86): which reverted M, which reached M's lines or a Finding's, and which fixed M forward. Each of
-the three answers carries a flag; an answer not whole is None, never told as absent (decision 2474).
+the three answers has a flag; one not whole is None, never told as absent (decision 2474).
 
-The caller lists the later merges, from `closed.listed`; each diff is a compare of a merge's parent and its commit, as
-`closed.compared` reads it. A revert is told by content, asked only of a merge whose counts are M's swapped. A fix is
-told by place and a person's label: closing references read whole, an issue created after M, and the latest event of
-the defect label made by a User who can write, no App acting. No message, title, body or comment is read.
+The caller lists the later merges, from `closed.listed`; each diff is the compare of a merge's parent and commit, by
+`closed.compared`. A revert is told by content, asked only of a merge whose counts are M's swapped. A fix is
+told by place and a person's label: an issue of the repo created after M that it closes, carrying the defect label a
+writing User put, no App acting. A closing reference, from the author's keyword or a hand link, is trusted only so. No
+message, title or comment is read.
 """
 from __future__ import annotations
 
@@ -89,24 +90,22 @@ def inverse(ours: dict, theirs: dict) -> bool:
 
 
 def reached(hunks: list, lines: list) -> tuple:
-    """`(carried, reached)`: the new numbers of `lines` a diff's hunks keep, and those of `lines` they reach: one
-    removed or replaced, or one a line is put next to. A line only moved is not reached."""
+    """`(carried, reached)`: the new numbers of `lines` a diff's hunks keep, and those they reach: one removed, or beside
+    an insertion alone; a replacement reaches no neighbour, and a line only moved none."""
     held, carried, hit, o, n = set(lines), [], set(), 1, 1
     for first, born, marks in hunks:
         carried += [line + born - first for line in sorted(held) if o <= line < first]
-        o, n, put = first, born, False
+        o, n, replacing = first, born, False
         for mark in marks:
             if mark == "+":
-                hit.update({o - 1} & held)
-                n, put = n + 1, True
+                hit.update(set() if replacing else {o - 1, o} & held)
+                n += 1
                 continue
-            if put and o in held or mark == "-" and o in held:
-                hit.add(o)
             if mark == " " and o in held:
                 carried.append(n)
-            o, n, put = o + 1, n + (mark == " "), False
-        if put and o in held:
-            hit.add(o)
+            elif mark == "-" and o in held:
+                hit.add(o)
+            o, n, replacing = o + 1, n + (mark == " "), mark == "-"
     carried += [line + n - o for line in sorted(held) if line >= o]
     return carried, sorted(hit)
 
@@ -169,7 +168,7 @@ COUNTS = ("changed_files", "additions", "deletions")
 
 def _given(merged: dict, after: list, spans: list, now: str) -> None:
     """Refuses a read before M's window has closed, or later merges outside it, on another base, out of order or named
-    twice; merges of one second may come in either order, the chain holding them."""
+    twice, M too; one of M's own second is later only by the chain."""
     for one in [merged] + after:
         if not (isinstance(one, dict) and type(one.get("number")) is int and closed._moment(one.get("merged_at"))
                 and all(isinstance(one.get(k), str) and SHA.fullmatch(one[k]) for k in ("merge_commit", "parent"))
@@ -178,11 +177,12 @@ def _given(merged: dict, after: list, spans: list, now: str) -> None:
             raise Unanswered("a merge is given that cannot be read")
     if not closed._moment(now) or (_at(now) - _at(merged["merged_at"])).total_seconds() < WINDOW:
         raise Unanswered("the window of merge %d has not closed" % merged["number"])
-    last, seen = merged, set()
+    last, seen = merged, {merged["number"], merged["merge_commit"]}
     for f in after:
-        if f["base"] != merged["base"] or f["merged_at"] < last["merged_at"] or f["merged_at"] == merged["merged_at"] \
+        if f["base"] != merged["base"] or f["merged_at"] < last["merged_at"] \
+                or f["merged_at"] == merged["merged_at"] and f["parent"] not in seen \
                 or (_at(f["merged_at"]) - _at(merged["merged_at"])).total_seconds() > WINDOW \
-                or seen & {f["number"], f["merge_commit"]} or f["number"] == merged["number"]:
+                or seen & {f["number"], f["merge_commit"]}:
             raise Unanswered("merge %d is not a later merge of merge %d" % (f["number"], merged["number"]))
         last = f
         seen |= {f["number"], f["merge_commit"]}
@@ -191,9 +191,8 @@ def _given(merged: dict, after: list, spans: list, now: str) -> None:
         raise Unanswered("a Finding's lines cannot be read")
 
 
-def _stands(events: list, label: str, accounts: timeline.Accounts) -> tuple:
-    """`(listed, a person's)`: whether the label stands after the timeline, by its latest event, a removal first in a
-    second, and whether a User who can write placed it, with no App acting for them."""
+def _stands(events: list, label: str, accounts: timeline.Accounts):
+    """Whether a writing User, no App acting, put the label at its last event; None where none is, or out of order."""
     found = []
     for event in events:
         event = timeline._object(event, "the timeline")
@@ -202,23 +201,31 @@ def _stands(events: list, label: str, accounts: timeline.Accounts) -> tuple:
             if not isinstance(name, str) or not name:
                 raise Unanswered("a label event names no label")
             if name == label:
-                found.append((timeline._time(event.get("created_at")), event["event"] == "labeled", event))
-    if not found:
-        return False, False
-    last = sorted(found, key=lambda f: f[:2])[-1]
-    if not last[1]:
-        return False, False
-    return True, gate.is_person(accounts.acted(last[2]))
+                found.append((timeline._time(event.get("created_at")), event))
+    if not found or found[-1][1]["event"] != "labeled" or [f[0] for f in found] != sorted(f[0] for f in found):
+        return None
+    return gate.is_person(accounts.acted(found[-1][1]))
+
+
+def _issue(node, repo: str) -> tuple:
+    """`(repo, number)` of a closing reference, the repo without case."""
+    labels = node.get("labels") if isinstance(node, dict) else None
+    owned = node.get("repository") if isinstance(node, dict) else None
+    if not (isinstance(labels, dict) and isinstance(labels.get("nodes"), list) and type(labels.get("totalCount")) is int
+            and all(isinstance(n, dict) and isinstance(n.get("name"), str) for n in labels["nodes"])
+            and isinstance(owned, dict) and isinstance(owned.get("nameWithOwner"), str)
+            and type(node.get("number")) is int and node["number"] >= 1 and closed._moment(node.get("createdAt"))):
+        raise Unanswered("a closing reference of %s cannot be read" % repo)
+    return owned["nameWithOwner"].lower(), node["number"]
 
 
 def _defect(transport, repo: str, number: int, label: str, since: str, accounts: timeline.Accounts) -> tuple:
-    """`(issue, fixed)`: the lowest issue merge `number` closes that is a defect, created after `since` and labelled by a
-    person; `fixed` None where that never can be read whole."""
+    """`(issue, fixed)`: the lowest issue of the repo merge `number` closes, created after `since`, carrying the label a
+    person put; `(None, None)` where never whole."""
     owner, name = repo.split("/")
     answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": {
         "owner": owner, "name": name, "number": number}}))
-    body = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
-    refs = body
+    refs = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
     for key in ("data", "repository", "pullRequest", "closingIssuesReferences"):
         refs = refs.get(key) if isinstance(refs, dict) else None
     if answer["status"] != 200 or not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
@@ -226,37 +233,25 @@ def _defect(transport, repo: str, number: int, label: str, since: str, accounts:
             or type(refs["pageInfo"].get("hasNextPage")) is not bool:
         raise Unanswered("the closing references of %d answered %d" % (number, answer["status"]))
     nodes = refs["nodes"]
-    if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] != len(nodes):
+    keys = [_issue(node, repo) for node in nodes]
+    if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] != len(nodes) or len(set(keys)) != len(keys):
         return None, None
-    numbers = [n.get("number") if isinstance(n, dict) else None for n in nodes]
-    if len(set(numbers)) != len(numbers) or not all(type(n) is int and n >= 1 for n in numbers):
-        return None, None
-    unknown = False
-    for node in sorted(nodes, key=lambda n: n["number"]):
-        labels = node.get("labels") if isinstance(node.get("labels"), dict) else {}
-        names = labels.get("nodes")
-        owned = node["repository"].get("nameWithOwner") if isinstance(node.get("repository"), dict) else None
-        if owned != repo or not isinstance(names, list) \
-                or labels.get("totalCount") != len(names):
-            unknown = True
+    for (owned, issue), node in sorted(zip(keys, nodes), key=lambda k: k[0][1]):
+        if owned != repo.lower() or node["createdAt"] <= since:
+            continue     # another repo's issue, or one made before M, is passed over
+        if node["labels"]["totalCount"] != len(node["labels"]["nodes"]):
+            return None, None
+        if label not in [n["name"] for n in node["labels"]["nodes"]]:
             continue
-        if not closed._moment(node.get("createdAt")) or not all(isinstance(n, dict) and isinstance(n.get("name"), str)
-                                                              for n in names):
-            raise Unanswered("issue %s cannot be read" % node["number"])
-        if node["createdAt"] <= since:
-            continue
-        events, whole, cut = timeline.bounded(transport, {"number": node["number"], "base": {"repo": {"full_name": repo}}})
-        if cut:
-            unknown = True
-            continue
-        if not whole:
-            raise Unanswered("the timeline of issue %d was not read whole" % node["number"])
-        listed, person = _stands(events, label, accounts)
-        if listed != any(n["name"] == label for n in names):
-            raise Unanswered("the labels of issue %d are at odds with its timeline" % node["number"])
+        events, whole, cut = timeline.bounded(transport, {"number": issue, "base": {"repo": {"full_name": repo}}})
+        if not whole and not cut:
+            raise Unanswered("the timeline of issue %d was not read whole" % issue)
+        person = None if cut else _stands(events, label, accounts)
+        if person is None:
+            return None, None
         if person:
-            return (None, None) if unknown else (node["number"], True)
-    return None, None if unknown else False
+            return issue, True
+    return None, False
 
 
 def read(transport, repo: str, merged: dict, after: list, spans: list, defect_label, accounts, now: str, held: dict):
@@ -272,12 +267,12 @@ def read(transport, repo: str, merged: dict, after: list, spans: list, defect_la
     # M's counts, as the caller lists them, are held to its diff before any F is told a revert by them.
     told = [len(ours), sum(len(s[1]) for s in ours.values() if s),
             sum(len(s[0]) for s in ours.values() if s)] == [merged[k] for k in COUNTS]
-    complete = {"reverted": told,
-                "lines": all(h is not None or ours[p] is None or not ours[p][1] for p, h in hunks.items()),
-                "defect": measured}
-    complete["defect"] = complete["defect"] and complete["lines"]
+    blind = None in ours.values() or not any(s[0] or s[1] for s in ours.values())     # no lines to invert
+    placed = all(h is not None or ours[p] is None or not ours[p][1] for p, h in hunks.items())
+    # Where M's counts are not its diff's, no revert is asked and no fix measured.
+    complete = {"reverted": told, "lines": placed, "defect": measured and placed and told}
     tracks = {p: _added(h) for p, h in hunks.items() if h is not None and ours[p] is not None}
-    lines = sum(map(len, tracks.values()))
+    lines = sum(map(len, tracks.values())) if placed else None
     places = [{path: list(range(start, end + 1))} for path, start, end in spans]
     if len(after) > BOUND:
         complete, after = {k: False for k in complete}, after[:BOUND]
@@ -290,10 +285,10 @@ def read(transport, repo: str, merged: dict, after: list, spans: list, defect_la
                                                                                            "additions")]
         mapping = complete["lines"]
         theirs = _diff(transport, repo, f["parent"], f["merge_commit"], held) if swapped or mapping else None
-        entry = {"number": f["number"], "reverted": False, "reached": None, "at": [None] * len(spans),
-                 "issue": None, "defect": None}
+        entry = {"number": f["number"], "reverted": False if told else None, "reached": None,
+                 "at": [None] * len(spans), "issue": None, "defect": None}
         if swapped:
-            entry["reverted"] = None if theirs is None or None in ours.values() else inverse(ours, theirs[0])
+            entry["reverted"] = None if theirs is None or blind else inverse(ours, theirs[0])
             complete["reverted"] = complete["reverted"] and entry["reverted"] is not None
         moved = _forward(theirs[1], tracks) if mapping and theirs is not None else None
         again = [_forward(theirs[1], place) for place in places] if moved is not None else []
@@ -303,13 +298,17 @@ def read(transport, repo: str, merged: dict, after: list, spans: list, defect_la
             tracks, hit = moved
             entry["reached"], entry["at"] = len(hit), [bool(a[1]) for a in again]
             places = [a[0] for a in again]
-        if complete["defect"] and entry["reached"] and entry["reverted"] is not True:
+        if not measured or entry["reached"] is None:
+            pass
+        elif not entry["reached"] or entry["reverted"] is True:
+            entry["defect"] = False
+        elif entry["reverted"] is None or not complete["defect"]:
+            complete["defect"] = False     # where its revert is untold, so is its fix
+        else:
             entry["issue"], entry["defect"] = _defect(transport, repo, f["number"], defect_label, merged["merged_at"],
                                                       accounts)
             complete["defect"] = entry["defect"] is not None
-        elif complete["defect"]:
-            entry["defect"] = False
-        if entry["reverted"] is not False or entry["reached"] or True in entry["at"] or mapping and (
-                entry["reached"] is None or measured and entry["defect"] is None):
+        if swapped and entry["reverted"] is not False or entry["reached"] or True in entry["at"] \
+                or mapping and entry["reached"] is None:
             by.append(entry)
     return {"complete": complete, "measured": measured, "lines": lines, "by": by}

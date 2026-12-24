@@ -58,17 +58,18 @@ class Fake:
         self.asked.append(request)
         path = request["path"]
         if path == "/graphql":
-            return self.refs[request["body"]["variables"]["number"]]
+            number = request["body"]["variables"]["number"]
+            return self.refs.get(number) or self.closes(number) or self.refs[number]
         compare = re.fullmatch(r"/repos/%s/compare/(\w+)\.\.\.(\w+)" % REPO, path)
         if compare:
-            files, diff = self.compares[compare.groups()]
+            files, diff = self.compares.get(compare.groups(), ([], ""))
             if request["accept"] == "application/vnd.github.diff":
                 return diff if isinstance(diff, dict) else {"status": 200, "body": diff, "headers": {}}
             return {"status": 200, "headers": {}, "body": {
                 "status": "ahead", "behind_by": 0, "merge_base_commit": {"sha": compare.group(1)}, "files": files}}
         issue = re.fullmatch(r"/repos/%s/issues/(\d+)/timeline\?per_page=100(?:&page=\d+)?" % REPO, path)
         if issue:
-            return self.timelines[int(issue.group(1))]
+            return self.timelines.get(int(issue.group(1)), {"status": 200, "body": [], "headers": {}})
         login = re.fullmatch(r"/repos/%s/collaborators/(\w+)/permission" % REPO, path).group(1)
         user = {"maint": MAINTAINER, "triager": TRIAGER}[login]
         return {"status": 200, "headers": {}, "body": {"permission": self.permissions[login],
@@ -104,6 +105,10 @@ R_FILE = text("a.md", (2, 2, ["-B", "-C", "+b"]), (9, 9, ["+i"]))
 # The counts of the revert, two removed and two added, but other lines: no revert.
 SAME_COUNTS = text("a.md", (20, 20, ["-t", "+T"]), (30, 30, ["-u", "+U"]))
 LATER, LATEST = "2026-12-05T10:00:00Z", "2026-12-09T10:00:00Z"
+FIXING = text("a.md", (3, 3, ["-C", "+c"]))     # a merge at M's line 3
+BUG = (20, LATER, REPO, ["bug"])     # an issue of the repo, made after M, carrying the label
+PUT = ("labeled", LATER, MAINTAINER, "bug", None)     # the label, put by a writing User
+TOO_LARGE = {"status": 406, "body": {"message": "too large"}, "headers": {}}
 
 
 class Later(unittest.TestCase):
@@ -125,42 +130,68 @@ class Later(unittest.TestCase):
             parent = out[-1]["merge_commit"]
         return out
 
+    def asked(self) -> str:
+        return " ".join(r["path"] for r in self.fake.asked)
+
+    def unread(self, merge):
+        key = (merge["parent"], merge["merge_commit"])
+        self.fake.compares[key] = (self.fake.compares[key][0], TOO_LARGE)
+
+    def node(self) -> dict:
+        return self.fake.refs[11]["body"]["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"][0]
+
     def entry(self, found, number):
         return [e for e in found["by"] if e["number"] == number][0]
 
     # A revert is told by content, and asked only where its counts are M's swapped.
-    def test_a_revert_is_told_by_content_where_its_counts_are_swapped(self):
+    def test_a_revert_is_told_by_content_of_swapped_counts(self):
         after = self.chain((11, LATER, SAME_COUNTS), (12, LATEST, R_FILE))
-        self.fake.closes(12)
         found = self.read(after)
-        self.assertEqual([(e["number"], e["reverted"]) for e in found["by"]], [(12, True)])
+        self.assertNotIn("/graphql", self.asked())     # a revert is no fix: its references are not asked
+        self.assertEqual([(e["number"], e["reverted"], e["defect"]) for e in found["by"]], [(12, True, False)])
         self.assertEqual(found["complete"], {"reverted": True, "lines": True, "defect": True})
         self.assertEqual((found["lines"], self.entry(found, 12)["reached"]), (2, 2))
 
-    def test_a_merge_of_other_counts_is_never_a_revert_and_its_diff_is_read_for_its_lines_alone(self):
+    def test_other_counts_are_read_for_lines_alone(self):
         after = self.chain((11, LATER, text("b.md", (1, 1, ["-x", "+y"]))))
-        self.fake.compares[(after[0]["parent"], after[0]["merge_commit"])] = (
-            [text("b.md", (1, 1, ["-x", "+y"]))[1]], {"status": 406, "body": {"message": "too large"}, "headers": {}})
+        self.unread(after[0])
         found = self.read(after)
         self.assertEqual(self.entry(found, 11)["reverted"], False)
         self.assertEqual(found["complete"], {"reverted": True, "lines": False, "defect": False})
 
-    def test_a_revert_whose_diff_never_can_be_read_is_none_under_a_false_flag(self):
+    def test_a_revert_never_read_is_none_under_a_false_flag(self):
         after = self.chain((11, LATER, R_FILE))
-        self.fake.compares[(after[0]["parent"], after[0]["merge_commit"])] = (
-            [R_FILE[1]], {"status": 406, "body": {"message": "too large"}, "headers": {}})
+        self.unread(after[0])
         found = self.read(after)
         self.assertEqual((self.entry(found, 11)["reverted"], found["complete"]["reverted"]), (None, False))
 
-    def test_ms_counts_not_held_to_its_diff_tell_no_revert(self):
+    def test_ms_counts_off_its_diff_tell_no_revert_nor_fix(self):
         self.m["additions"] += 1
-        after = self.chain((11, LATER, R_FILE))
-        self.fake.closes(11)
-        found = self.read(after)
-        self.assertEqual(found["complete"]["reverted"], False)
-        self.assertEqual(self.entry(found, 11)["reverted"], False)
+        found = self.read(self.chain((11, LATER, R_FILE), (12, LATEST, SAME_COUNTS)))
+        self.assertEqual(found["complete"], {"reverted": False, "lines": True, "defect": False})
+        self.assertEqual([(e["number"], e["reverted"], e["defect"]) for e in found["by"]], [(11, None, None)])
+        self.assertNotIn("/graphql", self.asked())
+        self.assertEqual(self.read(self.chain((12, LATEST, SAME_COUNTS)))["complete"]["defect"], False)
 
-    def test_the_inverse_is_of_the_same_files_each_side_the_others_as_sequences(self):
+    def test_a_binary_or_lineless_m_tells_no_revert_nor_fix(self):
+        self.m = self.fake.merge(10, AT, sha("p10"), M_FILE, binary("x.png"))
+        self.fake.closes(11)
+        found = self.read(self.chain((11, LATER, R_FILE, binary("x.png"))))
+        self.assertEqual([self.entry(found, 11)[k] for k in ("reverted", "reached", "defect")], [None, 2, None])
+        self.assertEqual(found["complete"], {"reverted": False, "lines": True, "defect": False})
+        mode = ("diff --git a/s.sh b/s.sh\nold mode 100644\nnew mode 100755\n",
+                {"filename": "s.sh", "additions": 0, "deletions": 0})
+        self.m = self.fake.merge(10, AT, sha("p10"), mode)
+        found = self.read(self.chain((11, LATER, mode)))
+        self.assertEqual((self.entry(found, 11)["reverted"], found["lines"]), (None, 0))
+
+    def test_an_m_whose_lines_cannot_be_placed_counts_none(self):
+        held = {(self.m["parent"], self.m["merge_commit"]): (later.sides(M_FILE[0]), {"a.md": None})}
+        found = self.read([], held=held)
+        self.assertEqual((found["lines"], found["complete"]), (None, {"reverted": True, "lines": False,
+                                                                      "defect": False}))
+
+    def test_the_inverse_swaps_each_files_sides_in_order(self):
         ours, theirs = later.sides(M_FILE[0]), later.sides(R_FILE[0])
         self.assertTrue(later.inverse(ours, theirs))
         self.assertFalse(later.inverse(ours, later.sides(SAME_COUNTS[0])))
@@ -179,7 +210,7 @@ class Later(unittest.TestCase):
         self.assertEqual(later.sides(made[0]), {"n.md": ([], ["one", "two"])})
 
     # The later merges form a chain from M: a commit between them moved M's lines unseen.
-    def test_a_chain_break_leaves_the_lines_and_the_fix_untold_but_not_the_revert(self):
+    def test_a_chain_break_leaves_lines_and_fix_untold(self):
         after = [self.fake.merge(11, LATER, sha("elsewhere"), R_FILE)]
         found = self.read(after)
         self.assertEqual(found["complete"], {"reverted": True, "lines": False, "defect": False})
@@ -188,22 +219,25 @@ class Later(unittest.TestCase):
     def test_a_chain_break_reads_no_diff_of_a_merge_not_swapped(self):
         after = [self.fake.merge(11, LATER, sha("elsewhere"), text("b.md", (1, 1, ["-x", "+y"])))]
         self.assertEqual(self.read(after)["by"], [])
-        self.assertNotIn(after[0]["merge_commit"], " ".join(r["path"] for r in self.fake.asked))
+        self.assertNotIn(after[0]["merge_commit"], self.asked())
 
     # The window: sixty days from M, read once it has closed.
-    def test_a_later_merge_is_read_to_the_windows_end_and_the_window_once_it_closed(self):
-        self.read(self.chain((11, "2027-01-30T10:00:00Z", SAME_COUNTS)))
+    def test_the_window_is_read_to_its_end_once_closed(self):
+        self.read(self.chain((11, NOW, SAME_COUNTS)))
         with self.assertRaises(Unanswered):
             self.read(self.chain((12, "2027-01-30T10:00:01Z", SAME_COUNTS)))
         with self.assertRaises(Unanswered):
             self.read([], now="2027-01-30T09:59:59Z")
 
-    def test_later_merges_out_of_order_named_twice_or_on_another_base_are_refused(self):
+    def test_merges_out_of_order_twice_or_off_base_are_refused(self):
         first, second = self.chain((11, LATEST, SAME_COUNTS), (12, LATER, SAME_COUNTS))
         tied = dict(second, merged_at=LATEST)
         self.read([first, tied])
+        self.read([dict(first, merged_at=AT), dict(second, merged_at=AT)])     # M's own second, on the chain
         for after in ([first, second], [first, dict(tied, number=11)], [dict(first, base="other")],
-                      [dict(first, merged_at=AT)], [first, dict(tied, merge_commit=first["merge_commit"])]):
+                      [dict(first, merged_at=AT, parent=sha("elsewhere"))], [dict(first, number=10)],
+                      [dict(first, merge_commit=self.m["merge_commit"])],
+                      [first, dict(tied, merge_commit=first["merge_commit"])]):
             with self.assertRaises(Unanswered):
                 self.read(after)
         with self.assertRaises(Unanswered):
@@ -211,23 +245,23 @@ class Later(unittest.TestCase):
 
     def test_more_merges_than_the_bound_are_not_whole(self):
         after = self.chain((11, LATER, SAME_COUNTS), (12, LATEST, SAME_COUNTS), (13, LATEST, SAME_COUNTS))
-        self.fake.closes(11)
-        self.fake.closes(12)
         with mock.patch.object(later, "BOUND", 3):
             self.assertEqual(self.read(after)["complete"], {"reverted": True, "lines": True, "defect": True})
         self.fake.asked = []
         with mock.patch.object(later, "BOUND", 2):
             found = self.read(after)
         self.assertEqual(found["complete"], {"reverted": False, "lines": False, "defect": False})
-        self.assertNotIn(after[2]["merge_commit"], " ".join(r["path"] for r in self.fake.asked))
+        self.assertNotIn(after[2]["merge_commit"], self.asked())
 
     # A line is reached where removed or replaced or a line is put next to it; one only moved is not.
-    def test_a_line_is_reached_by_a_change_at_it_or_beside_it_never_by_a_move(self):
+    def test_a_line_is_reached_at_or_beside_never_by_a_move(self):
         hunks = [(2, 2, [" ", " ", "+", " "])]
         self.assertEqual(later.reached(hunks, [1, 2, 3, 4, 10]), ([1, 2, 3, 5, 11], [3, 4]))
         self.assertEqual(later.reached([(3, 3, ["-"])], [3, 4]), ([3], [3]))
+        self.assertEqual(later.reached([(6, 6, ["+"])], [5, 6, 7]), ([5, 7, 8], [5, 6]))
+        self.assertEqual(later.reached([(3, 3, ["-", "+", "+"])], [2, 3, 4]), ([2, 5], [3]))
 
-    def test_a_findings_lines_and_ms_are_mapped_through_each_later_merge(self):
+    def test_lines_are_mapped_through_each_merge(self):
         moving = text("a.md", (0, 1, ["+top"]))
         after = self.chain((11, LATER, moving), (12, LATEST, text("a.md", (4, 4, ["-C", "+c"]))))
         self.fake.closes(12)
@@ -235,7 +269,7 @@ class Later(unittest.TestCase):
         self.assertEqual([e["number"] for e in found["by"]], [12])     # a merge that reached nothing is not listed
         self.assertEqual([self.entry(found, 12)[k] for k in ("reached", "at", "defect")], [1, [True, False], False])
 
-    def test_a_tracked_file_whose_later_diff_is_binary_or_renamed_leaves_the_lines_untold(self):
+    def test_a_binary_or_renamed_later_diff_leaves_lines_untold(self):
         after = self.chain((11, LATER, binary("a.md")))
         self.assertEqual(self.read(after)["complete"], {"reverted": True, "lines": False, "defect": False})
         renames = "diff --git a/a.md b/z.md\nsimilarity index 100%\nrename from a.md\nrename to z.md\n"
@@ -244,53 +278,61 @@ class Later(unittest.TestCase):
         self.assertEqual(self.read(after)["complete"]["lines"], False)
 
     # A fix: at M's lines, closing an issue of the repo made after M, the label's latest event a person's.
-    def fixing(self, *issues, events=(("labeled", LATER, MAINTAINER, "bug", None),), cut=False):
-        after = self.chain((11, LATER, text("a.md", (3, 3, ["-C", "+c"]))))
+    def fixing(self, *issues, events=(PUT,), cut=False):
+        after = self.chain((11, LATER, FIXING))
         self.fake.closes(11, *issues)
         for issue in issues:
             self.fake.labelled(issue[0], *events, cut=cut)
         return self.entry(self.read(after), 11)
 
-    def test_a_fix_is_an_issue_of_the_repo_made_after_m_and_labelled_by_a_person(self):
-        found = self.fixing((20, LATER, REPO, ["bug"]))
+    def test_another_repo_or_label_is_passed_over(self):
+        found = self.fixing((15, LATER, "combsmith/elsewhere", ["bug"]), (20, LATER, REPO.upper(), ["bug"]))
         self.assertEqual((found["issue"], found["defect"]), (20, True))
-
-    def test_another_repos_issue_leaves_the_fix_untold(self):
-        found = self.fixing((15, LATER, "combsmith/elsewhere", ["bug"]), (20, LATER, REPO, ["bug"]))
-        self.assertEqual((found["issue"], found["defect"]), (None, None))
+        self.fake.asked = []
+        self.assertEqual(self.fixing((20, LATER, REPO, ["defect"]))["defect"], False)
+        self.assertNotIn("/timeline", self.asked())
 
     def test_an_issue_made_as_m_merged_is_no_fix(self):
         self.assertEqual(self.fixing((20, AT, REPO, ["bug"]))["defect"], False)
 
     def test_a_label_an_app_or_a_reader_placed_is_no_persons(self):
-        app = {"id": 5, "slug": "an-app"}
-        self.assertEqual(self.fixing((20, LATER, REPO, ["bug"]),
-                                     events=(("labeled", LATER, MAINTAINER, "bug", app),))["defect"], False)
-        self.assertEqual(self.fixing((20, LATER, REPO, ["bug"]),
-                                     events=(("labeled", LATER, TRIAGER, "bug", None),))["defect"], False)
+        for who, app in ((MAINTAINER, {"id": 5, "slug": "an-app"}), (TRIAGER, None)):
+            self.assertEqual(self.fixing(BUG, events=(("labeled", LATER, who, "bug", app),))["defect"], False)
 
-    def test_the_labels_latest_event_stands_a_removal_first_in_a_second(self):
-        events = (("labeled", LATER, MAINTAINER, "bug", None), ("unlabeled", LATEST, MAINTAINER, "bug", None))
-        self.assertEqual(self.fixing((20, LATER, REPO, []), events=events)["defect"], False)
-        tied = (("labeled", LATER, MAINTAINER, "bug", None), ("unlabeled", LATER, MAINTAINER, "bug", None))
-        self.assertEqual(self.fixing((20, LATER, REPO, ["bug"]), events=tied)["defect"], True)
-        with self.assertRaises(Unanswered):
-            self.fixing((20, LATER, REPO, []))
+    def test_the_label_is_put_at_its_last_event_in_order(self):
+        put, off = PUT, ("unlabeled", LATER, MAINTAINER, "bug", None)
+        self.assertEqual(self.fixing(BUG, events=(off, put))["defect"], True)
+        late = ("unlabeled", LATEST, MAINTAINER, "bug", None)
+        other = ("unlabeled", LATEST, MAINTAINER, "wontfix", None)
+        self.assertEqual(self.fixing(BUG, events=(put, other))["defect"], True)
+        for events in ((put, off), (), (late, put)):
+            self.assertEqual(self.fixing(BUG, events=events)["defect"], None)
 
-    def test_a_cut_timeline_or_references_not_whole_leave_the_fix_untold(self):
-        self.assertEqual(self.fixing((20, LATER, REPO, ["bug"]), cut=True)["defect"], None)
-        after = self.chain((11, LATER, text("a.md", (3, 3, ["-C", "+c"]))))
-        self.fake.labelled(20, ("labeled", LATER, MAINTAINER, "bug", None))
-        for more, count in ((True, None), (False, 2)):
-            self.fake.closes(11, (20, LATER, REPO, ["bug"]), more=more, count=count)
+    def test_lists_not_whole_leave_the_fix_untold(self):
+        self.assertEqual(self.fixing(BUG, cut=True)["defect"], None)
+        after = self.chain((11, LATER, FIXING))
+        self.fake.labelled(20, PUT)
+        for more, count, twice in ((True, None, False), (False, 2, False), (False, None, True)):
+            self.fake.closes(11, *[BUG] * (1 + twice), more=more, count=count)
             found = self.read(after)
             self.assertEqual((self.entry(found, 11)["defect"], found["complete"]["defect"]), (None, False))
+        self.fake.closes(11, BUG)
+        self.node()["labels"]["totalCount"] = 51
+        self.assertEqual(self.entry(self.read(after), 11)["defect"], None)
+
+    def test_a_reference_of_a_wrong_shape_is_unanswered(self):
+        after = self.chain((11, LATER, FIXING))
+        for change in ({"number": 0}, {"repository": None}, {"labels": {"totalCount": "1", "nodes": []}}):
+            self.fake.closes(11, BUG)
+            self.node().update(change)
+            with self.assertRaises(Unanswered):
+                self.read(after)
 
     def test_no_label_configured_measures_no_fix(self):
-        after = self.chain((11, LATER, text("a.md", (3, 3, ["-C", "+c"]))))
+        after = self.chain((11, LATER, FIXING))
         found = self.read(after, label=None)
         self.assertEqual((found["measured"], found["complete"]["defect"]), (False, False))
-        self.assertNotIn("/graphql", [r["path"] for r in self.fake.asked])
+        self.assertNotIn("/graphql", self.asked())
 
     # Each diff is read once a job, whoever asks it.
     def test_each_diff_is_read_once_for_all_its_readers(self):
@@ -301,8 +343,7 @@ class Later(unittest.TestCase):
         self.assertEqual(len(self.fake.asked), asked)
 
     def test_ms_own_diff_never_read_is_none(self):
-        self.fake.compares[(self.m["parent"], self.m["merge_commit"])] = (
-            [M_FILE[1]], {"status": 406, "body": {"message": "too large"}, "headers": {}})
+        self.unread(self.m)
         self.assertIsNone(self.read([]))
 
 

@@ -6,33 +6,33 @@ Status: accepted. 2026-12-23, the Solution Architect; issue 1675, part 3 of 4. E
 
 | What | Decided |
 |---|---|
-| Answers | Reverted, reached and defect each have a flag in `complete`; under a false flag an answer is None, never told absent. |
-| Merges | To M's base, within 60 days after M, read once that window closed; at most 3000, past which no flag holds. Any out of order or named twice is refused. |
-| Chain | Each merge's parent is the one before, M's first. A break leaves the lines and the fix untold, not the revert. |
-| Revert | Asked only where a merge's counts are M's swapped and M's counts match its diff; told by content, each side the other's lines in order. M's binary file leaves it None. |
-| Lines | M's added lines and each Finding's are mapped through each merge: removed, replaced or with a line beside them is reached, only moved is not. A rename or binary diff leaves them untold. |
-| Fix | A merge reaching M's lines, no revert, closing an issue of the repo created after M whose defect label a writing User, no App acting, put by its latest event, a removal first in a second. |
-| Not whole | References with a next page or a count unlike their nodes, another repo's issue or a cut timeline leave the fix None; a wrong shape is `Unanswered` (decision 1994). |
+| Answers | Reverted, reached and defect each have a flag, saying what `by` leaves out; an entry's answer is its own. `lines` is None where M's file is unplaced. |
+| Merges | To M's base, within 60 days, read once that window closed; at most 3000, past which no flag holds. M's own second counts only by the chain; M again, disorder or a repeat is refused. |
+| Chain | Each merge's parent is the one before, M's first; a break leaves lines and fix untold. |
+| Revert | Asked only where counts are M's swapped and M's are its diff's, else None; by content, each side the other's lines in order. An M binary or without lines: None. |
+| Lines | M's added lines and each Finding's, mapped through each merge, are reached where removed or beside an insertion alone; a replacement reaches no neighbour. A rename or binary diff leaves them untold. |
+| Fix | A merge told no revert, at M's lines, closing an issue of the repo made after M whose defect label a writing User, no App, put last in timeline order; another repo's is passed over, without case. |
+| Not whole | Lists past one page, an issue named twice, a cut timeline, or a label last unlabeled or out of time order leave the fix None; a wrong shape is `Unanswered` (decision 1994). |
 
-Limits: the bound, the label's name and the date it is kept from are the Maintainer's, set where the later line is wired; with no label no fix is measured. Issue 1675 closes with part 4, the port's fixture of trial P-86.
+Limits: the bound, the label and its date are the Maintainer's; no label, no fix. A reference the token never reads may skip its date (untrialled). An App's relabel is no person's; an inverse elsewhere is a revert; an unrelated later defect issue an author names, at M's lines, counts a fix.
 
 ## Why
 
-Design section 8.7 asks whether a later merge reverted a merge, changed its lines or fixed it forward. No message or title is read: an author writes them. The counts keep diffs read to likely reverts; only the chain makes a mapped line M's.
+A closing reference, from the author's keyword or a hand link, is trusted only with place and a person's label; no message or title is read.
 
 ## Boundaries
 
 | Boundary | Check |
 |---|---|
-| A revert is told by content, where its counts are swapped | `tests/test_later.py::Later.test_a_revert_is_told_by_content_where_its_counts_are_swapped`, `adapters/later.py`; mutant: "a revert is told by its counts alone" |
-| The inverse holds each side to the other's, in order | `tests/test_later.py::Later.test_the_inverse_is_of_the_same_files_each_side_the_others_as_sequences`, `adapters/later.py`; mutant: "the inverse compares added with added" |
-| A created file is reverted by its deletion | `tests/test_later.py::Later.test_a_created_file_is_reverted_by_its_deletion`, `adapters/later.py`; mutant: "a created file is left out of the inverse" |
-| A merge of other counts is asked no revert | `tests/test_later.py::Later.test_a_merge_of_other_counts_is_never_a_revert_and_its_diff_is_read_for_its_lines_alone`, `adapters/later.py`; mutant: "a revert is asked whatever its counts" |
-| A revert never read is None under a false flag | `tests/test_later.py::Later.test_a_revert_whose_diff_never_can_be_read_is_none_under_a_false_flag`, `adapters/later.py`; mutant: "a None answer leaves its flag true" |
-| A chain break leaves the lines and the fix untold | `tests/test_later.py::Later.test_a_chain_break_leaves_the_lines_and_the_fix_untold_but_not_the_revert`, `adapters/later.py`; mutant: "a chain break is mapped through" |
-| A merge at the window's end is read, the window once closed | `tests/test_later.py::Later.test_a_later_merge_is_read_to_the_windows_end_and_the_window_once_it_closed`, `adapters/later.py`; mutant: "a merge past the window is read" |
+| A revert is told by content, where its counts are swapped | `tests/test_later.py::Later.test_a_revert_is_told_by_content_of_swapped_counts`, `adapters/later.py`; mutant: "a revert is told by its counts alone" |
+| M's counts not its diff's tell no revert and measure no fix | `tests/test_later.py::Later.test_ms_counts_off_its_diff_tell_no_revert_nor_fix`, `adapters/later.py`; mutant: "M's counts not its diff's still tell no revert" |
+| An M binary or without lines tells no revert, and so no fix | `tests/test_later.py::Later.test_a_binary_or_lineless_m_tells_no_revert_nor_fix`, `adapters/later.py`; mutant: "a fix is asked while the revert is untold" |
+| A revert never read is None under a false flag | `tests/test_later.py::Later.test_a_revert_never_read_is_none_under_a_false_flag`, `adapters/later.py`; mutant: "a None answer leaves its flag true" |
+| A chain break leaves the lines and the fix untold | `tests/test_later.py::Later.test_a_chain_break_leaves_lines_and_fix_untold`, `adapters/later.py`; mutant: "a chain break is mapped through" |
+| One of M's own second is later only by the chain | `tests/test_later.py::Later.test_merges_out_of_order_twice_or_off_base_are_refused`, `adapters/later.py`; mutant: "a merge of M's own second off the chain is read" |
 | More merges than the bound are not whole | `tests/test_later.py::Later.test_more_merges_than_the_bound_are_not_whole`, `adapters/later.py`; mutant: "one more merge than the bound is read" |
-| A line is reached by a change at it or beside it, never by a move | `tests/test_later.py::Later.test_a_line_is_reached_by_a_change_at_it_or_beside_it_never_by_a_move`, `adapters/later.py`; mutant: "a line only moved is reached" |
-| An issue created as M merged is no fix | `tests/test_later.py::Later.test_an_issue_made_as_m_merged_is_no_fix`, `adapters/later.py`; mutant: "an issue as old as the merge is a fix" |
+| A replacement reaches no neighbour; an insertion reaches both | `tests/test_later.py::Later.test_a_line_is_reached_at_or_beside_never_by_a_move`, `adapters/later.py`; mutant: "a replacement reaches its neighbours" |
+| Another repo's issue is passed over, names compared without case | `tests/test_later.py::Later.test_another_repo_or_label_is_passed_over`, `adapters/later.py`; mutant: "another repo's issue is read" |
 | A label an App or a reader put is no person's | `tests/test_later.py::Later.test_a_label_an_app_or_a_reader_placed_is_no_persons`, `adapters/later.py`; mutant: "a labeller below write counts" |
-| A cut timeline or references not whole leave the fix None | `tests/test_later.py::Later.test_a_cut_timeline_or_references_not_whole_leave_the_fix_untold`, `adapters/later.py`; mutant: "a cut timeline reads as no label" |
+| The carried label is put at its last event, in time order | `tests/test_later.py::Later.test_the_label_is_put_at_its_last_event_in_order`, `adapters/later.py`; mutant: "events out of time order are read" |
+| A cut timeline, or references or labels not whole, leave the fix None | `tests/test_later.py::Later.test_lists_not_whole_leave_the_fix_untold`, `adapters/later.py`; mutant: "an issue named twice is whole" |
