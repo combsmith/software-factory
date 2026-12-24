@@ -34,6 +34,7 @@ RATED = ("tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_git
 # Issue 2477: each merge's closing references and each issue's timeline, read once a job.
 HELD = ("tests.test_later.Later.test_each_merges_references_and_each_issues_timeline_are_read_once_for_all_its_readers",)
 AGAIN = ("tests.test_later.Later.test_references_or_a_timeline_not_read_whole_are_asked_again",)
+REPOS = ("tests.test_later.Later.test_answers_held_for_one_repo_are_asked_again_for_another",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -158,15 +159,30 @@ MUTANTS = [
     ("a rate-limited read of the closing references is unanswered", 'adapters/later.py',
      'limited(answer, "the closing', '(answer, "the closing', RATED),
     ("a merge's closing references are asked again by each reader", 'adapters/later.py',
-     'if ("references", number) not in held:', 'if True:', HELD),
+     'if kept not in held:', 'if True:', HELD),
     ("an issue's timeline is asked again by each reader", 'adapters/later.py',
-     'if ("timeline", issue) not in held:', 'if True:', HELD),
+     'if listed not in held:', 'if True:', HELD),
     ("closing references not answered are held", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing',
-     'held[("references", number)] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}; '
+     'held[kept] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}, []; '
      'raise Answered(answer["status"], "the closing', AGAIN),
+    ("closing references rate-limited are held", 'adapters/later.py',
+     'limited(answer, "the closing',
+     'held[kept] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}, []; '
+     'limited(answer, "the closing', AGAIN),
+    ("closing references of a wrong shape are held", 'adapters/later.py',
+     'raise Unanswered("the closing references of %d could not be read"',
+     'held[kept] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}, []; '
+     'raise Unanswered("the closing references of %d could not be read"', AGAIN),
+    ("closing references are held before each is read", 'adapters/later.py',
+     'held[kept] = refs, [_issue(node, repo) for node in refs["nodes"]]',
+     'held[kept] = refs, []; held[kept] = refs, [_issue(node, repo) for node in refs["nodes"]]', AGAIN),
     ("a timeline not read whole is held", 'adapters/later.py',
      'raise Unanswered("the timeline of issue %d was not read whole" % issue)',
-     'held[("timeline", issue)] = events, cut; raise Unanswered("the timeline of issue %d was not read whole" % issue)',
+     'held[listed] = events, cut; raise Unanswered("the timeline of issue %d was not read whole" % issue)',
      AGAIN),
+    ("a merge's closing references are held for each repo alike", 'adapters/later.py',
+     'kept = ("references", repo.lower(), number)', 'kept = ("references", number)', REPOS),
+    ("an issue's timeline is held for each repo alike", 'adapters/later.py',
+     'listed = ("timeline", repo.lower(), issue)', 'listed = ("timeline", issue)', REPOS),
 ]
