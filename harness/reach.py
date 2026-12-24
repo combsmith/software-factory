@@ -365,7 +365,7 @@ def reached(trees: dict, changed: tuple, paths: _Paths) -> set:
             found.add(name)
             todo.extend(importers.get(name, ()))
             # A star import of a package above may bind it, as its __all__ can name it (issue 2472). Each package is
-            # read once, to CHAIN parts, as every chain is: no star import deeper is keyed.
+            # read once, to CHAIN - 1 parts: _prefixes keys a star import of a deeper package without its .*.
             parts = name.split(".", structure.CHAIN)[:structure.CHAIN]
             for end in range(len(parts) - 1, 0, -1):
                 package = ".".join(parts[:end])
