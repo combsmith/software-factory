@@ -2110,6 +2110,10 @@ class Bundle(unittest.TestCase):
                 unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
             self.assertEqual(bundle.held({"push_commits": [effect]}, self.BASE, "t", REPO, lambda a, d: data),
                              ("item", "bundle_too_large"))
+        # Past it a digest that differs is still too large, so the size is asked first however the bytes are hashed.
+        with unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
+            self.assertEqual(bundle.held({"push_commits": [push_effect(b"another")]}, self.BASE, "t", REPO,
+                                         lambda a, d: data), ("item", "bundle_too_large"))
 
 
 class Opened(unittest.TestCase):
@@ -2794,10 +2798,12 @@ class Job(unittest.TestCase):
                          (("environment", "consumer_manifest_unread"), [], []))
 
     def test_a_bundle_past_the_bound_is_refused_before_anything_is_minted(self):  # issue 2448
-        real = apply.hashlib.sha256
-        for size, why, pushed in ((bundle.LARGEST, None, 1), (bundle.LARGEST + 1, ("item", "bundle_too_large"), 0)):
+        real, large = apply.hashlib.sha256, ("item", "bundle_too_large")
+        # Past the bound a digest that differs is still too large, so the size is asked first however it is hashed.
+        for size, said, why, pushed in ((bundle.LARGEST, None, None, 1), (bundle.LARGEST + 1, None, large, 0),
+                                        (bundle.LARGEST + 1, push_effect(b"another"), large, 0)):
             data = of_size(size)
-            effect, work = push_effect(data), dict(a_work(data), fetch=lambda a, d, data=data: data)
+            effect, work = said or push_effect(data), dict(a_work(data), fetch=lambda a, d, data=data: data)
             # A bundle past the bound is refused before it is hashed.
             hashing = (lambda *a, data=data: self.fail("hashed") if a and a[0] == data else real(*a)) if why else real
             with Dispatch() as sent, unittest.mock.patch.object(apply.hashlib, "sha256", hashing):
