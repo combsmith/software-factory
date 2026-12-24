@@ -215,7 +215,7 @@ MUTANTS = [
     ("the reach selector takes the latest of a mutant's matches for its span", REACH_PY,
      'return min((node for node in own', 'return max((node for node in own', OWN),
     ("the reach selector reads every tuple led by a description, though no mutant it runs has it", REACH_PY,
-     'node.elts[0].value in wanted:', 'node.elts[0].value or True:', LOOKED),
+     'node.elts[0].value in wanted:', 'isinstance(node.elts[0].value, str):', LOOKED),
     ("the reach selector keys a tuple by parts no mutant holds, whose hashes may collide", REACH_PY,
      '    if not all(value is _literal or isinstance', '    if False and all(value is _literal or isinstance', LOOKED),
     ("the reach selector names an empty path", REACH_PY, '    found.pop("", None)', '    pass', HUNKLESS),
