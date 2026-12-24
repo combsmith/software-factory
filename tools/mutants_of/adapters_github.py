@@ -340,4 +340,10 @@ MUTANTS = [
     ("a rate limit is read from an error's text", 'adapters/github.py',
      'e.get("type") == LIMITED for e', 'LIMITED in str(e) for e',
      ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
+    ("a rate limit is read from a type that holds it", 'adapters/github.py',
+     'e.get("type") == LIMITED for e', 'LIMITED in str(e.get("type")) for e',
+     ('tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_github_unavailable',)),
+    ("a rate limit stands in as another status than 429", 'adapters/github.py',
+     'raise Answered(429, what)', 'raise Answered(503, what)',
+     ('tests.test_adapters.Closed.test_a_rate_limited_read_of_threads_stops_the_run_as_github_unavailable',)),
 ]

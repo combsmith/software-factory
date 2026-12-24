@@ -391,7 +391,8 @@ class Later(unittest.TestCase):
             with self.assertRaises(Unanswered) as raised:
                 self.read(after)
             self.assertEqual(outcome_reads.code(raised.exception), outcome_reads.UNAVAILABLE)
-        for errors in ([{"type": "rate_limited"}], [{"message": "RATE_LIMITED"}], ["RATE_LIMITED"], {"type": "RATE_LIMITED"}):
+        for errors in ([{"type": "rate_limited"}], [{"type": "NOT_RATE_LIMITED"}], [{"message": "RATE_LIMITED"}], ["RATE_LIMITED"],
+                       {"type": "RATE_LIMITED"}):
             self.fake.refs[11] = {"status": 200, "headers": {}, "body": {"errors": errors}}
             with self.assertRaises(Unanswered) as raised:
                 self.read(after)

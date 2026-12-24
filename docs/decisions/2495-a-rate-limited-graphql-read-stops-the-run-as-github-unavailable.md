@@ -11,7 +11,7 @@ Status: accepted. 2026-12-24, the Solution Architect; issue 2487. Extends decisi
 | Other errors | Any other error in a 200 stays plain `Unanswered`, so its date is still skipped (decision 1994). |
 | The reads | The later merges' closing references, and the closed port's threads, check run and closed list pages. |
 
-Limits: a code GitHub renames falls back to `unanswered`, and the run reads on. No header is read.
+Limits: a code GitHub renames falls back to `unanswered`, so the run reads on instead of stopping as at a 429. No header is read.
 
 ## Why
 
