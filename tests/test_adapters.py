@@ -12456,6 +12456,7 @@ class Closed(unittest.TestCase):
         short = (places_answer(nodes[:1], total=2),
                  places_answer(nodes + nodes[:1], total=2),
                  places_answer(nodes, more={"errors": [{"type": "RATE_LIMITED"}]}),
+                 places_answer(nodes, more={"errors": [{"type": "NOT_FOUND"}]}),
                  places_answer(nodes, total=True))
         for answer in short:
             self.skips(answer)
@@ -13753,6 +13754,7 @@ class ClosedList(unittest.TestCase):
     def test_a_closed_list_page_not_of_this_repo_or_with_errors_skips_the_date(self):
         for break_it in (lambda body: body["data"]["repository"].update(nameWithOwner="o/r"),
                          lambda body: body.update(errors=[{"type": "RATE_LIMITED"}]),
+                         lambda body: body.update(errors=[{"type": "NOT_FOUND"}]),
                          lambda body: body["data"]["repository"]["pullRequests"]["pageInfo"].pop("hasNextPage")):
             found = self.pages()
             break_it(found[1]["response"]["body"])
