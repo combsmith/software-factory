@@ -7,8 +7,7 @@ import re
 import unittest
 from unittest import mock
 
-from adapters import later, timeline
-from adapters import github
+from adapters import github, later, timeline
 from adapters.github import Unanswered
 
 REPO = "combsmith/example"
@@ -364,6 +363,8 @@ class Replayed(unittest.TestCase):
                       "changed_files": p["changedFiles"], "additions": p["additions"], "deletions": p["deletions"]}
                   for n, p in pulls.items()}
         order = sorted(merges, key=lambda n: merges[n]["merged_at"])
+        self.assertFalse(listed["pullRequests"]["pageInfo"]["hasNextPage"])
+        self.assertEqual({p["mergeCommit"]["parents"]["totalCount"] for p in pulls.values()}, {1})
         self.assertEqual((order, listed["defaultBranchRef"]["target"]["oid"]),
                          ([144, 145, 146, 155, 157, 154], merges[154]["merge_commit"]))
         transport, held, found = github.Replay(fixture["exchanges"][1:]), {}, {}
@@ -372,7 +373,9 @@ class Replayed(unittest.TestCase):
             found[m] = later.read(transport, fixture["repo"], merges[m], [merges[n] for n in order[order.index(m) + 1:]],
                                   spans, None, None, closes.strftime("%Y-%m-%dT%H:%M:%SZ"), held)
         whole = {"reverted": True, "lines": True, "defect": False}
-        self.assertEqual([(f["complete"], f["measured"]) for f in found.values()], [(whole, False)] * 3)
+        self.assertEqual([(f["complete"], f["measured"], f["lines"]) for f in found.values()],
+                         [(whole, False, 4), (whole, False, 1), (whole, False, 4)])
+        self.assertEqual(transport._left, [])     # every recorded read was asked
         told = {m: [(e["number"], e["reverted"], e["reached"], e["at"], e["defect"]) for e in f["by"]]
                 for m, f in found.items()}
         self.assertEqual(told, {144: [(145, True, 4, [], None)], 145: [(146, True, 1, [], None)],
