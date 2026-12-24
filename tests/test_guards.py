@@ -3045,6 +3045,13 @@ class Gated(unittest.TestCase):
 
 
 ACTIONS = 15368
+
+
+def _ran(runs, seen, suites, actions, base, home=REPO):
+    """`grant.ran` of `runs` named `(event, path, branch)`, each from the head repository `home`, read of `REPO`."""
+    return grant.ran(tuple(run + (home,) for run in runs), seen, suites, actions, base, REPO)
+
+
 INERT = (("deletion", (), (), ()), ("non_fast_forward", (), (), ()), ("pull_request", (), (), ()),
          ("merge_queue", (), (), ()), ("creation", (), (), ()), ("update", (), (), ()))
 
@@ -3250,12 +3257,14 @@ class Grant(unittest.TestCase):
 
     def test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
-        self.assertIsNone(grant.ran((("push", ".github/workflows/Pages.YML", "main"),), (".github/workflows/Pages.YML",), (),
+        self.assertIsNone(_ran((("push", ".github/workflows/Pages.YML", "main"),), (".github/workflows/Pages.YML",), (),
                                     ACTIONS, "main"))
         for runs in ((), ((("push", seen[0], "main"),)), (("pull_request", seen[0], "refs/pull/7/merge"), ("merge_group", seen[1], None)),
                      (("schedule", seen[1], "work"), ("push", seen[1], "main"))):
-            self.assertIsNone(grant.ran(runs, seen, (), ACTIONS, "main"), runs)
-        self.assertIsNone(grant.ran((), (), (), ACTIONS, "main"))
+            self.assertIsNone(_ran(runs, seen, (), ACTIONS, "main"), runs)
+        self.assertIsNone(_ran((), (), (), ACTIONS, "main"))
+        # Issue 2464: a workflow's run of no head repository is judged by its path.
+        self.assertIsNone(_ran((("push", seen[0], "main"),), seen, (), ACTIONS, "main", None))
 
     def test_a_run_of_no_workflow_the_read_saw_refuses_the_grant(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
@@ -3269,8 +3278,8 @@ class Grant(unittest.TestCase):
                      (("merge_group", ".github/workflows/release.yml", None),),
                      (("pull_request", ".github/workflows/verify.yaml", "refs/pull/7/merge"),),
                      (("push", seen[0], "main"), ("dynamic", seen[0], "main"), ("push", seen[0], "main"))):
-            self.assertEqual(grant.ran(runs, seen, (), ACTIONS, "main"), "grant_run_outside", runs)
-        self.assertEqual(grant.ran((("push", seen[0], "main"),), (), (), ACTIONS, "main"), "grant_run_outside")
+            self.assertEqual(_ran(runs, seen, (), ACTIONS, "main"), "grant_run_outside", runs)
+        self.assertEqual(_ran((("push", seen[0], "main"),), (), (), ACTIONS, "main"), "grant_run_outside")
 
     def test_code_scannings_dynamic_run_on_the_base_alone_lets_the_grant_stand(self):
         # Issue 2256 (P-117): code scanning's dynamic run builds the branch it names; on the base, it builds no work branch.
@@ -3278,53 +3287,69 @@ class Grant(unittest.TestCase):
         for runs, base in (((("dynamic", scan, "main"),), "main"), ((("dynamic", scan, "trunk"),), "trunk"),
                            ((("push", seen[0], "main"), ("dynamic", scan, "main"), ("merge_group", seen[0], None)), "main"),
                            ((("dynamic", scan, "main"), ("dynamic", scan, "main")), "main")):
-            self.assertIsNone(grant.ran(runs, seen, (), ACTIONS, base), (runs, base))
+            self.assertIsNone(_ran(runs, seen, (), ACTIONS, base), (runs, base))
         # A pull request's ref, another branch or none is refused; so is a run of any other dynamic path, even on the base.
         for branch in ("refs/pull/7/head", "refs/pull/7/merge", "work", None, "Main", "main ", "refs/heads/main",
                        "gh-readonly-queue/main/pr-7-" + "a" * 40):
-            self.assertEqual(grant.ran((("dynamic", scan, branch),), seen, (), ACTIONS, "main"), "grant_run_outside", branch)
-        self.assertEqual(grant.ran((("dynamic", scan, "main"),), seen, (), ACTIONS, "trunk"), "grant_run_outside")
+            self.assertEqual(_ran((("dynamic", scan, branch),), seen, (), ACTIONS, "main"), "grant_run_outside", branch)
+        self.assertEqual(_ran((("dynamic", scan, "main"),), seen, (), ACTIONS, "trunk"), "grant_run_outside")
         for path in ("dynamic/pages/pages-build-deployment", "dynamic/dependabot/dependabot-updates",
                      "dynamic/copilot-swe-agent/copilot", "dynamic/github-code-scanning/codeql@main",
                      "dynamic/github-code-scanning/CodeQL", "dynamic/github-code-scanning", seen[0]):
-            self.assertEqual(grant.ran((("dynamic", path, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", path)
+            self.assertEqual(_ran((("dynamic", path, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", path)
         for event in ("push", "pull_request", "merge_group", "Dynamic"):
-            self.assertEqual(grant.ran(((event, scan, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", event)
-        self.assertEqual(grant.ran((("dynamic", scan, "main"), ("dynamic", scan, "work")), seen, (), ACTIONS, "main"),
+            self.assertEqual(_ran(((event, scan, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", event)
+        self.assertEqual(_ran((("dynamic", scan, "main"), ("dynamic", scan, "work")), seen, (), ACTIONS, "main"),
                          "grant_run_outside")
-        self.assertEqual(grant.ran((("dynamic", scan, "main"), ("push", ".github/workflows/x.yml", "main")), seen, (), ACTIONS,
+        self.assertEqual(_ran((("dynamic", scan, "main"), ("push", ".github/workflows/x.yml", "main")), seen, (), ACTIONS,
                                    "main"), "grant_run_outside")
 
+    def test_code_scannings_run_on_the_base_from_another_head_or_none_refuses_the_grant(self):
+        # Issue 2464: a fork's head, or none, is refused.
+        scan, seen = "dynamic/github-code-scanning/codeql", (".github/workflows/verify.yml",)
+        for home in ("someone/software-factory", "combsmith/software-factory-fork", "combsmith/Software-Factory",
+                     "software-factory", None):
+            self.assertEqual(_ran((("dynamic", scan, "main"),), seen, (), ACTIONS, "main", home), "grant_run_outside", home)
+        self.assertEqual(grant.ran((("dynamic", scan, "main", REPO),), seen, (), ACTIONS, "main", "someone/software-factory"),
+                         "grant_run_outside")
+
     def test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable(self):
-        good = ("push", ".github/workflows/verify.yml", "main")
+        good = ("push", ".github/workflows/verify.yml", "main", REPO)
         seen = (good[1],)
-        for runs in (None, [], [good], good, ((),), (("push",),), (good[:2],), (good + ("x",),), (list(good),), (Pair(good),),
-                     Pair((good,)), (("", good[1], "main"),), (("push", "", "main"),), ((None, good[1], "main"),),
-                     (("push", None, "main"),), ((Text("push"), good[1], "main"),), (("push", Text(good[1]), "main"),),
-                     (("push", 1, "main"),), (good, ("push",)), (("push",), good), (None,), (good, None), (7,),
-                     (("dynamic", good[1], "main"), ("push",)), (("push", good[1], ""),), (("push", good[1], 7),),
-                     (("push", good[1], Text("main")),), (("push", good[1], ["main"]),), (("push", good[1], True),),
-                     (("dynamic", "dynamic/github-code-scanning/codeql", ("main",)),)):
-            self.assertEqual(grant.ran(runs, seen, (), ACTIONS, "main"), "grant_unreadable", runs)
+        for runs in (None, [], [good], good, ((),), (("push",),), (good[:2],), (good[:3],), (good + ("x",),), (list(good),),
+                     (Pair(good),), Pair((good,)), (("", good[1], "main", REPO),), (("push", "", "main", REPO),),
+                     ((None, good[1], "main", REPO),), (("push", None, "main", REPO),), ((Text("push"), good[1], "main", REPO),),
+                     (("push", Text(good[1]), "main", REPO),), (("push", 1, "main", REPO),), (good, ("push",)), (("push",), good),
+                     (None,), (good, None), (7,), (("dynamic", good[1], "main", REPO), ("push",)), (("push", good[1], "", REPO),),
+                     (("push", good[1], 7, REPO),), (("push", good[1], Text("main"), REPO),), (("push", good[1], ["main"], REPO),),
+                     (("push", good[1], True, REPO),), (("dynamic", "dynamic/github-code-scanning/codeql", ("main",), REPO),),
+                     # Issue 2464: a head repository is a name or None.
+                     (("push", good[1], "main", ""),), (("push", good[1], "main", 7),), (("push", good[1], "main", Text(REPO)),),
+                     (("push", good[1], "main", {"full_name": REPO}),)):
+            self.assertEqual(grant.ran(runs, seen, (), ACTIONS, "main", REPO), "grant_unreadable", runs)
         for paths in (None, [], list(seen), good[1], ("",), (None,), (Text(good[1]),), Pair(seen), (good[1], ""),
                       ("", good[1]), {good[1]: "on: push"}, ("dynamic/dependabot/dependabot-updates",),
                       (".github/workflows/sub/verify.yml",), ("verify.yml",), (".github/workflows/",),
                       (".github/workflows/README.md",), (".github/workflows/..",), (".github/workflows/verify",),
                       (".github/workflows/ver ify.yml",), (".github/workflows/v%41.yml",), (".github/workflowsXverify.yml",), (".github/verify.yml",),
                       (good[1], "other/.github/workflows/verify.yml")):
-            self.assertEqual(grant.ran((good,), paths, (), ACTIONS, "main"), "grant_unreadable", paths)
-            self.assertEqual(grant.ran((), paths, (), ACTIONS, "main"), "grant_unreadable", paths)
+            self.assertEqual(grant.ran((good,), paths, (), ACTIONS, "main", REPO), "grant_unreadable", paths)
+            self.assertEqual(grant.ran((), paths, (), ACTIONS, "main", REPO), "grant_unreadable", paths)
 
         for suites in (None, [], [(ACTIONS, 1)], ((ACTIONS, -1),), ((ACTIONS,),), ((ACTIONS, 1, 1),), ((0, 1),),
                        ((ACTIONS, True),), ((True, 1),), ((ACTIONS, "1"),), ((str(ACTIONS), 1),), ((ACTIONS, None),),
                        ((ACTIONS, 1), None), (Pair((ACTIONS, 1)),), Pair(((ACTIONS, 1),))):
-            self.assertEqual(grant.ran((good,), seen, suites, ACTIONS, "main"), "grant_unreadable", suites)
+            self.assertEqual(grant.ran((good,), seen, suites, ACTIONS, "main", REPO), "grant_unreadable", suites)
         for actions in (None, 0, -1, True, str(ACTIONS), (ACTIONS,), float(ACTIONS)):
-            self.assertEqual(grant.ran((good,), seen, (), actions, "main"), "grant_unreadable", actions)
+            self.assertEqual(grant.ran((good,), seen, (), actions, "main", REPO), "grant_unreadable", actions)
         # Issue 2256: a base no branch's name is unreadable, with no run as with one.
         for base in (None, "", Text("main"), 7, ("main",), ["main"]):
-            self.assertEqual(grant.ran((good,), seen, (), ACTIONS, base), "grant_unreadable", base)
-            self.assertEqual(grant.ran((), seen, (), ACTIONS, base), "grant_unreadable", base)
+            self.assertEqual(grant.ran((good,), seen, (), ACTIONS, base, REPO), "grant_unreadable", base)
+            self.assertEqual(grant.ran((), seen, (), ACTIONS, base, REPO), "grant_unreadable", base)
+        # Issue 2464: so is a repo no repository's name.
+        for repo in (None, "", Text(REPO), 7, (REPO,), [REPO]):
+            self.assertEqual(grant.ran((good,), seen, (), ACTIONS, "main", repo), "grant_unreadable", repo)
+            self.assertEqual(grant.ran((), seen, (), ACTIONS, "main", repo), "grant_unreadable", repo)
 
     def test_more_actions_suites_that_ran_than_runs_are_unreadable(self):
         # Decision 2292 (P-111): an Actions suite that ran holds one run, re-run or not; its count is its jobs'.
@@ -3334,16 +3359,16 @@ class Grant(unittest.TestCase):
                              ((one,), ((57789, 0), (ACTIONS, 1), (ACTIONS, 1))),
                              ((one, two), ((ACTIONS, 1), (ACTIONS, 3), (ACTIONS, 1))),
                              (((one[0], "dynamic/pages/pages-build-deployment", "main"),), ((ACTIONS, 1), (ACTIONS, 1)))):
-            self.assertEqual(grant.ran(runs, seen, suites, ACTIONS, "main"), "grant_unreadable", (runs, suites))
+            self.assertEqual(_ran(runs, seen, suites, ACTIONS, "main"), "grant_unreadable", (runs, suites))
         for runs, suites in (((), ()), ((), ((ACTIONS, 0),)), ((), ((57789, 3),)), ((one,), ((ACTIONS, 5),)),
                              ((one,), ((ACTIONS, 1), (ACTIONS, 0), (57789, 2))), ((one, two), ((ACTIONS, 1),)),
                              ((one, two), ((ACTIONS, 2), (ACTIONS, 1))), ((one, two), ())):
-            self.assertIsNone(grant.ran(runs, seen, suites, ACTIONS, "main"), (runs, suites))
-        self.assertIsNone(grant.ran((one,), seen, ((57789, 1),), 57789, "main"))
-        self.assertEqual(grant.ran((), seen, ((57789, 1),), 57789, "main"), "grant_unreadable")
+            self.assertIsNone(_ran(runs, seen, suites, ACTIONS, "main"), (runs, suites))
+        self.assertIsNone(_ran((one,), seen, ((57789, 1),), 57789, "main"))
+        self.assertEqual(_ran((), seen, ((57789, 1),), 57789, "main"), "grant_unreadable")
         # The count is judged before the runs, as the last of the first loop shows; a run of no seen path as many as
         # the suites refuses by its own code.
-        self.assertEqual(grant.ran(((one[0], "dynamic/pages/pages-build-deployment", "main"),), seen, ((ACTIONS, 1),), ACTIONS,
+        self.assertEqual(_ran(((one[0], "dynamic/pages/pages-build-deployment", "main"),), seen, ((ACTIONS, 1),), ACTIONS,
                                    "main"), "grant_run_outside")
 
 if __name__ == "__main__":

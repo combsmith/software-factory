@@ -342,9 +342,18 @@ def deployers(transport, repo, sha) -> tuple:
     return tuple(apps), None
 
 
+def _home(repository):
+    """A run's head repository's full name, None where GitHub gives none, or () where it cannot be read."""
+    if repository is None:
+        return None
+    named = repository.get("full_name") if type(repository) is dict else ()
+    return named if named is None or type(named) is str and named else ()
+
+
 def workflow_runs(transport, repo, sha) -> tuple:
-    """`(runs, None)`, each Actions run on commit `sha` as `(event, path, branch)`, read on each page while one count
-    stands, `branch` its `head_branch` or None where GitHub names none; or `(None, code)`."""
+    """`(runs, None)`, each Actions run on commit `sha` as `(event, path, branch, home)`, read on each page while one
+    count stands, `branch` its `head_branch` and `home` its head repository's, None where GitHub names none; or
+    `(None, code)`."""
     if not _commit(repo, sha):
         return None, RUNS_UNREADABLE
     listed, count = [], None
@@ -369,11 +378,12 @@ def workflow_runs(transport, repo, sha) -> tuple:
     for run in listed:
         pair = (run.get("event"), run.get("path")) if type(run) is dict else ()
         branch = run.get("head_branch") if type(run) is dict else None    # null where GitHub names none (issue 2256)
+        home = _home(run.get("head_repository")) if type(run) is dict else None     # issue 2464
         # Each run once by its id: pages that shift between reads name one twice and miss another (issue 2257).
         if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)
-                and (branch is None or type(branch) is str and branch)
+                and (branch is None or type(branch) is str and branch) and home != ()
                 and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):
             return None, RUNS_UNREADABLE
         ids.add(run["id"])
-        runs.append(pair + (branch,))
+        runs.append(pair + (branch, home))
     return tuple(runs), None
