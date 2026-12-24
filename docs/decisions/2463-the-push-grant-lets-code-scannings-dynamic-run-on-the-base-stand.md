@@ -1,18 +1,18 @@
-# 9256. The push grant lets code scanning's dynamic run on the base stand
+# 2463. The push grant lets code scanning's dynamic run on the base stand
 
 Status: accepted. 2026-12-24, the Solution Architect; issue 2256, after trial P-117 (pull request 2459). Amends, for code scanning's dynamic run alone, decision 0239's first Decision row and its first Boundary row on Actions runs, and 2254's Limits.
 
 ## Decision
 
-`adapters/settings.py`'s `workflow_runs` reads each run as `(event, path, branch)`, `branch` its `head_branch`, None where GitHub gives null. A branch that is neither a name nor null is unreadable. `guards/grant.py`'s `ran` takes the grant's base and lets a run stand where its event is `dynamic`, its path is `dynamic/github-code-scanning/codeql` and its own branch is that base. Every other dynamic run refuses as before, Pages', Dependabot's and Copilot's, even on the base. `harness/push_loop.py` hands `ran` the base the grant is asked of, for each commit.
+`adapters/settings.py`'s `workflow_runs` reads each run as `(event, path, branch)`, `branch` its `head_branch`, None where GitHub gives null. A branch that is neither a name nor null is unreadable. `guards/grant.py`'s `ran` takes the grant's base and lets a run stand where its event is `dynamic`, its path is `dynamic/github-code-scanning/codeql` and its own branch is that base. Every other dynamic run refuses, even on the base. `harness/push_loop.py` hands `ran` the base the grant is asked of, for each commit.
 
 The run is judged on its own facts; no argument names the default head. A scan run on a work branch's commit names a pull request's ref or that branch, not the base, and refuses.
 
-Limits: default setup, configured, refuses with `grant_scan_configured` before any run is read, so this applies only once default setup is off and a scan run is left on the head. A default head made by a rebase merge carries the scan runs of its pull request's ref, which refuse until main moves. P-117 read one repo, where `main` alone was protected; other protected branches were not asked, and a run on one is refused, as its branch is not the base. P-117 read only the runs still listed. No decision keys on a run's `display_title`.
+Limits: default setup, configured, refuses with `grant_scan_configured` before any run is read, so this applies only once default setup is off. A head the merge queue or a fast-forward made carries scan runs naming its queue or work branch, which refuse until main moves. P-117 read one repo, where `main` alone was protected; a run on another branch refuses. P-117 read only listed runs and no fork's pull request; a run's repository is not read (issue 2464). An absent `head_branch` reads as null. The grant's base is the configured one, not checked against the repo's default branch. No decision keys on a run's `display_title`.
 
 ## Why
 
-Decision 0239 refuses the grant where anything the read cannot see builds on the branches, and 2254 left every dynamic run on the default head refusing until main moved, with issue 2256 asking whether code scanning's builds a work branch. P-117 read the canary's 196 listed dynamic runs: the 150 of code scanning name `main` or a pull request's ref as their branch, none another. So a scan run naming the base builds no work branch, and refusing it held every grant until main moved.
+Decision 0239 refuses the grant where anything the read cannot see builds on the branches, and 2254 left every dynamic run on the default head refusing until main moved, with issue 2256 asking whether code scanning's builds a work branch. P-117 read the canary's 196 listed dynamic runs: code scanning's 150 name `main` or a pull request's ref as their branch, none another. So a scan run naming the base builds no work branch, and refusing it held every grant until main moved.
 
 ## Boundaries
 
