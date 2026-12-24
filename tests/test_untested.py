@@ -1110,7 +1110,8 @@ class Halves(unittest.TestCase):
         unsaid = self.given()
         del unsaid["seconds"]
         for case, document in (("no seconds", unsaid), ("past the bound", self.given(seconds=untested_verdict.SECONDS_MOST + 1)),
-                               ("not whole", self.given(seconds=1.5)), ("below none", self.given(seconds=-1))):
+                               ("not whole", self.given(seconds=1.5)), ("below none", self.given(seconds=-1)),
+                               ("a bool", self.given(seconds=True)), ("a whole float", self.given(seconds=72.0))):
             with self.subTest(case):
                 place = handed(self.folder, "untested-outcomes-pr", document)
                 said = self.verdict()
@@ -1171,7 +1172,8 @@ class Halves(unittest.TestCase):
             last = untested.json.loads(lines[-1].split(" ", 1)[1])
             return lines[:-1], dict(last, seconds=0)
         said = out.getvalue().splitlines()
-        self.assertEqual(untested.json.loads(said[-1].split(" ", 1)[1])["not_back"], 0)
+        line = untested.json.loads(said[-1].split(" ", 1)[1])
+        self.assertEqual((line["not_back"], type(line["seconds"]), 0 <= line["seconds"] <= untested_verdict.SECONDS_MOST), (0, int, True))
         self.assertEqual(plain(said), plain(log))
         self.assertIn("SURVIVED", out.getvalue())
 
@@ -1261,7 +1263,7 @@ class Outcomes(unittest.TestCase):
                          [("pkg/calc.py", 6, "killed", "none", "revert"), ("pkg/calc.py", 12, "SURVIVED", "none", "revert")])
 
     def test_the_tests_half_writes_its_seconds_cut_to_their_bound(self):  # issue 2466
-        for took, written in ((2159.4, 2159), (untested_verdict.SECONDS_MOST * 2, untested_verdict.SECONDS_MOST)):
+        for took, written in ((10.6, 11), (2159.4, 2159), (untested_verdict.SECONDS_MOST * 2, untested_verdict.SECONDS_MOST)):
             with self.subTest(took), mock.patch.object(untested, "check", lambda *args: {"hunks": []}), \
                     mock.patch.object(untested.time, "monotonic", mock.Mock(side_effect=[100.0, 100.0 + took])):
                 self.assertEqual(self.written(self.root, self.base, self.head)["seconds"], written)

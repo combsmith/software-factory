@@ -1,4 +1,4 @@
-# 0000. Untested hands the head tests' seconds to the verdict
+# 2493. Untested hands the head tests' seconds to the verdict
 
 Status: accepted. 2026-12-24, the Solution Architect, issue 2466. Extends decisions 0166, 2377 and 2405.
 
