@@ -5220,12 +5220,14 @@ class Reach(unittest.TestCase):
 
     def test_a_star_import_of_a_package_carries_a_change_through_the_module_that_makes_it(self):  # issue 2472
         case = "import unittest\n\nfrom %s import %s\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue(%s)\n"
-        files = {"pkg/__init__.py": '__all__ = ["calc", "deep"]\n', "pkg/calc.py": "X = 1\n", "pkg/deep/__init__.py": '__all__ = ["leaf"]\n',
+        files = {"pkg/__init__.py": '__all__ = ["calc", "deep"]\n', "pkg/calc.py": "from other import base\n", "pkg/deep/__init__.py": '__all__ = ["leaf"]\n',
                  "pkg/deep/leaf.py": "X = 1\n", "pkg/wrap.py": "from . import *\n", "other/inner.py": "from pkg.deep import *\n",
+                 "other/base.py": "X = 1\n",
                  "tests/test_wrap.py": case % ("pkg", "wrap", "W", "wrap.calc"),
                  "tests/test_inner.py": case % ("other", "inner", "I", "inner.leaf")}
         self.assertEqual(self.ran(files, "pkg/calc.py"), (["tests.test_wrap.W"],) * 2)
         self.assertEqual(self.ran(files, "pkg/deep/leaf.py"), (["tests.test_inner.I", "tests.test_wrap.W"],) * 2)
+        self.assertEqual(self.ran(files, "other/base.py"), (["tests.test_wrap.W"],) * 2)  # through pkg.calc, reached on the way
 
     def test_an_async_helper_carries_a_change_as_a_def_does(self):
         helped = ("import unittest\n\nfrom pkg import calc\n\n\nasync def helper():\n    return calc.X\n\n\n"
