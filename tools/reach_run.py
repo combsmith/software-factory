@@ -171,11 +171,18 @@ def reached(trees: dict, changed: tuple, tests: dict = None) -> set:
                 importers.setdefault(prefix, set()).add(module_of(rel))
         if rel in trees and files and _names_a_file(_strings(tree), files):
             todo.append(module_of(rel))
+    packages = set()
     while todo:
         name = todo.pop()
         if name not in found:
             found.add(name)
             todo.extend(importers.get(name, ()))
+            # A star import of a package above may bind it, as its __all__ can name it (issue 2472); each is read once.
+            package = name.rpartition(".")[0]
+            while package and package not in packages:
+                packages.add(package)
+                todo.extend(importers.get(package + ".*", ()))
+                package = package.rpartition(".")[0]
     return found
 
 
