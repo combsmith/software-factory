@@ -2,10 +2,11 @@
 that call it and the tests that reach it (issue 1677).
 
 `text(files, diff)` reads `files`, {a path at the head: its text}, through ast and never runs them, and `diff`, git's
-diff of the change. The text is capped and says what it left out, a file too deep or large to parse among it. A caller is found as tools/untested.py finds a module's importers, by the names its imports bind: copied,
-not imported, since a file of tools/ imported here would be a review input lens_inputs does not list. A call through a
-name bound any other way is missed. Each path and name shown is held to plain
-characters, since the head's author wrote them. Nothing here reads a clock, a file or the network.
+diff of the change. The text is capped and says what it left out, a file too deep or large to parse among it. A caller
+is found by the names its imports bind, as tools/untested.py finds importers; a call through a name bound otherwise
+is missed. Each tools/ file the Harness imports is protected: no Role may push it; a hand change waits on the model
+review, not a person. Each path and name shown is held to plain characters, as the head's author wrote them. Nothing
+here reads a clock, a file or the network.
 """
 from __future__ import annotations
 
@@ -245,10 +246,11 @@ def module_of(rel: str) -> str:
     return name[:-len(".__init__")] if name.endswith(".__init__") else name
 
 
+# The loop of tools/untested_verdict.py's imports(), copied, not imported: that file is neither protected nor a lens
+# input, so a Role could push a change to what a review is shown (decisions 0052, 0188; record 2313).
 def imports(tree: ast.AST, package: str) -> dict:
     """{the name or dotted chain it binds: the module, or the name in one, it names} of each import in `tree`, a file
-    of the dotted `package`, as tools/untested.py reads them, but none from past MODULE
-    or dropped by `_rebound`."""
+    of the dotted `package`, as its original, less those past MODULE or `_rebound` drops and "from" keys."""
     bound = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

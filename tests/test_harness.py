@@ -27,7 +27,7 @@ import zlib
 
 from harness import engine, head, passes, reach, run, shared, structure, task
 from tests import support
-from tools import check_decisions, hunks, reach_run, walk
+from tools import check_decisions, hunks, reach_run, untested_verdict, walk
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RECORD = json.loads((ROOT / "examples" / "pass.json").read_text())
@@ -4738,6 +4738,20 @@ class Structure(unittest.TestCase):
                  "pkg/sub/next.py": "from ...pkg import mod\n\nmod.f()\n", "pkg/sub/near.py": "from .. import mod\n\nmod.f()\n",
                  "top.py": "from .pkg import mod\n\nmod.f()\n"}
         self.assertIn("called from: pkg/sub/near.py\n", structure.text(files, change("pkg/mod.py", 2, "+    pass\n")))
+
+    def test_the_import_loop_is_untested_verdicts_but_for_three_differences(self):  # issue 2416
+        long = "z" * (structure.MODULE + 1)
+        tree = structure.parse("import a, b.c as d, e.f\nfrom g import h, i as j\nfrom . import k\nfrom .m import n\n"
+                               "from ..o import p\nfrom .... import q\nfrom %s import r\nimport s.t\nimport u as s\n" % long)
+        theirs, ours = untested_verdict.imports(tree, "pkg.sub"), structure.imports(tree, "pkg.sub")
+        # 1. untested_verdict also keys the module each from-import names, as "from <module>"; the copy keeps none.
+        theirs = {name: module for name, module in theirs.items() if not name.startswith("from ")}
+        # 2. A from-import of a module past MODULE characters binds nothing in the copy.
+        self.assertEqual(theirs.pop("r"), long + ".r")
+        # 3. A dotted import whose first name one later top import rebinds is dropped by _rebound.
+        self.assertEqual(theirs.pop("s.t"), "s.t")
+        self.assertEqual(ours, theirs)
+        self.assertEqual(sorted(ours), ["a", "d", "e.f", "h", "j", "k", "n", "p", "s"])
 
     def test_a_name_rebound_by_a_later_import_drops_each_dotted_import_bound_under_it(self):
         def imports(text):
