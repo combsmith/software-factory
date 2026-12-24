@@ -1,4 +1,4 @@
-# 9999. Untested calls a run the budget cut short over budget
+# 2496. Untested calls a run the budget cut short over budget
 
 Status: accepted. 2026-12-24, the Solution Architect, issue 2481. Amends the row `The budget` of decisions 0166 and 2298: a run the budget cut short that times out is over budget, no longer an ERROR.
 
