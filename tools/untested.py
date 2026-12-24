@@ -306,13 +306,20 @@ def bounded(deadline: float):
             raise OverBudget()
         return min(limit, rest)
 
+    def cut(cwd: pathlib.Path, timeout: float, args: list) -> tuple:
+        given = left(timeout)
+        said = mutants._unittest(cwd, given, args)
+        if said[0] is None and given < timeout:     # the budget cut it short: no slow test (issue 2481)
+            raise OverBudget()
+        return said
+
     def run(cwd: pathlib.Path, timeout: float = mutants.TIMEOUT, first: tuple = (), only=None) -> tuple:
         def one(args: list) -> tuple:
             if time.monotonic() > deadline:
                 raise OverBudget()
-            return mutants._unittest(cwd, left(timeout), args)
+            return cut(cwd, timeout, args)
         if only:
-            return mutants._unittest(cwd, left(timeout), ["-q", "-f", *((only,) if isinstance(only, str) else only)])
+            return cut(cwd, timeout, ["-q", "-f", *((only,) if isinstance(only, str) else only)])
         if not first:
             raise Unreached()
         # The slow modules last; a pass of both parts is a survivor (#2277).

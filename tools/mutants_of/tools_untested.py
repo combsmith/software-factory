@@ -17,6 +17,7 @@ WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unre
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice",)
+BUDGET_CUT = ("tests.test_untested.Reverts.test_a_confirmation_the_budget_cut_short_is_over_budget_and_a_run_past_its_own_limit_is_not",)
 CHAINED = ("tests.test_untested.FirstTests.test_code_that_reaches_the_mutants_folder_through_a_test_helper_makes_it_code",)
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
@@ -274,6 +275,11 @@ MUTANTS = [
     ("a run is given its whole timeout however late it starts", "tools/untested.py",
      "        return min(limit, rest)\n", "        return limit\n",
      ("tests.test_untested.Reverts.test_no_run_lasts_past_one_timeout_after_the_budget",)),
+    # Issue 2481: a run the budget cut short is over budget; one given its whole limit that outlasts it is a timeout.
+    ("a run the budget cut short is a timeout", "tools/untested.py",
+     "        if said[0] is None and given < timeout:", "        if False:", BUDGET_CUT),
+    ("a run given its whole limit that times out is over budget", "tools/untested.py",
+     "        if said[0] is None and given < timeout:", "        if said[0] is None:", BUDGET_CUT),
     ("a file the head deletes is read", "tools/untested_verdict.py", "        if held is None:\n", "        if False:\n",
      ("tests.test_untested.Reverts.test_a_deleted_or_undecodable_file_is_skipped",)),
     ("a blob git names and cannot give is read as empty", "tools/untested_verdict.py", "    if done.returncode != 0:\n        raise",

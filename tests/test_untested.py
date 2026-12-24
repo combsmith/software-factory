@@ -288,6 +288,25 @@ class Reverts(unittest.TestCase):
             untested.bounded(2000.0)(pathlib.Path("."), only="tests.test_x")
         self.assertEqual(seen[-1], untested.mutants.TIMEOUT)
 
+    def test_a_confirmation_the_budget_cut_short_is_over_budget_and_a_run_past_its_own_limit_is_not(self):  # issue 2481
+        made = tempfile.TemporaryDirectory()
+        self.addCleanup(made.cleanup)
+        root = pathlib.Path(made.name) / "head"
+        tree(root, {"pkg/__init__.py": "", "pkg/a.py": "A = 1\n"})
+        clock, given = [1000.0], []
+
+        def unittest_(cwd, timeout, args):     # the named tests fail on the edit at once; the confirmation outlasts its cut
+            given.append(timeout)
+            clock[0] += 650.0
+            return (1, NOTICED) if len(given) == 1 else (None, "")
+        with mock.patch.object(untested.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(untested.mutants, "_unittest", unittest_):
+            said = untested.edit("an edit", "pkg/a.py", "A = 1\n", "A = 2\n", ("tests.test_a",), root,
+                                 untested.bounded(1100.0), untested.mutants.Trees(root, made.name), False, 1100.0)
+            self.assertEqual((said, given), (("UNCHECKED", "over budget"), [600.0, 50.0]))
+            clock[0], late = 1000.0, untested.bounded(2000.0)    # a run given its whole limit that outlasts it is slow
+            self.assertEqual((late(root, only="tests.test_a"), late(root, first=("tests.test_a",))), ((None, ""),) * 2)
+
     def test_no_import_of_an_edit_is_probed_past_the_budget(self):
         made = tempfile.TemporaryDirectory()
         self.addCleanup(made.cleanup)
