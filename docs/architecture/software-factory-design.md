@@ -2757,15 +2757,17 @@ from M. The codes exclude each other, in this order. A share counts only merges 
 A Finding's later code is the first of the three whose F is at the Finding's lines, else `none`, `unmapped` (no lines;
 counted, never "not changed"), `not_measured` (fix forward not measured, and a later merge not a revert is at its
 lines) or `unreadable`; a `human` Finding's is null. The label's name is configuration, set by pull request, compared for
-equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub. No commit message, title, body or comment is read, nor a link back to M from
-the fix's issue: anyone who can comment can make one.
+equality and never copied into a file; a Lens is written by the name the configuration gives it, found by comparison, never copied from GitHub.
+F's closing references are GitHub's own list, made from the author's closing keyword or a link set by hand, and are read
+whole; one is trusted only where place (F at M's lines) and a person's defect label on its issue agree. No commit message,
+title, body text or comment is itself read, nor a link back to M from the fix's issue: anyone who can comment can make one.
 
 How precision is kept: place and a person's mark must agree, so a refactor or a follow-up feature at the lines
 closes no defect issue; an issue older than M drops the second half of an old bug's repair; the three codes are
 shown apart; a miss needs place; and each event counts the lines F reached, so a brush is told from a rewrite.
 Precision is not measured; the least sample is its only guard.
 
-Limits: a fix that only adds lines elsewhere, or whose author wrote no closing keyword, is not seen; a fix to a base
+Limits: a fix that only adds lines elsewhere, or that has no closing reference, is not seen; a fix to a base
 other than the default branch has no closing reference (P-33); a label placed after the file is written is not
 seen; a fix in several parts counts at the part that closes the issue; a revert resolved by hand after a conflict,
 or a partial one, is not a revert; a change elsewhere in a file that is the exact inverse of M's text counts as one;
