@@ -1,0 +1,408 @@
+{
+  "schema": "trial/1",
+  "trial": "P-116",
+  "question": "When the trial-author App's installation token makes a commit through the git data API in the canary, combsmith/software-factory-canary, with only `message`, `tree` and `parents` in the body, as `adapters/push.py`'s `make_commit` sends it (`POST /repos/{repo}/git/commits`), what are the commit's `author` and `committer` (`name`, `email`, `date`) and its `verification` (`verified`, `reason`) in the answer and when read back (`GET /repos/{repo}/git/commits/{sha}`), and, once a pull request that same App opened from a branch at that commit is merged by the merge queue with squash, what do the queue's head commit on `gh-readonly-queue/main/pr-N-...` and the squash commit on `main` name as their `author` and `committer` (by `git log --format=%an%x00%ae%x00%cn%x00%ce` and by `GET /repos/{repo}/commits/{sha}`'s `author.login`, `author.id`, `author.type`, `committer.login`)?",
+  "pass": "The commit names the trial-author App's bot as both author and committer, with `name` exactly the pull request's `user.login`, `combsmith-sf-trial-author[bot]`, and `email` exactly `<id>+combsmith-sf-trial-author[bot]@users.noreply.github.com`, `<id>` being that pull request's `user.id`, whose `user.type` is `Bot`: the pass compares against the trial App's own slug and id, and the qa-lead App's are not asked, since the check reads them live, from the opener. The same holds when the commit is read back. Its `verification` is recorded as GitHub gives it. The queue's head commit and the squash commit on `main` are each recorded, with their author and committer and whose login and type GitHub links to each. The trial passes if the App's commit is as stated and the queue's head commit names as its author either that same bot, spelt as above, or the Maintainer, so that `tools/commits_are_the_maintainers.py` can hold both the pull request and the merge group's head by the opener's login and id under the shape ruled on 2026-12-23 (issue 2397). Any other answer is recorded as the difference it is, and the trial fails. In particular, a committer of `GitHub <noreply@github.com>` on the App's own commit fails it, and the shape goes back to the Solution Architect (decision 0041). **Failed** on 2026-12-23 (issue 2397). `trials/P-116.json`: the trial-author App's installation token, narrowed to contents: write, metadata: read and pull_requests: write on the canary alone, made a blob, a tree and the commit `6580c7f1` by `POST /repos/{repo}/git/commits` with `message`, `tree` and `parents` alone, read it back, made the branch `trial-p116` and opened pull request 157 from it; the token was then revoked, 204. The commit's author is `combsmith-sf-trial-author[bot]` with `344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com`, the pull request's `user.login` and `user.id` exactly, its `user.type` `Bot`. Its committer is `GitHub` with `noreply@github.com`, in the answer and when read back, so the trial fails and the shape goes back to the Solution Architect (decision 0041). GitHub signed the commit: `verified` true, reason `valid`. `trials/P-116.queue.json`: through the Maintainer's login, `GET /repos/{repo}/commits/{sha}` of the App's commit links its author to the bot (`combsmith-sf-trial-author[bot]`, 344141469, `Bot`) and its committer to `web-flow` (19864447, `User`). The Maintainer approved pull request 157 as a code owner and enqueued it. The queue's head commit `dcaf7295`, on `gh-readonly-queue/main/pr-157-cdf84eb7...`, is the squash commit on `main`, the same sha, with one parent, the base's head. Its author is the same bot, spelt as above; its committer is `GitHub` with `noreply@github.com`, linked to `web-flow`; it is signed, reason `valid`; its message is the commit's with `(#157)` and a `Co-authored-by:` trailer naming the same bot. A `git fetch` of the canary after the merge, recorded last, gives `main` at `dcaf7295` and `refs/pull/157/head` at `6580c7f1`. So the queue's half holds as the pass asks, and the App's own commit does not: GitHub, not the App, is the committer of what an installation token writes by the git data API, and it signs it. By `git log --format=%an%x00%ae%x00%cn%x00%ce`, as `tools/commits_are_the_maintainers.py` reads it, both commits give the same four fields as the REST answers: the bot and its noreply email as author, `GitHub` and `noreply@github.com` as committer. Limits: one App, one commit of one file on a branch no rule covers, a queue of one entry; the mint's answer and the grant are not kept. The simulator's fake models no commit's author or committer, so no rule in `sim/grounding.py` names this trial. After the run: the token was revoked, 204, and the branch `trial-p116` deleted; pull request 157 and its squash commit stay on the canary's `main` as the trial's record.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-23T21:39:01Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /app/installations/172549542/access_tokens",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28"
+        },
+        "body": {
+          "repositories": [
+            "software-factory-canary"
+          ],
+          "permissions": {
+            "contents": "write",
+            "metadata": "read",
+            "pull_requests": "write"
+          }
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {},
+        "body": null
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/ref/heads/main (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the ref and its object)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:02 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "last-modified": "Mon, 09 Nov 2026 13:48:49 GMT",
+          "x-accepted-github-permissions": "contents=read",
+          "x-github-request-id": "F1A3:1C9C29:271F18C:710819A:6B2C3F76"
+        },
+        "body": {
+          "ref": "refs/heads/main",
+          "object": {
+            "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+            "type": "commit"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/commits/cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the sha and tree)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:03 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "last-modified": "Thu, 17 Dec 2026 22:30:28 GMT",
+          "x-accepted-github-permissions": "contents=read",
+          "x-github-request-id": "F1A4:73B01:2798D64:72525A0:6B2C3F76"
+        },
+        "body": {
+          "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a",
+          "tree": {
+            "sha": "869e140ae8ae786eeb9e8ac9a85964bbda0afa88"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/blobs (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the sha)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "content-type": "application/json"
+        },
+        "body": {
+          "content": "Trial P-116 (issue 2397): a file the trial-author App adds by the git data API.\n",
+          "encoding": "utf-8"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:03 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/git/blobs/3f3013d24abb841ee13d33ac71f1ea1935d09635",
+          "x-accepted-github-permissions": "contents=write",
+          "x-github-request-id": "F1A5:3D8814:2A39F8F:7A40EFB:6B2C3F77"
+        },
+        "body": {
+          "sha": "3f3013d24abb841ee13d33ac71f1ea1935d09635"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/trees (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the sha)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "content-type": "application/json"
+        },
+        "body": {
+          "base_tree": "869e140ae8ae786eeb9e8ac9a85964bbda0afa88",
+          "tree": [
+            {
+              "mode": "100644",
+              "path": "trial-notes/p-116.md",
+              "sha": "3f3013d24abb841ee13d33ac71f1ea1935d09635",
+              "type": "blob"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:04 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/git/trees/747cdb4d06301cd4a934c99a90133b249d5447b4",
+          "x-accepted-github-permissions": "contents=write",
+          "x-github-request-id": "F1A6:2F4A4C:25B3B51:6D23E1E:6B2C3F78"
+        },
+        "body": {
+          "sha": "747cdb4d06301cd4a934c99a90133b249d5447b4"
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/commits (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the commit whole but the signature's armour)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "content-type": "application/json"
+        },
+        "body": {
+          "message": "trial P-116: a commit made by an App installation token, no author given",
+          "parents": [
+            "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+          ],
+          "tree": "747cdb4d06301cd4a934c99a90133b249d5447b4"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:05 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/git/commits/6580c7f18643bbe2276adc703264618fa3d89bee",
+          "x-accepted-github-permissions": "contents=write",
+          "x-github-request-id": "F1A7:356FB7:273679B:717ACCE:6B2C3F78"
+        },
+        "body": {
+          "sha": "6580c7f18643bbe2276adc703264618fa3d89bee",
+          "author": {
+            "name": "combsmith-sf-trial-author[bot]",
+            "email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+            "date": "2026-12-23T21:39:05Z"
+          },
+          "committer": {
+            "name": "GitHub",
+            "email": "noreply@github.com",
+            "date": "2026-12-23T21:39:05Z"
+          },
+          "tree": {
+            "sha": "747cdb4d06301cd4a934c99a90133b249d5447b4"
+          },
+          "message": "trial P-116: a commit made by an App installation token, no author given",
+          "parents": [
+            {
+              "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+            }
+          ],
+          "verification": {
+            "verified": true,
+            "reason": "valid",
+            "payload": "tree 747cdb4d06301cd4a934c99a90133b249d5447b4\nparent cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a\nauthor combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com> 1798061945 +0000\ncommitter GitHub <noreply@github.com> 1798061945 +0000\n\ntrial P-116: a commit made by an App installation token, no author given",
+            "verified_at": "2026-12-23T21:39:05Z"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/git/commits/6580c7f18643bbe2276adc703264618fa3d89bee (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the commit whole but the signature's armour)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:06 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "last-modified": "Wed, 23 Dec 2026 21:39:05 GMT",
+          "x-accepted-github-permissions": "contents=read",
+          "x-github-request-id": "F1AC:3D50DE:2A59149:7A9F298:6B2C3F79"
+        },
+        "body": {
+          "sha": "6580c7f18643bbe2276adc703264618fa3d89bee",
+          "author": {
+            "name": "combsmith-sf-trial-author[bot]",
+            "email": "344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com",
+            "date": "2026-12-23T21:39:05Z"
+          },
+          "committer": {
+            "name": "GitHub",
+            "email": "noreply@github.com",
+            "date": "2026-12-23T21:39:05Z"
+          },
+          "tree": {
+            "sha": "747cdb4d06301cd4a934c99a90133b249d5447b4"
+          },
+          "message": "trial P-116: a commit made by an App installation token, no author given",
+          "parents": [
+            {
+              "sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"
+            }
+          ],
+          "verification": {
+            "verified": true,
+            "reason": "valid",
+            "payload": "tree 747cdb4d06301cd4a934c99a90133b249d5447b4\nparent cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a\nauthor combsmith-sf-trial-author[bot] <344141469+combsmith-sf-trial-author[bot]@users.noreply.github.com> 1798061945 +0000\ncommitter GitHub <noreply@github.com> 1798061945 +0000\n\ntrial P-116: a commit made by an App installation token, no author given",
+            "verified_at": "2026-12-23T21:39:05Z"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/git/refs (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the ref and its object's sha)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ref": "refs/heads/trial-p116",
+          "sha": "6580c7f18643bbe2276adc703264618fa3d89bee"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:07 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/git/refs/heads/trial-p116",
+          "x-accepted-github-permissions": "contents=write; contents=write,workflows=write",
+          "x-github-request-id": "F1AD:25DF05:269B695:6FA77DE:6B2C3F7A"
+        },
+        "body": {
+          "ref": "refs/heads/trial-p116",
+          "object": {
+            "sha": "6580c7f18643bbe2276adc703264618fa3d89bee"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/pulls (narrowed to contents: write, metadata: read and pull_requests: write; of the answer, the number, state, user (login, id, type), head, base and merge fields)",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+          "content-type": "application/json"
+        },
+        "body": {
+          "base": "main",
+          "body": "Trial P-116. Opened by the trial-author App from a commit it made by the git data API, for the Maintainer to put through the merge queue and read who its head and squash commits name.",
+          "head": "trial-p116",
+          "title": "trial P-116: the merge queue half of issue 2397"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 21:39:08 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "https://api.github.com/repos/combsmith/software-factory-canary/pulls/157",
+          "x-accepted-github-permissions": "pull_requests=write",
+          "x-github-request-id": "F1AE:1AB4F8:273E1DF:7136348:6B2C3F7B"
+        },
+        "body": {
+          "number": 157,
+          "state": "open",
+          "user": {
+            "login": "combsmith-sf-trial-author[bot]",
+            "id": 344141469,
+            "type": "Bot"
+          },
+          "head": {
+            "ref": "trial-p116",
+            "sha": "6580c7f18643bbe2276adc703264618fa3d89bee"
+          },
+          "base": {
+            "ref": "main"
+          },
+          "merged": false,
+          "merged_at": null,
+          "merge_commit_sha": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "app",
+          "name": "combsmith-sf-trial-author"
+        },
+        "via": "rest",
+        "call": "DELETE /installation/token",
+        "headers": {
+          "accept": "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 204,
+        "headers": {},
+        "body": null
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[4].request.headers.authorization",
+    "exchanges[5].request.headers.authorization",
+    "exchanges[6].request.headers.authorization",
+    "exchanges[7].request.headers.authorization",
+    "exchanges[8].request.headers.authorization",
+    "exchanges[9].request.headers.authorization",
+    "exchanges[*].response.headers, all but date, content-type, location, last-modified, x-accepted-github-permissions and x-github-request-id",
+    "exchanges[0].response.body, the minted token and its grant, never read",
+    "exchanges[*].response.body.verification.signature, the PGP armour of GitHub's signature",
+    "exchanges[0].response.headers and exchanges[9].response.headers: never captured, the script keeps the status alone of the mint and the revocation"
+  ],
+  "verdict": "fail"
+}

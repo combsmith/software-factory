@@ -298,6 +298,10 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
             return None, _owned(NOT_PERMITTED)
         # Names that `harness/push.py`'s check must refuse are refused before the mint (issue 2443).
         why = contracted.named(issue, paths[0], paths[1]) if mine else None
+        if mine and why is None:
+            # So are its sections, and the contract read from its own bytes, with no tree read (issue 2453).
+            changes, why = contracted.created(data)
+            why = why or contracted.refusal(issue, pushing._contract(changes, issue), changes, {})
         if why is not None:
             return None, _owned(why)
         told[PUSHED] = {"repo": item["repo"], "branch": branch, "parent": head, "head": work["branch_head"],
