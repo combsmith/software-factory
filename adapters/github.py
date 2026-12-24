@@ -90,6 +90,18 @@ class Answered(Unanswered):
         self.status, self.listing = status, listing
 
 
+LIMITED = "RATE_LIMITED"     # GraphQL's code of a rate limit, in the errors of a 200
+
+
+def limited(answer: dict, what: str) -> None:
+    """`Answered` for a GraphQL 200 whose errors hold a rate limit's code, so the job stops as at a 429: a stand-in
+    status, not GitHub's (decision 9000). The code is compared whole; no error's text is read."""
+    body = answer.get("body")
+    errors = body.get("errors") if isinstance(body, dict) else None
+    if isinstance(errors, list) and any(isinstance(e, dict) and e.get("type") == LIMITED for e in errors):
+        raise Answered(429, what)
+
+
 # The only headers a caller may add: a read of the run records keeps no cache (decision 0036, ruling 4).
 EXTRA = {"Cache-Control", "If-None-Match"}
 

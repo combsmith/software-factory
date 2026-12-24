@@ -9,6 +9,7 @@ from unittest import mock
 
 from adapters import github, later, timeline
 from adapters.github import Answered, Unanswered
+from controller import outcome_reads
 
 REPO = "combsmith/example"
 AT = "2026-12-01T10:00:00Z"     # M merged
@@ -382,6 +383,19 @@ class Later(unittest.TestCase):
         with self.assertRaises(Unanswered) as raised:
             self.read(after)
         self.assertNotIsInstance(raised.exception, Answered)
+
+    def test_a_rate_limited_answer_stops_the_run_as_github_unavailable(self):  # issue 2487
+        after = self.chain((11, LATER, FIXING))
+        for errors in ([{"type": "RATE_LIMITED"}], [{"type": "OTHER"}, {"type": "RATE_LIMITED", "message": "x"}]):
+            self.fake.refs[11] = {"status": 200, "headers": {}, "body": {"errors": errors}}
+            with self.assertRaises(Unanswered) as raised:
+                self.read(after)
+            self.assertEqual(outcome_reads.code(raised.exception), outcome_reads.UNAVAILABLE)
+        for errors in ([{"type": "rate_limited"}], [{"message": "RATE_LIMITED"}], ["RATE_LIMITED"], {"type": "RATE_LIMITED"}):
+            self.fake.refs[11] = {"status": 200, "headers": {}, "body": {"errors": errors}}
+            with self.assertRaises(Unanswered) as raised:
+                self.read(after)
+            self.assertEqual(outcome_reads.code(raised.exception), outcome_reads.UNANSWERED)
 
     def test_no_label_configured_measures_no_fix(self):
         after = self.chain((11, LATER, FIXING))

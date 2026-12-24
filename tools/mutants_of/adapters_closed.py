@@ -1054,4 +1054,14 @@ MUTANTS = [
      '"additions": sum(f[1] for f in files)', '"additions": len(files)', OPEN_READ),
     ("an opening commit's files are counted one more", F,
      '"changed_files": len(files),', '"changed_files": len(files) + 1,', OPEN_READ),
+    # Issue 2487: a rate-limited GraphQL read stops the run.
+    ("a rate-limited read of threads is unanswered", 'adapters/closed.py',
+     'limited(answer, "the threads', '(answer, "the threads',
+     ('tests.test_adapters.Closed.test_a_rate_limited_read_of_threads_stops_the_run_as_github_unavailable',)),
+    ("a rate-limited read of a check run is unanswered", 'adapters/closed.py',
+     'limited(answer, "the check run', '(answer, "the check run',
+     ('tests.test_adapters.PushedLines.test_a_rate_limited_read_of_a_check_run_stops_the_run_as_github_unavailable',)),
+    ("a rate-limited page of the closed list is unanswered", 'adapters/closed.py',
+     'limited(answer, "the closed pull', '(answer, "the closed pull',
+     ('tests.test_adapters.ClosedList.test_a_rate_limited_page_of_the_closed_list_stops_the_run_as_github_unavailable',)),
 ]

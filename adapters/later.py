@@ -14,7 +14,7 @@ import datetime
 import re
 
 from adapters import closed, timeline
-from adapters.github import Answered, Unanswered, request
+from adapters.github import Answered, Unanswered, limited, request
 from kernel import gate
 
 WINDOW = 60 * 86400     # seconds after M in which a later merge counts (design section 8.7)
@@ -227,6 +227,7 @@ def _defect(transport, repo: str, number: int, label: str, since: str, accounts:
         "owner": owner, "name": name, "number": number}}))
     if answer["status"] != 200:
         raise Answered(answer["status"], "the closing references of %d" % number)
+    limited(answer, "the closing references of %d" % number)
     refs = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
     for key in ("data", "repository", "pullRequest", "closingIssuesReferences"):
         refs = refs.get(key) if isinstance(refs, dict) else None

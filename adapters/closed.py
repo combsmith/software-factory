@@ -19,7 +19,7 @@ import time
 import urllib.parse
 
 from adapters import artifacts, passes, pull, records
-from adapters.github import DIFF, PASSED, Answered, Unanswered, request
+from adapters.github import DIFF, PASSED, Answered, Unanswered, limited, request
 from harness.apply import finding_id
 from tools.jsonschema_lite import validate
 
@@ -140,6 +140,7 @@ def places(transport, repo: str, number: int, accounts):
         answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": variables}))
         if answer["status"] != 200:
             raise Answered(answer["status"], "the threads of %d" % number)
+        limited(answer, "the threads of %d" % number)
         listed = answer["body"]
         for field in ("data", "repository", "pullRequest", "reviewThreads"):
             listed = listed.get(field) if isinstance(listed, dict) else None
@@ -260,6 +261,7 @@ def _commit(transport, key) -> str:
     answer = transport.send(request("POST", "/graphql", body={"query": CHECK_RUN, "variables": {"id": key}}))
     if answer["status"] != 200:
         raise Answered(answer["status"], "the check run %s" % key)
+    limited(answer, "the check run %s" % key)
     node = answer["body"]
     for field in ("data", "node"):
         node = node.get(field) if isinstance(node, dict) else None
@@ -720,6 +722,7 @@ def _closed_page(transport, repo: str, first: int, after) -> dict:
         "owner": owner, "name": name, "first": first, "after": after}}))
     if answer["status"] != 200:
         raise Answered(answer["status"], "the closed pull requests of %s" % repo)
+    limited(answer, "the closed pull requests of %s" % repo)
     body = answer["body"]
     found = body.get("data") if isinstance(body, dict) and "errors" not in body else None
     found = found.get("repository") if isinstance(found, dict) else None
