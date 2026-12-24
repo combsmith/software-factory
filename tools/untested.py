@@ -41,10 +41,10 @@ import time
 
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, LINES_MOST, NARROWED, NOT_BACK, OUTCOMES, OUTCOMES_FILE,
-                                     ROOT, SAFE, SUMMARY, UNREACHED, _flat, blob, data_files, data_lines, export,
-                                     exported, finish, git, holds_data, hunks, imported, imports, is_data, judge,
-                                     outcome_schema, package_of, report, returned, revert, shape, source_lines)
+from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, NARROWED, NOT_BACK, OUTCOMES, OUTCOMES_FILE, ROOT,
+                                     SUMMARY, UNREACHED, _flat, changed, data_files, export, exported, finish, git,
+                                     holds_data, imported, imports, judge, outcome_schema, package_of, report, returned,
+                                     shape, source_lines)
 from tools.verify import SLOW
 
 BUDGET = 20 * 60       # seconds from the start before no new run of the tests begins; one begun runs to its end
@@ -470,67 +470,6 @@ def _mutated(node, line: str):
                                       ast.Delete, ast.Continue, ast.Break)):
         return line[:len(line) - len(line.lstrip())] + "pass\n"
     return None
-
-
-def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict:
-    """The change from the merge base of `base` and `head` to `head`, read by git and ast alone: {"every": each hunk
-    to run, "read": each hunk, "skipped": counts, "texts": {path: (head, base)}}; a file
-    `data_file_of` calls data is skipped."""
-    since = git(root, "merge-base", base, head).strip()
-    every, read, skipped = [], [], {"unsafe_path": 0, "deleted": 0, "same": 0, "data": 0, "data_file": 0,
-                                    "unparsed_head": 0, "undecodable": 0}
-    texts = {}
-    for rel in git(root, "diff", "--name-only", "-z", "--no-renames", since, head, "--", "*.py").split("\0"):
-        if not rel or rel.startswith(LEFT_OUT):
-            continue
-        if not SAFE.fullmatch(rel):
-            skipped["unsafe_path"] += 1
-            continue
-        held = blob(root, head, rel)
-        if held is None:
-            skipped["deleted"] += 1
-            continue
-        try:
-            head_text = held.decode()    # its line endings as git holds them, as `attempt` reads them
-            base_text = (blob(root, since, rel) or b"").decode()     # empty for a file the change adds
-        except UnicodeDecodeError:
-            skipped["undecodable"] += 1
-            continue
-        diff = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", since, head, "--", rel)
-        if data_file_of is not None and data_file_of(rel, head_text):
-            listed = hunks(diff, rel)
-            read += listed
-            skipped["data_file"] += len(listed)
-            continue
-        names = holds_data(rel)
-        data = (data_lines(head_text, names), data_lines(base_text, names)) if names else (set(), set())
-        texts[rel] = (head_text, base_text)
-        try:
-            head_shape = shape(head_text)
-        except (SyntaxError, ValueError):
-            head_shape = None
-        for hunk in hunks(diff, rel):
-            read.append(hunk)
-            if max(hunk[name] for name in KEY[1:]) > LINES_MOST:
-                skipped["unsafe_path"] += 1
-                continue
-            if is_data(hunk, *data):
-                skipped["data"] += 1
-                continue
-            hunk["text"] = "".join(revert(source_lines(head_text), source_lines(base_text), hunk))
-            if head_shape is None:
-                skipped["unparsed_head"] += 1
-                hunk.update(outcome="UNCHECKED", why="the head's file does not parse")
-                every.append(hunk)
-                continue
-            try:
-                if shape(hunk["text"]) == head_shape:
-                    skipped["same"] += 1
-                    continue
-            except (SyntaxError, ValueError):
-                pass
-            every.append(hunk)
-    return {"every": every, "read": read, "skipped": skipped, "texts": texts}
 
 
 def check(root: pathlib.Path, base: str, head: str, deadline: float, run=None, workers: int = None) -> dict:
