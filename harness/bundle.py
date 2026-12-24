@@ -18,7 +18,7 @@ from adapters import rules
 from adapters.github import Unanswered
 from harness import apply, shared
 
-# A bundle's most bytes: effect/1's patch text at UTF-8's four bytes a character (issue 2448).
+# Every push's bundle, a patch given or not, holds at most four bytes a character of effect/1's patch text.
 LARGEST = 4 * shared.SCHEMAS["effect"]["properties"]["push_commits"]["items"]["properties"]["patch"]["properties"][
     "body"]["maxLength"]
 HEADER = b"diff --git "
