@@ -1,10 +1,14 @@
 """The later merges of a merge, as `adapters/later.py` reads them (issue 1675, design section 8.7; decision 2474)."""
+import datetime
 import hashlib
+import json
+import pathlib
 import re
 import unittest
 from unittest import mock
 
 from adapters import later, timeline
+from adapters import github
 from adapters.github import Unanswered
 
 REPO = "combsmith/example"
@@ -345,6 +349,34 @@ class Later(unittest.TestCase):
     def test_ms_own_diff_never_read_is_none(self):
         self.unread(self.m)
         self.assertIsNone(self.read([]))
+
+
+class Replayed(unittest.TestCase):
+    """P-86.port: the port's own compares of the trial's merges, replayed. No defect label is named, as the Maintainer
+    has named none yet: no fix is measured (decision 2474, Limits)."""
+
+    def test_p86_tells_both_reverts_by_content_and_bs_reach(self):
+        fixture = json.loads((pathlib.Path(__file__).resolve().parent.parent / "trials/P-86.port.json").read_text())
+        listed = fixture["exchanges"][0]["response"]["body"]["data"]["repository"]
+        pulls = {p["number"]: p for p in listed["pullRequests"]["nodes"]}
+        merges = {n: {"number": n, "merged_at": p["mergedAt"], "merge_commit": p["mergeCommit"]["oid"],
+                      "parent": p["mergeCommit"]["parents"]["nodes"][0]["oid"], "base": p["baseRefName"],
+                      "changed_files": p["changedFiles"], "additions": p["additions"], "deletions": p["deletions"]}
+                  for n, p in pulls.items()}
+        order = sorted(merges, key=lambda n: merges[n]["merged_at"])
+        self.assertEqual((order, listed["defaultBranchRef"]["target"]["oid"]),
+                         ([144, 145, 146, 155, 157, 154], merges[154]["merge_commit"]))
+        transport, held, found = github.Replay(fixture["exchanges"][1:]), {}, {}
+        for m, spans in ((144, []), (145, []), (146, [("p80/merged.md", 2, 2)])):
+            closes = later._at(merges[m]["merged_at"]) + datetime.timedelta(seconds=later.WINDOW)
+            found[m] = later.read(transport, fixture["repo"], merges[m], [merges[n] for n in order[order.index(m) + 1:]],
+                                  spans, None, None, closes.strftime("%Y-%m-%dT%H:%M:%SZ"), held)
+        whole = {"reverted": True, "lines": True, "defect": False}
+        self.assertEqual([(f["complete"], f["measured"]) for f in found.values()], [(whole, False)] * 3)
+        told = {m: [(e["number"], e["reverted"], e["reached"], e["at"], e["defect"]) for e in f["by"]]
+                for m, f in found.items()}
+        self.assertEqual(told, {144: [(145, True, 4, [], None)], 145: [(146, True, 1, [], None)],
+                                146: [(154, False, 1, [True], None)]})
 
 
 if __name__ == "__main__":
