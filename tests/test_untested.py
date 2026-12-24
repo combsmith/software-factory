@@ -882,13 +882,14 @@ class FirstTests(unittest.TestCase):
         self.assertIn("tests.test_twice.Twice", untested.first_tests(self.root, "tools/check_x.py"))   # by its class
 
     def test_a_name_a_test_module_binds_again_inside_a_helper_still_reaches_the_edit(self):  # issue 2473
-        tree(self.root, {"tests/test_b.py": "import unittest\nfrom tools import check_x as u\n\n\ndef helper():\n"
-                                            "    import json as u\n    return u\n\n\nclass A(unittest.TestCase):\n"
-                                            "    def test_a(self):\n        u.run()\n",
-                         "tools/mutants_of/__init__.py": '"""Data."""\n', "tools/mutants_of/common.py": '"""Shared."""\n'})
-        self.assertIn("tests.test_b.A", untested.first_tests(self.root, "tools/check_x.py"))
-        self.assertIn("tests.test_b.A.test_a",
-                      untested.named_tests(self.root, "tools/check_x.py", *untested_verdict.data_files(self.root)))
+        for bound in ("from tools import check_x as u", "import tools.check_x as u"):
+            tree(self.root, {"tests/test_b.py": "import unittest\n%s\n\n\ndef helper():\n    import json as u\n"
+                                                "    return u\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n"
+                                                "        u.run()\n" % bound,
+                             "tools/mutants_of/__init__.py": '"""Data."""\n', "tools/mutants_of/common.py": '"""Shared."""\n'})
+            self.assertIn("tests.test_b.A", untested.first_tests(self.root, "tools/check_x.py"), bound)
+            self.assertIn("tests.test_b.A.test_a",
+                          untested.named_tests(self.root, "tools/check_x.py", *untested_verdict.data_files(self.root)), bound)
 
     def test_a_relative_import_in_a_test_module_starts_from_the_tests_package(self):
         tree(self.root, {"kernel/helper.py": "def f():\n    pass\n", "tests/helper.py": "def f():\n    pass\n",

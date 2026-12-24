@@ -719,6 +719,9 @@ MUTANTS = [
     ("a name a test module binds twice is read through its last binding alone", "tools/untested.py",
      "found.update(bound for bound, named in imports(one, package).items()",
      "found.update(bound for bound, named in imports(tree, package).items()", BOUND_AGAIN),
+    ("a plain import's name bound twice is read through its last binding alone", "tools/untested.py",
+     "        for alias in node.names if isinstance(node, (ast.Import, ast.ImportFrom)) else ():\n            one = ast.Import(",
+     "        for alias in node.names if isinstance(node, ast.ImportFrom) else ():\n            one = ast.Import(", BOUND_AGAIN),
     ("the tests first run read a name bound twice through its last binding alone", "tools/untested.py",
      "        names = _bound(tree, package_of(name), lambda named: any(p in modules for p in _prefixes(named)))\n",
      "        names = {bound for bound, named in imports(tree, package_of(name)).items()\n"
