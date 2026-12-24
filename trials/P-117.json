@@ -1,0 +1,323 @@
+{
+  "schema": "trial/1",
+  "trial": "P-117",
+  "question": "In the canary, where code scanning's default setup is configured, what does each Actions run of event `dynamic` on the default branch's head build: does every such run, as `GET /repos/{repo}/actions/runs?head_sha={sha}` lists it, give the default branch as its `head_branch` and the head as its `head_sha`, and does any dynamic run of code scanning's that the canary lists, `GET /repos/{repo}/actions/runs?event=dynamic`, name any branch but the default or a pull request's ref as its `head_branch`? (issue 2256)",
+  "pass": "Stated before the run, from the Solution Architect's ruling of 2026-12-24 on issue 2256: plain reads through the Maintainer's login, in the canary alone, no setting changed, nothing made and nothing minted. The reads are `GET /repos/{repo}/branches/main` for the head, the head's runs, and every dynamic run the canary lists, page by page to its `total_count`. Pass if (1) each answer is 200 and each list is read whole, its rows the `total_count`; (2) the head lists at least one run of event `dynamic` and path `dynamic/github-code-scanning/codeql`; (3) every such run on the head gives the head as its `head_sha`, and `main` or a pull request's ref, `refs/pull/N/head`, as its `head_branch`; and (4) every dynamic run of that path the canary lists gives `main` or a pull request's ref as its `head_branch`, never another branch. A pass means a run of that path that gave `main` as its `head_branch` and the head as its `head_sha` built no work branch, and decision 0239's first row may be amended for that run alone, never for a match on the path alone; a fail of (2) is no answer, and a fail of (3) or (4) means it builds one: either is told to the Factory Builder, and nothing is amended. Recorded, deciding nothing: each dynamic run's `path`, so Pages', Dependabot's and Copilot's kinds are told apart by path; each run on the head whose `head_branch` is a pull request's ref, which does not fail (3) by itself and decides nothing here, since a rebase merge, which the canary allows, can make a pull request's commit the default head, carrying the dynamic run made on that pull request; whether the code keys on `head_branch` or on `path` is the amending record's to decide. Also, deciding nothing: `harness/push_loop.py`'s `granted` refuses with `grant_scan_configured` while default setup is configured, before any run is read, so an amendment applies only once default setup is off. Not asked: a run of Pages, Dependabot or Copilot, whose kinds stay refused; a run's logs; the text that ran; a repo where default setup is not configured. Nothing is undone after the run, since nothing is made. **Passed** on 2026-12-24 (issue 2256), `trials/P-117.json`: four reads through the Maintainer's login, each answered 200. The default head was `dcaf7295`, of pull request 157's merge. (1) The head listed 3 runs of a `total_count` of 3; the canary listed 196 dynamic runs, 100 on the first page and 96 on the second, each id once, the first page's `link` naming a `next` and the second's none. (2) The head held one run of `dynamic/github-code-scanning/codeql`, `Push on main`. (3) That run gave `main` and the head; the head's other two runs were the merge queue's, under `gh-readonly-queue/main/pr-157-...`. (4) Of the 150 dynamic runs of code scanning's the canary listed 43 gave `main` and 107 a pull request's ref; none seen in the runs the list holds gave another branch. Recorded: none of the 34 commits of the 43 runs on `main` is one of the 106 commits a pull request's run gave, so no pull request's run was carried onto the default branch here; this proves little, since a rebase merge, like the merge queue that made the head, writes new commits, and only a fast-forward push outside GitHub's merge would put a pull request's own commit at the default head; the other 46 dynamic runs were Dependabot's, `dynamic/dependabot/dependabot-updates`, each giving `main`; no run of Pages or Copilot was listed. So the run of code scanning's on the default head built the default branch, and no work branch. Limits: one repo, and only the runs its list still holds, so a deleted run is not seen; the branch read records `main` as protected, and no other branch's protection was read, so a repo whose other branches are protected, where default setup also scans them, was not asked; a run is told by its `head_branch` and `head_sha`, its logs not read; of each run on the head the fixture keeps its `id`, `event`, `path`, `head_branch`, `head_sha` and `display_title`, of each dynamic run listed its `id`, `path`, `head_branch` and `head_sha`, the list asked by event, of the branch its name, sha and protection, and of the headers the date, the content type, the link and the request's id. The simulator's fake models no Actions runs list, so no rule in `sim/grounding.py` names this trial. Nothing was made, so nothing was undone.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-24T01:38:25Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/branches/main (of the branch, its name, its commit's sha and whether it is protected are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 24 Dec 2026 01:38:30 GMT",
+          "x-github-request-id": "DDC7:1F0BE6:3A9D2A4:A918831:6B2C7796"
+        },
+        "body": {
+          "name": "main",
+          "commit": {
+            "sha": "dcaf729531a72c39b5053e5635d40c36d7997418"
+          },
+          "protected": true
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?head_sha=dcaf729531a72c39b5053e5635d40c36d7997418&per_page=100 (of each run, its id, event, path, head_branch, head_sha and display_title are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 24 Dec 2026 01:38:45 GMT",
+          "x-github-request-id": "DDD1:39D58C:1ED857B:592C41E:6B2C77A4"
+        },
+        "body": {
+          "total_count": 3,
+          "workflow_runs": [
+            {"id": 51445589901, "event": "dynamic", "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "dcaf729531a72c39b5053e5635d40c36d7997418", "display_title": "Push on main"},
+            {"id": 51444704720, "event": "merge_group", "path": ".github/workflows/instruction-hygiene.yml", "head_branch": "gh-readonly-queue/main/pr-157-cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a", "head_sha": "dcaf729531a72c39b5053e5635d40c36d7997418", "display_title": "instruction-hygiene"},
+            {"id": 51444704096, "event": "merge_group", "path": ".github/workflows/p2-queue.yml", "head_branch": "gh-readonly-queue/main/pr-157-cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a", "head_sha": "dcaf729531a72c39b5053e5635d40c36d7997418", "display_title": "p2-queue"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?event=dynamic&per_page=100 (of each run, its id, path, head_branch and head_sha are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 24 Dec 2026 01:38:47 GMT",
+          "link": "<https://api.github.com/repositories/1414593263/actions/runs?event=dynamic&per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/1414593263/actions/runs?event=dynamic&per_page=100&page=2>; rel=\"last\"",
+          "x-github-request-id": "DDD2:E1A7D:6F7EFC:14214E8:6B2C77A5"
+        },
+        "body": {
+          "total_count": 196,
+          "workflow_runs": [
+            {"id": 51445589901, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "dcaf729531a72c39b5053e5635d40c36d7997418"},
+            {"id": 51444289807, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/157/head", "head_sha": "6580c7f18643bbe2276adc703264618fa3d89bee"},
+            {"id": 51237086786, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"},
+            {"id": 50962596437, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"},
+            {"id": 50720928324, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"},
+            {"id": 50252674057, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/156/head", "head_sha": "351544a151d60ce19c8eeb66870455cbaaf5d698"},
+            {"id": 50252620608, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/156/head", "head_sha": "d53d4863238692f7bd7cd063315aec9f5f2260af"},
+            {"id": 50216710457, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"},
+            {"id": 50174472714, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "cdf84eb7fc6d6c86e9e206bdd59b02d9d834d18a"},
+            {"id": 50151272461, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/155/head", "head_sha": "fcfe66ef54e5d27f3fd714ce0f0c4682c7046a9f"},
+            {"id": 50143960068, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/154/head", "head_sha": "a3aeccf155fd6f73b8db0ddc46ac08f4562fc35c"},
+            {"id": 50143758594, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "c11d6fe93afc7e62f9a1b5f34320edfc077565d2"},
+            {"id": 50036052577, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "88cba1082463f015c5d911541d18350790316735"},
+            {"id": 49967181817, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "88cba1082463f015c5d911541d18350790316735"},
+            {"id": 49709532477, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "88cba1082463f015c5d911541d18350790316735"},
+            {"id": 49454572650, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "88cba1082463f015c5d911541d18350790316735"},
+            {"id": 49358767491, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/148/head", "head_sha": "b2c6920026920b5420162479df4b934b59b29846"},
+            {"id": 49357496913, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/147/head", "head_sha": "b2c6920026920b5420162479df4b934b59b29846"},
+            {"id": 49318992920, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/146/head", "head_sha": "d57d3ef8954494bb3e9c6944b72a0cec835b5a3e"},
+            {"id": 49318867546, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "88cba1082463f015c5d911541d18350790316735"},
+            {"id": 49314722921, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/145/head", "head_sha": "67a21c56a097f0c83929cc9738f2bfae12a9b7db"},
+            {"id": 49314626432, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "2eb3f6a5862874916619294d07f322a64ebbe817"},
+            {"id": 49205146482, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 48705380300, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 48529667468, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 48463939046, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 48387761567, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/144/head", "head_sha": "bb22e7b62d212757374300ae5e8e436a3fa616d2"},
+            {"id": 48220493631, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 47978398180, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 47837245774, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/142/head", "head_sha": "eb333042ab4b075e969a36faf0c16d06c4dd8198"},
+            {"id": 47837159640, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/142/head", "head_sha": "4c29010921c02d95578a03e7fc628018c39e9fc3"},
+            {"id": 47837070677, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/142/head", "head_sha": "ffdb64ce016e1842dd888576661e418df0446eeb"},
+            {"id": 47832194186, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/141/head", "head_sha": "df9d9c06ab1b5d763e1e2f36873848dd85dd0ed6"},
+            {"id": 47832101050, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/141/head", "head_sha": "86d9fe88a3e1137600707605e89f91dedb4abca9"},
+            {"id": 47832010986, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/141/head", "head_sha": "71c69510e53f75282254928e82215e2963711817"},
+            {"id": 47831922719, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/141/head", "head_sha": "cb095549399df39ed6218b4004f0a894b35a42db"},
+            {"id": 47831841536, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/141/head", "head_sha": "4e79181bcb648e5989121f49d8f3f98411968118"},
+            {"id": 47742285503, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 47711468407, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "46f249cb71f3fa1d0d0ee7377eccc1da6c11d372"},
+            {"id": 47710822213, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/140/head", "head_sha": "f79523bd17670f47c186d93ca7ba655a66f1902c"},
+            {"id": 47710813041, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/139/head", "head_sha": "7adb9b42191142d90ab435f776a81355bc977d48"},
+            {"id": 47710805514, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/138/head", "head_sha": "e984e681e8e6262555368ad8f74e0881911c23bc"},
+            {"id": 47710784109, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/137/head", "head_sha": "925897fa258c013318ad50f3ade3beab4f1a07ac"},
+            {"id": 47665798808, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/133/head", "head_sha": "70200d01228713143300dbc44a710ba1164d4d03"},
+            {"id": 47258797066, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 47090304535, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 47033573853, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 46802286816, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 46569269277, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 46347014926, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45997992518, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45933939035, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45748670348, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45539728402, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45319256408, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 45105920109, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 44791704956, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/132/head", "head_sha": "410baecdbf481e396ca025d4de595f9976160383"},
+            {"id": 44667485102, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 44642785735, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/129/head", "head_sha": "ebc8e072b3ffd4691d13b1baef69ed8072c762b9"},
+            {"id": 44642734745, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/129/head", "head_sha": "1a3fb67ed635123e0b87a4413e79bc2788497741"},
+            {"id": 44642661370, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/128/head", "head_sha": "29e692c3a8e5a1a059694c9cec8d1e76b2c23114"},
+            {"id": 44607812204, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/125/head", "head_sha": "66526f7b384e7129f7b120b9e7868f09da729d65"},
+            {"id": 44509797488, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 44451186341, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 44230175713, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 44009942668, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 43798111044, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 43432216284, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "e9a2da218c5e15d5f19107c72f03e2ed87e48c60"},
+            {"id": 43430799849, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "bc011848f77fb252d41ae63924d7b7973f0cfe0e"},
+            {"id": 43430042794, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "dc59dca92f70efeec1c6589a11d2b4f1b6e5de90"},
+            {"id": 43429512559, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/120/head", "head_sha": "bc78ea328ad118b569056fecfdd1ce4972962cfb"},
+            {"id": 43375505113, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/117/head", "head_sha": "bfd26b7de89e7824e079f6df20c59f43f5a4a6a6"},
+            {"id": 43375499524, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/116/head", "head_sha": "5901012ba06cee296e4df9f85cbeec9266d58cf1"},
+            {"id": 43375493636, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/115/head", "head_sha": "0c4d50c0552a39f56f37c23fa12b713823d8e568"},
+            {"id": 43375485821, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/114/head", "head_sha": "7555a9a202dfa5f33bac1c7958d3e55f71715993"},
+            {"id": 43373215650, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/113/head", "head_sha": "505dc32da7ed73078628383bbefea7ead57bf7d0"},
+            {"id": 43373053751, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/113/head", "head_sha": "47312a768aad48ecfc1d2faeaad15698b8dbb31e"},
+            {"id": 43358700888, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"},
+            {"id": 43352441505, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "86b9783ae3156ee80b60ab8701f9fba1c9a83476"},
+            {"id": 43351892763, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "23892a92072bb436e16955ecc44b507a84831978"},
+            {"id": 43350451695, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "394b2a0e5907ea2e8ec921dd596696700b009cf5"},
+            {"id": 43348902327, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "bdd82633dac35f3fc21f22fe5762a3241e5ae5b9"},
+            {"id": 43347684680, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "e94e5493aa6aa20eed4050b7f20ce5cc04a1f842"},
+            {"id": 43345115108, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "b57ec49140d8ff302574304af69a6b7215007260"},
+            {"id": 43343650743, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/109/head", "head_sha": "f7e95ad1c1c62f0d4684ac136a94b4dc6436cebf"},
+            {"id": 43204130810, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"},
+            {"id": 43166762360, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/107/head", "head_sha": "28fcb664f7b9800cdc11a8921aebed90b7c2584e"},
+            {"id": 43147972818, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"},
+            {"id": 43146215699, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/106/head", "head_sha": "46f5780eefaff3aac0a04929a920d794d5e0916d"},
+            {"id": 43146094920, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/106/head", "head_sha": "b72eb34803af9c5f2e6e1fe2d685427d77ec9851"},
+            {"id": 43144500261, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/106/head", "head_sha": "8701e468d0a19235f2d4f5b09122c2be02dda507"},
+            {"id": 43141153428, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/105/head", "head_sha": "bdbad2a9db15c89cda705e76a585fb9885de611a"},
+            {"id": 43101066596, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/104/head", "head_sha": "a8cf303f27d3f7cac9d4577a7a8d7fb613d1ec62"},
+            {"id": 43048269954, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/103/head", "head_sha": "a4c39a4ce63f7489c6bd31634ef701a518baea5f"},
+            {"id": 43047782228, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/103/head", "head_sha": "aaa21e0269baf3365e9f10fd6f2fb28f181d0ec6"},
+            {"id": 43034960568, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/102/head", "head_sha": "c66602698417e6e8000057cf3cff2e22162371ec"},
+            {"id": 43034842292, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/102/head", "head_sha": "5ceb770b52c60021f0069c8109e1b1198088ed89"},
+            {"id": 42952514297, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"},
+            {"id": 42898570594, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/101/head", "head_sha": "dd7e93c9cae6de05419a2508f88afbbb327d844e"},
+            {"id": 42749228288, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"}
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/actions/runs?event=dynamic&per_page=100&page=2 (of each run, its id, path, head_branch and head_sha are kept)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 24 Dec 2026 01:39:04 GMT",
+          "link": "<https://api.github.com/repositories/1414593263/actions/runs?event=dynamic&per_page=100&page=1>; rel=\"prev\", <https://api.github.com/repositories/1414593263/actions/runs?event=dynamic&per_page=100&page=1>; rel=\"first\"",
+          "x-github-request-id": "DDE7:234C65:1DFE44F:57397B4:6B2C77B6"
+        },
+        "body": {
+          "total_count": 196,
+          "workflow_runs": [
+            {"id": 42628756274, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "6cc643a999dcc2280b46fcdc7681f1974748070b"},
+            {"id": 42627211315, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/100/head", "head_sha": "49e59571af12062938b9e5513a297dfa76ab23dd"},
+            {"id": 42556254075, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 42554892314, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/98/head", "head_sha": "22c7784c1dbb87fcaa306f92794cc0ed0de769a4"},
+            {"id": 42156339330, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 42014351759, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 41961369388, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 41766913716, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 41702374064, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/96/head", "head_sha": "d000e17ed2a346172f2097762df8d853385a5156"},
+            {"id": 41702130729, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/96/head", "head_sha": "a972aa9564df92ddf2a9c9f7899ef5e04f90bfac"},
+            {"id": 41641582069, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "7737f8f9e4c4e0d61313e1aed108a44f3ec23929"},
+            {"id": 41614843349, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/93/head", "head_sha": "c5569a1d507586a05c5d416f024fa78778108077"},
+            {"id": 41614836384, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/93/head", "head_sha": "6fe8fb90d7f79768caabd45d665014400df78ed1"},
+            {"id": 41572976958, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/92/head", "head_sha": "0ce806eb19f5028a3d82cffcb7ab2713c9982267"},
+            {"id": 41571998266, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "4feefbc3b19e9cbea8ea2b12ad8032ea85db60cb"},
+            {"id": 41383064779, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "4feefbc3b19e9cbea8ea2b12ad8032ea85db60cb"},
+            {"id": 41306063465, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "4feefbc3b19e9cbea8ea2b12ad8032ea85db60cb"},
+            {"id": 41306056471, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/85/head", "head_sha": "8e54eef64cf8b526239beb38a57c055a9ff9abbb"},
+            {"id": 41269950679, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "fc6f2b03e078f5d8de03dfaa142afbd00dec35ea"},
+            {"id": 41269946424, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/84/head", "head_sha": "7734366422bfb25110975dce29a845b746626ff0"},
+            {"id": 41269935222, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "4db5bcea2b87600398b65eac00f77b1b3216a06a"},
+            {"id": 41269920580, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/83/head", "head_sha": "72f617b1158e6b08240161ad879acac67221ab1f"},
+            {"id": 41269835744, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "4fe611359c32f0efebdbea2ef132ef0373fc183c"},
+            {"id": 41269830673, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/82/head", "head_sha": "59d2a30f27115a4b720182452e546224ad605047"},
+            {"id": 41268063491, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "9e71384491334459ec007da77f6d4d2f5a4ce99c"},
+            {"id": 41268055299, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/81/head", "head_sha": "906eda6ff4cb6266fc4b668bbb05329308473501"},
+            {"id": 41267495009, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/80/head", "head_sha": "8fa2f165dcb82181454eef8fb67d3b50fbb6d2d0"},
+            {"id": 41266871913, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "52da2c6886b319de4391ee2cd8ab10e0e7657bf4"},
+            {"id": 41266866668, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/79/head", "head_sha": "f884ca366002bf4c076e969246314d8064587e1b"},
+            {"id": 41266618480, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "c42e668d11e14c49a68111768daceddad24ce19f"},
+            {"id": 41266613626, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/78/head", "head_sha": "bbd16ccdf459a8e748149cb88b47dec1a45a28a7"},
+            {"id": 41266472284, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "a343e53123bbd8c3430faad40989fac6bd83950f"},
+            {"id": 41266450502, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/77/head", "head_sha": "d7bd00f18437279bd07aac0036ecd7800434aba7"},
+            {"id": 41152899367, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/76/head", "head_sha": "5169c3a4214973a9095b12fe1708f494f8b6f256"},
+            {"id": 41151728775, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/61/head", "head_sha": "fc47d40d709c4b263ba31046d2d50d7fe062824a"},
+            {"id": 41151655137, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/75/head", "head_sha": "1d5b9664cb83feee4612fb2e114bf926b02b192a"},
+            {"id": 40997182806, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "151a66358341cf5f002e04cc392f02417ff82f40"},
+            {"id": 40940444685, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/74/head", "head_sha": "616380b0042546551a0b653bebe3d184ced796e2"},
+            {"id": 40924709756, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/73/head", "head_sha": "bb560af56f77f2e8594992d45d43d18a2acfdd33"},
+            {"id": 40869728660, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/72/head", "head_sha": "2cad2c63312d233faa88cc322c0a27bd97f05f05"},
+            {"id": 40864926316, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "151a66358341cf5f002e04cc392f02417ff82f40"},
+            {"id": 40861016868, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "0dd7a02205b5a3a74a3bbee46897eb9d665a82e4"},
+            {"id": 40811998877, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "0dd7a02205b5a3a74a3bbee46897eb9d665a82e4"},
+            {"id": 40807234143, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/71/head", "head_sha": "77b98a818383ab9ac7aa0d4d0e33b45915488312"},
+            {"id": 40807180132, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "0dd7a02205b5a3a74a3bbee46897eb9d665a82e4"},
+            {"id": 40801540927, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/70/head", "head_sha": "aa95b8f7b6b381b9cd9cd0fa73d19941329b4bd9"},
+            {"id": 40798444593, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/69/head", "head_sha": "14aa2068183c261a0085cdc0223794f35346b8d7"},
+            {"id": 40797980117, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "97c4deecf7e80cecb1438e91dd88e1c4913a641c"},
+            {"id": 40795698378, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/68/head", "head_sha": "438f1c529258947d4b2018ca9820710b78d11561"},
+            {"id": 40684918821, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/66/head", "head_sha": "ba692996adeafd1f14cb42c33739542b2e3b64f0"},
+            {"id": 40680232458, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/65/head", "head_sha": "206c0a571bf8ecb5fd09649577e244f14065dbe8"},
+            {"id": 40626492666, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "eaa93d4b4618c9a8e73dffc1381b9f774483e1eb"},
+            {"id": 40620023086, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/65/head", "head_sha": "c1072b469f6f8c0c51a4ef523b2d6eb3de17ba92"},
+            {"id": 40617856119, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/64/head", "head_sha": "706cb893291b1dc51761d73e523bd96350a57b06"},
+            {"id": 40617702252, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/64/head", "head_sha": "99aa98a4b50b73eb09b7f31323df44988346611c"},
+            {"id": 40617439558, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/63/head", "head_sha": "085814d44352373c5ac0629d50267a2bc2ac2f43"},
+            {"id": 40615838713, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/62/head", "head_sha": "4e5803fc3fddb168e6dfcc8f51a6e3aea1526332"},
+            {"id": 40613488072, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/61/head", "head_sha": "c74cb7c417f8d5675f69d0eead8cd51a2ee6322b"},
+            {"id": 40613026654, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/60/head", "head_sha": "fc5b22aa5ab12b7dbce75e0c048f6dc46451e142"},
+            {"id": 40608467099, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "eaa93d4b4618c9a8e73dffc1381b9f774483e1eb"},
+            {"id": 40606409035, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/59/head", "head_sha": "ccd01096163ab96f5a8def4fcf037861a767e724"},
+            {"id": 40605592674, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/58/head", "head_sha": "5c80f632b276af83de6601f835c7d6ed19f848f5"},
+            {"id": 40605550968, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "f98335a864e63bb2d50f9e1d10051131f192e6c1"},
+            {"id": 40600002172, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/57/head", "head_sha": "29fdd2e00a36ee41451a84c523b848525d40f145"},
+            {"id": 40599687175, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "99f13cc23d41f4062295a94fdd74809ae6800e4f"},
+            {"id": 40598412333, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/56/head", "head_sha": "9b9c9ce0ab73272f6c6ff520233716cba33a0077"},
+            {"id": 40443999266, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 40263941613, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39894782167, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39875992671, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/55/head", "head_sha": "efa1a2b35997026ba612194ea7cdc7a5a783afb8"},
+            {"id": 39766425634, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39716582310, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39695575124, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/53/head", "head_sha": "d8f7b0e041ec276fc6ea7b89173264aa9f2d2ba0"},
+            {"id": 39683088440, "path": "dynamic/dependabot/dependabot-updates", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39683082026, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "fc7f25958fee6339ffaf2e80eb1264ff7249f788"},
+            {"id": 39648856356, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/49/head", "head_sha": "0bd9df2e31d758cea12c551c213820672a351ac1"},
+            {"id": 39633602553, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/48/head", "head_sha": "38cc12cf13731f3ecb7288d37cb7d8743c6f6854"},
+            {"id": 39612465637, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "54ccf0807156a4352d19390205cc30efa1373b39"},
+            {"id": 39609341465, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/46/head", "head_sha": "576c306b6585a541f401c2d3eda7139663a88b2e"},
+            {"id": 39532086612, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "aa20832b7e56697e50b7ee3c944a0b2b115216ac"},
+            {"id": 39528949133, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/43/head", "head_sha": "19af0198a918ab20cc442cd25f09d64bb808abe7"},
+            {"id": 39528945350, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/43/head", "head_sha": "1b84588bd4fe403cb68cb62f514f33f43ec16e9e"},
+            {"id": 39517882974, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/43/head", "head_sha": "8d817a1186c0a4b28f946e95bc16ec84d6e79f36"},
+            {"id": 39499300933, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "be2218fe4a5d68580a1474ddf77f93b5e011833a"},
+            {"id": 39498785982, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/40/head", "head_sha": "1038c43606825749617aaea515881f6e5c55ad2e"},
+            {"id": 39498774916, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/38/head", "head_sha": "8c45e72903b20b0def6eba664fc6644a4abf99e4"},
+            {"id": 39498769818, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/37/head", "head_sha": "86ce772144d24e1ea8627e258f29560667d574e8"},
+            {"id": 39314760110, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/35/head", "head_sha": "00247e0dcd40ba7311e2d3a50810b61e58178b19"},
+            {"id": 39312457125, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "acddd57a25257dbeb01e7da3adb0f04e7c132fa2"},
+            {"id": 39308923586, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/34/head", "head_sha": "355cb4d9626f8f434dff093d76eb4535a6e7e93e"},
+            {"id": 39297160133, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/34/head", "head_sha": "f03b9ecd01f6b1b34631a42b3d73ed3bd8cdfebb"},
+            {"id": 39283691499, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "0c700b2557adb6e7619372767f2f0e213e443d0e"},
+            {"id": 39256040435, "path": "dynamic/github-code-scanning/codeql", "head_branch": "refs/pull/29/head", "head_sha": "f338e492043568d9c1b8206232ea91a051263e30"},
+            {"id": 39091096498, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "d39a94644e60a0d50a8b1c398c7b40b3e594a50c"},
+            {"id": 39086622505, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "da11d39b310ba339e1928446aa274ea3ee7d62d5"},
+            {"id": 39083012048, "path": "dynamic/github-code-scanning/codeql", "head_branch": "main", "head_sha": "bd9f7eddfa9b24f3480cccd11d789b8c5d8d9838"}
+          ]
+        }
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[3].request.headers.authorization",
+    "exchanges[*].request.headers, gh's own, not kept, but its credential, removed as listed",
+    "exchanges[*].response.headers, all but date, content-type, link and x-github-request-id",
+    "exchanges[*].response.body, all but the fields each call lists by name"
+  ],
+  "verdict": "pass"
+}
