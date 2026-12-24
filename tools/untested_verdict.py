@@ -105,6 +105,9 @@ def data_files(tree: pathlib.Path) -> tuple:
         if module not in seen:
             seen.add(module)
             todo.extend(importers.get(module, ()))
+            # A star import may load any module of its package, as its __all__ can name them.
+            todo.extend(found for end in range(module.count(".")) for found in
+                        importers.get(".".join(module.split(".")[:end + 1]) + ".*", ()))
     return common, False
 
 
