@@ -158,18 +158,19 @@ def granted(reader, repo, base, work, heads):
         suites, why = settings.check_suites(reader, repo, sha)
         statuses, why = (None, why) if why is not None else settings.status_count(reader, repo, sha)
         deployers, why = (None, why) if why is not None else settings.deployers(reader, repo, sha)
-        why = why or grant.reported(suites, statuses, deployers, apps) or _ran(reader, repo, sha, suites)
+        why = why or grant.reported(suites, statuses, deployers, apps) or _ran(reader, repo, sha, suites, base)
         if why is not None:
             return why
     return None
 
 
-def _ran(reader, repo, sha, suites):
-    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha` and its `suites`."""
+def _ran(reader, repo, sha, suites, base):
+    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha`, its `suites` and the
+    `base` the grant is asked of."""
     runs, why = settings.workflow_runs(reader, repo, sha)
     files, why = (None, why) if why is not None else workflow_files.workflows_at(reader, repo, sha)
     if why is not None:
         return why
     # By path, not the text that ran: another repo's required workflow giving a path seen here passes, held by an
     # active `workflows` rule's refusal; a merge ref runs the base's files only where its list holds `.github/workflows/`.
-    return grant.ran(runs, tuple(files), suites, ACTIONS)
+    return grant.ran(runs, tuple(files), suites, ACTIONS, base)

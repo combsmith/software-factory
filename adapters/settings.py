@@ -6,7 +6,7 @@
 - `branch_rules(transport, repo, branch)`: its active rules in order, `(type, checks, keys, tools)`.
 - `protected_checks`, `pattern_checks(transport, repo, branch)`: classic required checks; by pattern, also deployments.
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
-  `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path)`.
+  `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path, branch)`.
 
 A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
 no trial recorded are GitHub's documented ones, but P-115's paged runs; a full or next-naming page is unreadable,
@@ -343,8 +343,8 @@ def deployers(transport, repo, sha) -> tuple:
 
 
 def workflow_runs(transport, repo, sha) -> tuple:
-    """`(runs, None)`, each Actions run on commit `sha` as `(event, path)`, read on each page while one count stands;
-    or `(None, code)`."""
+    """`(runs, None)`, each Actions run on commit `sha` as `(event, path, branch)`, read on each page while one count
+    stands, `branch` its `head_branch` or None where GitHub names none; or `(None, code)`."""
     if not _commit(repo, sha):
         return None, RUNS_UNREADABLE
     listed, count = [], None
@@ -368,10 +368,12 @@ def workflow_runs(transport, repo, sha) -> tuple:
     runs, ids = [], set()
     for run in listed:
         pair = (run.get("event"), run.get("path")) if type(run) is dict else ()
+        branch = run.get("head_branch") if type(run) is dict else None    # null where GitHub names none (issue 2256)
         # Each run once by its id: pages that shift between reads name one twice and miss another (issue 2257).
         if not (pair and all(type(word) is str and word for word in pair) and _same(run.get("head_sha"), sha)
+                and (branch is None or type(branch) is str and branch)
                 and type(run.get("id")) is int and run["id"] > 0 and run["id"] not in ids):
             return None, RUNS_UNREADABLE
         ids.add(run["id"])
-        runs.append(pair)
+        runs.append(pair + (branch,))
     return tuple(runs), None

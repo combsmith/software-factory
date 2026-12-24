@@ -14,7 +14,7 @@ COMMIT = ('tests.test_settings.CommitReports.test_a_repo_or_commit_that_names_no
 LISTED = ('tests.test_settings.Rulesets.test_a_repos_rulesets_are_read_with_each_target_and_enforcement',)
 LISTED_READ = ('tests.test_settings.Rulesets.test_rulesets_not_read_whole_are_unreadable',)
 LISTED_ASKED = ('tests.test_settings.Rulesets.test_a_repo_that_names_no_repo_is_never_asked_for_its_rulesets',)
-RUNS = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_with_each_event_and_path',)
+RUNS = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_with_each_event_path_and_branch',)
 RUNS_READ = ('tests.test_settings.WorkflowRuns.test_actions_runs_not_read_whole_are_unreadable',)
 RUNS_NEXT = ('tests.test_settings.WorkflowRuns.test_actions_runs_that_name_a_next_page_are_unreadable',)
 PAGES = ('tests.test_settings.WorkflowRuns.test_a_commits_actions_runs_are_read_on_every_page_while_one_count_stands',)
@@ -271,7 +271,20 @@ MUTANTS = [
     ("runs that name a next page are read", 'adapters/settings.py',
      '    if _more(got):   # a next page past the count', '    if False:   # a next page past the count', RUNS_NEXT + PAGES_READ),
     ("a run's event and path are read the other way round", 'adapters/settings.py',
-     '        runs.append(pair)\n', '        runs.append(pair[::-1])\n', RUNS),
+     '        runs.append(pair + (branch,))\n', '        runs.append(pair[::-1] + (branch,))\n', RUNS),
+    # Issue 2256: each run's own branch, null as none.
+    ("a run's branch is read as the base's", 'adapters/settings.py',
+     '        runs.append(pair + (branch,))\n', '        runs.append(pair + ("main",))\n', RUNS),
+    ("a run's branch is not read", 'adapters/settings.py',
+     '        runs.append(pair + (branch,))\n', '        runs.append(pair + (None,))\n', RUNS),
+    ("a run's branch of another type is read", 'adapters/settings.py',
+     '                and (branch is None or type(branch) is str and branch)\n', '', RUNS_READ),
+    ("a run's branch that is empty is read", 'adapters/settings.py',
+     '(branch is None or type(branch) is str and branch)', '(branch is None or type(branch) is str)', RUNS_READ),
+    ("a run's branch that is a str subclass is read", 'adapters/settings.py',
+     '(branch is None or type(branch) is str and branch)', '(branch is None or isinstance(branch, str) and branch)', RUNS_READ),
+    ("a run's null branch is unreadable", 'adapters/settings.py',
+     '(branch is None or type(branch) is str and branch)', '(type(branch) is str and branch)', RUNS),
     ("a run's event or path of another type is read", 'adapters/settings.py',
      'all(type(word) is str and word for word in pair) and _same(', 'all(word for word in pair) and _same(', RUNS_READ),
     ("a run's event or path that is empty is read", 'adapters/settings.py',

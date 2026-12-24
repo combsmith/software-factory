@@ -20,6 +20,8 @@ PINNED = ('tests.test_guards.Grant.test_the_parameters_held_are_those_this_repos
 RUN_PASSES = ('tests.test_guards.Grant.test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand',)
 RUN_REFUSES = ('tests.test_guards.Grant.test_a_run_of_no_workflow_the_read_saw_refuses_the_grant',)
 RUN_SHAPE = ('tests.test_guards.Grant.test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable',)
+# Issue 2256: code scanning's dynamic run on the base (the Solution Architect's ruling of 2026-12-24; P-117).
+RUN_BASE = ('tests.test_guards.Grant.test_code_scannings_dynamic_run_on_the_base_alone_lets_the_grant_stand',)
 # Issue 2258: the Actions suites that ran against the runs (the Solution Architect's ruling of 2026-12-19; P-111).
 RUN_COUNT = ('tests.test_guards.Grant.test_more_actions_suites_that_ran_than_runs_are_unreadable',)
 TRIED = RUN_COUNT + ('tests.test_settings.Grant.test_a_commits_actions_suites_that_ran_number_its_runs_as_p111_recorded_them',)
@@ -186,9 +188,27 @@ MUTANTS = [
     ("a run is refused whatever its path", 'guards/grant.py',
      '        if event == DYNAMIC or path not in seen:\n', '        if event == DYNAMIC or path in seen:\n', RUN_PASSES),
     ("only the first run is judged", 'guards/grant.py',
-     '    for event, path in runs:\n', '    for event, path in runs[:1]:\n', RUN_REFUSES),
+     '    for event, path, branch in runs:\n', '    for event, path, branch in runs[:1]:\n', RUN_REFUSES),
     ("only the last run is judged", 'guards/grant.py',
-     '    for event, path in runs:\n', '    for event, path in runs[-1:]:\n', RUN_REFUSES),
+     '    for event, path, branch in runs:\n', '    for event, path, branch in runs[-1:]:\n', RUN_REFUSES),
+    ("code scanning's dynamic run passes on any branch", 'guards/grant.py',
+     'if event == DYNAMIC and path == SCAN_RUN and branch == base:', 'if event == DYNAMIC and path == SCAN_RUN:', RUN_BASE),
+    ("any dynamic run on the base passes", 'guards/grant.py',
+     'if event == DYNAMIC and path == SCAN_RUN and branch == base:', 'if event == DYNAMIC and branch == base:', RUN_BASE),
+    ("a run of code scanning's path on the base passes whatever its event", 'guards/grant.py',
+     'if event == DYNAMIC and path == SCAN_RUN and branch == base:', 'if path == SCAN_RUN and branch == base:', RUN_BASE),
+    ("code scanning's dynamic run on the base is refused", 'guards/grant.py',
+     '        if event == DYNAMIC and path == SCAN_RUN and branch == base:\n            continue\n', '', RUN_BASE),
+    ("the run's branch is matched in any case", 'guards/grant.py',
+     'and path == SCAN_RUN and branch == base:', 'and path == SCAN_RUN and str(branch).lower() == base.lower():', RUN_BASE),
+    ("code scanning's run on the base ends the judging of the runs", 'guards/grant.py',
+     'and branch == base:\n            continue\n', 'and branch == base:\n            return None\n', RUN_BASE),
+    ("a run's branch in no shape is judged", 'guards/grant.py',
+     '\n                                        and (run[-1] is None or _text(run[-1])) for run in runs)', ' for run in runs)',
+     RUN_SHAPE),
+    ("a run of no branch is unreadable", 'guards/grant.py', '(run[-1] is None or _text(run[-1]))', '_text(run[-1])', RUN_PASSES),
+    ("a base no branch's name is judged", 'guards/grant.py', ' and _apps((actions,)) and _text(base)):', ' and _apps((actions,))):',
+     RUN_SHAPE),
     ("a run at a ref is read as its workflow's", 'guards/grant.py',
      'event == DYNAMIC or path not in seen:', 'event == DYNAMIC or path.split("@")[0] not in seen:', RUN_REFUSES),
     ("a run's path is matched in any case", 'guards/grant.py',
@@ -198,10 +218,13 @@ MUTANTS = [
      'event == DYNAMIC or path not in seen:', 'event == DYNAMIC or not any(path.endswith(one) for one in seen):',
      RUN_REFUSES),
     ("runs in no shape are judged", 'guards/grant.py',
-     '    if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run) for run in runs)\n'
+     '    if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_FIELDS) and _words(run[:-1])\n'
+     '                                        and (run[-1] is None or _text(run[-1])) for run in runs)\n'
      '            and _words(seen) and all(', '    if not (_words(seen) and all(', RUN_SHAPE),
     ("a run of another length is judged", 'guards/grant.py',
-     'type(run) is tuple and len(run) == len(RUN_PAIR) and _words(run)', 'type(run) is tuple and _words(run)', RUN_SHAPE),
+     'type(run) is tuple and len(run) == len(RUN_FIELDS) and _words(run[:-1])', 'type(run) is tuple and _words(run[:-1])', RUN_SHAPE),
+    ("a run's path in no shape is judged", 'guards/grant.py', 'len(run) == len(RUN_FIELDS) and _words(run[:-1])',
+     'len(run) == len(RUN_FIELDS) and _words(run[:-2])', RUN_SHAPE),
     ("runs in another kind of tuple are judged", 'guards/grant.py',
      'if not (type(runs) is tuple and all(type(run) is tuple', 'if not (isinstance(runs, tuple) and all(isinstance(run, tuple)',
      RUN_SHAPE),
@@ -232,8 +255,8 @@ MUTANTS = [
     ("the Actions App is counted whatever id the caller gives", 'guards/grant.py',
      'if app == actions and count) > len(runs):', 'if app == 15368 and count) > len(runs):', RUN_COUNT),
     ("the runs are judged before the count", 'guards/grant.py',
-     '    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n    # Limits: another repo\'s workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path in runs:\n        if event == DYNAMIC or path not in seen:\n            return RUN\n',
-     '    # Limits: another repo\'s workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path in runs:\n        if event == DYNAMIC or path not in seen:\n            return RUN\n    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n', RUN_COUNT),
+     "    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n    # Limits: another repo's workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path, branch in runs:\n        # Issue 2256: code scanning's run on the base builds no work branch.\n        if event == DYNAMIC and path == SCAN_RUN and branch == base:\n            continue\n        if event == DYNAMIC or path not in seen:\n            return RUN\n",
+     "    # Limits: another repo's workflow giving a seen path passes; evaluate mode waits for issue 1967.\n    for event, path, branch in runs:\n        # Issue 2256: code scanning's run on the base builds no work branch.\n        if event == DYNAMIC and path == SCAN_RUN and branch == base:\n            continue\n        if event == DYNAMIC or path not in seen:\n            return RUN\n    if sum(1 for app, count in suites if app == actions and count) > len(runs):\n        return UNREADABLE\n", RUN_COUNT),
     ("suites in no shape are counted", 'guards/grant.py',
      '            and type(suites) is tuple and all(_suite(suite) for suite in suites) and', '            and', RUN_SHAPE),
     ("suites in another kind of tuple are counted", 'guards/grant.py',
@@ -242,5 +265,5 @@ MUTANTS = [
      'all(_suite(suite) for suite in suites) and _apps(', 'all(type(suite) is tuple and len(suite) == 2 for suite in suites) and _apps(',
      RUN_SHAPE),
     ("an Actions App's id in no shape is taken", 'guards/grant.py',
-     ' and _apps((actions,))):', '):', RUN_SHAPE),
+     ' and _apps((actions,)) and _text(base)):', ' and _text(base)):', RUN_SHAPE),
 ]
