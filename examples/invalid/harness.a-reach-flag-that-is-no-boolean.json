@@ -28,7 +28,6 @@
         "coderabbit",
         "astra",
         "kimi",
-        "carbon",
         "kimiazure"
     ],
     "advisory_reach": "true",
@@ -71,24 +70,6 @@
                 "output": 20
             }
         },
-        "carbon": {
-            "host": "generativelanguage.googleapis.com",
-            "deployment": "gemini-4-carbon",
-            "model": "gemini-4-carbon",
-            "api": "chat",
-            "effort": {
-                "critical": "high",
-                "elsewhere": "high"
-            },
-            "output_tokens": 64000,
-            "prompt_characters": 190000,
-            "seconds": 900,
-            "share": 1200,
-            "usd_per_million": {
-                "input": 4,
-                "output": 20
-            }
-        },
         "kimiazure": {
             "host": "foundry-project-1-cs-resource.services.ai.azure.com",
             "deployment": "kimi-k3.1-pro",
@@ -109,5 +90,5 @@
             "fallback_of": "kimi"
         }
     },
-    "advisory_worst_case_usd": 9.999995
+    "advisory_worst_case_usd": 7.959995
 }
