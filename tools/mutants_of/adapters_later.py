@@ -24,6 +24,10 @@ CUT = ("tests.test_later.Later.test_lists_not_whole_leave_the_fix_untold",)
 SHAPE = ("tests.test_later.Later.test_a_reference_of_a_wrong_shape_is_unanswered",)
 NO_LABEL = ("tests.test_later.Later.test_no_label_configured_measures_no_fix",)
 ONCE = ("tests.test_later.Later.test_each_diff_is_read_once_for_all_its_readers",)
+# Issue 2480: what is read past a flag gone false.
+WITHIN = ("tests.test_later.Later.test_merges_within_the_bound_are_mapped_and_measured_past_it",)
+LATCH = ("tests.test_later.Later.test_a_persons_label_is_told_after_a_fix_left_untold",)
+EMPTY = ("tests.test_later.Later.test_a_file_with_no_lines_left_is_passed_where_a_later_diff_cannot_place_it",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -44,7 +48,7 @@ MUTANTS = [
     ("an M with no lines is inverted", 'adapters/later.py',
      ' or not any(s[0] or s[1] for s in ours.values())', '', BLIND),
     ("a fix is asked while the revert is untold", 'adapters/later.py',
-     'elif entry["reverted"] is None or not complete["defect"]:', 'elif not complete["defect"]:', BLIND),
+     'elif entry["reverted"] is None:', 'elif False:', BLIND),
     ("a revert is asked its fix", 'adapters/later.py',
      'elif not entry["reached"] or entry["reverted"] is True:', 'elif not entry["reached"]:', REVERT),
     ("M's lines unplaced are counted", 'adapters/later.py',
@@ -76,7 +80,8 @@ MUTANTS = [
     ("M's number listed again is read", 'adapters/later.py',
      'seen = merged, {merged["number"], merged["merge_commit"]}', 'seen = merged, {merged["merge_commit"]}', GIVEN),
     ("one more merge than the bound is read", 'adapters/later.py',
-     'if len(after) > BOUND:', 'if len(after) > BOUND + 1:', BOUND),
+     'whole, after = len(after) <= BOUND, after[:BOUND]', 'whole, after = len(after) <= BOUND + 1, after[:BOUND + 1]',
+     BOUND),
     ("an insertion does not reach the line after it", 'adapters/later.py',
      'else {o - 1, o} & held)', 'else {o - 1} & held)', REACHED),
     ("a replacement reaches its neighbours", 'adapters/later.py',
@@ -122,4 +127,18 @@ MUTANTS = [
      ' and entry["reverted"] is not None', '', UNREAD),
     ("the cache is not asked", 'adapters/later.py',
      'if (parent, sha) not in held:', 'if True:', ONCE),
+    ("past the bound the flags hold", 'adapters/later.py',
+     '{k: v and whole for k, v in complete.items()}', '{k: v for k, v in complete.items()}', BOUND),
+    ("past the bound no merge within it is mapped", 'adapters/later.py',
+     'mapping = complete["lines"]', 'mapping = complete["lines"] and whole', WITHIN),
+    ("a fix told after one left untold makes the flag whole", 'adapters/later.py',
+     'complete["defect"] = complete["defect"] and entry["defect"] is not None',
+     'complete["defect"] = entry["defect"] is not None', LATCH),
+    ("no fix is asked once the flag is false", 'adapters/later.py',
+     'elif entry["reverted"] is None:', 'elif entry["reverted"] is None or not complete["defect"]:', LATCH),
+    ("a file with no lines left must be placed", 'adapters/later.py',
+     'if path not in hunks or not lines:', 'if path not in hunks:', EMPTY),
+    ("a 200 that is no answer keeps its status", 'adapters/later.py',
+     'raise Unanswered("the closing references of %d could not be read" % number)',
+     'raise Answered(answer["status"], "the closing references of %d" % number)', SHAPE),
 ]

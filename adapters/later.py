@@ -138,7 +138,7 @@ def _forward(hunks: dict, tracks: dict):
     tracked cannot be placed."""
     moved, hit = {}, set()
     for path, lines in tracks.items():
-        if path not in hunks:
+        if path not in hunks or not lines:     # a file with no lines left has none to place
             moved[path] = lines
             continue
         if hunks[path] is None:
@@ -225,13 +225,15 @@ def _defect(transport, repo: str, number: int, label: str, since: str, accounts:
     owner, name = repo.split("/")
     answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": {
         "owner": owner, "name": name, "number": number}}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the closing references of %d" % number)
     refs = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
     for key in ("data", "repository", "pullRequest", "closingIssuesReferences"):
         refs = refs.get(key) if isinstance(refs, dict) else None
-    if answer["status"] != 200 or not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
+    if not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
             or type(refs.get("totalCount")) is not int or not isinstance(refs.get("pageInfo"), dict) \
             or type(refs["pageInfo"].get("hasNextPage")) is not bool:
-        raise Answered(answer["status"], "the closing references of %d" % number)
+        raise Unanswered("the closing references of %d could not be read" % number)
     nodes = refs["nodes"]
     keys = [_issue(node, repo) for node in nodes]
     if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] != len(nodes) or len(set(keys)) != len(keys):
@@ -274,8 +276,8 @@ def read(transport, repo: str, merged: dict, after: list, spans: list, defect_la
     tracks = {p: _added(h) for p, h in hunks.items() if h is not None and ours[p] is not None}
     lines = sum(map(len, tracks.values())) if placed else None
     places = [{path: list(range(start, end + 1))} for path, start, end in spans]
-    if len(after) > BOUND:
-        complete, after = {k: False for k in complete}, after[:BOUND]
+    # Past the bound, the merges within it are still read; no flag holds.
+    whole, after = len(after) <= BOUND, after[:BOUND]
     by, chained = [], merged["merge_commit"]
     for f in after:
         if f["parent"] != chained:     # a commit that is no listed merge moved lines unseen
@@ -302,13 +304,13 @@ def read(transport, repo: str, merged: dict, after: list, spans: list, defect_la
             pass
         elif not entry["reached"] or entry["reverted"] is True:
             entry["defect"] = False
-        elif entry["reverted"] is None or not complete["defect"]:
+        elif entry["reverted"] is None:
             complete["defect"] = False     # where its revert is untold, so is its fix
         else:
             entry["issue"], entry["defect"] = _defect(transport, repo, f["number"], defect_label, merged["merged_at"],
                                                       accounts)
-            complete["defect"] = entry["defect"] is not None
+            complete["defect"] = complete["defect"] and entry["defect"] is not None
         if swapped and entry["reverted"] is not False or entry["reached"] or True in entry["at"] \
                 or mapping and entry["reached"] is None:
             by.append(entry)
-    return {"complete": complete, "measured": measured, "lines": lines, "by": by}
+    return {"complete": {k: v and whole for k, v in complete.items()}, "measured": measured, "lines": lines, "by": by}

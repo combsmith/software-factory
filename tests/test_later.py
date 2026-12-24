@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from adapters import later, timeline
-from adapters.github import Unanswered
+from adapters.github import Answered, Unanswered
 
 REPO = "combsmith/example"
 AT = "2026-12-01T10:00:00Z"     # M merged
@@ -251,6 +251,16 @@ class Later(unittest.TestCase):
         self.assertEqual(found["complete"], {"reverted": False, "lines": False, "defect": False})
         self.assertNotIn(after[2]["merge_commit"], self.asked())
 
+    def test_merges_within_the_bound_are_mapped_and_measured_past_it(self):  # issue 2480
+        self.fake.closes(11, BUG)
+        self.fake.labelled(20, PUT)
+        for first, told in ((R_FILE, (True, 2, None, False)), (FIXING, (False, 1, 20, True))):
+            after = self.chain((11, LATER, first), (12, LATEST, SAME_COUNTS), (13, LATEST, SAME_COUNTS))
+            with mock.patch.object(later, "BOUND", 2):
+                found = self.read(after)
+            self.assertEqual(found["complete"], {"reverted": False, "lines": False, "defect": False})
+            self.assertEqual(tuple(self.entry(found, 11)[k] for k in ("reverted", "reached", "issue", "defect")), told)
+
     def test_a_line_is_reached_at_or_beside_never_by_a_move(self):
         hunks = [(2, 2, [" ", " ", "+", " "])]
         self.assertEqual(later.reached(hunks, [1, 2, 3, 4, 10]), ([1, 2, 3, 5, 11], [3, 4]))
@@ -265,6 +275,15 @@ class Later(unittest.TestCase):
         found = self.read(after, spans=[("a.md", 3, 3), ("a.md", 20, 21)])
         self.assertEqual([e["number"] for e in found["by"]], [12])     # a merge that reached nothing is not listed
         self.assertEqual([self.entry(found, 12)[k] for k in ("reached", "at", "defect")], [1, [True, False], False])
+
+    def test_a_file_with_no_lines_left_is_passed_where_a_later_diff_cannot_place_it(self):  # issue 2480
+        self.m = self.fake.merge(10, AT, sha("p10"), M_FILE, deleted("b.md", "old"))
+        after = self.chain((11, LATER, binary("b.md")), (12, LATEST, FIXING))
+        self.fake.closes(12, BUG)
+        self.fake.labelled(20, PUT)
+        found = self.read(after)
+        self.assertEqual(found["complete"], {"reverted": True, "lines": True, "defect": True})
+        self.assertEqual((self.entry(found, 12)["issue"], self.entry(found, 12)["defect"]), (20, True))
 
     def test_a_binary_or_renamed_later_diff_leaves_lines_untold(self):
         after = self.chain((11, LATER, binary("a.md")))
@@ -304,6 +323,17 @@ class Later(unittest.TestCase):
         for events in ((put, off), (), (late, put)):
             self.assertEqual(self.fixing(BUG, events=events)["defect"], None)
 
+    def test_a_persons_label_is_told_after_a_fix_left_untold(self):  # issue 2480
+        after = self.chain((11, LATER, FIXING), (12, LATEST, text("a.md", (2, 2, ["-B", "+b"]))))
+        self.fake.closes(11, (21, LATER, REPO, ["bug"]))
+        self.fake.labelled(21, PUT, cut=True)
+        self.fake.closes(12, BUG)
+        self.fake.labelled(20, PUT)
+        found = self.read(after)
+        self.assertEqual([(e["number"], e["issue"], e["defect"]) for e in found["by"]],
+                         [(11, None, None), (12, 20, True)])
+        self.assertEqual(found["complete"]["defect"], False)
+
     def test_lists_not_whole_leave_the_fix_untold(self):
         self.assertEqual(self.fixing(BUG, cut=True)["defect"], None)
         after = self.chain((11, LATER, FIXING))
@@ -327,6 +357,11 @@ class Later(unittest.TestCase):
         with self.assertRaises(Unanswered) as raised:
             self.read(after)
         self.assertEqual(getattr(raised.exception, "status", None), 406)
+        for body in ({"errors": [{"message": "failed"}]}, {"data": None}):     # a 200 that is no answer may yet be one
+            self.fake.refs[11] = {"status": 200, "headers": {}, "body": body}
+            with self.assertRaises(Unanswered) as raised:
+                self.read(after)
+            self.assertNotIsInstance(raised.exception, Answered)
 
     def test_no_label_configured_measures_no_fix(self):
         after = self.chain((11, LATER, FIXING))
