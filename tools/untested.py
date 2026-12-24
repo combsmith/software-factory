@@ -107,7 +107,10 @@ def named_tests(tree: pathlib.Path, rel: str, common, imported: bool) -> tuple:
             bound = check_decisions.data(check_decisions._bytes(path), common)
         except check_decisions.NotData:
             return ()
-        found.update(test for mutant in bound.get("MUTANTS", ()) if isinstance(mutant, tuple) and len(mutant) > 4
+        listed = bound.get("MUTANTS", ())
+        if not isinstance(listed, (list, tuple)):
+            return ()
+        found.update(test for mutant in listed if isinstance(mutant, tuple) and len(mutant) > 4
                      and mutant[1] == rel and isinstance(mutant[4], tuple) for test in mutant[4] if isinstance(test, str))
     parsed = {}
     for path in walk.files(tree, "tests"):
