@@ -4,7 +4,7 @@ Status: accepted. 2026-12-24, the Maintainer, issue 2497. Extends decision 1893;
 
 ## Decision
 
-The shipped configuration names no reader on Google's host, so that host's credit is kept. The desk reads with it instead.
+The shipped configuration names no reader on Google's host, so that host's credit is kept. The desk reads on that host instead, on its own quota.
 
 | What | Decided |
 |---|---|
