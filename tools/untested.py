@@ -41,10 +41,10 @@ import time
 
 from tools import check_decisions, mutants, walk
 from tools.reach_run import ANY, _cases
-from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, NARROWED, OUTCOMES, OUTCOMES_FILE, ROOT, SUMMARY,
-                                     UNEXPORTED, UNREACHED, WHY, _flat, changed, data_files, export, exported, finish,
-                                     git, holds_data, imported, imports, judge, outcome_schema, package_of, report,
-                                     shape, source_lines, verdict)
+from tools.untested_verdict import (DATA_FOLDER, KEY, LEFT_OUT, NARROWED, OUTCOMES, OUTCOMES_FILE, ROOT,
+                                     SECONDS_MOST, SUMMARY, UNEXPORTED, UNREACHED, WHY, _flat, changed, data_files,
+                                     export, exported, finish, git, holds_data, imported, imports, judge, outcome_schema,
+                                     package_of, report, shape, source_lines, verdict)
 from tools.verify import SLOW
 
 BUDGET = 20 * 60       # seconds from the start before no new run of the tests begins; one begun runs to its end
@@ -578,7 +578,7 @@ def outcomes_folder(root: pathlib.Path) -> int:
 def written(found: dict, base: str, head: str, at: int) -> None:
     """Write each outcome of the head's tests in `found` to PART in the folder `at`, as a new file, then move it over
     OUTCOMES_FILE: a link left there is replaced, never written through."""
-    document = {"schema": OUTCOMES + "/1", "base": base, "head": head,
+    document = {"schema": OUTCOMES + "/1", "base": base, "head": head, "seconds": found["seconds"],
                 "outcomes": [coded(hunk) for hunk in found["hunks"] if "by" in hunk]}
     try:
         with contextlib.suppress(FileNotFoundError):
@@ -595,8 +595,11 @@ def written(found: dict, base: str, head: str, at: int) -> None:
 
 
 def head_tests(root: pathlib.Path, base: str, head: str, deadline: float, at: int) -> dict:
-    """Run the head's tests on the change as `check` does, and write each outcome they gave in the folder `at`."""
+    """Run the head's tests on the change as `check` does, and write each outcome they gave, and the seconds they took,
+    in the folder `at`."""
+    begun = time.monotonic()
     found = check(root, base, head, deadline)
+    found["seconds"] = min(round(time.monotonic() - begun), SECONDS_MOST)     # cut, so the schema never refuses it
     written(found, base, head, at)
     return found
 
@@ -641,7 +644,7 @@ def main(environ=os.environ, root: pathlib.Path = ROOT, argv: tuple = ()) -> int
         if mode == "verdict":       # the weekly list counts one last line a run
             print("%s %s" % (SUMMARY, json.dumps({"error": type(err).__name__}, sort_keys=True)))
         return 0
-    log, summary = report(found, time.monotonic() - started)
+    log, summary = report(found)
     for line in log:
         print(line)
     if summary_path:

@@ -30,6 +30,8 @@ OUTCOMES = "untested-outcomes"
 OUTCOMES_FILE = "outcomes.json"
 ARTIFACT = re.compile(r"untested-outcomes-[a-z0-9-]{1,40}")
 OUTCOMES_MOST = 2 * 1024 * 1024
+# The most seconds an artifact may give: the tests job's limit, as the schema holds it.
+SECONDS_MOST = 36 * 60
 KEY = ("path", "old", "old_n", "new", "new_n")
 # The key of a head commit's trailer and what one holds; the verdict's words for two UNCHECKED.
 TRAILER = "Behaviour-preserving"
@@ -377,41 +379,41 @@ def _unsettle(bound: dict, node) -> None:
 
 
 def _artifact(place: pathlib.Path, base: str, head: str, keys: set, schema: dict) -> tuple:
-    """(what is wrong with the artifact at `place`, or "", {key: outcome} it gives for `keys`)."""
+    """(what is wrong with the artifact at `place`, or "", {key: outcome} it gives for `keys`, its seconds)."""
     if place.is_symlink() or not place.is_dir():
-        return "it is not a folder", {}
+        return "it is not a folder", {}, None
     if sorted(item.name for item in place.iterdir()) != [OUTCOMES_FILE]:
-        return "it holds a file besides %s" % OUTCOMES_FILE, {}
+        return "it holds a file besides %s" % OUTCOMES_FILE, {}, None
     path = place / OUTCOMES_FILE
     if path.is_symlink() or not path.is_file():
-        return "its %s is not a file" % OUTCOMES_FILE, {}
+        return "its %s is not a file" % OUTCOMES_FILE, {}, None
     with open(str(path), "rb") as held:
         data = held.read(OUTCOMES_MOST + 1)
     if len(data) > OUTCOMES_MOST:
-        return "it is larger than %d bytes" % OUTCOMES_MOST, {}
+        return "it is larger than %d bytes" % OUTCOMES_MOST, {}, None
     try:
         value = json.loads(data.decode(), object_pairs_hook=_once)
     except (ValueError, RecursionError):
-        return "it is not JSON, or names a key twice", {}
+        return "it is not JSON, or names a key twice", {}, None
     try:
         wrong = validate(value, schema)
     except (ValueError, RecursionError):    # a value nested deeper than the checker's frames
         wrong = ["too deep"]
     if wrong:
-        return "it does not hold to %s/1" % OUTCOMES, {}
+        return "it does not hold to %s/1" % OUTCOMES, {}, None
     if (value["base"], value["head"]) != (base, head):
-        return "it is of another base or head", {}
+        return "it is of another base or head", {}, None
     found = {}
     for entry in value["outcomes"]:
         key = tuple(entry[name] for name in KEY)
         if key not in keys:
-            return "it gives an outcome of a hunk the verdict did not read to run", {}
+            return "it gives an outcome of a hunk the verdict did not read to run", {}, None
         if key in found:
-            return "it gives one hunk two outcomes", {}
+            return "it gives one hunk two outcomes", {}, None
         if entry["why"] == "mutants_ran" and entry["ran"] > entry["mutants"]:     # the schema holds that both are given
-            return "it says more mutants ran than there were", {}
+            return "it says more mutants ran than there were", {}, None
         found[key] = entry
-    return "", found
+    return "", found, value["seconds"]
 
 
 def _once(pairs: list) -> dict:
@@ -426,36 +428,37 @@ def outcome_schema() -> dict:
 
 
 def returned(folder: pathlib.Path, base: str, head: str, keys: set, schema: dict = None) -> tuple:
-    """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was]).
-    Only a folder ARTIFACT names is read; one that gives a hunk another also gives is unread, both of them."""
+    """({key: outcome} the head's tests handed back for `keys` in `folder`'s artifacts, [why each one left unread was],
+    the most seconds of those taken or None). Only a folder ARTIFACT names is read; two giving one hunk are unread."""
     if folder.is_symlink() or not folder.is_dir():
-        return {}, []
+        return {}, [], None
     schema = outcome_schema() if schema is None else schema
     given, unread = {}, []
     try:
         places = sorted(folder.iterdir())
     except OSError:     # the folder itself unreadable: every hunk is left unchecked
-        return {}, ["the folder of outcomes could not be read"]
+        return {}, ["the folder of outcomes could not be read"], None
     for place in places:
         if not ARTIFACT.fullmatch(place.name):
             continue
         try:
-            problem, found = _artifact(place, base, head, keys, schema)
+            problem, found, seconds = _artifact(place, base, head, keys, schema)
         except OSError:
-            problem, found = "it could not be read", {}
+            problem, found, seconds = "it could not be read", {}, None
         if problem:
             unread.append("the outcomes in %s were left unread: %s" % (place.name, problem))
         else:
-            given[place.name] = found
-    twice = {key for name, found in given.items() for key in found
-             if any(key in other for other_name, other in given.items() if other_name != name)}
-    back = {}
-    for name, found in sorted(given.items()):
+            given[place.name] = found, seconds
+    twice = {key for name, (found, _) in given.items() for key in found
+             if any(key in other for other_name, (other, _) in given.items() if other_name != name)}
+    back, taken = {}, []
+    for name, (found, seconds) in sorted(given.items()):
         if twice & set(found):
             unread.append("the outcomes in %s were left unread: another artifact gives a hunk it gives" % name)
         else:
             back.update(found)
-    return back, unread
+            taken.append(seconds)
+    return back, unread, max(taken) if taken else None
 
 
 def changed_lines(hunk: dict) -> set:
@@ -491,7 +494,7 @@ def covered(hunk: dict, spans: list) -> bool:
     return any(path == hunk["path"] and start <= min(lines) and max(lines) <= end for path, start, end in spans)
 
 
-def counts(found: dict, seconds: float) -> dict:
+def counts(found: dict) -> dict:
     """The numbers the weekly list in issue 589 is made from."""
     every = found["hunks"]
     by = lambda outcome: [h for h in every if h["outcome"] == outcome]
@@ -508,7 +511,8 @@ def counts(found: dict, seconds: float) -> dict:
             "fallback_file": len([h for h in every if "file" in h.get("tried", ())]),
             "fallback_mutants": len([h for h in every if "mutants" in h.get("tried", ())]),
             "covered": len([h for h in every if h["covered"]]), "trailers": found["trailers"],
-            "trailer_problems": len(found["problems"]), "seconds": round(seconds), **found["skipped"]}
+            "trailer_problems": len(found["problems"]),
+            **({"seconds": found["seconds"]} if "seconds" in found else {}), **found["skipped"]}
 
 
 def exported(path: pathlib.Path, text: str) -> bool:
@@ -532,7 +536,7 @@ def _flat(text: str) -> str:
     return " ".join(str(text).split())
 
 
-def report(found: dict, seconds: float) -> tuple:
+def report(found: dict) -> tuple:
     """(the lines for the job's log, the job's summary in Markdown)."""
     log, rows = [], []
     for hunk in found["hunks"]:
@@ -551,12 +555,13 @@ def report(found: dict, seconds: float) -> tuple:
                                                                TRAILER, span if hunk["new_n"] else "%s:%d-%d" % (hunk["path"], first, first)))
     log += ["PROBLEM    %s" % _flat(problem) for problem in found["problems"]]
     log += ["UNREAD     %s" % _flat(line) for line in found.get("unread", ())]
-    total = counts(found, seconds)
+    total = counts(found)
     log.append("%s %s" % (SUMMARY, json.dumps(total, sort_keys=True)))
     summary = ["## untested (advisory)", "",
                "%(hunks)d hunks read: %(killed)d noticed by a test, %(killed_by_file)d only with their file's every hunk, "
                "%(survived)d survived, %(unchecked)d unchecked, "
-               "%(flaky)d flaky, %(error)d in error, in %(seconds)d s." % total, ""]
+               "%(flaky)d flaky, %(error)d in error" % total + (", in %(seconds)d s." % total if "seconds" in total else "."),
+               ""]
     if rows:
         summary += ["| Outcome | Lines | Notes |", "|---|---|---|"] + rows + [""]
     summary += ["- %s" % _flat(problem) for problem in found["problems"] + list(found.get("unread", ()))]
@@ -699,7 +704,7 @@ def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, sche
         export(root, head, pathlib.Path(made))
         change = changed(root, base, head, judge(pathlib.Path(made), []))
     waiting = {tuple(hunk[name] for name in KEY): hunk for hunk in change["every"] if "outcome" not in hunk}
-    back, unread = returned(folder, base, head, set(waiting), schema)
+    back, unread, seconds = returned(folder, base, head, set(waiting), schema)
     missing = 0
     for key, hunk in waiting.items():
         entry = back.get(key)
@@ -710,6 +715,8 @@ def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, sche
         hunk.update(outcome=entry["outcome"], why=said(entry), by=entry["by"])
         hunk.update({name: entry[name] for name in ("tried", "mutants") if name in entry})
     found = finish(root, head, change)
+    if seconds is not None:     # the head's tests' own time
+        found["seconds"] = seconds
     if missing:
         unread.append("the outcomes of %d hunk%s did not come back from the head's tests"
                       % (missing, "" if missing == 1 else "s"))

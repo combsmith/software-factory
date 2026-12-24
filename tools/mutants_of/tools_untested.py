@@ -35,6 +35,9 @@ SAID = ("tests.test_untested.Halves.test_each_why_comes_back_as_a_code_and_is_sa
 TRIED = ("tests.test_untested.Halves.test_the_fallbacks_a_hunk_tried_come_back_to_the_verdict",)
 DATA_BACK = ("tests.test_untested.Halves.test_a_file_of_mutants_that_is_data_is_skipped_by_the_verdict_too",)
 LINKS = ("tests.test_untested.Job.test_the_tests_mode_writes_through_no_link_and_refuses_a_linked_folder_before_any_test_runs",)
+SECONDS_CUT = ("tests.test_untested.Outcomes.test_the_tests_half_writes_its_seconds_cut_to_their_bound",)
+SECONDS_MOST = ("tests.test_untested.Halves.test_the_lines_seconds_are_the_most_an_artifact_taken_gives",)
+SECONDS_NONE = ("tests.test_untested.Halves.test_with_no_artifact_taken_the_line_gives_no_seconds",)
 
 TARGETS = (".github/workflows/untested.yml", ".github/workflows/verify.yml", "tools/untested.py", "tools/untested_verdict.py",)
 MUTANTS = [
@@ -177,6 +180,21 @@ MUTANTS = [
     ("an unreadable folder of artifacts throws the verdict out", "tools/untested_verdict.py",
      "    except OSError:     # the folder itself unreadable", "    except KeyError:     # the folder itself unreadable",
      ("tests.test_untested.Halves.test_an_unreadable_folder_of_artifacts_leaves_every_hunk_unchecked",)),
+    # Issue 2466: the weekly line's seconds are the head's tests' own, handed over in their artifact.
+    ("the tests half writes its seconds past their bound", "tools/untested.py",
+     'found["seconds"] = min(round(time.monotonic() - begun), SECONDS_MOST)', 'found["seconds"] = round(time.monotonic() - begun)',
+     SECONDS_CUT),
+    ("the line's seconds are not the artifact's", "tools/untested_verdict.py",
+     '        found["seconds"] = seconds\n', '        found["seconds"] = 0\n', SECONDS_MOST),
+    ("the weekly line drops the seconds", "tools/untested_verdict.py",
+     '**({"seconds": found["seconds"]} if "seconds" in found else {})', '**({} if "seconds" in found else {})', SECONDS_MOST),
+    ("with several artifacts the line gives the fewest seconds", "tools/untested_verdict.py",
+     "max(taken) if taken else None", "min(taken) if taken else None", SECONDS_MOST),
+    ("an unread artifact's seconds count toward the line", "tools/untested_verdict.py",
+     "            back.update(found)\n            taken.append(seconds)\n", "            back.update(found)\n        taken.append(seconds)\n",
+     SECONDS_MOST),
+    ("with no artifact taken the line still gives seconds", "tools/untested_verdict.py",
+     "    if seconds is not None:     # the head's tests' own time", "    if True:     # the head's tests' own time", SECONDS_NONE),
     ("the verdict reads the outcomes from another folder", "tools/untested.py",
      "        found = verdict(root, base, head, root / OUTCOMES, schema)\n",
      "        found = verdict(root, base, head, pathlib.Path(OUTCOMES), schema)\n", MODES),
