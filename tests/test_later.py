@@ -143,7 +143,6 @@ class Later(unittest.TestCase):
     def entry(self, found, number):
         return [e for e in found["by"] if e["number"] == number][0]
 
-    # A revert is told by content, and asked only where its counts are M's swapped.
     def test_a_revert_is_told_by_content_of_swapped_counts(self):
         after = self.chain((11, LATER, SAME_COUNTS), (12, LATEST, R_FILE))
         found = self.read(after)
@@ -209,7 +208,6 @@ class Later(unittest.TestCase):
         self.assertEqual(self.entry(self.read(after), 11)["reverted"], True)
         self.assertEqual(later.sides(made[0]), {"n.md": ([], ["one", "two"])})
 
-    # The later merges form a chain from M: a commit between them moved M's lines unseen.
     def test_a_chain_break_leaves_lines_and_fix_untold(self):
         after = [self.fake.merge(11, LATER, sha("elsewhere"), R_FILE)]
         found = self.read(after)
@@ -253,7 +251,6 @@ class Later(unittest.TestCase):
         self.assertEqual(found["complete"], {"reverted": False, "lines": False, "defect": False})
         self.assertNotIn(after[2]["merge_commit"], self.asked())
 
-    # A line is reached where removed or replaced or a line is put next to it; one only moved is not.
     def test_a_line_is_reached_at_or_beside_never_by_a_move(self):
         hunks = [(2, 2, [" ", " ", "+", " "])]
         self.assertEqual(later.reached(hunks, [1, 2, 3, 4, 10]), ([1, 2, 3, 5, 11], [3, 4]))
@@ -277,7 +274,6 @@ class Later(unittest.TestCase):
         self.fake.compares[(after[0]["parent"], after[0]["merge_commit"])] = (files, renames)
         self.assertEqual(self.read(after)["complete"]["lines"], False)
 
-    # A fix: at M's lines, closing an issue of the repo made after M, the label's latest event a person's.
     def fixing(self, *issues, events=(PUT,), cut=False):
         after = self.chain((11, LATER, FIXING))
         self.fake.closes(11, *issues)
@@ -327,6 +323,10 @@ class Later(unittest.TestCase):
             self.node().update(change)
             with self.assertRaises(Unanswered):
                 self.read(after)
+        self.fake.refs[11] = TOO_LARGE
+        with self.assertRaises(Unanswered) as raised:
+            self.read(after)
+        self.assertEqual(getattr(raised.exception, "status", None), 406)
 
     def test_no_label_configured_measures_no_fix(self):
         after = self.chain((11, LATER, FIXING))

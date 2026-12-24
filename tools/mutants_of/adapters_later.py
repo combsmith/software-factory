@@ -25,6 +25,8 @@ SHAPE = ("tests.test_later.Later.test_a_reference_of_a_wrong_shape_is_unanswered
 NO_LABEL = ("tests.test_later.Later.test_no_label_configured_measures_no_fix",)
 ONCE = ("tests.test_later.Later.test_each_diff_is_read_once_for_all_its_readers",)
 MUTANTS = [
+    ("references refused keep no status", 'adapters/later.py',
+     'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
     ("a revert is told by its counts alone", 'adapters/later.py',
      'or blind else inverse(ours, theirs[0])', 'or blind else True', REVERT),
     ("a revert is asked whatever its counts", 'adapters/later.py',

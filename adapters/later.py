@@ -14,7 +14,7 @@ import datetime
 import re
 
 from adapters import closed, timeline
-from adapters.github import Unanswered, request
+from adapters.github import Answered, Unanswered, request
 from kernel import gate
 
 WINDOW = 60 * 86400     # seconds after M in which a later merge counts (design section 8.7)
@@ -231,7 +231,7 @@ def _defect(transport, repo: str, number: int, label: str, since: str, accounts:
     if answer["status"] != 200 or not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
             or type(refs.get("totalCount")) is not int or not isinstance(refs.get("pageInfo"), dict) \
             or type(refs["pageInfo"].get("hasNextPage")) is not bool:
-        raise Unanswered("the closing references of %d answered %d" % (number, answer["status"]))
+        raise Answered(answer["status"], "the closing references of %d" % number)
     nodes = refs["nodes"]
     keys = [_issue(node, repo) for node in nodes]
     if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] != len(nodes) or len(set(keys)) != len(keys):
