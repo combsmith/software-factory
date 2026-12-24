@@ -70,24 +70,45 @@ def holds_data(rel: str) -> tuple:
 
 
 def data_files(tree: pathlib.Path) -> tuple:
-    """(what the head's common.py binds, None where it is not data; whether a file outside tests/ imports the folder,
-    or cannot be read to tell), of `tree`, the head, read once a check."""
+    """(what the head's common.py binds, None where it is not data; whether a file outside tests/ reaches the folder
+    through imports at any remove, through tests/ too, or cannot be read to tell), of `tree`, the head, read once."""
     try:
         common = check_decisions.data(check_decisions._bytes(tree / DATA_FOLDER[0] / "common.py"))
     except check_decisions.NotData:
         common = None
+    importers, todo, outside = {}, [], set()
     for path in walk.files(tree):
         name = path.relative_to(tree).as_posix()
-        if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):
+        if path.suffix != ".py" or name.startswith(DATA_FOLDER[0]):
             continue
+        module = re.sub(r"\.__init__$", "", name[:-3].replace("/", "."))
+        outside |= set() if name.startswith("tests/") else {module}
         if path.is_symlink():       # read through no link, as check_decisions reads one
-            return common, True
+            todo.append(module)
+            continue
         try:
             found = imported(walk.parse(path.read_text()), package_of(name))
         except (SyntaxError, ValueError, OSError):
-            return common, True
+            todo.append(module)
+            continue
         if any("mutants_of" in named.split(".") for named in found):
+            todo.append(module)
+        for named in found:
+            parts = named.split(".")
+            for end in range(1, len(parts) + 1):     # an import of a.b.c runs a and a.b too
+                importers.setdefault(".".join(parts[:end]), set()).add(module)
+    seen, todo = set(), todo + [DATA_FOLDER[0][:-1].replace("/", ".")]     # the folder, for a star import of tools
+    while todo:
+        module = todo.pop()
+        if module in outside:
             return common, True
+        if module not in seen:
+            seen.add(module)
+            todo.extend(importers.get(module, ()))
+            # A star import may load any module of its package, as its __all__ can name them; each is read once.
+            stars = {".".join(module.split(".")[:end + 1]) + ".*" for end in range(module.count("."))} - seen
+            seen |= stars
+            todo.extend(found for star in stars for found in importers.get(star, ()))
     return common, False
 
 

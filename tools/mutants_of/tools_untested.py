@@ -17,6 +17,7 @@ WARNED = ("tests.test_untested.Reverts.test_a_large_hunk_no_test_reaches_is_unre
 UNPARSED = ("tests.test_untested.Reverts.test_an_edit_no_test_reaches_is_unreached_before_it_is_parsed",)
 DATA_FILE = ("tests.test_untested.Reverts.test_a_file_of_mutants_that_is_data_is_never_read_and_one_that_is_not_is_read",)
 TWICE = ("tests.test_untested.FirstTests.test_a_test_module_reaches_an_edit_through_an_import_whose_name_it_binds_twice",)
+CHAINED = ("tests.test_untested.FirstTests.test_code_that_reaches_the_mutants_folder_through_a_test_helper_makes_it_code",)
 REUSED = ("tests.test_untested.FirstTests.test_an_import_of_the_mutants_folder_counts_though_another_import_binds_its_name",)
 UNEXPORTED = ("tests.test_untested.Reverts.test_a_file_the_export_writes_other_than_as_its_blob_is_unchecked_and_never_run",)
 HUB = ("tests.test_untested.Reverts.test_an_edit_of_a_hub_file_runs_on_the_tests_that_name_it_and_their_pass_is_unchecked",)
@@ -651,10 +652,21 @@ MUTANTS = [
      'if any("mutants_of" in named.split(".") for named in found):',
      'if any(named == "tools.mutants_of" or named.startswith("tools.mutants_of.") for named in found):', DATA_FILE),
     ("a file that cannot be read is taken to import no file of mutants", "tools/untested_verdict.py",
-     "        except (SyntaxError, ValueError, OSError):\n            return common, True\n",
-     "        except (SyntaxError, ValueError, OSError):\n            continue\n", DATA_FILE),
+     "        except (SyntaxError, ValueError, OSError):\n            todo.append(module)\n",
+     "        except (SyntaxError, ValueError, OSError):\n            pass\n", DATA_FILE),
     ("a test module's import of the folder of mutants keeps it from being data", "tools/untested_verdict.py",
-     'name.startswith(("tests/", DATA_FOLDER[0]))', "name.startswith(DATA_FOLDER[0])", DATA_FILE),
+     'outside |= set() if name.startswith("tests/") else {module}', "outside |= {module}", DATA_FILE),
+    ("code that reaches the folder of mutants through a module in tests/ is passed over", "tools/untested_verdict.py",
+     'if path.suffix != ".py" or name.startswith(DATA_FOLDER[0]):', 'if path.suffix != ".py" or name.startswith(("tests/", DATA_FOLDER[0])):',
+     CHAINED),
+    ("code that reaches the folder of mutants at a second remove is passed over", "tools/untested_verdict.py",
+     "            todo.extend(importers.get(module, ()))\n", "            todo.extend(())\n", CHAINED),
+    ("an import of a module in a package is taken to run that module alone", "tools/untested_verdict.py",
+     "            for end in range(1, len(parts) + 1):", "            for end in (len(parts),):", CHAINED),
+    ("a star import of a package is taken to load none of its modules", "tools/untested_verdict.py",
+     'for end in range(module.count("."))} - seen', "for end in range(0)} - seen", CHAINED),
+    ("a star import of the package that holds the folder of mutants is passed over", "tools/untested_verdict.py",
+     ' + [DATA_FOLDER[0][:-1].replace("/", ".")]', "", CHAINED),
     ("a file outside the folder of mutants is skipped as data", "tools/untested_verdict.py",
      "    if imported or not rel.startswith(DATA_FOLDER[0]) or ", "    if imported or ", DATA_FILE),
     ("an import of the folder of mutants is read through the name map", "tools/untested_verdict.py",
