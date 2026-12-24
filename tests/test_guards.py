@@ -3250,68 +3250,101 @@ class Grant(unittest.TestCase):
 
     def test_a_run_of_a_workflow_the_read_saw_lets_the_grant_stand(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
-        self.assertIsNone(grant.ran((("push", ".github/workflows/Pages.YML"),), (".github/workflows/Pages.YML",), (), ACTIONS))
-        for runs in ((), ((("push", seen[0]),)), (("pull_request", seen[0]), ("merge_group", seen[1])),
-                     (("schedule", seen[1]), ("push", seen[1]))):
-            self.assertIsNone(grant.ran(runs, seen, (), ACTIONS), runs)
-        self.assertIsNone(grant.ran((), (), (), ACTIONS))
+        self.assertIsNone(grant.ran((("push", ".github/workflows/Pages.YML", "main"),), (".github/workflows/Pages.YML",), (),
+                                    ACTIONS, "main"))
+        for runs in ((), ((("push", seen[0], "main"),)), (("pull_request", seen[0], "refs/pull/7/merge"), ("merge_group", seen[1], None)),
+                     (("schedule", seen[1], "work"), ("push", seen[1], "main"))):
+            self.assertIsNone(grant.ran(runs, seen, (), ACTIONS, "main"), runs)
+        self.assertIsNone(grant.ran((), (), (), ACTIONS, "main"))
 
     def test_a_run_of_no_workflow_the_read_saw_refuses_the_grant(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
-        for runs in ((("dynamic", "dynamic/pages/pages-build-deployment"),), (("dynamic", seen[0]),),
-                     (("push", "dynamic/dependabot/dependabot-updates"),),
-                     (("push", seen[0] + "@refs/heads/main"),), (("push", ".github/workflows/verify"),),
-                     (("push", ".github/workflows/Verify.yml"),), (("push", "other/" + seen[0]),),
-                     (("push", ".github/workflows/release.yml"),), (("push", seen[0]), ("dynamic", seen[1])),
-                     (("dynamic", seen[1]), ("push", seen[0])), (("push", seen[0]), ("push", ".github/workflows/x.yml")),
-                     (("merge_group", ".github/workflows/release.yml"),), (("pull_request", ".github/workflows/verify.yaml"),),
-                     (("push", seen[0]), ("dynamic", seen[0]), ("push", seen[0]))):
-            self.assertEqual(grant.ran(runs, seen, (), ACTIONS), "grant_run_outside", runs)
-        self.assertEqual(grant.ran((("push", seen[0]),), (), (), ACTIONS), "grant_run_outside")
+        for runs in ((("dynamic", "dynamic/pages/pages-build-deployment", "main"),), (("dynamic", seen[0], "main"),),
+                     (("push", "dynamic/dependabot/dependabot-updates", "main"),),
+                     (("push", seen[0] + "@refs/heads/main", "main"),), (("push", ".github/workflows/verify", "main"),),
+                     (("push", ".github/workflows/Verify.yml", "main"),), (("push", "other/" + seen[0], "main"),),
+                     (("push", ".github/workflows/release.yml", "main"),), (("push", seen[0], "main"), ("dynamic", seen[1], None)),
+                     (("dynamic", seen[1], "work"), ("push", seen[0], "main")),
+                     (("push", seen[0], "main"), ("push", ".github/workflows/x.yml", "main")),
+                     (("merge_group", ".github/workflows/release.yml", None),),
+                     (("pull_request", ".github/workflows/verify.yaml", "refs/pull/7/merge"),),
+                     (("push", seen[0], "main"), ("dynamic", seen[0], "main"), ("push", seen[0], "main"))):
+            self.assertEqual(grant.ran(runs, seen, (), ACTIONS, "main"), "grant_run_outside", runs)
+        self.assertEqual(grant.ran((("push", seen[0], "main"),), (), (), ACTIONS, "main"), "grant_run_outside")
+
+    def test_code_scannings_dynamic_run_on_the_base_alone_lets_the_grant_stand(self):
+        # Issue 2256 (P-117): code scanning's dynamic run builds the branch it names; on the base, it builds no work branch.
+        scan, seen = "dynamic/github-code-scanning/codeql", (".github/workflows/verify.yml",)
+        for runs, base in (((("dynamic", scan, "main"),), "main"), ((("dynamic", scan, "trunk"),), "trunk"),
+                           ((("push", seen[0], "main"), ("dynamic", scan, "main"), ("merge_group", seen[0], None)), "main"),
+                           ((("dynamic", scan, "main"), ("dynamic", scan, "main")), "main")):
+            self.assertIsNone(grant.ran(runs, seen, (), ACTIONS, base), (runs, base))
+        # A pull request's ref, another branch or none is refused; so is a run of any other dynamic path, even on the base.
+        for branch in ("refs/pull/7/head", "refs/pull/7/merge", "work", None, "Main", "main ", "refs/heads/main",
+                       "gh-readonly-queue/main/pr-7-" + "a" * 40):
+            self.assertEqual(grant.ran((("dynamic", scan, branch),), seen, (), ACTIONS, "main"), "grant_run_outside", branch)
+        self.assertEqual(grant.ran((("dynamic", scan, "main"),), seen, (), ACTIONS, "trunk"), "grant_run_outside")
+        for path in ("dynamic/pages/pages-build-deployment", "dynamic/dependabot/dependabot-updates",
+                     "dynamic/copilot-swe-agent/copilot", "dynamic/github-code-scanning/codeql@main",
+                     "dynamic/github-code-scanning/CodeQL", "dynamic/github-code-scanning", seen[0]):
+            self.assertEqual(grant.ran((("dynamic", path, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", path)
+        for event in ("push", "pull_request", "merge_group", "Dynamic"):
+            self.assertEqual(grant.ran(((event, scan, "main"),), seen, (), ACTIONS, "main"), "grant_run_outside", event)
+        self.assertEqual(grant.ran((("dynamic", scan, "main"), ("dynamic", scan, "work")), seen, (), ACTIONS, "main"),
+                         "grant_run_outside")
+        self.assertEqual(grant.ran((("dynamic", scan, "main"), ("push", ".github/workflows/x.yml", "main")), seen, (), ACTIONS,
+                                   "main"), "grant_run_outside")
 
     def test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable(self):
-        good = ("push", ".github/workflows/verify.yml")
+        good = ("push", ".github/workflows/verify.yml", "main")
         seen = (good[1],)
-        for runs in (None, [], [good], good, ((),), (("push",),), (good + ("x",),), (list(good),), (Pair(good),),
-                     Pair((good,)), (("", good[1]),), (("push", ""),), ((None, good[1]),), (("push", None),),
-                     ((Text("push"), good[1]),), (("push", Text(good[1])),), (("push", 1),), (good, ("push",)),
-                     (("push",), good), (None,), (good, None), (7,), (("dynamic", good[1]), ("push",))):
-            self.assertEqual(grant.ran(runs, seen, (), ACTIONS), "grant_unreadable", runs)
+        for runs in (None, [], [good], good, ((),), (("push",),), (good[:2],), (good + ("x",),), (list(good),), (Pair(good),),
+                     Pair((good,)), (("", good[1], "main"),), (("push", "", "main"),), ((None, good[1], "main"),),
+                     (("push", None, "main"),), ((Text("push"), good[1], "main"),), (("push", Text(good[1]), "main"),),
+                     (("push", 1, "main"),), (good, ("push",)), (("push",), good), (None,), (good, None), (7,),
+                     (("dynamic", good[1], "main"), ("push",)), (("push", good[1], ""),), (("push", good[1], 7),),
+                     (("push", good[1], Text("main")),), (("push", good[1], ["main"]),), (("push", good[1], True),),
+                     (("dynamic", "dynamic/github-code-scanning/codeql", ("main",)),)):
+            self.assertEqual(grant.ran(runs, seen, (), ACTIONS, "main"), "grant_unreadable", runs)
         for paths in (None, [], list(seen), good[1], ("",), (None,), (Text(good[1]),), Pair(seen), (good[1], ""),
                       ("", good[1]), {good[1]: "on: push"}, ("dynamic/dependabot/dependabot-updates",),
                       (".github/workflows/sub/verify.yml",), ("verify.yml",), (".github/workflows/",),
                       (".github/workflows/README.md",), (".github/workflows/..",), (".github/workflows/verify",),
                       (".github/workflows/ver ify.yml",), (".github/workflows/v%41.yml",), (".github/workflowsXverify.yml",), (".github/verify.yml",),
                       (good[1], "other/.github/workflows/verify.yml")):
-            self.assertEqual(grant.ran((good,), paths, (), ACTIONS), "grant_unreadable", paths)
-            self.assertEqual(grant.ran((), paths, (), ACTIONS), "grant_unreadable", paths)
+            self.assertEqual(grant.ran((good,), paths, (), ACTIONS, "main"), "grant_unreadable", paths)
+            self.assertEqual(grant.ran((), paths, (), ACTIONS, "main"), "grant_unreadable", paths)
 
         for suites in (None, [], [(ACTIONS, 1)], ((ACTIONS, -1),), ((ACTIONS,),), ((ACTIONS, 1, 1),), ((0, 1),),
                        ((ACTIONS, True),), ((True, 1),), ((ACTIONS, "1"),), ((str(ACTIONS), 1),), ((ACTIONS, None),),
                        ((ACTIONS, 1), None), (Pair((ACTIONS, 1)),), Pair(((ACTIONS, 1),))):
-            self.assertEqual(grant.ran((good,), seen, suites, ACTIONS), "grant_unreadable", suites)
+            self.assertEqual(grant.ran((good,), seen, suites, ACTIONS, "main"), "grant_unreadable", suites)
         for actions in (None, 0, -1, True, str(ACTIONS), (ACTIONS,), float(ACTIONS)):
-            self.assertEqual(grant.ran((good,), seen, (), actions), "grant_unreadable", actions)
+            self.assertEqual(grant.ran((good,), seen, (), actions, "main"), "grant_unreadable", actions)
+        # Issue 2256: a base no branch's name is unreadable, with no run as with one.
+        for base in (None, "", Text("main"), 7, ("main",), ["main"]):
+            self.assertEqual(grant.ran((good,), seen, (), ACTIONS, base), "grant_unreadable", base)
+            self.assertEqual(grant.ran((), seen, (), ACTIONS, base), "grant_unreadable", base)
 
     def test_more_actions_suites_that_ran_than_runs_are_unreadable(self):
         # Decision 2292 (P-111): an Actions suite that ran holds one run, re-run or not; its count is its jobs'.
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
-        one, two = ("push", seen[0]), ("push", seen[1])
+        one, two = ("push", seen[0], "main"), ("push", seen[1], "main")
         for runs, suites in (((), ((ACTIONS, 1),)), ((one,), ((ACTIONS, 2), (ACTIONS, 1))),
                              ((one,), ((57789, 0), (ACTIONS, 1), (ACTIONS, 1))),
                              ((one, two), ((ACTIONS, 1), (ACTIONS, 3), (ACTIONS, 1))),
-                             (((one[0], "dynamic/pages/pages-build-deployment"),), ((ACTIONS, 1), (ACTIONS, 1)))):
-            self.assertEqual(grant.ran(runs, seen, suites, ACTIONS), "grant_unreadable", (runs, suites))
+                             (((one[0], "dynamic/pages/pages-build-deployment", "main"),), ((ACTIONS, 1), (ACTIONS, 1)))):
+            self.assertEqual(grant.ran(runs, seen, suites, ACTIONS, "main"), "grant_unreadable", (runs, suites))
         for runs, suites in (((), ()), ((), ((ACTIONS, 0),)), ((), ((57789, 3),)), ((one,), ((ACTIONS, 5),)),
                              ((one,), ((ACTIONS, 1), (ACTIONS, 0), (57789, 2))), ((one, two), ((ACTIONS, 1),)),
                              ((one, two), ((ACTIONS, 2), (ACTIONS, 1))), ((one, two), ())):
-            self.assertIsNone(grant.ran(runs, seen, suites, ACTIONS), (runs, suites))
-        self.assertIsNone(grant.ran((one,), seen, ((57789, 1),), 57789))
-        self.assertEqual(grant.ran((), seen, ((57789, 1),), 57789), "grant_unreadable")
+            self.assertIsNone(grant.ran(runs, seen, suites, ACTIONS, "main"), (runs, suites))
+        self.assertIsNone(grant.ran((one,), seen, ((57789, 1),), 57789, "main"))
+        self.assertEqual(grant.ran((), seen, ((57789, 1),), 57789, "main"), "grant_unreadable")
         # The count is judged before the runs, as the last of the first loop shows; a run of no seen path as many as
         # the suites refuses by its own code.
-        self.assertEqual(grant.ran(((one[0], "dynamic/pages/pages-build-deployment"),), seen, ((ACTIONS, 1),), ACTIONS),
-                         "grant_run_outside")
+        self.assertEqual(grant.ran(((one[0], "dynamic/pages/pages-build-deployment", "main"),), seen, ((ACTIONS, 1),), ACTIONS,
+                                   "main"), "grant_run_outside")
 
 if __name__ == "__main__":
     unittest.main()

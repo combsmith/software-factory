@@ -196,10 +196,10 @@ def deployment(app=None, sha=SHA) -> dict:
 IDS = iter(range(1, 10 ** 9))   # each run's own id
 
 
-def run(event="push", path=".github/workflows/ci.yml", sha=SHA, ident=None) -> dict:
-    """An Actions run as GitHub lists one, with the fields P-35 kept."""
-    return {"id": next(IDS) if ident is None else ident, "name": "ci", "path": path, "event": event, "head_sha": sha, "status": "completed",
-            "conclusion": "success", "check_suite_id": 8}
+def run(event="push", path=".github/workflows/ci.yml", sha=SHA, ident=None, branch="main") -> dict:
+    """An Actions run as GitHub lists one, with the fields P-35 kept and the branch P-111 and P-115 kept."""
+    return {"id": next(IDS) if ident is None else ident, "name": "ci", "path": path, "event": event, "head_branch": branch,
+            "head_sha": sha, "status": "completed", "conclusion": "success", "check_suite_id": 8}
 
 
 def runs(*listed) -> dict:
@@ -658,12 +658,14 @@ class Deployers(unittest.TestCase):
 
 
 class WorkflowRuns(unittest.TestCase):
-    def test_a_commits_actions_runs_are_read_with_each_event_and_path(self):
-        dynamic = run("dynamic", "dynamic/github-code-scanning/codeql")
-        asked = Answers(body=runs(run(), dynamic, run("pull_request", ".github/workflows/ci.yml@main")), path=RUNS)
+    def test_a_commits_actions_runs_are_read_with_each_event_path_and_branch(self):
+        # Issue 2256: each run's own branch, a pull request's ref or none among them, as GitHub names it.
+        dynamic = run("dynamic", "dynamic/github-code-scanning/codeql", branch="refs/pull/7/head")
+        asked = Answers(body=runs(run(), dynamic, run("pull_request", ".github/workflows/ci.yml@main", branch=None),
+                                  run(branch="work")), path=RUNS)
         self.assertEqual(settings.workflow_runs(asked, REPO, SHA), (
-            (("push", ".github/workflows/ci.yml"), ("dynamic", "dynamic/github-code-scanning/codeql"),
-             ("pull_request", ".github/workflows/ci.yml@main")), None))
+            (("push", ".github/workflows/ci.yml", "main"), ("dynamic", "dynamic/github-code-scanning/codeql", "refs/pull/7/head"),
+             ("pull_request", ".github/workflows/ci.yml@main", None), ("push", ".github/workflows/ci.yml", "work")), None))
         self.assertEqual(asked.asked, [("GET", RUNS)])
         self.assertEqual(settings.workflow_runs(Answers(body=runs(), path=RUNS), REPO, SHA), ((), None))
         # A full page that holds its count is whole: no next page is asked.
@@ -677,7 +679,7 @@ class WorkflowRuns(unittest.TestCase):
         for total in (101, 200, 250, 999):
             pages = Pages(total)
             got = settings.workflow_runs(pages, REPO, SHA)
-            self.assertEqual(got, (tuple(("push", ".github/workflows/%d.yml" % at) for at in range(total)), None), total)
+            self.assertEqual(got, (tuple(("push", ".github/workflows/%d.yml" % at, "main") for at in range(total)), None), total)
             self.assertEqual(pages.asked, [("GET", page_of(at)) for at in range(1, -(-total // 100) + 1)], total)
 
     def test_a_commits_actions_runs_are_read_on_both_pages_as_p115_recorded_them(self):
@@ -687,7 +689,7 @@ class WorkflowRuns(unittest.TestCase):
         repo, sha = "/".join(asked.split("/")[2:4]), asked.split("head_sha=")[1].split("&")[0]
         workflow = ".github/workflows/p115-runs.yml"
         self.assertEqual(settings.workflow_runs(pages, repo, sha),
-                         ((("workflow_dispatch", workflow),) * 100 + (("push", workflow),), None))
+                         ((("workflow_dispatch", workflow, "trial/p-115"),) * 100 + (("push", workflow, "trial/p-115"),), None))
         self.assertEqual(pages.asked, [("GET", asked), ("GET", asked + "&page=2")])
 
     def test_actions_runs_not_read_whole_on_every_page_are_unreadable(self):
@@ -725,7 +727,9 @@ class WorkflowRuns(unittest.TestCase):
                              (200, runs(run(event=Word("push")))), (200, runs(Row(run()))),
                              (200, runs(run(ident=1), dict(run(sha=OTHER_SHA), id=10))), (200, runs(run(ident=3), run(ident=3))),
                              (200, runs(run(ident=0))), (200, runs(run(ident=True))), (200, runs(run(ident="9"))),
-                             (200, runs(dict(run(), id=None)))):
+                             (200, runs(dict(run(), id=None))), (200, runs(run(branch=""))), (200, runs(run(branch=7))),
+                             (200, runs(run(branch=Word("main")))), (200, runs(run(branch=["main"]))),
+                             (200, runs(run(branch=True))), (200, runs(run(), run(branch={"name": "main"})))):
             got = settings.workflow_runs(Answers(status, body, RUNS), REPO, SHA)
             self.assertEqual(got, (None, "workflow_runs_unreadable"), (status, body))
         for removed in ("event", "path", "head_sha"):
@@ -742,7 +746,7 @@ class WorkflowRuns(unittest.TestCase):
         # A link that names a branch `next` in its target alone names no next page.
         asked = Answers(body=runs(run()), path=RUNS)
         asked.headers = {"link": '<https://api.github.com/repos/owner/widgets/branches/next>; rel="last"'}
-        self.assertEqual(settings.workflow_runs(asked, REPO, SHA), ((("push", ".github/workflows/ci.yml"),), None))
+        self.assertEqual(settings.workflow_runs(asked, REPO, SHA), ((("push", ".github/workflows/ci.yml", "main"),), None))
 
     def test_an_actions_run_no_seen_workflow_made_is_read_by_the_port(self):
         # Decision 0239: an Actions run of no workflow the read saw, code scanning's dynamic run as P-35 recorded it,
@@ -753,8 +757,9 @@ class WorkflowRuns(unittest.TestCase):
         asked = Answers(body=exchange["response"]["body"],
                         path="/repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, sha))
         got, code = settings.workflow_runs(asked, repo, sha)
-        self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml")))
-        self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql"), got)
+        # P-35 kept no run's branch, so each reads as none, as a null one does.
+        self.assertEqual((len(got), code, got[0]), (5, None, ("pull_request", ".github/workflows/p36-sarif.yml", None)))
+        self.assertIn(("dynamic", "dynamic/github-code-scanning/codeql", None), got)
 
 
 class CommitReports(unittest.TestCase):
@@ -797,7 +802,13 @@ class Grant(unittest.TestCase):
         for ran, listed, code, asked in (
                 (runs(run()), listing, None, [RUNS, folder, ci]),
                 (runs(run(path=".github/workflows/made.yml")), listing, grant.RUN, [RUNS, folder, ci]),
-                (runs(run("dynamic", "dynamic/github-code-scanning/codeql")), listing, grant.RUN, [RUNS, folder, ci]),
+                # Issue 2256: code scanning's dynamic run passes on the base the grant is asked of, and on no other branch.
+                (runs(run("dynamic", "dynamic/github-code-scanning/codeql")), listing, None, [RUNS, folder, ci]),
+                (runs(run("dynamic", "dynamic/github-code-scanning/codeql", branch="work")), listing, grant.RUN,
+                 [RUNS, folder, ci]),
+                (runs(run("dynamic", "dynamic/github-code-scanning/codeql", branch="refs/pull/7/head")), listing, grant.RUN,
+                 [RUNS, folder, ci]),
+                (runs(run("dynamic", "dynamic/dependabot/dependabot-updates")), listing, grant.RUN, [RUNS, folder, ci]),
                 (runs(), listing, grant.UNREADABLE, [RUNS, folder, ci]),
                 (None, listing, "workflow_runs_unreadable", [RUNS]),
                 (runs(run()), None, "workflows_unreadable", [RUNS, folder]),
@@ -827,10 +838,11 @@ class Grant(unittest.TestCase):
             repo, sha = "/".join(call.split("/")[2:4]), call.split("/")[5]
             got, why = settings.check_suites(github.Replay([listed]), repo, sha)
             runs, gone = settings.workflow_runs(github.Replay([ran]), repo, sha)
-            seen = tuple(sorted({path for _, path in runs if path.startswith(".github/")}))
+            seen = tuple(sorted({path for _, path, _ in runs if path.startswith(".github/")}))
             ours = sum(1 for app, count in got if app == 15368 and count)
-            judged.append((why, gone, ours, len(runs), grant.ran(runs, seen, got, 15368)))
-            self.assertEqual(grant.ran(runs[1:], seen, got, 15368), grant.UNREADABLE, sha)
+            judged.append((why, gone, ours, len(runs), grant.ran(runs, seen, got, 15368, "main")))
+            self.assertEqual(grant.ran(runs[1:], seen, got, 15368, "main"), grant.UNREADABLE, sha)
+        # The default head's Dependabot run refuses even on `main`, where its code scanning run stands (issue 2256).
         self.assertEqual(judged, [(None, None, 3, 3, None)] * 3 + [(None, None, 3, 3, grant.RUN)])
 
 class Waiting(unittest.TestCase):
