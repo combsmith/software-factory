@@ -2,9 +2,8 @@
 
 It is a library: it runs git, nothing of the head, and has no entry point. `tools/untested.py` imports what it shares
 from here, never the reverse, and this imports none of the tools but `walk`, `check_decisions` and `jsonschema_lite`.
-Its parts come here one pull request at a time; these run git, tell which files and lines of mutants are data, what a
-file imports, which hunks a change holds and what each changes, what the head's tests handed back, which trailers
-stand, what the counts are and what the log says.
+It runs git, tells which files and lines of mutants are data, what a file imports, what a change's hunks are, what
+the head's tests handed back, which trailers stand, what the counts are and what the log says, and gives the verdict.
 """
 from __future__ import annotations
 
@@ -13,6 +12,7 @@ import json
 import pathlib
 import re
 import subprocess
+import tempfile
 
 from tools import check_decisions, walk
 from tools.jsonschema_lite import validate
@@ -44,6 +44,14 @@ LINES_MOST = 10_000_000     # as the outcomes' schema
 # The verdict's words for a hunk whose outcome did not come back, and the start of its last line.
 NOT_BACK = "its outcome did not come back"
 SUMMARY = "untested/1"
+UNEXPORTED = "git archive writes it other than as its blob"
+# Each code an outcome's `why` comes back as, and what the verdict prints for it; no text of the head's reaches it.
+WHY = {"none": "", "over_budget": "over budget", "unparsable": "the edit does not parse",
+       "unimportable": "the edited module does not import", "crashed": "a test noticed it only by a crash",
+       "timed_out": "a run took longer than its limit", "run_failed": "the run of its edit failed and no one test was shown to fail",
+       "flaky": "a test failed on it and the failure was not confirmed", "stale": "the code it mutates has changed",
+       "mutants_ran": "%d of %d mutants of its added lines ran", "no_test_reaches": UNREACHED,
+       "unexported": UNEXPORTED, "narrowed": NARROWED}
 SECONDS = 120          # for each git command
 
 
@@ -651,3 +659,38 @@ def changed(root: pathlib.Path, base: str, head: str, data_file_of=None) -> dict
                 pass
             every.append(hunk)
     return {"every": every, "read": read, "skipped": skipped, "texts": texts}
+
+
+def said(entry: dict) -> str:
+    """What the verdict prints for an outcome's `why`, from its code alone."""
+    code = entry["why"]
+    if code == "mutants_ran":
+        return WHY[code] % (entry.get("ran", 0), entry.get("mutants", 0))
+    if entry["outcome"] == "UNCHECKED" and code in ("unparsable", "unimportable", "crashed"):
+        return "%s: %s" % (code.upper(), WHY[code])
+    return WHY[code]
+
+
+def verdict(root: pathlib.Path, base: str, head: str, folder: pathlib.Path, schema: dict = None) -> dict:
+    """What the change holds that no test notices, read by git and ast alone, with the outcome of each hunk to run taken
+    from the head's tests' artifacts in `folder`: a hunk none of them gives is UNCHECKED, NOT_BACK."""
+    with tempfile.TemporaryDirectory() as made:     # the head's files, written by git alone, and none of them run
+        export(root, head, pathlib.Path(made))
+        change = changed(root, base, head, judge(pathlib.Path(made), []))
+    waiting = {tuple(hunk[name] for name in KEY): hunk for hunk in change["every"] if "outcome" not in hunk}
+    back, unread = returned(folder, base, head, set(waiting), schema)
+    missing = 0
+    for key, hunk in waiting.items():
+        entry = back.get(key)
+        if entry is None:
+            missing += 1
+            hunk.update(outcome="UNCHECKED", why=NOT_BACK, not_back=True)
+            continue
+        hunk.update(outcome=entry["outcome"], why=said(entry), by=entry["by"])
+        hunk.update({name: entry[name] for name in ("tried", "mutants") if name in entry})
+    found = finish(root, head, change)
+    if missing:
+        unread.append("the outcomes of %d hunk%s did not come back from the head's tests"
+                      % (missing, "" if missing == 1 else "s"))
+    found["unread"] = unread
+    return found
