@@ -665,6 +665,8 @@ MUTANTS = [
      "            for end in range(1, len(parts) + 1):", "            for end in (len(parts),):", CHAINED),
     ("a star import of a package is taken to load none of its modules", "tools/untested_verdict.py",
      'for end in range(module.count("."))} - seen', "for end in range(0)} - seen", CHAINED),
+    ("a star import below the top package is taken to load none of its modules", "tools/untested_verdict.py",
+     'for end in range(module.count("."))} - seen', 'for end in range(min(1, module.count(".")))} - seen', CHAINED),
     ("a star import of the package that holds the folder of mutants is passed over", "tools/untested_verdict.py",
      ' + [DATA_FOLDER[0][:-1].replace("/", ".")]', "", CHAINED),
     ("a file outside the folder of mutants is skipped as data", "tools/untested_verdict.py",

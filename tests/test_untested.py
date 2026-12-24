@@ -850,6 +850,7 @@ class FirstTests(unittest.TestCase):
         for files in ({"pkg/uses.py": "from tests import helper\n"},
                       {"pkg/uses.py": "import tests.mid\n", "tests/mid.py": "from tests.helper import KILLS\n"},
                       {"pkg/uses.py": "from tests import *\n", "tests/pack/far.py": "from tests import helper\n"},
+                      {"pkg/uses.py": "from tests.pack import *\n", "tests/pack/far.py": "from tests import helper\n"},
                       {"pkg/uses.py": "import tests.pack.leaf\n", "tests/pack/leaf.py": "",
                        "tests/pack/__init__.py": "from tools.mutants_of import common\n"},
                       {"pkg/uses.py": "from tests import broken\n"},     # one that cannot be read may reach it
