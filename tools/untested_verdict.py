@@ -97,7 +97,7 @@ def data_files(tree: pathlib.Path) -> tuple:
             parts = named.split(".")
             for end in range(1, len(parts) + 1):     # an import of a.b.c runs a and a.b too
                 importers.setdefault(".".join(parts[:end]), set()).add(module)
-    seen = set()
+    seen, todo = set(), todo + [DATA_FOLDER[0][:-1].replace("/", ".")]     # the folder, for a star import of tools
     while todo:
         module = todo.pop()
         if module in outside:
@@ -105,9 +105,10 @@ def data_files(tree: pathlib.Path) -> tuple:
         if module not in seen:
             seen.add(module)
             todo.extend(importers.get(module, ()))
-            # A star import may load any module of its package, as its __all__ can name them.
-            todo.extend(found for end in range(module.count(".")) for found in
-                        importers.get(".".join(module.split(".")[:end + 1]) + ".*", ()))
+            # A star import may load any module of its package, as its __all__ can name them; each is read once.
+            stars = {".".join(module.split(".")[:end + 1]) + ".*" for end in range(module.count("."))} - seen
+            seen |= stars
+            todo.extend(found for star in stars for found in importers.get(star, ()))
     return common, False
 
 

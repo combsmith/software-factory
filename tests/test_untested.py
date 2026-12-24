@@ -849,11 +849,11 @@ class FirstTests(unittest.TestCase):
         self.assertFalse(untested_verdict.data_files(self.root)[1])     # tests/ alone keeps the folder data
         for files in ({"pkg/uses.py": "from tests import helper\n"},
                       {"pkg/uses.py": "import tests.mid\n", "tests/mid.py": "from tests.helper import KILLS\n"},
-                      {"pkg/uses.py": "from tests.pack import *\n", "tests/pack/__init__.py": "__all__ = ['far']\n",
-                       "tests/pack/far.py": "from tests import helper\n"},
+                      {"pkg/uses.py": "from tests import *\n", "tests/pack/far.py": "from tests import helper\n"},
                       {"pkg/uses.py": "import tests.pack.leaf\n", "tests/pack/leaf.py": "",
                        "tests/pack/__init__.py": "from tools.mutants_of import common\n"},
-                      {"pkg/uses.py": "from tests import broken\n"}):     # one that cannot be read may reach it
+                      {"pkg/uses.py": "from tests import broken\n"},     # one that cannot be read may reach it
+                      {"pkg/uses.py": "from tools import *\n", "tools/__init__.py": "__all__ = ['mutants_of']\n"}):
             tree(self.root, files)
             self.assertTrue(untested_verdict.data_files(self.root)[1], files)
             tree(self.root, dict.fromkeys(files))
