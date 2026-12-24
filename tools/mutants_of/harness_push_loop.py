@@ -7,6 +7,7 @@ PERMITS = ('tests.test_harness.PushLoop.test_a_request_leaves_only_as_the_guard_
 TREES = ('tests.test_harness.PushLoop.test_a_trees_answer_is_the_ports_listing_or_its_code',)
 ORDERED = ('tests.test_harness.PushLoop.test_the_checks_before_the_first_write_are_asked_in_their_order_and_none_is_skipped',)
 GRANT = ('tests.test_harness.PushLoop.test_the_grant_reads_each_branchs_rules_then_each_commits_reports_and_the_first_refusal_wins',)
+RULESETS = ('tests.test_settings.Rulesets.test_the_push_grant_asks_the_rulesets_and_refuses_on_the_guards_code',)
 JUDGED = ('tests.test_harness.PushLoop.test_a_grant_with_no_branch_or_no_commit_to_judge_is_refused_and_reads_nothing',)
 PATTERNED = ('tests.test_harness.PushLoop.test_a_work_branch_not_made_yet_is_judged_by_the_classic_patterns_that_may_match_it',)
 OWN = ('tests.test_harness.PushLoop.test_the_factorys_own_apps_are_actions_and_each_app_the_configuration_names',)
@@ -220,11 +221,22 @@ MUTANTS = [
     ("a commit's statuses are judged as none", LOOP_PY,
      'grant.reported(suites, statuses, deployers, apps)',
      'grant.reported(suites, 0, deployers, apps)', GRANT),
-    # The rulesets, not asked until trial P-110 is recorded (decision 2196; issue 1967).
-    ("the grant asks for the rulesets before trial P-110", LOOP_PY,
-     "    # No ruleset is read yet: decision 0239's ruleset row waits on issue 1967 (its Waiting test names the read).\n",
-     '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n    if why is not None:\n        return why\n',
-     GRANT),
+    # The rulesets, read once for the repo after default setup (issue 1967).
+    ("the grant asks no rulesets", LOOP_PY,
+     '    listed, why = settings.rulesets(reader, repo)\n', '    listed, why = (), None\n', RULESETS),
+    ("a failed rulesets read is judged as none", LOOP_PY,
+     'why = why or grant.evaluated(listed)', 'why = grant.evaluated(listed or ())', RULESETS),
+    ("the rulesets are read before default setup", LOOP_PY,
+     '    scan, why = settings.scan_setup(reader, repo)\n    if why is not None:\n        return why\n'
+     '    if scan == grant.CONFIGURED:\n        return grant.SCAN\n'
+     '    # Read once for the repo, before any branch\'s rules are judged (decision 2455).\n'
+     '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n'
+     '    if why is not None:\n        return why\n',
+     '    # Read once for the repo, before any branch\'s rules are judged (decision 2455).\n'
+     '    listed, why = settings.rulesets(reader, repo)\n    why = why or grant.evaluated(listed)\n'
+     '    if why is not None:\n        return why\n'
+     '    scan, why = settings.scan_setup(reader, repo)\n    if why is not None:\n        return why\n'
+     '    if scan == grant.CONFIGURED:\n        return grant.SCAN\n', GRANT),
     # Issue 1929: classic protection's required checks are one more rule of each branch.
     ("classic protection is not asked", LOOP_PY,
      'checks, why = settings.protected_checks(reader, repo, branch)', 'checks, why = (), None', GRANT),

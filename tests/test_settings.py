@@ -7,6 +7,7 @@ import json
 import pathlib
 import re
 import unittest
+import unittest.mock
 
 from adapters import github, settings
 from controller import configuration
@@ -405,6 +406,26 @@ class Rulesets(unittest.TestCase):
         self.assertEqual(settings.rulesets(asked, REPO), (None, "rulesets_unreadable"))
         self.assertEqual(len(asked.asked), 1)
 
+    def test_the_push_grant_asks_the_rulesets_and_refuses_on_the_guards_code(self):
+        # Decision 0239's ruleset rows, wired by the record that replaces decision 2196 (issue 1967).
+        from guards import grant
+        from harness import push_loop
+        from tests.test_harness import granting
+        listed, a = settings.rulesets, "a" * 40
+        for status, body, headers, code in (
+                (200, [ruleset(), ruleset(enforcement="evaluate", source="Organization")], {}, grant.EVALUATED),
+                (200, [ruleset("tag", "evaluate"), ruleset(enforcement="disabled")], {}, None),
+                (200, [ruleset("push")], {}, grant.RULESET),
+                (403, {"message": "Resource not accessible by integration"}, {}, settings.RULESETS_UNREADABLE),
+                (200, [ruleset(enforcement="evaluate")] * 100, {}, settings.RULESETS_UNREADABLE),
+                (200, [ruleset(enforcement="evaluate")], {"link": NEXTS[0]}, settings.RULESETS_UNREADABLE)):
+            asked, sent = [], Answers(status, body, LISTED)
+            sent.headers = headers
+            with granting(asked), unittest.mock.patch.object(settings, "rulesets", listed):
+                self.assertEqual(push_loop.granted(sent, REPO, "main", "work", (a,)), code, (status, body))
+            self.assertEqual(sent.asked, [("GET", LISTED)])
+            self.assertEqual(len(asked), 1 if code else 12, (status, body))
+
     def test_a_repo_that_names_no_repo_is_never_asked_for_its_rulesets(self):
         for repo in (None, "", "owner", "owner/..", "owner/.", "owner/widgets/x", "owner/widgets?x=1", Word(REPO), [REPO]):
             asked = Answers(body=[], path=LISTED)
@@ -770,7 +791,7 @@ class Grant(unittest.TestCase):
                 "content": base64.b64encode(text.encode()).decode()}
         work = RULES.replace("/main?", "/work?")
         # Each branch's classic patterns are read after its protection (record 2255).
-        reports = [("GET", path) for path in (SCAN, RULES, PROTECTION)] + [("POST", PATTERNS)] \
+        reports = [("GET", path) for path in (SCAN, LISTED, RULES, PROTECTION)] + [("POST", PATTERNS)] \
             + [("GET", path) for path in (work, PROTECTION.replace("/main/", "/work/"))] + [("POST", PATTERNS)] \
             + [("GET", path) for path in (SUITES, STATUSES, DEPLOYMENTS)]
         for ran, listed, code, asked in (
@@ -782,7 +803,7 @@ class Grant(unittest.TestCase):
                 (runs(run()), None, "workflows_unreadable", [RUNS, folder]),
                 # No run still reads the workflows, and fails closed where they cannot be read: no folder among them.
                 (runs(), None, "workflows_unreadable", [RUNS, folder])):
-            answers = Paths({SCAN: (200, {"state": "not-configured"}), RULES: (200, []), work: (200, []),
+            answers = Paths({SCAN: (200, {"state": "not-configured"}), LISTED: (200, []), RULES: (200, []), work: (200, []),
                              PROTECTION: (404, {"message": "Branch not protected"}),
                              PROTECTION.replace("/main/", "/work/"): (404, {"message": "Branch not found"}),
                              SUITES: (200, suites(suite())),
@@ -834,15 +855,9 @@ class Waiting(unittest.TestCase):
         self.assertEqual([settings.branch_rules(github.Replay([e]), canary(), "main")[1] for e in found[:1]], [None])
 
     @pending
-    def test_the_push_grant_asks_the_rulesets(self):
-        # Decision 0239: the grant refuses on a ruleset in evaluate mode once the push loop asks for them (issue 1967).
-        from harness import push_loop as loop
-        self.assertIn("rulesets", loop.granted.__code__.co_names)
-
-    @pending
     def test_an_evaluate_mode_ruleset_is_listed_as_a_trial_recorded_it(self):
-        # Decision 2196: whether the list names a ruleset in evaluate mode to a token holding only the grant's need for
-        # it is untested until trial P-110 records it, read with such a token; no other trial's list is taken.
+        # Decision 2455's limit: whether the list names a ruleset in evaluate mode to a token holding only the grant's
+        # need for it is untested until trial P-110 records it (issue 2454); no other trial's list is taken.
         need = json.loads((ROOT / "config" / "apps.json").read_text())["needs"]["read:grant.rules"]
         trial = ROOT / "trials" / "P-110.json"
         found = [e for e in (json.loads(trial.read_text()).get("exchanges", []) if trial.exists() else [])
