@@ -478,7 +478,7 @@ class Live:
         name, value = {"azure": ("api-key", self._key), "bedrock": ("Authorization", "Bearer " + self._key),
                        "google": ("Authorization", "Bearer " + self._key)}[self._family]
         headers = {name: value, "Accept": "application/json", "User-Agent": "software-factory"}
-        kind, why = Unanswered, "unnamed"       # only a request not written stays Unreached through the raise below
+        kind = Unanswered       # only a request not written stays Unreached through the raise below
         try:
             verb, path, body = wire(req)
             if self._family != "azure" and path != CHAT:
