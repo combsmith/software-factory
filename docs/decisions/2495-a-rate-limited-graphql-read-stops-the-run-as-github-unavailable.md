@@ -1,4 +1,4 @@
-# 9000. A rate-limited GraphQL read stops the run as GitHub unavailable
+# 2495. A rate-limited GraphQL read stops the run as GitHub unavailable
 
 Status: accepted. 2026-12-24, the Solution Architect; issue 2487. Extends decisions 1994, 2171 and 2474, which stand as they are.
 

@@ -95,7 +95,7 @@ LIMITED = "RATE_LIMITED"     # GraphQL's code of a rate limit, in the errors of 
 
 def limited(answer: dict, what: str) -> None:
     """`Answered` for a GraphQL 200 whose errors hold a rate limit's code, so the job stops as at a 429: a stand-in
-    status, not GitHub's (decision 9000). The code is compared whole; no error's text is read."""
+    status, not GitHub's (decision 2495). The code is compared whole; no error's text is read."""
     body = answer.get("body")
     errors = body.get("errors") if isinstance(body, dict) else None
     if isinstance(errors, list) and any(isinstance(e, dict) and e.get("type") == LIMITED for e in errors):
