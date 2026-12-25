@@ -28,7 +28,8 @@ from tools.jsonschema_lite import validate
 FAILED = ("unparsed", "not_the_model", "no_key", "no_credit", "transport")
 # What the step may say with no answer in hand: nothing was asked, or nothing came back. `rerun` is a later attempt's,
 # which asks no reader (the Solution Architect, 2026-11-28); `not_called` a fallback's not asked (record 2294).
-UNASKED = ("too_large", "budget", "no_key", "not_called", "timed_out", "transport", "rate_limited", "rerun")
+UNASKED = ("too_large", "budget", "no_key", "not_called", "timed_out", "transport", "rate_limited", "rerun",
+           "switched_off")      # a reader the repo variable switched off (issue 2504)
 REASONS = FAILED + UNASKED + ("cut_short", "refused")      # advice/1's reasons: a check run's title shows no other
 # An answer wrapped in one fence, which a model asked for JSON alone still writes: the object inside is the answer.
 FENCED = re.compile(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n[ \t]*```", re.S)

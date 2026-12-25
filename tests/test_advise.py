@@ -132,14 +132,20 @@ class Clock:
 
 
 def folder(base: pathlib.Path, ask=True, intent: str = "review-change", change=None, diff: bytes = b"diff --git a/x b/x\n",
-           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = (), head: dict = None) -> None:
+           rules=None, run: str = RUN, drop: tuple = (), linked: tuple = (), head: dict = None, off=(),
+           whole=None) -> None:
     """The reader's folder for one review of the example's pull request; each name `linked` a link to its file, moved
-    out of the folder; `head`'s files unpacked as the read step unpacks the head."""
+    out of the folder; `head`'s files unpacked as the read step unpacks the head; `off` and `whole` the two
+    `advisory_off`s."""
     record = json.loads((ROOT / "examples" / "pass.json").read_text())
     entry = record["pull_requests"][0]
     entry["decision"]["admit"]["intent"] = intent
     if ask is not None:
         entry["advisory_ask"] = ask
+    if off is not KeyError:
+        entry["advisory_off"] = list(off) if isinstance(off, tuple) else off
+    if whole is not None:
+        record["advisory_off"] = whole
     facts = dict(json.loads((ROOT / "examples" / "facts.json").read_text()), **(change or {}))
     task = base / "task"
     task.mkdir()
@@ -1900,6 +1906,44 @@ class Advise(unittest.TestCase):
         self.assertTrue(advise.calls({"reason": "timed_out", "usage": {"asks": 0}}, []))
         self.assertFalse(advise.calls({"reason": "transport", "usage": {"asks": 2}}, nothing[:3]))
         self.assertTrue(advise.calls({"reason": "transport", "usage": {"asks": 1}}, ["create", advise.UNREACHED]))
+
+    def test_a_reader_switched_off_is_refused_before_anything_is_sent(self):  # issue 2504
+        off, kimi = ("incomplete", "switched_off", 0, 0), ("completed", None, 0, 1)
+        results, stand_in, _ = advised([completion()], off=["astra"])
+        self.assertEqual((codes(results), [r["body"]["model"] for r in stand_in.sent]),
+                         ({"astra": off, "kimi": kimi}, [config()["readers"]["kimi"]["deployment"]]))
+        results, stand_in, _ = advised([], off=["astra", "kimi"], first=True)
+        self.assertEqual((codes(results), stand_in.made, stand_in.sent, spent(stand_in)),
+                         ({"astra": off, "kimi": off}, [], [], (0, 0)))
+        # A reader switched off is refused before its prompt: a link at the diff is no fault of the transport for it.
+        self.assertEqual(codes(advised([], off=["astra", "kimi"], linked=("diff",))[0]), {"astra": off, "kimi": off})
+        # An entry that tells no list it can read switches every reader off: it cannot say which are on.
+        for odd in (KeyError, None, "astra", [1], {"astra": True}):
+            results, stand_in, _ = advised([], off=odd)
+            self.assertEqual((codes(results), stand_in.sent), ({"astra": off, "kimi": off}, []), odd)
+        # A record whose variable could not be read switches every reader off, listed or not; one read keeps the list.
+        unread = {"variable": None, "off": ["astra"], "code": "advisory_off_unreadable"}
+        for told in ([], ["astra"]):
+            results, stand_in, _ = advised([], off=told, whole=unread)
+            self.assertEqual((codes(results), stand_in.sent), ({"astra": off, "kimi": off}, []), told)
+        results, _, _ = advised([completion()], off=["astra"], whole={"variable": ["astra"], "off": ["astra"]})
+        self.assertEqual(codes(results), {"astra": off, "kimi": kimi})
+        # No yes, and a re-run, bar every reader first; a reader switched off is refused before its key is read.
+        self.assertEqual(codes(advised([], off=["astra"], ask=False)[0])["astra"][1], "budget")
+        self.assertEqual(codes(advised([], off=["astra"], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"))[0])["astra"][1],
+                         "rerun")
+        self.assertEqual({lens: code[1] for lens, code in codes(advised([], off=["astra"], env=FIRST)[0]).items()},
+                         {"astra": "switched_off", "kimi": "no_key"})
+
+    def test_a_first_reader_switched_off_never_calls_its_fallback(self):  # issue 2504, record 2294
+        off = ("incomplete", "switched_off", 0, 0)
+        results, stand_in, _ = advised([response(), completion()], env=BEDROCKED, readers=FELL, off=["kimi"])
+        self.assertEqual((codes(results)["kimi"], codes(results)["kimiazure"]), (off, ("incomplete", "not_called", 0, 0)))
+        self.assertNotIn("kimi-azure", [r["body"]["model"] for r in stand_in.sent])
+        results, _, _ = advised([response(), completion()], env=BEDROCKED, readers=FELL, off=["kimiazure"])
+        self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("completed", None), off))
+        results, _, _ = advised([response()], env=BEDROCKED, readers=FELL, off=["kimiazure", "kimi"])
+        self.assertEqual((codes(results)["kimi"], codes(results)["kimiazure"]), (off, off))
 
     def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
         env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]

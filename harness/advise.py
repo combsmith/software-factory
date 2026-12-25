@@ -204,8 +204,8 @@ def asked(send, reader: dict, request: dict, until: float, clock, sleep, remove=
 
 
 def refusal(reader: dict, prompt, barred, key):
-    """The code a reader is refused by before anything is sent, or None. `barred` bars every reader: `rerun`,
-    `budget` or None."""
+    """The code a reader is refused by before anything is sent, or None. `barred` bars the reader: `rerun`,
+    `budget`, `switched_off` or None."""
     if barred is not None:
         return barred
     family, secret = key if type(key) is tuple and len(key) == 2 else ("", "")
@@ -589,6 +589,14 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
 
         # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
         barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
+        # A reader the entry's `advisory_off` names is `switched_off`, before anything is sent; an entry naming none that
+        # can be read, or a record whose variable could not be read, switches every reader off (issue 2504).
+        told_off, whole = entry.get("advisory_off"), record.get("advisory_off")
+        named = isinstance(told_off, list) and all(type(n) is str for n in told_off)
+        off = set(names) if not named or (isinstance(whole, dict) and "code" in whole) else set(told_off)
+
+        def bar(lens: str):
+            return barred if barred is not None else "switched_off" if lens in off else None
         keys = {lens: key_of(readers[lens], env) for lens in names}
         bounds = [readers[lens].get("prompt_characters") for lens in names if isinstance(readers[lens], dict)]
         most = max([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
@@ -607,7 +615,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 except Exception:       # NOSONAR the reach line is the log's alone (record 2344)
                     pass
         tolds = {lens: told_of(lens) for lens in names}
-        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, barred, keys[lens])]
+        asking = [lens for lens in names if tolds[lens] is not None and due(readers[lens], prompt, bar(lens), keys[lens])]
         # A reader's fallback, by its first's name; a fallback whose first is not to be asked is not (record 2294).
         fallback = {readers[lens]["fallback_of"]: lens for lens in names
                     if isinstance(readers[lens], dict) and isinstance(readers[lens].get("fallback_of"), str)}
@@ -662,7 +670,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 elif called is None:
                     result = advice.unasked(told, "timed_out", 0, lasted(began, clock), shared.SCHEMAS)
                 else:
-                    result = one(reader, told, prompt, "budget" if lens in past else barred, keys[lens], turn, sent,
+                    result = one(reader, told, prompt, "budget" if lens in past else bar(lens), keys[lens], turn, sent,
                                  reached, clock, sleep, ended, noted, faulted)
             except Exception as err:    # NOSONAR whatever one reader's read raises is that reader's Result, no other's
                 raised = err
