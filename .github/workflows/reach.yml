@@ -1,4 +1,4 @@
-# The advisory check of a pull request (issue 1883): the tests its change reaches, run first, so a red one is named minutes before the six legs fail on it.
+# The advisory check of a pull request (issue 1883): the tests its change reaches, run first, so a red one is named minutes before the legs fail on it.
 # Its job checks out the base and runs the base's tool on an export of the head, as `untested` does (decision 0023). It runs the head's code in its one and last step, so nothing after it trusts what that code wrote. The scan for stale mutants and unheld record rows that ran beside it is retired (issue 1900): the checks fail both first.
 # For its first month it is advisory: in no job's `needs`, it holds no secret and a token that can only read, says on a merge group that it did not run, and ends green whatever it finds. It starts no test past 4 minutes and cuts a run at 3 more, so its step of 8 minutes keeps one to report in, and the job has 10. No concurrency group: only the required check's workflow may hold one, so a superseded push's run costs at most its budget.
 name: reach
