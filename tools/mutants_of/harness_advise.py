@@ -833,4 +833,13 @@ MUTANTS = [
      'for lens, (_, secret) in keys.items() if lens not in off)', 'for lens, (_, secret) in keys.items())', ('tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent',)),
     ("a reader switched off is still counted as asked", 'harness/advise.py',
      'due(readers[lens], prompt, bar(lens), keys[lens])]', 'due(readers[lens], prompt, barred, keys[lens])]', ('tests.test_advise.Advise.test_a_first_reader_switched_off_never_calls_its_fallback', 'tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent')),
+    # Issue 2524: the prompt gate asks of one reader both that it is on and has a key; an off fallback is never asked.
+    ("a prompt is built where one reader is on and another has a key", 'harness/advise.py',
+     'any(secret for lens, (_, secret) in keys.items() if lens not in off):',
+     'any(secret for _, secret in keys.values()) and set(names) - off:',
+     ('tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent',)),
+    ("a fallback switched off is asked where its first's Result calls it", 'harness/advise.py',
+     '"budget" if lens in past else bar(lens), keys[lens]',
+     '"budget" if lens in past else None if lens in fallback.values() and asked_for(lens, turn) else bar(lens), keys[lens]',
+     ('tests.test_advise.Advise.test_a_first_reader_switched_off_never_calls_its_fallback',)),
 ]

@@ -1940,6 +1940,12 @@ class Advise(unittest.TestCase):
                          "rerun")
         self.assertEqual({lens: code[1] for lens, code in codes(advised([], off=["astra"], env=FIRST)[0]).items()},
                          {"astra": "switched_off", "kimi": "no_key"})
+        # Where the one reader with a key is off and the one on has none, no prompt is built either (issue 2524).
+        with mock.patch.object(advise, "prompt_of", wraps=advise.prompt_of) as built:
+            results, stand_in, _ = advised([], off=["astra"], readers=lambda changed: changed["readers"]["kimi"].update(
+                host=BEDROCK))
+        self.assertEqual(({lens: code[1] for lens, code in codes(results).items()}, stand_in.sent, built.call_count),
+                         ({"astra": "switched_off", "kimi": "no_key"}, [], 0))
 
     def test_a_first_reader_switched_off_never_calls_its_fallback(self):  # issue 2504, record 2294
         off = ("incomplete", "switched_off", 0, 0)
@@ -1950,6 +1956,13 @@ class Advise(unittest.TestCase):
         self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("completed", None), off))
         results, _, _ = advised([response()], env=BEDROCKED, readers=FELL, off=["kimiazure", "kimi"])
         self.assertEqual((codes(results)["kimi"], codes(results)["kimiazure"]), (off, off))
+        # A fallback off is asked nothing even where its first's Result calls it (issue 2524).
+        answers = {config()["readers"]["astra"]["deployment"]: [response()], "kimi-bedrock": [advise.azure.Unreached("x")],
+                   "kimi-azure": [completion()]}
+        results, stand_in, _ = advised(lambda request: answers[request["body"]["model"]].pop(0) if request["act"] in (
+            "create", "chat") else response(), env=BEDROCKED, readers=FELL, off=["kimiazure"])
+        self.assertEqual((codes(results)["kimi"][:2], codes(results)["kimiazure"]), (("failed", "transport"), off))
+        self.assertNotIn("kimi-azure", [r["body"]["model"] for r in stand_in.sent])
 
     def test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends(self):  # records 2294, 2304
         env, astra = BEDROCKED, config()["readers"]["astra"]["deployment"]
