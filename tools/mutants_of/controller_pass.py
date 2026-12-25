@@ -747,5 +747,12 @@ MUTANTS = [
      '.get(advisory_.CEILING), lowered)', '.get(advisory_.CEILING), None)', ('tests.test_controller.Record.test_the_pass_tells_reviews_by_the_ceiling_the_variable_lowers_and_records_both',)),
     # Issue 2382: the pass raises the alert from the code its record holds.
     ('the pass hands health no unreadable ceiling', 'controller/pass_.py',
-     'record["advisory_ceiling"].get("code") == advisory_.UNREADABLE)', 'False)', ('tests.test_controller.Record.test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause',)),
+     'record["advisory_ceiling"].get("code") == advisory_.UNREADABLE,', 'False,', ('tests.test_controller.Record.test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause',)),
+    # Issue 2504: the readers the repo variable switches off, told to each review and recorded.
+    ('the pass tells no review the readers switched off', 'controller/pass_.py',
+     '            e["advisory_off"] = list(off["off"])\n', '', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
+    ('a read the entry never handed is read as no reader off', 'controller/pass_.py',
+     'reads.get("advisory_off", UNREAD))', 'reads.get("advisory_off"))', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
+    ("the pass hands health no unreadable off variable", 'controller/pass_.py',
+     'off.get("code") == advisory_.OFF_UNREADABLE)', 'False)', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
 ]

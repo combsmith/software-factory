@@ -593,11 +593,14 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     # 0224). Each review this pass admits counts the ones admitted before it, in the record's order, at the worst case.
     asking = list(told)
     lowered = reads.get("advisory_ceiling", UNREAD)
+    # The readers the repo variable switches off, told to each review beside its yes (issue 2504).
+    off = advisory_.switched_off((config.get("harness") or {}).get("readers"), reads.get("advisory_off", UNREAD))
     for e in made:
         d = e["decision"]
         if d["outcome"] == t.ADMIT and d["admit"]["intent"] == advisory_.REVIEWING:
             e["advisory_ask"] = until is None \
                 and advisory_.admits(runs + asking, whole, now, config.get("harness") or {}, lowered)
+            e["advisory_off"] = list(off["off"])
             asking.append({"intent": advisory_.REVIEWING, "started_at": now})
 
     # Every write a Factory identity made, matched to an Effect the Factory recorded; one alert for any that is not, and
@@ -638,6 +641,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
         carry, until = carry[:UNLISTED_MOST], max(filter(None, [until, _hour_on(now)]))
     record["advisory_unlisted"] = carry
     record["advisory_ceiling"] = advisory_.day_ceiling((config.get("harness") or {}).get(advisory_.CEILING), lowered)
+    record["advisory_off"] = off
     if until is not None:
         record["advisory_doubt_until"] = until
     # A Run whose advisory token was not confirmed revoked is read once. Each record carries it on, stamped when first
@@ -699,7 +703,8 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
                             bool(alarmed), raised, unnamed, reconcile_.alerts(found), due,
                             whole and never_started(runs, now, rules["automatic_pause"]),
                             bool(record["advisory_unrevoked"]),
-                            record["advisory_ceiling"].get("code") == advisory_.UNREADABLE)
+                            record["advisory_ceiling"].get("code") == advisory_.UNREADABLE,
+                            off.get("code") == advisory_.OFF_UNREADABLE)
     alerts = sorted(alerts + [ISSUE_APPS]) if refused else alerts
     alerts = sorted(set(alerts) | {ISSUE_ALERTS[code] for code in why if code in ISSUE_ALERTS})
     decided = [e["facts"]["item"] for e in entries]

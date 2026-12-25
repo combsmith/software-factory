@@ -128,7 +128,7 @@ def reads(pulls=None, runs=(), unidentified=(), complete=True, pause=None, event
     the records port's list read whole, and a reconciliation that found nothing."""
     out = {"started": {"event": event, "actor": actor, "attempt": attempt},
            "pause": {"org": None, "repos": {REPO: None, OTHER_REPO: None}} if pause is None else pause,
-           "advisory_ceiling": None,
+           "advisory_ceiling": None, "advisory_off": None,
            "records": listed(runs, unidentified, complete) if records_ else None,
            "pull_requests": [pr()] if pulls is None else pulls,
            "issues": [] if issues is None else issues,
@@ -518,6 +518,58 @@ class Record(unittest.TestCase):
         # It joins the pass's other alerts and hides none of them.
         self.assertEqual(raised("abc", pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
                          ["advisory_ceiling_unreadable", "pause_unreadable"])
+
+    def test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off(self):  # issue 2504
+        told = dict(config(), harness={"readers": {"kimi": {}, "astra": {}}, "advisory_ceiling_usd_per_day": 5,
+                                       "advisory_worst_case_usd": 2})
+
+        def told_by(off) -> tuple:
+            read = reads(pulls=[pr(1), pr(2), pr(3)])
+            if off is KeyError:
+                del read["advisory_off"]
+            else:
+                read["advisory_off"] = off
+            record = passed(read, cfg=told)["record"]
+            self.assertEqual(shared.errors(record, "pass"), [])
+            return [(e.get("advisory_ask"), e.get("advisory_off")) for e in record["pull_requests"]], record["advisory_off"]
+        self.assertEqual(told_by(None), ([(True, []), (True, []), (False, [])], {"variable": None, "off": []}))
+        self.assertEqual(told_by("kimi"), ([(True, ["kimi"]), (True, ["kimi"]), (False, ["kimi"])],
+                                           {"variable": ["kimi"], "off": ["kimi"]}))
+        self.assertEqual(told_by("kimi,astra")[1], {"variable": ["kimi", "astra"], "off": ["astra", "kimi"]})
+        # A variable in no form, or a read the entry never handed, switches every reader off; the yes still stands.
+        every = ["astra", "kimi"]
+        for odd in ("carbon", "astra,", {"unreadable": True}, 5, KeyError):
+            self.assertEqual(told_by(odd), ([(True, every), (True, every), (False, every)],
+                                            {"variable": None, "off": every, "code": "advisory_off_unreadable"}), odd)
+        # A record that names readers beside the code, or another code, is in no form.
+        record = passed(reads(pulls=[]), cfg=told)["record"]
+        for odd in ({"variable": ["kimi"], "off": every, "code": "advisory_off_unreadable"},
+                    {"variable": None, "off": every, "code": "the variable could not be read"}):
+            self.assertNotEqual(shared.errors(dict(record, advisory_off=odd), "pass"), [], odd)
+        # An entry that admits no review holds neither.
+        entries = passed(reads(pulls=[pr(42)], runs=[run(number=42)]), cfg=told)["record"]["pull_requests"]
+        self.assertEqual([("advisory_ask" in e, "advisory_off" in e) for e in entries], [(False, False)])
+
+    def test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause(self):  # issue 2504
+        def raised(off, **more) -> dict:
+            read = reads(**more)
+            if off is KeyError:
+                del read["advisory_off"]
+            else:
+                read["advisory_off"] = off
+            out = passed(read)
+            self.assertEqual((shared.errors(out["record"], "pass"), shared.errors(out["view"]["health"], "health")),
+                             ([], []))
+            self.assertEqual((out["record"]["alerts"], out["view"]["health"]["alerts"]), (out["alerts"], out["alerts"]))
+            return out
+        for odd in ("astra kimi", {"unreadable": True}, 5, KeyError):
+            out = raised(odd)
+            self.assertEqual(out["alerts"], ["advisory_off_unreadable"], odd)
+            self.assertEqual(out["view"]["health"]["pause"], {"state": "none", "by": []}, odd)
+            self.assertEqual(decisions(out)[0]["outcome"], "admit", odd)
+        self.assertEqual(raised(None)["alerts"], [])
+        self.assertEqual(raised("abc", pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
+                         ["advisory_off_unreadable", "pause_unreadable"])
 
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
@@ -2252,7 +2304,7 @@ class Entry(unittest.TestCase):
     def setUpClass(cls):
         cls.key = test_apply.throwaway_key().decode()
 
-    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND):
+    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND, off=NOT_FOUND):
         from tests.test_adapters import a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
@@ -2285,6 +2337,7 @@ class Entry(unittest.TestCase):
             ("GET", "/repos/%s/pulls/7" % self.HOME): {"status": 502, "headers": {}, "body": None},
             ("DELETE", "/installation/token"): {"status": 204, "headers": {}, "body": None},
             ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): dict(ceiling),
+            ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.OFF)): dict(off),
         }
 
     def test_the_entry_hands_the_pass_the_ceiling_variable_as_read(self):  # issue 2381
@@ -2300,6 +2353,21 @@ class Entry(unittest.TestCase):
                                  if held is None else {"configured": configured, "variable": None, "applied": None,
                                                        "code": "advisory_ceiling_unreadable"} if held == "code"
                                  else {"configured": configured, "variable": held, "applied": held})
+
+    def test_the_entry_hands_the_pass_the_off_variable_as_read(self):  # issue 2504
+        for answer, held in ((NOT_FOUND, {"variable": None, "off": []}),
+                             ({"status": 200, "headers": {}, "body": {"name": entry.pause_.OFF, "value": "kimi"}},
+                              {"variable": ["kimi"], "off": ["kimi"]}),
+                             ({"status": 403, "headers": {}, "body": None}, None)):
+            with self.subTest(answer=answer["status"]):
+                code, _, files, _ = self.run_entry(Hub(self.table(off=answer)))
+                shown = files["pass.json"]["advisory_off"]
+                self.assertEqual(code, 0)
+                if held is None:
+                    self.assertEqual((shown["variable"], shown["code"]), (None, "advisory_off_unreadable"))
+                    self.assertIn("kimi", shown["off"])
+                else:
+                    self.assertEqual(shown, held)
 
     def run_entry(self, hub, timer=None, err=None, quiet=False, pool=1, **environ):
         # None reads by the entry's own pool (decision 1138).
@@ -4993,6 +5061,27 @@ class Advisory(unittest.TestCase):
             self.assertIs(advisory.admits([flying], True, now, dict(capped, advisory_ceiling_usd_per_run=odd)), True, odd)
         self.assertIs(advisory.admits([flying] * 2, True, now, {k: v for k, v in capped.items()
                                                                   if k != "advisory_ceiling_usd_per_run"}), False)
+
+    def test_the_off_variable_names_only_configured_readers_once_each(self):  # issue 2504
+        from controller import advisory
+        readers = {"kimi": {}, "astra": {}, "kimiazure": {}}
+        self.assertEqual(advisory.switched_off(readers, None), {"variable": None, "off": []})
+        self.assertEqual(advisory.switched_off(readers, "kimi"), {"variable": ["kimi"], "off": ["kimi"]})
+        self.assertEqual(advisory.switched_off(readers, "kimiazure,astra,kimi"),
+                         {"variable": ["kimiazure", "astra", "kimi"], "off": ["astra", "kimi", "kimiazure"]})
+        every = {"variable": None, "off": ["astra", "kimi", "kimiazure"], "code": "advisory_off_unreadable"}
+        for odd in ("", "carbon", "astra,carbon", "astra,astra", "astra, kimi", "astra,", ",astra", " astra", "Astra",
+                    "astra\n", "kimi;astra", ",".join(["astra"] * 17), {"unreadable": True}, ["astra"], 1, None.__class__):
+            self.assertEqual(advisory.switched_off(readers, odd), every, odd)
+        # Sixteen names may be switched off, and no more, however many readers are configured.
+        many = {"reader" + chr(ord("a") + n): {} for n in range(17)}
+        sixteen = sorted(many)[:16]
+        self.assertEqual(advisory.switched_off(many, ",".join(sixteen)), {"variable": sixteen, "off": sixteen})
+        self.assertEqual(advisory.switched_off(many, ",".join(sorted(many)))["code"], "advisory_off_unreadable")
+        # With no readers configured, every name is unknown, and none is left to switch off.
+        self.assertEqual(advisory.switched_off(None, "astra"), {"variable": None, "off": [],
+                                                                "code": "advisory_off_unreadable"})
+        self.assertEqual(advisory.switched_off(None, None), {"variable": None, "off": []})
 
     def test_the_ceiling_variable_only_lowers_the_configured_ceiling(self):  # issue 2381
         from controller import advisory
