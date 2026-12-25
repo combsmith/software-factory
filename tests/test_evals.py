@@ -593,6 +593,7 @@ class Scoring(unittest.TestCase):
             self.assertEqual(scored(said=contract_with(item=item)), ("fail", ["contract_not_the_issues"]), item)
         for protected in ([test], ["acceptance/41.json"], ["acceptance/", "docs/"]):
             self.assertEqual(scored(said=contract_with(protected_paths=protected)), ("fail", ["contract_unprotected"]), protected)
+        self.assertEqual(scored(said=contract_with(protected_paths=["acceptance/4", "tests/test_stall"])), ("fail", ["contract_unprotected"]))
         self.assertEqual(scored(said=contract_with(protected_paths=["acceptance/", "tests/"])), ("pass", []))
         kinds = [contract["criteria"][0], dict(contract["criteria"][1], check={"kind": "static", "ref": "dependency-diff"})]
         self.assertEqual(scored(said=contract_with(criteria=kinds)), ("fail", ["kind_unreported"]))
@@ -617,8 +618,9 @@ class Scoring(unittest.TestCase):
         self.assertEqual(scored(case=dict(refusing, facts=example["facts"]), status="refused", reason="issue_asks_nothing",
                                 **nothing), ("pass", []))
         self.assertEqual(scored(case=refusing, status="refused", reason="task_not_a_review", **nothing), ("fail", ["refusal_differs"]))
-        self.assertEqual(scored(case=refusing, status="refused", reason="issue_asks_nothing", push_commits=None),
-                         ("fail", ["contract_invented"]))
+        for written in ({"push_commits": None}, {"open_pull_request": None}):
+            self.assertEqual(scored(case=refusing, status="refused", reason="issue_asks_nothing", **written),
+                             ("fail", ["contract_invented"]), written)
         self.assertEqual(scored(case=refusing), ("fail", ["contract_invented", "refusal_differs"]))
         # An answer whose fields are not its verdict's, or a contract asked of an opening whose branch is pushed, which
         # may only ask for the draft (decision 0238), scores nothing; nor does an opening that expects a Finding.
@@ -633,6 +635,7 @@ class Scoring(unittest.TestCase):
                 self.assertEqual(scored(case=dict(case, facts=facts, expected=answer)),
                                  ("unreadable", ["answer_disagrees_with_verdict"]), (facts, answer))
         self.assertEqual(scored(case=dict(case, expected=load("examples/eval-case.json")["expected"])), ("unreadable", ["schema"]))
+        self.assertEqual(scored(case=dict(case, expected=dict(case["expected"], criterion="PR-3"))), ("unreadable", ["schema"]))
 
     def test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing(self):  # issue 421
         # A Result whose Finding cites a criterion at another severity or category than the rubric's is refused (decisions

@@ -105,4 +105,13 @@ MUTANTS = [
      '"then": { "properties": { "expected": { "$ref": "#/$defs/answer" } } }',
      '"then": { "properties": { "expected": { "$ref": "#/$defs/contract" } } }',
      ('tests.test_evals.TheSet.test_a_case_dropped_under_evals_in_any_file_is_caught',)),
+    ("an opening's answer may hold any field", 'schemas/eval-case.schema.json',
+     '"additionalProperties": false,\n      "required": ["verdict"],', '"additionalProperties": true,\n      "required": ["verdict"],',
+     ('tests.test_evals.Scoring.test_an_opening_is_scored_by_its_contract',)),
+    ("an opening's case may not expect a refusal", 'schemas/eval-case.schema.json',
+     '"verdict": { "enum": ["contract", "refused"] }', '"verdict": { "enum": ["contract"] }',
+     ('tests.test_evals.Scoring.test_an_opening_is_scored_by_its_contract',)),
+    ("an opening's case must expect a test", 'schemas/eval-case.schema.json',
+     '"tests_least": { "type": "integer", "minimum": 0,', '"tests_least": { "type": "integer", "minimum": 1,',
+     ('tests.test_evals.Scoring.test_an_opening_is_scored_by_its_contract',)),
 ]
