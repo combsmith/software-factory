@@ -80,7 +80,6 @@ def case(transport, owner: str, name: str, role: str, entry) -> tuple:
     return data, None, None
 
 
-
 def beside(transport, owner: str, name: str, role: str, ident: str, kind: str, sha256) -> tuple:
     """`(bytes, None, None)` for the `head` or `tree` beside the case `ident`, hashing to its pin `sha256`; else
     `(None, code, status)` as `case` gives. The pin stands for a raw answer's missing size, path and type."""

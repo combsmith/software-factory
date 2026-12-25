@@ -6146,6 +6146,8 @@ class Heldout(unittest.TestCase):
                              (github.Unanswered("o/home-moved"), (None, "unanswered", None))):
             self.assertEqual(heldout.case(Answering(answer), "o", "home", "pr-review", entry), said, answer)
         self.assertEqual([heldout.held(n) for n in (100, 599, 99, 600, "401", True, None)], [100, 599] + [None] * 5)
+
+
 class Beside(unittest.TestCase):
     HEAD, TREE = bytes(range(256)) * 3, b'{"sha": "stand-in"}\n'
 
@@ -6184,7 +6186,12 @@ class Beside(unittest.TestCase):
                                      (dict(self.raw(self.HEAD), body={"type": "dir"}), None, (None, "unanswered", None)),
                                      (dict(self.raw(self.HEAD), body=None), None, (None, "unanswered", None)),
                                      (github.RedirectRefused(302), None, (None, "unanswered", 302)),
-                                     (github.Unanswered("x"), None, (None, "unanswered", None))):
+                                     (github.Unanswered("x"), None, (None, "unanswered", None)),
+                                     # Only a number of HTTP's is a status: no other admits the file or is handed back.
+                                     (dict(self.raw(self.HEAD), status=200.0), None, (None, "unanswered", None)),
+                                     (dict(self.raw(self.HEAD), status=True), None, (None, "unanswered", None)),
+                                     (dict(self.raw(self.HEAD), status=600), None, (None, "unanswered", None)),
+                                     (github.RedirectRefused(600), None, (None, "unanswered", None))):
             self.assertEqual(self.read(answer, sha256=sha256)[0], said, answer)
         # Each file is held to its own bound, the head's at the tarball's and the tree's at the tool's.
         for kind, most in (("head", github.TARRED), ("tree", heldout.LISTED)):
@@ -6204,6 +6211,9 @@ class Beside(unittest.TestCase):
         class Home:
             def send(self, req):
                 asked.append(req)
+        for role, sha256 in ((None, "a" * 64), (7, "a" * 64), ("pr-review", None), ("pr-review", 7)):
+            self.assertEqual(heldout.beside(Home(), "o", "home", role, "c-1", "head", sha256),
+                             (None, "not_this_set", None), (role, sha256))
         for owner, name in (("o", ".."), ("o/x", "home"), (None, "home")):
             self.assertEqual(heldout.beside(Home(), owner, name, "pr-review", "c-1", "head", "a" * 64),
                              (None, "unanswered", None))
