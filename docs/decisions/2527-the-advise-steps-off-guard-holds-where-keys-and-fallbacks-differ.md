@@ -1,4 +1,4 @@
-# 9999. The advise step's off guard holds where keys and fallbacks differ
+# 2527. The advise step's off guard holds where keys and fallbacks differ
 
 Status: accepted. 2026-12-25, the Solution Architect's ruling of issue 2504, held by two more Boundary rows; issue 2524. Extends decision 2520.
 
