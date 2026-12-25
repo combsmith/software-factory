@@ -360,6 +360,88 @@
         }
       }
     },
+    "mutants_daily": {
+      "description": "The latest completed scheduled run of the daily full mutant run on the default branch, as `adapters/daily.py` read it: its id and GitHub's conclusion. With the code, the list could not be read, or listed no such run, and both are null (issue 2531). No text of GitHub's but the conclusion is held. Absent in a record written before it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "conclusion"
+      ],
+      "properties": {
+        "run": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "conclusion": {
+          "enum": [
+            "success",
+            "failure",
+            "cancelled",
+            "skipped",
+            "timed_out",
+            "action_required",
+            "neutral",
+            "stale",
+            "startup_failure",
+            null
+          ]
+        },
+        "code": {
+          "const": "mutants_daily_unread"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "run": {
+                "type": "null"
+              },
+              "conclusion": {
+                "const": null
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "run": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "code"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "conclusion": {
+                "const": null
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "code"
+            ]
+          }
+        }
+      ]
+    },
     "credentials_due": {
       "description": "The stored credentials near their limits, or whose rows cannot be read, by their secrets' names alone, sorted: the evidence of `credential_due` (issue 305). Absent in a record written before it",
       "type": "array",

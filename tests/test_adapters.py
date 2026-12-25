@@ -22,7 +22,7 @@ import urllib.parse
 import zipfile
 from unittest import mock
 
-from adapters import acceptance, applied, artifacts, base, branches, checks, closed, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
+from adapters import acceptance, applied, artifacts, base, branches, checks, closed, daily, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
     opening, passes, pull, push, records, pause, rules, texts, threads, timeline
 from controller import shared
 from guards import patch
@@ -870,6 +870,106 @@ class AdvisoryOff(unittest.TestCase):
         for body in ({"name": pause.CEILING, "value": "astra"}, {"name": pause.OFF, "value": 1}, {"name": pause.OFF}):
             self.assertIs(pause.off(self.answering(200, body), self.REPO), pause.UNREADABLE, body)
         self.assertIs(pause.off(None, self.REPO), pause.UNREADABLE)
+
+
+def a_daily_run(**change) -> dict:
+    """A completed scheduled run of the daily full mutant run on the home repo, as `a_pass` makes a run of the poller."""
+    return a_pass(51815928947, **dict({"path": ".github/workflows/" + daily.WORKFLOW, "conclusion": "failure"}, **change))
+
+
+class DailyMutants(unittest.TestCase):
+    """`adapters/daily.py`: the latest completed daily full mutant run, read as a fact for the pass (issue 2531)."""
+
+    UNREAD = {"run": None, "conclusion": None, "code": "mutants_daily_unread"}
+    # Every conclusion GitHub gives a completed run, as its documentation lists them, written out apart from the port's.
+    CONCLUSIONS = ("success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale",
+                   "startup_failure")
+
+    @staticmethod
+    def answering(status, body, asked=None):
+        class Answers:
+            def send(self, req):
+                if asked is not None:
+                    asked.append((req["method"], req["path"], req.get("headers")))
+                return {"status": status, "headers": {}, "body": body}
+        return Answers()
+
+    def listing(self, *rows, total=None):
+        return self.answering(200, {"total_count": len(rows) if total is None else total, "workflow_runs": list(rows)})
+
+    def held(self, got) -> list:
+        from tools.jsonschema_lite import validate
+        return validate(got, shared.SCHEMAS["pass"]["properties"]["mutants_daily"], shared.SCHEMAS["pass"],
+                        schemas=shared.SCHEMAS)
+
+    def assertUnread(self, transport, repo="combsmith/software-factory", branch="main", why=None):
+        got = daily.read(transport, repo, branch)
+        self.assertEqual(got, self.UNREAD, why)
+        # Never the one constant itself, so that no caller can change it for the next.
+        self.assertIsNot(got, daily.UNREAD, why)
+
+    def test_the_latest_daily_run_is_read_by_its_id_and_conclusion_in_the_pass_records_form(self):
+        asked = []
+        got = daily.read(self.answering(200, {"total_count": 21, "workflow_runs": [a_daily_run()]}, asked=asked),
+                         HOME, "main")
+        self.assertEqual(got, {"run": 51815928947, "conclusion": "failure"})
+        # Uncached, as every read of runs is (decision 0036).
+        self.assertEqual(asked, [("GET", "/repos/combsmith/software-factory/actions/workflows/mutants-daily.yml/runs"
+                                         "?branch=main&event=schedule&status=completed&per_page=1",
+                                  {"Cache-Control": "no-cache"})])
+        self.assertEqual(self.held(got), [])
+        for word in self.CONCLUSIONS:
+            got = daily.read(self.listing(a_daily_run(conclusion=word)), HOME, "main")
+            self.assertEqual((got, self.held(got)), ({"run": 51815928947, "conclusion": word}, []), word)
+        # The path as `passes.py` reads a run's: bare, or with the branch's ref after it.
+        got = daily.read(self.listing(a_daily_run(path=".github/workflows/mutants-daily.yml@refs/heads/main")), HOME, "main")
+        self.assertEqual(got, {"run": 51815928947, "conclusion": "failure"})
+
+    def test_a_daily_run_not_listed_as_github_lists_one_is_unread(self):
+        self.assertEqual(self.held(dict(self.UNREAD)), [])
+        # The pass record holds a run and its conclusion, or the code and neither, and nothing else.
+        for wrong in ({"run": 1, "conclusion": None, "code": daily.CODE}, {"run": None, "conclusion": "failure", "code": daily.CODE},
+                      {"run": None, "conclusion": None}, {"run": 1, "conclusion": None}, {"run": None, "conclusion": "failure"},
+                      {"run": 1, "conclusion": "red"}, {"run": 0, "conclusion": "failure"}, {"run": None, "conclusion": None, "code": "other"},
+                      {"run": 1, "conclusion": "failure", "text": "GitHub's"}, {"conclusion": "failure"}, {"run": 1}):
+            self.assertNotEqual(self.held(wrong), [], wrong)
+        for status in (403, 404, 500, 301, 201):
+            self.assertUnread(self.answering(status, {"total_count": 1, "workflow_runs": [a_daily_run()]}), why=status)
+        for body in ({"total_count": 0, "workflow_runs": []}, {"total_count": 1, "workflow_runs": []},
+                     {"total_count": 2, "workflow_runs": [a_daily_run(), a_daily_run(id=7)]},
+                     {"total_count": True, "workflow_runs": [a_daily_run()]}, {"total_count": 0, "workflow_runs": [a_daily_run()]},
+                     {"workflow_runs": [a_daily_run()]}, {"total_count": 1}, {"total_count": 1, "workflow_runs": ["run"]},
+                     [a_daily_run()], None):
+            self.assertUnread(self.answering(200, body), why=body)
+        for change in ({"id": 0}, {"id": True}, {"id": "51815928947"}, {"path": ".github/workflows/mutants-all.yml"},
+                       {"path": ".github/workflows/mutants-daily.yml@refs/heads/other"},
+                       {"path": ".github/workflows/mutants-daily.yml@refs/tags/main"}, {"path": None},
+                       {"event": "workflow_dispatch"}, {"event": "pull_request"}, {"status": "in_progress"},
+                       {"head_branch": "other"}, {"repository": {"full_name": "a/fork"}},
+                       {"head_repository": {"full_name": "a/fork"}}, {"repository": HOME}, {"conclusion": None},
+                       {"conclusion": "red"}, {"conclusion": ["failure"]}):
+            self.assertUnread(self.listing(a_daily_run(**change)), why=change)
+
+        class Silent:
+            def send(self, req):
+                raise github.Unanswered("no answer")
+        self.assertUnread(Silent())
+        # A repo or a branch that could name another path is not asked.
+        asked = []
+        for repo, branch in (("combsmith/..", "main"), ("combsmith/.", "main"), ("a/b/c", "main"), ("", "main"),
+                             ("x/../y", "main"), (HOME, "../x"), (HOME, "a&b"), (HOME, "a#b"), (HOME, "a%26b"), (HOME, "a?b"), (HOME, "a b"), (HOME, "a/b"), (HOME, ""), (None, "main"),
+                             (HOME, None)):
+            self.assertUnread(self.answering(200, {}, asked=asked), repo, branch, (repo, branch))
+        self.assertEqual(asked, [])
+
+    @pending
+    def test_the_daily_run_is_read_as_a_trial_recorded_githubs_answer(self):
+        # No trial has recorded the list yet: P-119 records it, for a scheduled caller whose called workflow failed and
+        # one whose called workflow passed (issue 2531). It answers the read once, in order, and holds nothing else.
+        recorded = exchanges("P-119")
+        repo = recorded[0]["response"]["body"]["workflow_runs"][0]["repository"]["full_name"]
+        got = daily.read(github.Replay(recorded[:1]), repo, "main")
+        self.assertEqual((got["conclusion"], self.held(got)), ("failure", []))
 
 
 class Own(unittest.TestCase):
