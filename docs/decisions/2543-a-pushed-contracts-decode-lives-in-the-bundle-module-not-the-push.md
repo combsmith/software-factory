@@ -6,7 +6,7 @@ Status: accepted. 2026-12-25, the Solution Architect; issue 2542, pull request 2
 
 `harness/bundle.py` holds `_contract`, its parse hooks, `CONTRACT_BYTES` and `DIGITS`, moved unchanged from `harness/push.py`. `harness/push.py` and `harness/apply.py` call `bundle._contract`. Decision 2442's rows on the decode now name `harness/bundle.py`.
 
-Limits: this moves code and changes no behaviour; `tests/test_harness.py::Push.test_nothing_but_apply_calls_the_push` holds the import rule. It does not make any reader of the contract a caller of the push.
+Limits: this moves code and changes no behaviour; `tests/test_harness.py::Push.test_nothing_but_apply_calls_the_push` holds the import rule, on direct imports alone. `harness/bundle.py` imports `harness/apply.py`, which imports the push, so a reader of the contract still loads it.
 
 ## Why
 
