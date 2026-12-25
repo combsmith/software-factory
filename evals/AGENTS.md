@@ -1,8 +1,8 @@
 # evals/
 
 What this repo holds of each held-out eval set: one manifest a directory, `<set>/cases.json`, with the Role, the Intent, whether it is a gate set, the count of cases and each case's id and sha256.
-The cases themselves live in a private repo under a different owner (design §3.13), read only by the eval job (§4.9), and never here, in a pull request, an issue or a note.
-No count of a kind is written here, since a session here cannot read a case to hold it true: the eval job holds the split (decision 0120). `tools/eval_result.py` scores one `result/1` against one case, at run time, where the case is.
+The cases themselves live in a private repo under a different owner (design §3.13), read only by the eval job (§4.9), and never here, in a pull request, issue or note.
+No count of a kind is written here, as no session here can read a case: the eval job holds the split (decision 0120). `tools/eval_result.py` scores one `result/1` against one case, at run time, where the case is.
 `context/task.json` is the context's test (issue 8, "The context's test: a fresh agent adds a rule to the Kernel without being told how"): the sha256 of its one task sentence and of its held-out answer,
 and each run of a fresh agent on it, made by `tools/context_eval.sh` at the Maintainer's terminal and recorded by `tools/context_eval.py` with no text of the model's and no word of the rule.
 
@@ -14,12 +14,13 @@ and each run of a fresh agent on it, made by `tools/context_eval.sh` at the Main
 | A case may name each place its fault is rightly put, in `also_at`; a Finding at any is at the place, and every place must be readable (decision 0143) | `tests/test_evals.py::test_a_finding_at_any_place_the_case_gives_is_at_the_place` |
 | A right change passes by covering its criterion as met, with nothing that would hold it (decision 0144) | `tests/test_evals.py::test_a_right_change_is_scored_by_its_coverage`, `tests/test_evals.py::test_a_gating_finding_fails_a_clean_case` |
 | A case or a Result that cannot be read scores nothing, a case whose criterion its Role's rubric lacks among them | `tests/test_evals.py::test_a_case_or_a_result_that_cannot_be_read_scores_nothing` |
+| An opening's case is scored by its contract or refusal (decision 9999) | `tests/test_evals.py::test_an_opening_is_scored_by_its_contract` |
 | A case expects a Finding in the Finding's own categories and severities | `tests/test_evals.py::test_a_cases_categories_are_the_findings` |
 | The eval job ends a set of no case before anything is minted, and reads the Release and commit it judges | `tests/test_evals.py::test_a_set_of_no_case_ends_the_run_before_anything_is_read` |
 | Each case is fetched into a scratch outside the workspace and scored; only the report, of hashes and codes, reaches it | `tests/test_evals.py::test_each_case_is_fetched_into_the_scratch_and_scored_and_only_the_report_reaches_the_workspace` |
 | A set short of 20 of a kind fails the run and closes the gate; its refusal holds no count of a kind | `tests/test_evals.py::test_a_set_short_of_a_kind_fails_the_run_and_closes_the_gate_saying_no_count` |
 | A fault of the Engine or the Factory is unreadable by its own code, and the run says so; `harness/eval/canary.py` checks it weekly (decision 0106) | `tests/test_evals.py::test_a_fault_of_the_engine_or_the_factory_is_not_the_reviewers` |
-| A run with a kind under its bar or a fault of the run fails, its report written all the same, with the scorer's codes (decisions 0120 and 0150) | `tests/test_evals.py::test_a_case_not_read_whole_or_failed_fails_the_run_with_its_report_uploaded` |
+| A run with a kind under its bar or a fault of the run fails, its report written still, with the scorer's codes (decisions 0120 and 0150) | `tests/test_evals.py::test_a_case_not_read_whole_or_failed_fails_the_run_with_its_report_uploaded` |
 | A case whose expected Finding is off its rubric is unreadable by a code alone, and asks nothing | `tests/test_evals.py::test_a_case_off_its_rubric_is_unreadable_by_its_code_and_asks_nothing` |
 | The facts the set predates are filled in the job alone, and a field made required later fails until it has a row | `tests/test_evals.py::test_the_facts_the_set_was_made_with_read_as_todays_once_filled` |
 | A case whose facts are still no `facts/1` is unreadable by a code alone, and asks nothing | `tests/test_evals.py::test_a_case_whose_facts_are_not_current_says_so_by_a_code_alone` |
@@ -31,8 +32,7 @@ and each run of a fresh agent on it, made by `tools/context_eval.sh` at the Main
 | A case is reviewed by the Task and the Engine a live Run is, with nothing of the home reaching the CLI | `tests/test_evals.py::test_a_case_is_reviewed_by_the_task_and_the_engine_a_live_run_is` |
 | A case that names other content, or comes too late, is not reviewed; the step's time is held inside the job's | `tests/test_evals.py::test_a_case_that_names_other_content_or_comes_too_late_is_not_reviewed` |
 | The report names the model that answered, the prompt and rubric by sha256, and each case's turns, cost and seconds; another model is said in the run line | `tests/test_evals.py::test_a_report_names_the_model_prompt_and_rubric_and_what_each_case_used` |
-| The report is written whatever a case raised | `tests/test_evals.py::test_the_run_step_writes_the_report_whatever_a_case_raised` |
-| A step of the job prints counts and codes, never what it raised | `tests/test_evals.py::test_a_step_says_counts_and_codes_and_never_what_it_raised` |
+| The report is written whatever a case raised; a step prints counts and codes alone | `tests/test_evals.py::test_the_run_step_writes_the_report_whatever_a_case_raised`, `tests/test_evals.py::test_a_step_says_counts_and_codes_and_never_what_it_raised` |
 | The review Intent's set has its cases, and the cutover waits on them | `tests/test_evals.py::test_the_review_intents_eval_set_has_its_cases`, for the set; the cutover's own gate waiting on `release/cutover.py` |
 | A run's record holds paths, counts and verdicts, no word of the model's; unread, no record | `tests/test_tools.py::test_the_record_holds_paths_counts_and_verdicts_and_no_model_text`, `tests/test_tools.py::test_what_cannot_be_read_makes_no_record` |
 | The runner gives the CLI the named environment alone and judges by the held-out test, `make verify` and the mutation check | `tests/test_tools.py::test_a_run_is_judged_and_recorded_with_no_model_text` |

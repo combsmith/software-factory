@@ -7,6 +7,7 @@ SPAN = ("tests.test_evals.Scoring.test_a_result_that_raises_the_expected_finding
         "tests.test_evals.Scoring.test_a_finding_no_finding_cited_says_where_it_went", "tests.test_evals.Scoring.test_a_finding_at_any_place_the_case_gives_is_at_the_place")
 CLEAN_CASE = ("tests.test_evals.Scoring.test_a_gating_finding_fails_a_clean_case",)
 SURPLUS = ("tests.test_evals.Scoring.test_a_result_that_hedges_at_the_place_or_gates_elsewhere_fails_its_case",)
+OPENING = ("tests.test_evals.Scoring.test_an_opening_is_scored_by_its_contract",)
 
 TARGETS = ("tools/eval_result.py",)
 MUTANTS = [
@@ -50,8 +51,8 @@ MUTANTS = [
      'given = {c["id"]: (c["severity_if_violated"], c["category"]) for c in rubric["criteria"]}',
      'given = {c["id"]: (c["severity_if_violated"], rubric["criteria"][0]["category"]) for c in rubric["criteria"]}', ("tests.test_evals.Scoring.test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing",)),
     ('a case that expects no Finding is read as off its rubric', 'tools/eval_result.py',
-     '    if want["finding"] is None:\n        return False\n',
-     '', ("tests.test_evals.Scoring.test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing",)),
+     '    if case.get("intent") == task.OPENING or want["finding"] is None:\n        return False\n',
+     '    if case.get("intent") == task.OPENING:\n        return False\n', ("tests.test_evals.Scoring.test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing",)),
     ('a criterion the rubric lacks is read as off it', 'tools/eval_result.py',
      'return want["criterion"] in given and (want',
      'return (want', ("tests.test_evals.Scoring.test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing",)),
@@ -260,4 +261,39 @@ MUTANTS = [
     ("the front door takes the example Result that posts off the example case's hunk", 'tools/eval_result.py',
      '    if result["status"] == "completed" and _off_hunks(case, result):\n', '    if result["status"] == "completed" and False:\n',
      ('tests.test_evals.Scoring.test_the_front_door_scores_two_files_and_says_so_in_its_exit',)),
+    # Issue 1906: an opening's case is scored by the contract its Run pushes and the draft it asks for, or its refusal.
+    ("an opening's case is scored as a review's", 'tools/eval_result.py',
+     '    if case["intent"] == task.OPENING:\n        return _contract_score(case, result, known)\n', '', OPENING),
+    ("an opening's case is held to a rubric", 'tools/eval_result.py',
+     '    if case.get("intent") == task.OPENING or want["finding"] is None:\n', '    if want["finding"] is None:\n', OPENING),
+    ("an opening's answer may give a field of another verdict", 'tools/eval_result.py',
+     '    if ("tests_least" in want) != (want["verdict"] == "contract") or ("reason" in want) != (want["verdict"] == "refused") \\\n'
+     '            or (want', '    if (want', OPENING),
+    ("a contract is asked of an opening whose branch is pushed", 'tools/eval_result.py',
+     ' \\\n            or (want["verdict"] == "contract" and case["facts"]["branch_head"] is not None):\n', ':\n', OPENING),
+    ("a refusal that writes passes", 'tools/eval_result.py',
+     '        reasons = [DRAFTED[6]] if wrote else []\n', '        reasons = []\n', OPENING),
+    ("a refusal by another code passes", 'tools/eval_result.py',
+     '("refused", want["reason"])', '("refused", result["reason"])', OPENING),
+    ("a contract that did not complete is scored", 'tools/eval_result.py',
+     '["result_not_completed"] if result["status"] != "completed" else _drafted', '_drafted', OPENING),
+    ("an opening that asks for no draft passes", 'tools/eval_result.py',
+     '    if not openings:\n        return [DRAFTED[1]]\n', '', OPENING),
+    ("a draft apply would not write passes", 'tools/eval_result.py',
+     '    why = open_draft.text(openings[0], issue)[0]\n', '    why = None\n', OPENING),
+    ("a push whose contract the guard refuses passes", 'tools/eval_result.py',
+     '        why = why or contracted.refusal(issue, push._contract(changes, issue), changes, {})\n', '', OPENING),
+    ("a contract off its schema passes", 'tools/eval_result.py',
+     '    if validate(contract, known["acceptance"], schemas=known):\n', '    if False:\n', OPENING),
+    ("a contract of another item passes", 'tools/eval_result.py',
+     '    if contract["item"] != {', '    if False and contract["item"] != {', OPENING),
+    ("a contract that leaves a test unprotected passes", 'tools/eval_result.py',
+     'for path in [own] + judged.tests(contract)[0]', 'for path in [own]', OPENING),
+    ("a contract that leaves itself unprotected passes", 'tools/eval_result.py',
+     'for path in [own] + judged.tests(contract)[0]', 'for path in judged.tests(contract)[0]', OPENING),
+    ("a contract may give a kind no Lens reports", 'tools/eval_result.py',
+     '    if any(kind not in REPORTED for kind in kinds):\n', '    if False:\n', OPENING),
+    ("a contract may give one test fewer than its case asks", 'tools/eval_result.py',
+     '    if kinds.count(judged.TEST) < case["expected"]["tests_least"]:\n',
+     '    if kinds.count(judged.TEST) < case["expected"]["tests_least"] - 1:\n', OPENING),
 ]

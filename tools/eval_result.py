@@ -1,5 +1,6 @@
 """Score one Result against one held-out case: did the review raise the Finding the case expects, or cover the criterion
-as met? `python3 -m tools.eval_result CASE RESULT` prints the score and exits 0 on a pass, 1 on a fail and 2 when either
+as met? Or, of an opening's case, did the Run push its issue's contract and tests and ask for the draft, or refuse as the
+case expects (issue 1906)? `python3 -m tools.eval_result CASE RESULT` prints the score and exits 0 on a pass, 1 on a fail and 2 when either
 file cannot be read. The case comes from the private home at run time; nothing here reads it from this repo."""
 from __future__ import annotations
 
@@ -8,8 +9,10 @@ import os
 import pathlib
 import sys
 
-from harness import apply, task
+from guards import contracted, judged
+from harness import apply, bundle, open_draft, push, task
 from kernel.coverage import readable_rubric
+from kernel.derive import matches
 from kernel.gate import GATING_SEVERITIES, SECURITY
 from tools.jsonschema_lite import SchemaError, validate
 
@@ -32,6 +35,11 @@ SURPLUS = ("surplus_at_place", "surplus_gating_elsewhere")
 RULINGS = ("ruling_missing", "ruling_wrong", "ruling_unasked")
 STANDS = "finding_stands"     # the code such a criterion is set aside by, as `harness/apply.py` holds it
 ASIDE = "not_applicable"      # the verdict of a criterion whose only fault is a shown Finding that stands
+# Why an opening's Result is not its case's contract (issue 1906): no push or no draft; another item; a file left
+# unprotected; a kind no Lens reports; too few tests; a refusal that writes, or by another code.
+DRAFTED = ("contract_not_pushed", "draft_missing", "contract_not_the_issues", "contract_unprotected",
+           "kind_unreported", "tests_short", "contract_invented", "refusal_differs")
+REPORTED = ("test", "human")  # the kinds a contract may give, the ones a Lens reports (decision 2408)
 
 
 def _lines(location: dict):
@@ -155,7 +163,7 @@ def off_rubric(case: dict, root: pathlib.Path = ROOT) -> bool:
     `criterion_unknown`. A rubric read that `kernel/coverage.py` cannot read, as coverage refuses it wholesale, holds no
     case to it, so the case is off it: it fails closed, never asked of the model."""
     want = case["expected"]
-    if want["finding"] is None:
+    if case.get("intent") == task.OPENING or want["finding"] is None:
         return False
     try:
         rubric = json.loads((root / "config" / ("rubric-%s.json" % case["role"])).read_text())
@@ -165,6 +173,65 @@ def off_rubric(case: dict, root: pathlib.Path = ROOT) -> bool:
         return True
     given = {c["id"]: (c["severity_if_violated"], c["category"]) for c in rubric["criteria"]}
     return want["criterion"] in given and (want["finding"]["severity"], want["finding"]["category"]) != given[want["criterion"]]
+
+
+def _drafted(case: dict, result: dict, known: dict) -> list:
+    """Why an opening's Result is not its case's contract, its push read as `harness/apply.py` reads it before any
+    mint, with no tree; a guard's refusal is its own code (decision 0156). Limits: the tree and the digest go unread."""
+    issue, effects = case["facts"]["item"]["number"], result["effects"]
+    pushes, openings = effects.get("push_commits") or [], effects.get("open_pull_request") or []
+    if len(pushes) != 1 or "patch" not in pushes[0]:
+        return [DRAFTED[0]]
+    if not openings:
+        return [DRAFTED[1]]
+    why = open_draft.text(openings[0], issue)[0]
+    if why is not None:
+        return [why]
+    try:
+        data = pushes[0]["patch"]["body"].encode("utf-8")
+    except UnicodeEncodeError:
+        return [DRAFTED[0]]
+    paths = bundle.names(data)
+    if paths is None:
+        return ["bundle_unreadable"]
+    why = contracted.named(issue, paths[0], paths[1])
+    if why is None:
+        changes, why = contracted.created(data)
+        why = why or contracted.refusal(issue, push._contract(changes, issue), changes, {})
+    if why is not None:
+        return [why]
+    contract = push._contract(changes, issue)
+    if validate(contract, known["acceptance"], schemas=known):
+        return [judged.UNREADABLE]
+    reasons = []
+    if contract["item"] != {"repo": case["facts"]["item"]["repo"], "type": "issue", "number": issue}:
+        reasons.append(DRAFTED[2])
+    own = contracted.FOLDER + str(issue) + contracted.SUFFIX
+    if not all(any(matches(p, path) for p in contract["protected_paths"]) for path in [own] + judged.tests(contract)[0]):
+        reasons.append(DRAFTED[3])
+    kinds = [c["check"]["kind"] for c in contract["criteria"]]
+    if any(kind not in REPORTED for kind in kinds):
+        reasons.append(DRAFTED[4])
+    if kinds.count(judged.TEST) < case["expected"]["tests_least"]:
+        reasons.append(DRAFTED[5])
+    return reasons
+
+
+def _contract_score(case: dict, result: dict, known: dict) -> dict:
+    """An opening's case scored; `unreadable` where its answer's fields disagree with its verdict, or it asks for a
+    contract of an opening whose branch is pushed, which may only ask for the draft (decision 0238)."""
+    want = case["expected"]
+    if ("tests_least" in want) != (want["verdict"] == "contract") or ("reason" in want) != (want["verdict"] == "refused") \
+            or (want["verdict"] == "contract" and case["facts"]["branch_head"] is not None):
+        return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["answer_disagrees_with_verdict"]}
+    wrote = any(result["effects"].get(kind) for kind in result["effects"])
+    if want["verdict"] == "refused":
+        reasons = [DRAFTED[6]] if wrote else []
+        if (result["status"], result["reason"]) != ("refused", want["reason"]):
+            reasons.append(DRAFTED[7])
+    else:
+        reasons = ["result_not_completed"] if result["status"] != "completed" else _drafted(case, result, known)
+    return {"case": case["id"], "verdict": PASS if not reasons else FAIL, "reasons": reasons}
 
 
 def score(case: dict, result: dict, known: dict = None) -> dict:
@@ -179,6 +246,9 @@ def score(case: dict, result: dict, known: dict = None) -> dict:
         wrong = ["no schema"]
     if wrong:
         return {"case": case.get("id") if isinstance(case, dict) else None, "verdict": UNREADABLE, "reasons": ["schema"]}
+    # An opening's case asks for a contract, which no rubric holds: an author raises nothing (decision 2408).
+    if case["intent"] == task.OPENING:
+        return _contract_score(case, result, known)
     want = case["expected"]
     if (want["verdict"] == "finding") != (want["finding"] is not None):
         return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["answer_disagrees_with_verdict"]}
