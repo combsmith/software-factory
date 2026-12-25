@@ -12,6 +12,7 @@ know, or a hunk whose lines are not the count its header gives, makes the bundle
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 
 from adapters import rules
@@ -50,16 +51,25 @@ class NotHandedOver(Exception):
 
 
 def fetch_bundle(artifact: str, digest: str) -> bytes:
-    """The fetch given no folder: it fetches nothing, the Factory's."""
+    """The fetch given no folder, which fetches nothing. Every fetch returns at most `LARGEST` and one byte, never
+    raising on more; it raises NotHandedOver for an artifact not handed over, and Unfetched for a fetch failed."""
     raise Unfetched("no folder is given to fetch a bundle from")
 
 
 def fetched_from(base, folder: str):
     """The fetch of what `run` handed over, from the result artifact's `folder` inside `base`: at most `LARGEST` and one
-    byte, through no link (issue 2448). Another artifact, or no regular file, is NotHandedOver, the Role's."""
+    byte, through no link (issue 2448). Another artifact, or no regular file, is NotHandedOver, the Role's; no folder
+    to read, the Factory's download, is Unfetched."""
     def fetch(artifact: str, digest: str) -> bytes:
         if artifact != shared.BUNDLE_ARTIFACT:
             raise NotHandedOver(artifact)
+        try:
+            root, real = os.path.realpath(str(base)), steps.inside(base, folder)
+            if real != os.path.normpath(os.path.join(root, folder)):
+                raise steps.Stop("path_outside")
+            steps.standing(root, real)
+        except steps.Stop:
+            raise Unfetched("no result folder to fetch the bundle from") from None
         data = steps.bounded(base, folder, shared.BUNDLE_FILE, LARGEST + 1)
         if data is None:
             raise NotHandedOver(artifact)

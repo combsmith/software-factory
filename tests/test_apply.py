@@ -1966,8 +1966,18 @@ class Bundle(unittest.TestCase):
             pathlib.Path(root, "elsewhere.patch").write_bytes(data)
             (folder / shared.BUNDLE_FILE).symlink_to(pathlib.Path(root, "elsewhere.patch"))
             self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
-            # Another folder's file is never this Run's.
-            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "other")), ("item", "bundle_not_handed_over"))
+            # No result folder to read, the download's, is the Factory's: none, a file, or a link in its place.
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "other")), ("environment", "bundle_unfetched"))
+            pathlib.Path(root, "file").write_bytes(data)
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "file")), ("environment", "bundle_unfetched"))
+            pathlib.Path(root, "linked").symlink_to(folder)
+            (folder / shared.BUNDLE_FILE).unlink()
+            (folder / shared.BUNDLE_FILE).write_bytes(data)
+            self.assertIsNone(hold(handed(data), fetch))
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "linked")), ("environment", "bundle_unfetched"))
+            # Another folder that is there is read alone, never the result folder beside it.
+            pathlib.Path(root, "empty").mkdir()
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "empty")), ("item", "bundle_not_handed_over"))
 
     def test_every_name_a_patch_writes_or_reads_is_read_from_it(self):
         self.assertEqual(bundle.names(a_bundle(changed("docs/a.md"))), (["docs/a.md"], []))
