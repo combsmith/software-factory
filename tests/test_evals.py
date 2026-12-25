@@ -543,14 +543,15 @@ class Scoring(unittest.TestCase):
             return "diff --git a/%s b/%s\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/%s\n" \
                    "@@ -0,0 +1 @@\n+%s\n" % (path, path, path, text)
 
-        def scored(said=contract, case=case, files=(test,), status="completed", reason=None, body=None, **effects):
+        def scored(said=contract, case=case, files=(test,), status="completed", reason=None, body=None, findings=(),
+                   **effects):
             body = body if body is not None else new("acceptance/41.json", json.dumps(said)) + "".join(
                 new(f, "def test_an_unbooked_stall_is_listed(): assert False") for f in files)
             digest = "sha256:" + hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()
             pushed = [{"id": "e1", "bundle": {"artifact": "result", "digest": digest}, "patch": {"body": body}}]
             made = dict(push_commits=pushed, open_pull_request=opening)
             made.update(effects)
-            r = dict(example_result(), status=status, reason=reason, findings=[],
+            r = dict(example_result(), status=status, reason=reason, findings=list(findings),
                      effects={k: v for k, v in made.items() if v is not None})
             self.assertEqual(validate(r, known["result"], schemas=known), [])
             got = eval_result.score(case, r)
@@ -579,6 +580,11 @@ class Scoring(unittest.TestCase):
         self.assertIsNotNone(why)
         self.assertEqual(scored(open_pull_request=untitled), ("fail", [why]))
         self.assertEqual(scored(status="incomplete", reason="engine_timeout"), ("fail", ["result_not_completed"]))
+        # So does a Result `apply` refuses whole: an Effect not permitted or named twice, a Finding not posted.
+        self.assertEqual(set(eval_result.PERMITTED), set(load("roles/qa-lead.json")["intents"][0]["permitted_effects"]))
+        self.assertEqual(scored(comment=load("examples/effect.json")["comment"]), ("fail", ["effect_not_permitted"]))
+        self.assertEqual(scored(open_pull_request=[dict(opening[0], id="e1")]), ("fail", ["effect_named_twice"]))
+        self.assertEqual(scored(findings=load("examples/result.json")["findings"][:1]), ("fail", ["finding_not_posted_once"]))
         # A contract the guards pass is held to its schema, its issue, its own protection, the kinds a Lens reports and
         # the tests the case asks for, each fault said.
         self.assertEqual(scored(said=contract_with(criteria=[dict(contract["criteria"][0], statement="Short.")])),
@@ -595,6 +601,12 @@ class Scoring(unittest.TestCase):
         self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 0}),
                                 said=contract_with(criteria=humans), files=()), ("pass", []))
         self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 2})), ("fail", ["tests_short"]))
+        # A test given twice is one test; a criterion's id given twice is a contract the Kernel cannot read.
+        twice = [contract["criteria"][0], dict(contract["criteria"][0], id="AC-3")]
+        self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 2}), said=contract_with(criteria=twice)),
+                         ("fail", ["tests_short"]))
+        self.assertEqual(scored(said=contract_with(criteria=[twice[0], dict(contract["criteria"][1], id="AC-1")])),
+                         ("fail", ["contract_unreadable"]))
         self.assertEqual(scored(said=contract_with(criteria=kinds, item=dict(contract["item"], number=42), protected_paths=[test])),
                          ("fail", ["contract_not_the_issues", "contract_unprotected", "kind_unreported"]))
         # A case that expects the refusal passes only by it, with nothing written.
@@ -616,6 +628,10 @@ class Scoring(unittest.TestCase):
             self.assertEqual(validate(odd, known["eval-case"], schemas=known), [], answer)
             self.assertEqual(scored(case=odd), ("unreadable", ["answer_disagrees_with_verdict"]), answer)
         self.assertEqual(scored(case=example), ("unreadable", ["answer_disagrees_with_verdict"]))
+        for facts in (dict(case["facts"], branch_pushed=True), dict(example["facts"], branch_pushed=None)):
+            for answer in (case["expected"], {"verdict": "refused", "reason": "issue_asks_nothing"}):
+                self.assertEqual(scored(case=dict(case, facts=facts, expected=answer)),
+                                 ("unreadable", ["answer_disagrees_with_verdict"]), (facts, answer))
         self.assertEqual(scored(case=dict(case, expected=load("examples/eval-case.json")["expected"])), ("unreadable", ["schema"]))
 
     def test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing(self):  # issue 421

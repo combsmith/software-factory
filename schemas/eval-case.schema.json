@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "eval-case/1: one held-out case for a reviewing Intent, as a file in the private home and never in this repo: the facts a Run would be given, the diff it would read, and the answer a reviewer should have given, the Finding it should have raised against one criterion of the rubric, or that criterion met. The diff is text, and goes to the model as data; the answer is codes.",
+  "title": "eval-case/1: one held-out case for an Intent, as a file in the private home and never in this repo: the facts a Run would be given, the diff it would read, and the answer it should have given: for a review, the Finding it should have raised against one criterion of the rubric, or that criterion met; for an opening, the contract it should push, or its refusal. The diff is text, and goes to the model as data; the answer is codes.",
   "type": "object",
   "$defs": {
     "contract": {

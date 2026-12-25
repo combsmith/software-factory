@@ -10,9 +10,10 @@ import pathlib
 import sys
 
 from guards import contracted, judged
-from harness import apply, bundle, open_draft, push, task
+from harness import apply, bundle, push, task
 from kernel.coverage import readable_rubric
 from kernel.derive import matches
+from kernel.issue import readable_head
 from kernel.gate import GATING_SEVERITIES, SECURITY
 from tools.jsonschema_lite import SchemaError, validate
 
@@ -40,6 +41,7 @@ ASIDE = "not_applicable"      # the verdict of a criterion whose only fault is a
 DRAFTED = ("contract_not_pushed", "draft_missing", "contract_not_the_issues", "contract_unprotected",
            "kind_unreported", "tests_short", "contract_invented", "refusal_differs")
 REPORTED = ("test", "human")  # the kinds a contract may give, the ones a Lens reports (decision 2408)
+PERMITTED = ("push_commits", "open_pull_request")  # an opening's Effects, as `roles/qa-lead.json` permits them
 
 
 def _lines(location: dict):
@@ -184,7 +186,10 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
         return [DRAFTED[0]]
     if not openings:
         return [DRAFTED[1]]
-    why = open_draft.text(openings[0], issue)[0]
+    # The whole Result is held as `apply` holds it: an Effect not permitted or named twice, a Finding not posted, a
+    # draft's text (issue 2539).
+    why = apply._effects({"item": case["facts"]["item"], "permitted_effects": PERMITTED}, result,
+                         {"threads": [], "changed_paths": []}, {}, {})
     if why is not None:
         return [why]
     try:
@@ -201,7 +206,8 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     if why is not None:
         return [why]
     contract = push._contract(changes, issue)
-    if validate(contract, known["acceptance"], schemas=known):
+    ids = [c["id"] for c in contract.get("criteria", ())] if isinstance(contract, dict) else []
+    if validate(contract, known["acceptance"], schemas=known) or len(set(ids)) != len(ids):
         return [judged.UNREADABLE]
     reasons = []
     if contract["item"] != {"repo": case["facts"]["item"]["repo"], "type": "issue", "number": issue}:
@@ -212,16 +218,18 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     kinds = [c["check"]["kind"] for c in contract["criteria"]]
     if any(kind not in REPORTED for kind in kinds):
         reasons.append(DRAFTED[4])
-    if kinds.count(judged.TEST) < case["expected"]["tests_least"]:
+    if len({c["check"]["ref"] for c in contract["criteria"] if c["check"]["kind"] == judged.TEST}) \
+            < case["expected"]["tests_least"]:
         reasons.append(DRAFTED[5])
     return reasons
 
 
 def _contract_score(case: dict, result: dict, known: dict) -> dict:
-    """An opening's case scored; `unreadable` where its answer's fields disagree with its verdict, or it asks for a
-    contract of an opening whose branch is pushed, which may only ask for the draft (decision 0238)."""
+    """An opening's case scored; `unreadable` where its answer's fields disagree with its verdict, its branch is not
+    told as the Kernel reads it, or it asks a contract of an opening whose branch is pushed (decision 0238)."""
     want = case["expected"]
     if ("tests_least" in want) != (want["verdict"] == "contract") or ("reason" in want) != (want["verdict"] == "refused") \
+            or not readable_head(case["facts"]) \
             or (want["verdict"] == "contract" and case["facts"]["branch_head"] is not None):
         return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["answer_disagrees_with_verdict"]}
     wrote = any(result["effects"].get(kind) for kind in result["effects"])
