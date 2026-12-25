@@ -6146,6 +6146,70 @@ class Heldout(unittest.TestCase):
                              (github.Unanswered("o/home-moved"), (None, "unanswered", None))):
             self.assertEqual(heldout.case(Answering(answer), "o", "home", "pr-review", entry), said, answer)
         self.assertEqual([heldout.held(n) for n in (100, 599, 99, 600, "401", True, None)], [100, 599] + [None] * 5)
+class Beside(unittest.TestCase):
+    HEAD, TREE = bytes(range(256)) * 3, b'{"sha": "stand-in"}\n'
+
+    def read(self, answer, kind="head", data=None, role="pr-review", ident="c-1", sha256=None):
+        asked = []
+
+        class Home:
+            def send(self, req):
+                asked.append((req["method"], req["path"], req["accept"]))
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        data = self.HEAD if data is None else data
+        got = heldout.beside(Home(), "o", "home", role, ident, kind, sha256 or hashlib.sha256(data).hexdigest())
+        return got, asked
+
+    @staticmethod
+    def raw(data, status=200):
+        return {"status": status, "headers": {"content-type": "application/octet-stream"},
+                "body": data.decode("utf-8", errors="surrogateescape")}
+
+    def test_a_file_beside_a_case_is_its_pinned_bytes(self):
+        # Issue 611: a case's head and tree are read raw, whole, from beside the case, and held to the case's pins.
+        for kind, data, path in (("head", self.HEAD, "pr-review/c-1.tar.gz"), ("tree", self.TREE, "pr-review/c-1.tree.json")):
+            self.assertEqual(self.read(self.raw(data), kind, data),
+                             ((data, None, None), [("GET", "/repos/o/home/contents/" + path, "application/vnd.github.raw")]))
+        from tools import heads_into_home       # the writer's bound is the reader's
+        self.assertEqual(heldout.LISTED, heads_into_home.LISTED)
+
+    def test_a_file_beside_a_case_not_read_whole_says_why(self):
+        other = hashlib.sha256(b"other").hexdigest()
+        for answer, sha256, said in ((self.raw(self.HEAD, 404), None, (None, "not_found", 404)),
+                                     (self.raw(self.HEAD, 500), None, (None, "unanswered", 500)),
+                                     (self.raw(self.HEAD, 201), None, (None, "unanswered", 201)),
+                                     (self.raw(self.HEAD), other, (None, "hash_differs", None)),
+                                     (dict(self.raw(self.HEAD), body={"type": "dir"}), None, (None, "unanswered", None)),
+                                     (dict(self.raw(self.HEAD), body=None), None, (None, "unanswered", None)),
+                                     (github.RedirectRefused(302), None, (None, "unanswered", 302)),
+                                     (github.Unanswered("x"), None, (None, "unanswered", None))):
+            self.assertEqual(self.read(answer, sha256=sha256)[0], said, answer)
+        # Each file is held to its own bound, the head's at the tarball's and the tree's at the tool's.
+        for kind, most in (("head", github.TARRED), ("tree", heldout.LISTED)):
+            whole, over = b"a" * most, b"a" * (most + 1)
+            self.assertEqual(self.read(self.raw(whole), kind, whole)[0], (whole, None, None), kind)
+            self.assertEqual(self.read(self.raw(over), kind, over)[0], (None, "too_large", None), kind)
+
+    def test_a_file_beside_a_case_that_could_be_another_is_not_asked(self):
+        for role, ident, kind, sha256 in (("pr-review", "../c-1", "head", None), ("pr-review", "c-1.json", "head", None),
+                                          ("pr/review", "c-1", "head", None), ("pr-review", "c-1", "case", None),
+                                          ("pr-review", "c-1", ".tar.gz", None), ("pr-review", "c-1", None, None), ("pr-review", "c-1", ["head"], None),
+                                          ("pr-review", "c-1", "head", "x" * 64), ("pr-review", 7, "head", None)):
+            self.assertEqual(self.read(self.raw(self.HEAD), kind, role=role, ident=ident, sha256=sha256),
+                             ((None, "not_this_set", None), []), (role, ident, kind))
+        asked = []
+
+        class Home:
+            def send(self, req):
+                asked.append(req)
+        for owner, name in (("o", ".."), ("o/x", "home"), (None, "home")):
+            self.assertEqual(heldout.beside(Home(), owner, name, "pr-review", "c-1", "head", "a" * 64),
+                             (None, "unanswered", None))
+        self.assertEqual(asked, [])
+
+
 def per_hundred(found: dict) -> dict:
     """A fixture's exchange asked as the port asks a list: a full page of a hundred, GitHub's answer kept."""
     found = copy.deepcopy(found)

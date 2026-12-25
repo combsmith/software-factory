@@ -1,7 +1,8 @@
 """The held-out home's cases, read for the eval job alone (design §3.13 and §4.9, issue 309): each case a manifest names,
 `GET /repos/{owner}/{repo}/contents/{role}/{id}.json`, through the one transport, with the Maintainer's read-only token for the
 home and nothing else (decision 0053). A case is handed back as the bytes its manifest hashed, or not at all, with a code that says why
-and the status GitHub refused it with (issue 1486).
+and the status GitHub refused it with (issue 1486). A case's kept head and tree are read raw against its pins (issue
+611).
 
 The home's owner and name are the job's environment's, never this repo's, and no refusal, code or message here names
 them, a case's path or a byte of a case: what the job prints is counts and codes. A case is read from GitHub's JSON
@@ -12,13 +13,16 @@ import base64
 import hashlib
 import re
 
-from adapters.github import RedirectRefused, Unanswered, request
+from adapters.github import TARRED, RedirectRefused, Unanswered, raw, request
 
 LARGEST = 1024 * 1024       # bytes a case may be: a facts snapshot and a diff; GitHub inlines a file's content to 1 MiB
 OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 PART = re.compile(r"[a-z0-9][a-z0-9-]*")      # a Role or a case id, as eval-set/1 holds them: no dot, no slash
 SHA256 = re.compile(r"[0-9a-f]{64}")
+LISTED = 8 * 1024 * 1024        # bytes a kept tree may be, as tools/heads_into_home.py writes it
+RAW = "application/vnd.github.raw"      # the file's bytes whole in one answer, past 1 MiB too (P-62)
+KEPT = {"head": (".tar.gz", TARRED), "tree": (".tree.json", LISTED)}    # what is kept beside a case, and its bound
 
 
 def home(owner, name) -> bool:
@@ -75,3 +79,34 @@ def case(transport, owner: str, name: str, role: str, entry) -> tuple:
         return None, "hash_differs", None
     return data, None, None
 
+
+
+def beside(transport, owner: str, name: str, role: str, ident: str, kind: str, sha256) -> tuple:
+    """`(bytes, None, None)` for the `head` or `tree` beside the case `ident`, hashing to its pin `sha256`; else
+    `(None, code, status)` as `case` gives. The pin stands for a raw answer's missing size, path and type."""
+    if not (isinstance(kind, str) and kind in KEPT and isinstance(ident, str) and PART.fullmatch(ident) and isinstance(role, str)
+            and PART.fullmatch(role) and isinstance(sha256, str) and SHA256.fullmatch(sha256)):
+        return None, "not_this_set", None
+    if not home(owner, name):       # nothing is asked of another home
+        return None, "unanswered", None
+    suffix, most = KEPT[kind]
+    path = "/repos/%s/%s/contents/%s/%s%s" % (owner, name, role, ident, suffix)
+    try:
+        answer = transport.send(request("GET", path, RAW))
+    except RedirectRefused as moved:
+        return None, "unanswered", held(moved.status)
+    except Unanswered:
+        return None, "unanswered", None
+    got = held(answer["status"])
+    if got == 404:
+        return None, "not_found", got
+    if got != 200:
+        return None, "unanswered", got
+    if not isinstance(answer["body"], str):       # typed as JSON and parsed: the file's bytes are gone
+        return None, "unanswered", None
+    data = raw(answer["body"])
+    if len(data) > most:
+        return None, "too_large", None
+    if hashlib.sha256(data).hexdigest() != sha256:
+        return None, "hash_differs", None
+    return data, None, None
