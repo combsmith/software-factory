@@ -12,7 +12,7 @@ artifact its reader asks the wider bound for (decision 0045's row of #196); and 
 archive of that repo and that commit (decision 0138, the Maintainer's "Tarball, allow codeload", 2026-11-04; P-60),
 bounded at 32 MiB. A redirect from either is refused: there is no second hop. The address it is sent to can carry a
 signature, and is never put in an error or kept. `Live.anonymous()` sends no token, and a commit's tarball alone. A body
-that is not JSON is text decoded without loss, so its bytes are what any hash is taken over. `Replay`
+not JSON, or asked for raw, is text decoded without loss, so any hash is over its bytes. `Replay`
 answers from a fixture's exchanges in the order they were recorded, each once, matched by method, path, Accept and the
 whole body, a GraphQL query's variables among it, and refuses anything else: it never answers with an empty default
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
@@ -34,6 +34,7 @@ import urllib.request
 HOST = "api.github.com"
 JSON = "application/vnd.github+json"
 DIFF = "application/vnd.github.diff"
+RAW = "application/vnd.github.raw"      # a file's bytes whole in one answer, past 1 MiB too (P-62), never parsed
 VERSION = "2022-11-28"
 TIMEOUT = 20      # seconds, for each request
 LARGEST = 64 * 1024 * 1024      # bytes an answer may hold; one larger is refused, never cut short silently
@@ -201,7 +202,7 @@ def storage(url) -> str:
     return url
 
 
-def _answer(status: int, headers, raw: bytes) -> dict:
+def _answer(status: int, headers, raw: bytes, accept=None) -> dict:
     # A header GitHub sends on two lines, a notice's Link beside the one that pages a list, is read as both, joined
     # in the order sent as RFC 9110 joins a list's lines: never the last alone, which would drop a list's next page
     # (issue 1218). A header that is no list and comes twice is then read as neither line: a type sent twice is no
@@ -212,7 +213,8 @@ def _answer(status: int, headers, raw: bytes) -> dict:
     # Counted by its lines, so that a comma in one type's quoted parameter is no second type, and one line that names
     # two types before its parameters is neither (Kimi, cubic).
     kinds = [value.split(";")[0].strip() for name, value in headers.items() if name.lower() == "content-type"]
-    if len(kinds) == 1 and "," not in kinds[0] and kinds[0].endswith("json"):
+    # A file asked for raw is pinned by its bytes, so it is text whatever type answers it (issue 2510).
+    if accept != RAW and len(kinds) == 1 and "," not in kinds[0] and kinds[0].endswith("json"):
         try:
             text = raw.decode("utf-8")
             return {"status": status, "headers": kept, "body": json.loads(text) if text else None}
@@ -299,7 +301,7 @@ class Live:
         if data is not None:
             headers["Content-Type"] = "application/json"
         sent = urllib.request.Request(url, data=data, headers=headers, method=req["method"])
-        answer, moved, code = self._open(sent, req["bound"] if req.get("follow") else LARGEST)
+        answer, moved, code = self._open(sent, req["bound"] if req.get("follow") else LARGEST, req["accept"])
         if answer is not None:
             return answer
         if not req.get("follow"):
@@ -312,7 +314,7 @@ class Live:
             raise Unanswered("the address redirected to answered a redirect; the transport follows no second")
         return answer
 
-    def _open(self, sent, largest: int) -> tuple:
+    def _open(self, sent, largest: int, accept=None) -> tuple:
         """`(answer, None, None)`, or `(None, the address redirected to, its status)`; a connection that fails, or an
         answer cut short while it is read, a body or an error's, is refused. A 308, which Python before 3.11 hands on
         as an error, is a redirect too, and its address is never kept in an answer. A refusal is raised only once
@@ -320,12 +322,12 @@ class Live:
         try:
             try:
                 with self.opener.open(sent, timeout=self._timeout) as got:
-                    return _answer(got.status, got.headers, _bounded(got, largest)), None, None
+                    return _answer(got.status, got.headers, _bounded(got, largest), accept), None, None
             except urllib.error.HTTPError as err:
                 with err:
                     if err.code in REDIRECTS:
                         return None, _moved(sent.full_url, err.headers.get("Location")), err.code
-                    return _answer(err.code, err.headers, _bounded(err, largest)), None, None
+                    return _answer(err.code, err.headers, _bounded(err, largest), accept), None, None
             except Redirected as err:
                 return None, err.location, err.code
         except Unanswered as err:
