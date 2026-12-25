@@ -21,7 +21,9 @@ from adapters import effects, github, identity
 from adapters.facts import Moved
 from harness import apply, bundle, draft, engine, run, shared
 from harness import task as task_
+from kernel import issue as issue_kernel
 from tests import support
+from tests import test_issue as issues
 from tools import pr_title, walk
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -275,11 +277,16 @@ def covering(facts: dict) -> dict:
     return diff(*(part("b/" + c["path"], (1, ["+x"] * 500)) for c in facts.get("changed_paths") or ()))
 
 
-def refused(task=None, res=None, facts=None, records=None, context=None, rubric=RUBRIC, role=ROLE, github_run=4242):
+# The Effect an issue's Run writes after its push and its opening: a comment on the issue.
+LATER = {"id": "e3", "on": "item", "body": "Opened the draft."}
+
+
+def refused(task=None, res=None, facts=None, records=None, context=None, rubric=RUBRIC, role=ROLE, github_run=4242,
+            kernel=support.CONFIG):
     facts = facts or the_facts()
     return apply.refusal(task or the_task(texts=[covering(facts)]), res or result(), facts,
                          runs() if records is None else records,
-                         support.context(active_runs=1) if context is None else context, support.CONFIG, NOW, role,
+                         support.context(active_runs=1) if context is None else context, kernel, NOW, role,
                          rubric, AUTHORITY, ADVISORY, github_run, lines=True)
 
 
@@ -377,6 +384,67 @@ class Apply(unittest.TestCase):
         full = support.context(active_runs=support.CONFIG["limits"]["org_max_active_runs"])
         self.assertIsNone(refused(context=full))
         self.assertEqual(refused(context=full, records=runs("completed"))[:2], ("superseded", "not_admitted"))
+
+    def test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes(self):  # issue 838, decision 0226
+        d = "d" * 40
+
+        def asked(given, task=None, facts=None, res=None, permitted=("comment",)):
+            task = dict(given["task"] if task is None else task, permitted_effects=list(permitted))
+            return apply.refusal(task, res or Opening.answer(comment=[LATER]), facts or given["facts"], given["records"],
+                                 support.context(active_runs=1), given["kernel"], NOW, ROLE, None, AUTHORITY, ADVISORY,
+                                 4242, lines=False)
+        given = Opening.issued()
+        issued = Opening.read
+        # Still admitted, it goes on to the Result's own checks; so with the default branch moved, which it is not held to.
+        self.assertIsNone(asked(given))
+        self.assertIsNone(asked(given, facts=issued(base_head="c" * 40)))
+        # A change under it is refused: the branch made meanwhile, new content, its label taken off, a Hold.
+        ready = issues.READIED_BY_A_PERSON
+        for facts, code in ((issued(branch_head=d, branch_pushed=True), "not_admitted"),
+                            (issued(content_id="sha256:bbbb"), "content_moved"),
+                            (issued(label_events=ready + [issues.unlabelled(issues.READY, minute=3)]), "not_admitted"),
+                            (issued(label_events=ready + [issues.labelled(issues.HOLD, minute=3)]), "item_held")):
+            self.assertEqual(asked(given, facts=facts)[:2], ("superseded", code), code)
+        # The base stands on both admissions or on neither: a Task without it is no longer admitted.
+        bare = {k: v for k, v in given["task"].items() if k != "base_head"}
+        self.assertEqual(asked(given, task=bare)[:2], ("superseded", "not_admitted"))
+        # The issue Kernel's own code is carried beside not_admitted.
+        self.assertEqual(asked(given, facts=issued(base_head=None)), ("superseded", "not_admitted", "base_unreadable"))
+        # Facts of another item, or an item of neither type, are asked of no Kernel.
+        other = dict(Opening.ISSUE, number=839)
+        self.assertEqual(asked(given, facts=issued(item=other)), ("superseded", "not_admitted"))
+        odd = dict(Opening.ISSUE, type="discussion")
+        self.assertEqual(asked(given, task=dict(given["task"], item=odd), facts=issued(item=odd)),
+                         ("superseded", "not_admitted"))
+        # So on a pull request's facts, which the pull request's Kernel would admit whatever their item.
+        for item in (dict(ITEM, number=ITEM["number"] + 1), dict(ITEM, type="discussion")):
+            facts = the_facts(item=item)
+            task = the_task(texts=[covering(facts)], **({"item": item} if item["type"] != ITEM["type"] else {}))
+            self.assertEqual(refused(task=task, facts=facts), ("superseded", "not_admitted"), item)
+        # An implementing Run admitted again with no change goes on; one whose Task lost its pull request does not.
+        drafted = Opening.implementing(d)
+        self.assertEqual((drafted["task"]["pull_request"], drafted["task"]["branch_head"]), (11, d))
+        self.assertIsNone(asked(drafted))
+        unlinked = {k: v for k, v in drafted["task"].items() if k != "pull_request"}
+        self.assertEqual(asked(drafted, task=unlinked)[:2], ("superseded", "not_admitted"))
+        # The Task carries the admission's base and pull request from the pass record.
+        role = dict(ROLE, name="dev-lead", intents=[
+            dict(ROLE["intents"][0], name="open-pull-request", permitted_effects=["push_commits", "open_pull_request"]),
+            dict(ROLE["intents"][0], name="implement", permitted_effects=["push_commits"])])
+        for example in ("issue-decision.the-first-opening-run.json", "issue-decision.an-implementing-run.json"):
+            record = json.loads((ROOT / "examples" / "pass.json").read_text())
+            admit = json.loads((ROOT / "examples" / example).read_text())
+            record["issues"][0].update(run="r_01JA7W", decision=admit)
+            task = apply.admitted(record, "r_01JA7W", role, [])
+            self.assertEqual({k: task[k] for k in apply.CARRIED if k in task},
+                             {k: admit["admit"][k] for k in apply.CARRIED if k in admit["admit"]}, example)
+            self.assertTrue(set(apply.CARRIED[1:]) & set(task), example)
+        # An issue has no threads: an Effect on one is on no thread of the item. Nor does it hold a change: a Finding's
+        # place on an issue's Result is on no change.
+        self.assertEqual(asked(given, res=Opening.answer(comment=[dict(LATER, on="PRRT_kw7")])),
+                         ("item", "thread_not_on_item"))
+        self.assertEqual(asked(given, res=result(), permitted=("submit_review", "create_check_run")),
+                         ("item", "finding_not_on_change"))
 
     def test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave(self):  # issue 2316
         other = support.run(name="r_01JA7Z", status="in_progress", at="2026-10-11T12:59:00Z")
@@ -1400,6 +1468,39 @@ class Opening(unittest.TestCase):
             "## Record and protected edits\n\nNone: nothing else in the file changes.")
     GOOD = {"id": "e8", "title": {"body": "docs: end the glossary's first line with a stop"}, "body": BODY}
     ISSUE = dict(support.ITEM, type="issue", number=838)
+    # The Run's Intent on an issue, its Role this file's manifest's, as the issue Kernel's configuration names it.
+    INTENTS = {issues.OPEN: {"role": ROLE["name"], "app": issues.AUTHOR_APP["name"]}}
+
+    @classmethod
+    def issued(cls, intent=issues.OPEN, records=None, **over) -> dict:
+        """`job`'s inputs for an issue's Run the issue Kernel admits: its Task, carrying what the admission names, the
+        facts `read` gives (in `ready`, no branch yet), this Run's record in progress and the Kernel's configuration."""
+        kernel = dict(issues.config(intents=issues.intents(opening=cls.INTENTS[issues.OPEN])), author_role=ROLE["name"])
+        item = over.get("item", dict(cls.ISSUE))
+        facts = cls.read(**over)
+        mine = dict(issues.run(intent=intent, content="sha256:aaaa", status="in_progress", minute=58, name=RUN,
+                               role=ROLE["name"]), item=dict(item))
+        admit = issue_kernel.decide(facts, [], support.context(), kernel, NOW)["admit"]
+        task = the_task(item=dict(item), role=ROLE["name"], intent=admit["intent"],
+                        **{part: admit[part] for part in apply.CARRIED if part in admit})
+        return {"task": task, "facts": facts, "records": [mine] if records is None else records, "kernel": kernel}
+
+    @classmethod
+    def read(cls, **over) -> dict:
+        """The issue's facts as `issued` reads them, but for what `over` says."""
+        return issues.facts(**dict({"item": dict(cls.ISSUE), "label_events": issues.READIED_BY_A_PERSON,
+                                    "content_id": "sha256:aaaa"}, **over))
+
+    @classmethod
+    def implementing(cls, head: str, **over) -> dict:
+        """`issued` for an implementing Run: the issue's draft, the Factory's, fails its checks at `head`."""
+        draft = issues.agents(draft=True, checks="failing", head={"sha": head, "ref": "factory-work/issue-838-1"})
+        return cls.issued(intent=issue_kernel.IMPLEMENT, **dict({"linked": [draft]}, **over))
+
+    @staticmethod
+    def answer(**effects) -> dict:
+        """An issue's Run's Result: the Effects given and no Finding, since an issue holds no change to place one on."""
+        return result(findings=[], coverage=[], effects=effects)
 
     def opening(self, title=None, body=None) -> dict:
         return {"id": "e8", "title": {"body": self.GOOD["title"]["body"] if title is None else title},
@@ -1530,22 +1631,30 @@ class Opening(unittest.TestCase):
             self.assertEqual(written, None if found else (pull["title"], pull["body"]), (title, body))
 
     def test_a_refused_draft_is_the_roles_attempt_and_its_run_was_told_the_rule(self):
-        permits = the_task(item=self.ISSUE, permitted_effects=["submit_review", "create_check_run", "open_pull_request"])
-        asking = lambda opening: result(effects=dict(result()["effects"], open_pull_request=[opening]))
-        self.assertIsNone(refused(task=permits, res=asking(self.GOOD)))
+        given = self.issued()
+        permits = dict(given["task"], permitted_effects=["open_pull_request"])
+        asking = lambda opening: self.answer(open_pull_request=[opening])
+
+        def issue_refused(task, res):
+            on = given if task["item"] == self.ISSUE else self.issued(item=dict(task["item"]))
+            return apply.refusal(task, res, on["facts"], on["records"], support.context(active_runs=1), on["kernel"],
+                                 NOW, ROLE, None, AUTHORITY, ADVISORY, 4242, lines=False)
+        self.assertIsNone(issue_refused(task=permits, res=asking(self.GOOD)))
         # Each refusal is the Role's (`item`), before anything is written: so it counts toward the Role's attempts.
         for opening, code in ((self.opening("Docs: end it"), "title_no_area"),
                               (self.opening("docs: " + "a" * draft.room(838)), "title_too_long"),
                               (self.opening(body="Fixes it."), "opening_closes"),
                               (self.opening(body="No headings."), "body_heading_missing")):
-            self.assertEqual(refused(task=permits, res=asking(opening)), ("item", code))
+            self.assertEqual(issue_refused(task=permits, res=asking(opening)), ("item", code))
             self.assertEqual(apply.outcome(permits, {"effects": []}, ("item", code))["outcome"], "item")
         # The room is the admitted issue's: a title that fits after ` (#7)` is too long after ` (#838)`.
         fits = self.opening("docs: " + "a" * (draft.room(7) - 6))
-        self.assertIsNone(refused(task=dict(permits, item=dict(self.ISSUE, number=7)), res=asking(fits)))
-        self.assertEqual(refused(task=permits, res=asking(fits)), ("item", "title_too_long"))
+        self.assertIsNone(issue_refused(task=dict(permits, item=dict(self.ISSUE, number=7)), res=asking(fits)))
+        self.assertEqual(issue_refused(task=permits, res=asking(fits)), ("item", "title_too_long"))
         # Only an issue's Run opens a draft: one of another item has no issue to close.
-        self.assertEqual(refused(task=dict(permits, item=dict(support.ITEM)), res=asking(self.GOOD)),
+        pulled = the_task(permitted_effects=["submit_review", "create_check_run", "open_pull_request"])
+        self.assertEqual(refused(task=dict(pulled, texts=[covering(the_facts())]),
+                                 res=result(effects=dict(result()["effects"], open_pull_request=[self.GOOD]))),
                          ("item", "opening_not_on_issue"))
         # The Run was told the rule and the room the issue's number leaves, in the CLI's prompt, with the read tools
         # or without; a Task of an issue that permits no opening, or of another item, is told none of it.
@@ -2470,18 +2579,15 @@ class Job(unittest.TestCase):
 
     def test_a_refused_draft_mints_nothing(self):  # issue 838
         # A draft refused for its title or its text is the Role's attempt, and no token is minted or write sent for it.
-        task = the_task(item=Opening.ISSUE, permitted_effects=["submit_review", "create_check_run", "open_pull_request"])
         for title, code in (("Docs: end it", "title_no_area"), ("docs: see #12", "opening_links")):
-            res = result(effects=dict(result()["effects"], open_pull_request=[Opening().opening(title)]))
-            record, ended, calls = self.go(res, task=task)
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening(title)]))
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], calls["written"]),
                              (("item", code), [], []), title)
         # And a draft over GitHub's bounds in bytes, which `adapters/opening.py` counts, is refused alike (0238).
-        res = result(effects=dict(result()["effects"], open_pull_request=[Opening().opening()]))
         made = draft.draft(Opening.GOOD, 838)[1]
         with unittest.mock.patch.object(apply.open_draft.port, "refusal",
                                         lambda title, body: "opening_title_bytes" if (title, body) == made else None):
-            record, ended, calls = self.go(res, task=task)
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]))
         self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], calls["written"]),
                          (("item", "opening_title_bytes"), [], []))
 
@@ -2542,18 +2648,21 @@ class Job(unittest.TestCase):
         role = dict(ROLE, name="dev-lead", intents=[dict(ROLE["intents"][0], name="open-pull-request",
                                                           permitted_effects=["push_commits", "open_pull_request"])])
         data = a_bundle(changed("docs/a.md"))
-        for example, kinds, order in (("issue-decision.json", ["open_pull_request"], []),
-                                      ("issue-decision.the-first-opening-run.json",
-                                       ["push_commits", "open_pull_request"], ["push", "open"])):
+        for example, kinds, order, head in (("issue-decision.json", ["open_pull_request"], [], "d" * 40),
+                                            ("issue-decision.the-first-opening-run.json",
+                                             ["push_commits", "open_pull_request"], ["push", "open"], None)):
             record["issues"][0].update(run="r_01JA7W", decision=json.loads((ROOT / "examples" / example).read_text()))
             kept = apply.admitted(record, "r_01JA7W", role, [])["permitted_effects"]
             self.assertEqual(kept, kinds, example)
+            # The issue's facts admit it again at the head its example names: a commit pushed, or no branch yet.
+            given = Opening.issued(**({"branch_head": head, "branch_pushed": True} if head else {}))
+            given["task"]["permitted_effects"] = kept + ["comment"]
             with Dispatch() as sent:
-                _, ended, calls = self.go(result(effects=dict(result()["effects"], push_commits=[push_effect(data)],
-                                                              open_pull_request=[Opening().opening()])),
-                                          task=the_task(item=Opening.ISSUE, permitted_effects=kept + [
-                                              "submit_review", "create_check_run"]),
-                                          config=self.granting(), held=lambda effects: None, work=a_work(data))
+                _, ended, calls = self.go(Opening.answer(push_commits=[push_effect(data)],
+                                                         open_pull_request=[Opening().opening()], comment=[LATER]),
+                                          task=given["task"], facts=given["facts"], records=given["records"],
+                                          config=dict(self.granting(), kernel=given["kernel"], rubric=None),
+                                          held=lambda effects: None, work=dict(a_work(data), branch_head=head))
             self.assertEqual((ended["reason"] == "effect_not_permitted", calls["mint"] == [], sent.order),
                              (not order, not order, order), example)
 
@@ -2581,13 +2690,19 @@ class Job(unittest.TestCase):
             # The Task's head is the one apply.admitted reads from the pass record.
             bound = {k: v for k, v in apply.admitted(record, "r_01JA7W", role, []).items() if k == "branch_head"}
             self.assertEqual(apply.admitted(record, "r_01JA7W", role, [])["intent"], intent)
-            effects = dict(result()["effects"], push_commits=[push_effect(data)] if pushes else [],
+            effects = dict({"comment": [LATER]}, push_commits=[push_effect(data)] if pushes else [],
                            **({"open_pull_request": [Opening().opening()]} if intent == "open-pull-request" else {}))
-            # The Task keeps the Intent the support facts admit again: the binding reads the head alone.
-            task = dict(the_task(item=Opening.ISSUE, permitted_effects=[
-                "push_commits", "open_pull_request", "submit_review", "create_check_run"]), **bound)
+            # The issue's facts admit the Run again at that head: an opening's branch, or an implementing Run's draft.
+            if intent == "implement":
+                given = Opening.implementing(admitted_at)
+            else:
+                given = Opening.issued(**({"branch_head": admitted_at, "branch_pushed": True} if admitted_at else {}))
+            task = dict(given["task"], permitted_effects=["push_commits", "open_pull_request", "comment"])
+            self.assertEqual((task["intent"], task.get("branch_head")), (intent, bound["branch_head"]))
             with Dispatch() as sent:
-                _, ended, calls = self.go(result(effects=effects), task=task, config=self.granting(),
+                _, ended, calls = self.go(Opening.answer(**effects), task=task, facts=given["facts"],
+                                          records=given["records"], config=dict(self.granting(), kernel=given["kernel"],
+                                                                                rubric=None),
                                           held=lambda effects: None, work=dict(a_work(data), branch_head=read_at))
             case = (intent, pushes, admitted_at, read_at, ended)
             self.assertEqual(["recover"] * len(sent.recovered) + sent.order, order, case)
@@ -2618,12 +2733,14 @@ class Job(unittest.TestCase):
                                        "effect:open_pull_request": {"permission": "pull_requests", "level": "write"}})
         return dict(self.CONFIG, app=app, needs=needs)
 
-    def opening(self, *effects, **over):
-        """An issue's Run that pushes `data` and opens its draft, or opens it alone, run through `job`."""
-        task = the_task(item=Opening.ISSUE, permitted_effects=["push_commits", "open_pull_request", "submit_review",
-                                                               "create_check_run"])
-        res = result(effects=dict(result()["effects"], **dict(effects)))
-        return self.go(res, task=task, config=self.granting(), **dict({"held": lambda effects: None}, **over))
+    def opening(self, *effects, given=None, **over):
+        """An issue's Run that pushes `data` and opens its draft, or opens it alone, run through `job`: by default on an
+        issue with no branch yet, else on the issue `given` as `Opening.issued` gives it."""
+        given = given or Opening.issued()
+        task = dict(given["task"], permitted_effects=["push_commits", "open_pull_request", "comment"])
+        return self.go(Opening.answer(**dict({"comment": [LATER]}, **dict(effects))), task=task, facts=given["facts"], records=given["records"],
+                       config=dict(self.granting(), kernel=given["kernel"], rubric=None),
+                       **dict({"held": lambda effects: None}, **over))
 
     def test_qa_leads_push_is_told_its_issue_and_no_judged_contract(self):  # issue 2439
         from guards import contracted
@@ -2701,7 +2818,7 @@ class Job(unittest.TestCase):
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
                                                 ("open_pull_request", [Opening().opening()]), work=a_work(data))
         self.assertEqual(sent.order, ["push", "open"])
-        self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+        self.assertEqual([kind for _, kind, _ in calls["written"]], ["comment"])
         # The opening is told the commit the push landed and the paths its patch changed, the draft as `apply` made
         # it, and the work's login, never the Result's.
         title, body = draft.draft(Opening.GOOD, 838)[1]
@@ -2717,7 +2834,8 @@ class Job(unittest.TestCase):
         # Both are told the branch's head and what judges the work as the work gives them.
         given = dict(a_work(data), branch_head="d" * 40, judged=("the contract", "acceptance.json"))
         with Dispatch() as sent:
-            self.opening(("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]), work=given)
+            self.opening(("push_commits", [push_effect(data)]), ("open_pull_request", [Opening().opening()]), work=given,
+                         given=Opening.issued(branch_head="d" * 40, branch_pushed=True))
         self.assertEqual((sent.pushed[0][2]["head"], sent.pushed[0][2]["judged"], sent.opened[0][2]["judged"]),
                          ("d" * 40, given["judged"], given["judged"]))
         # A push read back on another branch than its own is not recorded as landed, and nothing opens from it.
@@ -2749,7 +2867,7 @@ class Job(unittest.TestCase):
             # A push refused ends as its code's owner's, and keeps the code (decisions 1222, 1224): never the opening's
             # refusal that follows from it.
             self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["push"], fault, why or "effect_failed"), why)
-            self.assertEqual([kind for _, kind, _ in calls["written"]], ["submit_review", "create_check_run"])
+            self.assertEqual([kind for _, kind, _ in calls["written"]], ["comment"])
         # A push no sender could be made for is a person's, by its own code.
         with Dispatch(sends=False) as sent:
             record, ended, calls = self.opening(("push_commits", [push_effect(data)]),
@@ -2780,7 +2898,7 @@ class Job(unittest.TestCase):
 
     def test_an_opening_refused_ends_as_its_codes_owners_and_one_that_failed_as_an_effect_failed(self):  # 2056
         data = a_bundle(changed("docs/a.md"))
-        later = ["submit_review", "create_check_run"]
+        later = ["comment"]
         # The same code ends as its owner's when refused, and as an Effect that failed when it failed; a refused
         # credential sends nothing after it.
         for back, fault, code, sent_after in (
@@ -2914,8 +3032,10 @@ class Job(unittest.TestCase):
             "unidentified": [{"run": "4242", "created_at": NOW, "status": "in_progress"},
                              {"run": "4241", "created_at": NOW, "status": "queued"}],
             "complete": True, "reads": 2, "github_ids": {RUN: ["4242"], "r_01JA7P": ["4240"]}})
+        # The issue admits the opening at the commit an earlier opening Run pushed.
+        at = Opening.issued(branch_head=PUSHED, branch_pushed=True)
         with Dispatch() as sent:
-            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work, given=at)
         title, body = draft.draft(Opening.GOOD, 838)[1]
         told = {"effect": "e8", "issue": 838, "repo": ITEM["repo"], "branch": WORK, "commit": PUSHED, "judged": None,
                 "title": title, "body": body, "login": "factory[bot]"}
@@ -2931,14 +3051,14 @@ class Job(unittest.TestCase):
                            ("opening_branch_elsewhere", "superseded"), ("opening_branch_unread", "environment"),
                            ("opening_unowned", "environment")):
             with Dispatch(recovers=why) as sent:
-                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work, given=at)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order, record["effects"][0]["reason"]),
                              ((fault, why if why != "opening_unowned" else "refusal_unowned"), [], [], why), why)
         # A recovery's reason that is not a code was not read back, and is recorded so (issue 2140).
         for why in ("", "Not a code", "opening not pushed", "opening.not_pushed", "Opening_not_pushed", 1,
                     ("opening_not_pushed",), ["opening_not_pushed"]):
             with Dispatch(recovers=why) as sent:
-                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+                record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work, given=at)
             self.assertEqual(((ended["outcome"], ended["reason"]), calls["mint"], sent.order,
                               (record["effects"][0]["state"], record["effects"][0]["reason"])),
                              (("environment", "refusal_unowned"), [], [], ("refused", "not_read_back")), why)
@@ -2950,7 +3070,7 @@ class Job(unittest.TestCase):
                          (("item", "opening_not_pushed"), [], []))
         # An opening recovered whole and refused at its write ends as that code's owner's too.
         with Dispatch(opens={"state": "refused", "reason": "opening_base_moved"}) as sent:
-            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work)
+            record, ended, calls = self.opening(("open_pull_request", [Opening().opening()]), work=work, given=at)
         self.assertEqual((sent.order, ended["outcome"], ended["reason"]), (["open"], "superseded", "opening_base_moved"))
 
     def test_an_owners_ruling_is_recorded_whatever_its_result_writes(self):  # issue 389
