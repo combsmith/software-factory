@@ -809,7 +809,6 @@ class AdvisoryCeiling(unittest.TestCase):
         self.assertEqual(asked, [])
 
 
-
 class AdvisoryOff(unittest.TestCase):
     """`adapters/pause.py`'s `off`: the repo's own variable that switches advisory readers off (issue 2504)."""
 
@@ -830,6 +829,7 @@ class AdvisoryOff(unittest.TestCase):
         for body in ({"name": pause.CEILING, "value": "astra"}, {"name": pause.OFF, "value": 1}, {"name": pause.OFF}):
             self.assertIs(pause.off(self.answering(200, body), self.REPO), pause.UNREADABLE, body)
         self.assertIs(pause.off(None, self.REPO), pause.UNREADABLE)
+
 
 class Own(unittest.TestCase):
     def test_the_pull_requests_own_facts_and_the_title_beside_them(self):
