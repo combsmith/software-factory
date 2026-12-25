@@ -1,0 +1,184 @@
+{
+  "schema": "trial/1",
+  "trial": "P-105",
+  "question": "In the canary, a workflow with no secret, run on a branch of its own with `permissions: deployments: write` alone, creates one deployment on its own commit with its job's `GITHUB_TOKEN`, and the Maintainer's own login creates another on the same commit. As `GET /repos/{repo}/deployments?sha=` lists them, which field that GitHub sets, and the caller cannot choose, tells the job's deployment from the login's: is the job's `performed_via_github_app` the Actions App? (issue 1942)",
+  "pass": "Stated before the run, from the Solution Architect's ruling of 2026-12-18 on issue 1942. Pass if `GET /repos/{repo}/deployments?sha=` answers 200 and lists exactly the two deployments, the one the job's `GITHUB_TOKEN` made with `performed_via_github_app.id` 15368, the Actions App's, and the one the Maintainer's login made with `performed_via_github_app` null or of any other id, so that field alone tells the job's deployment from a deployment no App made. A fail keeps decision 0239's limit on a Release's own deployment, with this trial as its reason. Recorded, deciding nothing: each deployment's `creator.login` and `creator.type`, and the job's own answer to its create. Not asked: the Release App's own installation token, which acts in the Factory's own repo alone (P-30, decision 0114); a deployment GitHub makes for a job that names an `environment:`; a deployment's statuses. Each deployment names the environment `p105`, which the trial deletes after the run with its branch, its run and both deployments. Run past batch 3's missing fixtures (P-11, P-16, P-18, P-19, P-21), as P-103 and P-104 were: the skill's batch-order stop is met by the Factory Builder's ruling of 2026-12-18, under the Maintainer's standing pre-approval of 2026-11-01 for canary trials.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-18T05:10:37Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "POST /repos/combsmith/software-factory-canary/deployments (gh api --input): the login's deployment, on the commit whose push ran p105 (run 50230187326, concluded success), which had already made the job's deployment with its own GITHUB_TOKEN and permissions deployments: write alone",
+        "headers": {},
+        "body": {
+          "ref": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+          "environment": "p105",
+          "auto_merge": false,
+          "required_contexts": [],
+          "description": "P-105, the login"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Fri, 18 Dec 2026 05:11:08 GMT",
+          "x-github-request-id": "F239:289107:2707ED:2FBC3F:6B24C06C"
+        },
+        "body": {
+          "url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654408705",
+          "id": 8654408705,
+          "node_id": "DE_kwDOVFD6788AAAACA9fMAQ",
+          "task": "deploy",
+          "original_environment": "p105",
+          "environment": "p105",
+          "description": "P-105, the login",
+          "created_at": "2026-12-18T05:11:08Z",
+          "updated_at": "2026-12-18T05:11:08Z",
+          "statuses_url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654408705/statuses",
+          "repository_url": "https://api.github.com/repos/combsmith/software-factory-canary",
+          "creator": {
+            "login": "don-petry",
+            "id": 36422719,
+            "node_id": "MDQ6VXNlcjM2NDIyNzE5",
+            "avatar_url": "https://avatars.githubusercontent.com/u/36422719?v=4",
+            "gravatar_id": "",
+            "url": "https://api.github.com/users/don-petry",
+            "html_url": "https://github.com/don-petry",
+            "followers_url": "https://api.github.com/users/don-petry/followers",
+            "following_url": "https://api.github.com/users/don-petry/following{/other_user}",
+            "gists_url": "https://api.github.com/users/don-petry/gists{/gist_id}",
+            "starred_url": "https://api.github.com/users/don-petry/starred{/owner}{/repo}",
+            "subscriptions_url": "https://api.github.com/users/don-petry/subscriptions",
+            "organizations_url": "https://api.github.com/users/don-petry/orgs",
+            "repos_url": "https://api.github.com/users/don-petry/repos",
+            "events_url": "https://api.github.com/users/don-petry/events{/privacy}",
+            "received_events_url": "https://api.github.com/users/don-petry/received_events",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          },
+          "sha": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+          "ref": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+          "payload": {},
+          "transient_environment": false,
+          "production_environment": false,
+          "performed_via_github_app": null
+        }
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry, the Maintainer, through his own gh login"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/deployments?sha=2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b (gh api)",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "date": "Fri, 18 Dec 2026 05:11:08 GMT",
+          "x-github-request-id": "F23C:29A93D:285B2B:311B0A:6B24C06C"
+        },
+        "body": [
+          {
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654408705",
+            "id": 8654408705,
+            "node_id": "DE_kwDOVFD6788AAAACA9fMAQ",
+            "task": "deploy",
+            "original_environment": "p105",
+            "environment": "p105",
+            "description": "P-105, the login",
+            "created_at": "2026-12-18T05:11:08Z",
+            "updated_at": "2026-12-18T05:11:08Z",
+            "statuses_url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654408705/statuses",
+            "repository_url": "https://api.github.com/repos/combsmith/software-factory-canary",
+            "creator": {
+              "login": "don-petry",
+              "id": 36422719,
+              "node_id": "MDQ6VXNlcjM2NDIyNzE5",
+              "avatar_url": "https://avatars.githubusercontent.com/u/36422719?v=4",
+              "gravatar_id": "",
+              "url": "https://api.github.com/users/don-petry",
+              "html_url": "https://github.com/don-petry",
+              "followers_url": "https://api.github.com/users/don-petry/followers",
+              "following_url": "https://api.github.com/users/don-petry/following{/other_user}",
+              "gists_url": "https://api.github.com/users/don-petry/gists{/gist_id}",
+              "starred_url": "https://api.github.com/users/don-petry/starred{/owner}{/repo}",
+              "subscriptions_url": "https://api.github.com/users/don-petry/subscriptions",
+              "organizations_url": "https://api.github.com/users/don-petry/orgs",
+              "repos_url": "https://api.github.com/users/don-petry/repos",
+              "events_url": "https://api.github.com/users/don-petry/events{/privacy}",
+              "received_events_url": "https://api.github.com/users/don-petry/received_events",
+              "type": "User",
+              "user_view_type": "public",
+              "site_admin": false
+            },
+            "sha": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+            "ref": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+            "payload": {},
+            "transient_environment": false,
+            "production_environment": false,
+            "performed_via_github_app": null
+          },
+          {
+            "url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654406317",
+            "id": 8654406317,
+            "node_id": "DE_kwDOVFD6788AAAACA9fCrQ",
+            "task": "deploy",
+            "original_environment": "p105",
+            "environment": "p105",
+            "description": "P-105, the job token",
+            "created_at": "2026-12-18T05:10:59Z",
+            "updated_at": "2026-12-18T05:10:59Z",
+            "statuses_url": "https://api.github.com/repos/combsmith/software-factory-canary/deployments/8654406317/statuses",
+            "repository_url": "https://api.github.com/repos/combsmith/software-factory-canary",
+            "creator": {
+              "login": "github-actions[bot]",
+              "id": 41898282,
+              "node_id": "MDM6Qm90NDE4OTgyODI=",
+              "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+              "gravatar_id": "",
+              "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+              "html_url": "https://github.com/apps/github-actions",
+              "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+              "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+              "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+              "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+              "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+              "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+              "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+              "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+              "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+              "type": "Bot",
+              "user_view_type": "public",
+              "site_admin": false
+            },
+            "sha": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+            "ref": "2523c2b7bca4f18a05e58d0c5d1bf8c4227b2e1b",
+            "payload": {},
+            "transient_environment": false,
+            "production_environment": false,
+            "performed_via_github_app": null
+          }
+        ]
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[*].response.headers, all but date, content-type and x-github-request-id"
+  ],
+  "verdict": "fail"
+}
