@@ -71,4 +71,7 @@ MUTANTS = [
     ("a daily run may hold more than its id and conclusion", 'schemas/pass.schema.json',
      '"additionalProperties": false,\n      "required": [\n        "run",\n        "conclusion"',
      '"additionalProperties": true,\n      "required": [\n        "run",\n        "conclusion"', ('tests.test_adapters.DailyMutants.test_a_daily_run_not_listed_as_github_lists_one_is_unread',)),
+    ("a daily run with no conclusion needs no code", 'schemas/pass.schema.json',
+     '              "conclusion": {\n                "const": null\n              }\n            }\n          },\n          "then": {\n            "required": [\n              "code"',
+     '              "conclusion": {\n                "const": null\n              }\n            }\n          },\n          "then": {\n            "required": [\n              "run"', ('tests.test_adapters.DailyMutants.test_a_daily_run_not_listed_as_github_lists_one_is_unread',)),
 ]

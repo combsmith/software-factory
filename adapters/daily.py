@@ -34,27 +34,44 @@ def _name(value):
     return value.get("full_name") if isinstance(value, dict) else None
 
 
-def read(transport, repo: str, branch: str) -> dict:
-    """The latest completed daily run on `branch` of `repo`, as `{"run": id, "conclusion": word}`, else `UNREAD`."""
-    if not (isinstance(repo, str) and REPO.fullmatch(repo) and ".." not in repo
-            and isinstance(branch, str) and BRANCH.fullmatch(branch) and ".." not in branch):
-        return dict(UNREAD)
+def unread() -> dict:
+    """A fresh copy of `UNREAD`, so that no caller can change it for the next."""
+    return dict(UNREAD)
+
+
+def _is_daily(row, repo: str, branch: str) -> bool:
+    """Whether a listed run is a completed scheduled run of the daily file on `branch` of `repo`, as `passes.py` reads
+    a run of the poller: its path bare, or with the branch's ref after it."""
+    path_, _, ref = str(row.get("path", "")).partition("@")
+    return (path_ == ".github/workflows/" + WORKFLOW and ref in ("", "refs/heads/" + branch)
+            and row.get("event") == EVENT and row.get("status") == "completed" and row.get("head_branch") == branch
+            and _name(row.get("repository")) == repo and _name(row.get("head_repository")) == repo)
+
+
+def _listed(transport, repo: str, branch: str):
+    """The run's id and conclusion, as the list answered them, or None for anything else."""
+    if not (isinstance(repo, str) and REPO.fullmatch(repo) and ".." not in repo and not repo.endswith("/.")
+            and isinstance(branch, str) and BRANCH.fullmatch(branch)):
+        return None
     try:
         answer = transport.send(request("GET", path(repo, branch), headers={"Cache-Control": "no-cache"}))
     except Unanswered:
-        return dict(UNREAD)
+        return None
     body = answer.get("body") if answer.get("status") == 200 else None
     listed = body.get("workflow_runs") if isinstance(body, dict) else None
     total = body.get("total_count") if isinstance(body, dict) else None
     if not isinstance(listed, list) or len(listed) != 1 or type(total) is not int or total < 1:
-        return dict(UNREAD)
+        return None
     row = listed[0]
-    if not isinstance(row, dict):
-        return dict(UNREAD)
+    if not isinstance(row, dict) or not _is_daily(row, repo, branch):
+        return None
     ident, conclusion = row.get("id"), row.get("conclusion")
-    if (type(ident) is not int or ident < 1 or row.get("path") != ".github/workflows/" + WORKFLOW
-            or row.get("event") != EVENT or row.get("status") != "completed" or row.get("head_branch") != branch
-            or _name(row.get("repository")) != repo or _name(row.get("head_repository")) != repo
-            or not isinstance(conclusion, str) or conclusion not in CONCLUSIONS):
-        return dict(UNREAD)
-    return {"run": ident, "conclusion": conclusion}
+    if type(ident) is not int or ident < 1 or not isinstance(conclusion, str) or conclusion not in CONCLUSIONS:
+        return None
+    return ident, conclusion
+
+
+def read(transport, repo: str, branch: str) -> dict:
+    """The latest completed daily run on `branch` of `repo`, as `{"run": id, "conclusion": word}`, else `unread()`."""
+    found = _listed(transport, repo, branch)
+    return unread() if found is None else {"run": found[0], "conclusion": found[1]}
