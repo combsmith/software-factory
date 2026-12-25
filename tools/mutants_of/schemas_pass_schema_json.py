@@ -56,5 +56,5 @@ MUTANTS = [
     ("an off variable's code may be any word", 'schemas/pass.schema.json',
      '"const": "advisory_off_unreadable"', '"type": "string"', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
     ("a review may be told readers off in any form", 'schemas/pass.schema.json',
-     '"advisory_off": {\n            "description"', '"advisory_offs": {\n            "description"', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
+     'absent in a record written before it.",\n            "type": "array",\n', 'absent in a record written before it.",\n', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
 ]
