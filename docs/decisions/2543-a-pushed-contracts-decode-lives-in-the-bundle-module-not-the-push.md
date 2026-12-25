@@ -1,6 +1,6 @@
-# 9999. A pushed contract's decode lives in the bundle module, not the push
+# 2543. A pushed contract's decode lives in the bundle module, not the push
 
-Status: accepted. 2026-12-25, the Solution Architect; issue 2542. Extends decision 2442.
+Status: accepted. 2026-12-25, the Solution Architect; issue 2542, pull request 2543. Extends decision 2442.
 
 ## Decision
 
