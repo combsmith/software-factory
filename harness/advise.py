@@ -603,7 +603,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
         least = min([bound for bound in bounds if type(bound) is int and bound > 0], default=0)
         shown = {} if config.get(REACH) is True else None
         prompt = ""     # refused whatever the diff says, so it is not read
-        if barred is None and any(secret for _, secret in keys.values()):
+        if barred is None and any(secret for lens, (_, secret) in keys.items() if lens not in off):
             try:
                 prompt = prompt_of(root, folder, most, noise(16).hex(), least, shown)
             except Exception:       # NOSONAR with no prompt none is asked: each the yes admits has a Result, `transport`

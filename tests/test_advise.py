@@ -1912,10 +1912,11 @@ class Advise(unittest.TestCase):
         results, stand_in, _ = advised([completion()], off=["astra"])
         self.assertEqual((codes(results), [r["body"]["model"] for r in stand_in.sent]),
                          ({"astra": off, "kimi": kimi}, [config()["readers"]["kimi"]["deployment"]]))
-        results, stand_in, _ = advised([], off=["astra", "kimi"], first=True)
-        self.assertEqual((codes(results), stand_in.made, stand_in.sent, spent(stand_in)),
-                         ({"astra": off, "kimi": off}, [], [], (0, 0)))
-        # A reader switched off is refused before its prompt: a link at the diff is no fault of the transport for it.
+        with mock.patch.object(advise, "prompt_of", wraps=advise.prompt_of) as built:
+            results, stand_in, _ = advised([], off=["astra", "kimi"], first=True)
+        self.assertEqual((codes(results), stand_in.made, stand_in.sent, spent(stand_in), built.call_count),
+                         ({"astra": off, "kimi": off}, [], [], (0, 0), 0))
+        # With every reader off no prompt is built: a link at the diff is no fault of the transport for any.
         self.assertEqual(codes(advised([], off=["astra", "kimi"], linked=("diff",))[0]), {"astra": off, "kimi": off})
         # An entry that tells no list it can read switches every reader off: it cannot say which are on.
         for odd in (KeyError, None, "astra", [1], {"astra": True}):
@@ -1928,7 +1929,12 @@ class Advise(unittest.TestCase):
             self.assertEqual((codes(results), stand_in.sent), ({"astra": off, "kimi": off}, []), told)
         results, _, _ = advised([completion()], off=["astra"], whole={"variable": ["astra"], "off": ["astra"]})
         self.assertEqual(codes(results), {"astra": off, "kimi": kimi})
-        # No yes, and a re-run, bar every reader first; a reader switched off is refused before its key is read.
+        # A reader switched off spends none of the Run's ceiling: one the other alone fits still asks it.
+        def tight(harness: dict) -> None:
+            harness.update(advisory=["coderabbit", "astra", "kimi"], advisory_ceiling_usd_per_run=2.04)
+        self.assertEqual(codes(advised([completion()], readers=tight, off=["astra"])[0]), {"astra": off, "kimi": kimi})
+        self.assertEqual(codes(advised([], readers=tight)[0])["kimi"][1], "budget")
+        # No yes, and a re-run, bar every reader first; a reader switched off is refused before a missing key is.
         self.assertEqual(codes(advised([], off=["astra"], ask=False)[0])["astra"][1], "budget")
         self.assertEqual(codes(advised([], off=["astra"], env=dict(KEYED, GITHUB_RUN_ATTEMPT="2"))[0])["astra"][1],
                          "rerun")
