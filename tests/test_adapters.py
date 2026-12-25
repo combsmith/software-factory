@@ -297,23 +297,35 @@ class Transport(unittest.TestCase):
     def test_a_file_asked_raw_is_its_bytes_whatever_type_answers_it(self):
         # Issue 2510: a kept file is pinned by its bytes' sha256, so the raw type's answer is never parsed, even typed as
         # JSON; any other Accept, the raw type's +json form among them, is read as before.
-        sent = b'{"sha": "stand-in",  "tree": []}\n'
+        sent, tarred = b'{"sha": "stand-in",  "tree": []}\n', b"\x1f\x8b\x08\x00" + bytes(range(256))
+        raw = "application/vnd.github.raw"      # the wire's strings, so a moved constant cannot move the test with it
+        self.assertEqual(github.RAW, raw)
 
         class Typed(io.BytesIO):
             status, headers = 200, {"Content-Type": "application/json; charset=utf-8"}
 
         class Opener:
             def open(self, req, timeout=None):
-                return Typed(sent)
+                return Typed(answered)
         live = github.Live("t")
         live.opener = Opener()
-        for accept, body in ((github.RAW, sent.decode()), (github.JSON, {"sha": "stand-in", "tree": []}),
-                             (github.RAW + "+json", {"sha": "stand-in", "tree": []}),
-                             (github.RAW + "; charset=utf-8", {"sha": "stand-in", "tree": []})):
-            self.assertEqual(live.send(github.request("GET", "/repos/o/home/contents/f", accept))["body"], body, accept)
-        self.assertEqual(github.raw(live.send(github.request("GET", "/repos/o/home/contents/f", github.RAW))["body"]), sent)
-        self.assertEqual(heldout.beside(live, "o", "home", "pr-review", "c-1", "tree", hashlib.sha256(sent).hexdigest()),
-                         (sent, None, None))
+        for typed in ("application/json; charset=utf-8", "application/vnd.github+json"):
+            Typed.headers = {"Content-Type": typed}
+            answered = sent
+            for accept, body in ((raw, sent.decode()), (github.JSON, {"sha": "stand-in", "tree": []}),
+                                 (raw + "+json", {"sha": "stand-in", "tree": []}),
+                                 (raw + "; charset=utf-8", {"sha": "stand-in", "tree": []})):
+                said = live.send(github.request("GET", "/repos/o/home/contents/f", accept))["body"]
+                self.assertEqual(said, body, (typed, accept))
+            self.assertEqual(github.raw(live.send(github.request("GET", "/repos/o/home/contents/f", raw))["body"]), sent)
+            self.assertEqual(heldout.beside(live, "o", "home", "pr-review", "c-1", "tree",
+                                            hashlib.sha256(sent).hexdigest()), (sent, None, None), typed)
+            # A gzip head is no UTF-8: its bytes come back whole, every one of them.
+            answered = tarred
+            self.assertEqual(github.raw(live.send(github.request("GET", "/repos/o/home/contents/f", raw))["body"]), tarred)
+            self.assertEqual(heldout.beside(live, "o", "home", "pr-review", "c-1", "head",
+                                            hashlib.sha256(tarred).hexdigest()), (tarred, None, None), typed)
+        Typed.headers = {"Content-Type": "application/json; charset=utf-8"}
 
         # At any status: an error GitHub answers to a raw request, typed as JSON, is its text too.
         class Refusing:
