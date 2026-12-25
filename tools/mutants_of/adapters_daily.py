@@ -6,7 +6,7 @@ MUTANTS = [
     # Issue 2531: the latest completed daily full mutant run, read as a fact, and anything else unread.
     ("the list is of the called file", 'adapters/daily.py',
      'WORKFLOW = "mutants-daily.yml"', 'WORKFLOW = "mutants-all.yml"', TESTS),
-    ("a run of any event is read", 'adapters/daily.py',
+    ("the list is asked of any event", 'adapters/daily.py',
      '&event=%s&status=completed&per_page=1" % (\n        repo, WORKFLOW, branch, EVENT)',
      '&status=completed&per_page=1" % (\n        repo, WORKFLOW, branch)', TESTS),
     ("a daily list not answered 200 is read", 'adapters/daily.py',
