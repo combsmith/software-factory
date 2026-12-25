@@ -6216,8 +6216,8 @@ class Beside(unittest.TestCase):
                                      (github.RedirectRefused(600), None, (None, "unanswered", None))):
             self.assertEqual(self.read(answer, sha256=sha256)[0], said, answer)
         self.assertEqual(self.read(self.raw(self.TREE), "tree", self.TREE, sha256=other)[0], (None, "hash_differs", None))
-        # Each file is held to its own bound, the head's at the tarball's and the tree's at the tool's, in bytes: a
-        # body of two-byte characters is over it while its characters are under it.
+        # Each file is held to its own bound in bytes, the head's at the tarball's and the tree's at the tool's:
+        # two-byte characters are read whole at it and refused one over it.
         for kind, most in (("head", github.TARRED), ("tree", heldout.LISTED)):
             whole, over, wide = b"a" * most, b"a" * (most + 1), "\u00e9".encode() * (most // 2 + 1)
             fits = "\u00e9".encode() * (most // 2)
