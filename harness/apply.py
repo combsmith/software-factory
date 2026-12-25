@@ -200,10 +200,10 @@ def _this_run(listed, github_run) -> bool:
 
 
 def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, github_run):
-    """The code of a change under the Run, beside the Kernel's for `not_admitted`, or None. The Kernel is asked again
-    with this Run left out: a Run in progress admits nothing, and this one is; nor does a Run listed before its name,
+    """The code of a change under the Run, beside the Kernel's for `not_admitted`, or None. Its type's Kernel is asked
+    again, this Run left out: a Run in progress admits nothing, and this one is; nor does a Run listed before its name,
     and this one may be, so its own `GITHUB_RUN_ID` is dropped (decision 0036). Another unidentified Run defers it."""
-    # The item's type's own Kernel is asked (decisions 0028, 0031); facts of another item, or neither type, of none.
+    # By the item's type (decisions 0028, 0031): facts of another item, or an item of neither type, are asked of none.
     kind = task["item"].get("type")
     if facts.get("item") != task["item"] or kind not in (PULL_REQUEST, issue.WORK_ITEM):
         return "not_admitted"
@@ -589,7 +589,7 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
         reason = result["reason"] or result["status"]
         return ("item" if reason in THE_ITEMS or result["status"] != "failed" else "environment"), reason
     if rubric is not None:
-        said, _ = covered(rubric, result["coverage"], result["findings"], facts["changed_paths"])
+        said, _ = covered(rubric, result["coverage"], result["findings"], _changed(facts))
         if said != "covered":
             return ("item", "uncovered") if said == "uncovered" else ("environment", "coverage_unreadable")
     why = _effects(task, result, facts, advisory, adoptable or {}) or _dispositions(task, result, facts, role, authority)

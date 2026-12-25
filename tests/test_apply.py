@@ -436,9 +436,10 @@ class Apply(unittest.TestCase):
             admit = json.loads((ROOT / "examples" / example).read_text())
             record["issues"][0].update(run="r_01JA7W", decision=admit)
             task = apply.admitted(record, "r_01JA7W", role, [])
-            self.assertEqual({k: task[k] for k in apply.CARRIED if k in task},
-                             {k: admit["admit"][k] for k in apply.CARRIED if k in admit["admit"]}, example)
-            self.assertTrue(set(apply.CARRIED[1:]) & set(task), example)
+            carried = ("pull_request", "branch_head", "base_head")
+            self.assertEqual({k: task[k] for k in carried if k in task},
+                             {k: admit["admit"][k] for k in carried if k in admit["admit"]}, example)
+            self.assertTrue({"pull_request", "base_head"} & set(task), example)
         # An issue has no threads: an Effect on one is on no thread of the item. Nor does it hold a change: a Finding's
         # place on an issue's Result is on no change.
         self.assertEqual(asked(given, res=Opening.answer(comment=[dict(LATER, on="PRRT_kw7")])),

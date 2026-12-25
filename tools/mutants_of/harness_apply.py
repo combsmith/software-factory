@@ -209,6 +209,8 @@ MUTANTS = [
      'if facts.get("item") != task["item"] or kind not in', 'if kind not in', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
     ("an item of neither type is asked of a Kernel", 'harness/apply.py',
      ' or kind not in (PULL_REQUEST, issue.WORK_ITEM):\n', ':\n', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+    ("an issue's Run is still admitted whatever the second asking admits", 'harness/apply.py',
+     '        same = issue.still_admitted({"admit": was}, again)\n', '        same = True\n', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
     ("the admission's base is not carried", 'harness/apply.py',
      'CARRIED = ("pull_request", "branch_head", "base_head")', 'CARRIED = ("pull_request", "branch_head")', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
     ("an implementing Run's pull request is not carried", 'harness/apply.py',
