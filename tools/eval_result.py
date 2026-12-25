@@ -206,8 +206,8 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     if why is not None:
         return [why]
     contract = push._contract(changes, issue)
-    ids = [c["id"] for c in contract.get("criteria", ())] if isinstance(contract, dict) else []
-    if validate(contract, known["acceptance"], schemas=known) or len(set(ids)) != len(ids):
+    if validate(contract, known["acceptance"], schemas=known) \
+            or len({c["id"] for c in contract["criteria"]}) != len(contract["criteria"]):
         return [judged.UNREADABLE]
     reasons = []
     if contract["item"] != {"repo": case["facts"]["item"]["repo"], "type": "issue", "number": issue}:

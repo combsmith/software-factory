@@ -608,6 +608,8 @@ class Scoring(unittest.TestCase):
                          ("fail", ["tests_short"]))
         self.assertEqual(scored(said=contract_with(criteria=[twice[0], dict(contract["criteria"][1], id="AC-1")])),
                          ("fail", ["contract_unreadable"]))
+        unnamed = {k: v for k, v in contract["criteria"][0].items() if k != "id"}
+        self.assertEqual(scored(said=contract_with(criteria=[unnamed])), ("fail", ["contract_unreadable"]))
         self.assertEqual(scored(said=contract_with(criteria=kinds, item=dict(contract["item"], number=42), protected_paths=[test])),
                          ("fail", ["contract_not_the_issues", "contract_unprotected", "kind_unreported"]))
         # A case that expects the refusal passes only by it, with nothing written.
