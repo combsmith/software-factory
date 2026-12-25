@@ -177,7 +177,8 @@
   ],
   "removed": [
     "exchanges[0].request.headers.authorization",
-    "exchanges[1].request.headers.authorization"
+    "exchanges[1].request.headers.authorization",
+    "exchanges[*].response.headers, all but date, content-type and x-github-request-id"
   ],
   "verdict": "fail"
 }
