@@ -1109,6 +1109,19 @@ class Advise(unittest.TestCase):
             _, azure_, _ = advised([response(state, ""), completion()])
             self.assertEqual([sent["act"] for sent in azure_.sent], ["create", "chat"], state)
 
+    def test_a_reader_on_googles_chat_is_told_its_family_and_cap_and_counts_its_total_less_its_prompt(self):  # 2361
+        # The step tells the reader its host's family and its output cap, so Google's chat answer is counted as its total
+        # less its prompt; the same answer from Azure's host stays null (record 2368).
+        thinking = dict(completion(), body=dict(completion()["body"], usage={"prompt_tokens": 1000, "completion_tokens": 0,
+                                                                              "total_tokens": 9000}))
+        env = dict(FIRST, ADVISORY_AZURE_KEY="a" * 32, ADVISORY_GOOGLE_KEY="g" * 32)
+        for host, counts in (("generativelanguage.googleapis.com", (1000, 8000)), (None, (None, None))):
+            def moved(changed: dict, host=host) -> None:
+                if host:
+                    changed["readers"]["kimi"]["host"] = host
+            results, _, _ = advised([response(), thinking], readers=moved, env=env, apart=one_by_one)
+            self.assertEqual((results["kimi"]["usage"]["input_tokens"], results["kimi"]["usage"]["output_tokens"]), counts, host)
+
     def test_each_read_that_ended_logs_its_usage_line_and_a_read_that_did_not_logs_none(self):
         with mock.patch("sys.stderr", io.StringIO()) as said_:
             results, _, _ = advised([response(), completion()])

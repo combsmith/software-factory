@@ -65,8 +65,9 @@ DEAREST = 100000        # advice-cost/1's most
 LONGEST_WAIT = 90       # the longest wait a rate limit may name and be waited for; a longer one is not
 RUNNING = ("queued", "in_progress")
 ENDED = ("completed", "incomplete", "failed", "cancelled")      # a response in any other state may still be billed
-# Where a change is read at the highest effort: the Kernel, the guards, the Harness, the hooks, the workflows, the
-# Release's rules, and the files that hold a credential's or an App's reach (the desk's rule, the Maintainer's ruling 8).
+# Where a change is read at the reader's effort.critical: the Kernel, the guards, the Harness, the hooks, the
+# workflows, the Release's rules, and the files that hold a credential's or an App's reach (the desk's rule, the
+# Maintainer's ruling 8).
 CRITICAL = ("kernel/", "guards/", "harness/", "tools/hooks/", ".github/workflows/", "release/", "config/apps.json",
             "config/controller.json", "config/authority.json", "config/hooks.json", "adapters/github.py",
             "adapters/azure.py", "adapters/timeline.py", "adapters/heldout.py", "adapters/identity.py")
@@ -581,7 +582,8 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                         "changed_paths": sorted({row["path"] for row in rows}), "api": reader["api"],
                         "deployment": reader["deployment"], "model": reader["model"],
                         "effort": effort_of(reader, paths), "characters": config["texts"]["characters"],
-                        "usd_per_million": reader["usd_per_million"]}
+                        "usd_per_million": reader["usd_per_million"], "family": azure.family(reader["host"]),
+                        "output_tokens": reader["output_tokens"]}
                 advice.unasked(told, "transport", 0, 0, shared.SCHEMAS)
                 return told
             except Exception:   # NOSONAR a reader that cannot be described is not asked

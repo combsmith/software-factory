@@ -31,6 +31,7 @@ ADVISE_DELETE = ("tests.test_advise.Advise."
 ADVISE_STEP_LIMIT = ("tests.test_advise.Advise.test_the_steps_limit_outlasts_the_share_and_the_last_readers_cancel_and_delete",)
 ADVISE_OUTPUT = ("tests.test_advise.Advise.test_the_step_hands_on_each_results_digest_as_its_output",)
 ADVISE_FALLBACK = ("tests.test_advise.Advise.test_a_fallback_is_asked_only_where_its_first_reader_was_not_reached_in_time",)
+ADVISE_DERIVED = ("tests.test_advise.Advise.test_a_reader_on_googles_chat_is_told_its_family_and_cap_and_counts_its_total_less_its_prompt",)
 ADVISE_CREDIT = ("tests.test_advise.Advise.test_a_spent_credit_is_failed_after_one_ask_and_never_waited_for",)
 ADVISE_FALLBACK_WAIT = ("tests.test_advise.Advise.test_a_fallback_waits_for_its_first_readers_result_until_its_turn_ends",)
 ADVISE_CEILING = ("tests.test_advise.Advise.test_a_runs_readers_are_asked_in_order_while_their_worst_cases_fit_its_ceiling",)
@@ -816,4 +817,8 @@ MUTANTS = [
     ("the third part reads the head by the task folder's path", 'harness/advise.py',
      'reach.select("head", diff, room, True, at=folder.fd)',
      'reach.select(os.path.join(folder, "head"), diff, room, True)', ADVISE_HELD),
+    # Record 2368: the step tells a reader its host's family and its output cap.
+    ('a reader is not told its family', 'harness/advise.py', ' "family": azure.family(reader["host"]),', '', ADVISE_DERIVED),
+    ('a reader is not told its cap', 'harness/advise.py',
+     ',\n                        "output_tokens": reader["output_tokens"]}', '}', ADVISE_DERIVED),
 ]
