@@ -14,7 +14,7 @@ Limits: a well-shaped contract that misreads its issue passes. A test file the a
 
 ## Why
 
-The scorer read review Findings alone, so no case of qa-lead's could be scored, and decision 2408's prompt-only rows had no eval. Reading the push through the live guards keeps one reading of the contract (decisions 2437, 2442). A list of kinds per case was rejected: with only `test` and `human` given, a count of tests is the one true bound.
+The scorer read review Findings alone, so decision 2408's prompt-only rows had no eval. Reading the push through the live guards, and the Result through `apply._effects`, a private function called on purpose, keeps one reading of both (decisions 2437, 2442). A list of kinds per case was rejected: with only `test` and `human` given, a count of tests is the one true bound.
 
 ## Boundaries
 
