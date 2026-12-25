@@ -42,7 +42,7 @@ import re
 import sys
 import time
 
-from adapters import applied, facts as facts_, identity, issues as issues_, items, passes, pause as pause_, records, \
+from adapters import applied, daily, facts as facts_, identity, issues as issues_, items, passes, pause as pause_, records, \
     seen as seen_, timeline
 from adapters.facts import accounts_of as accounts, app_names_of, dispatcher_of as dispatcher, opener_of as opener, queue_of, \
     roles_of
@@ -676,7 +676,9 @@ def read(transport, config: dict, run_id: str, previous, now: str, clock, starte
     with stages.stage("pause"):
         pause = pause_.read(transport, home.split("/")[0], [home])
         ceiling, off = pause_.ceiling(transport, home), pause_.off(transport, home)
-    return {"started": started, "pause": pause, "advisory_ceiling": ceiling, "advisory_off": off,
+        # The daily full mutant run's latest conclusion: short of a success, the pass raises an alert (issue 2531).
+        listed = daily.read(transport, home, branch)
+    return {"started": started, "pause": pause, "advisory_ceiling": ceiling, "advisory_off": off, "mutants_daily": listed,
             "records": runs, "pull_requests": pulls, "issues": issues, pass_.ISSUE_APPS: refused,
             "facts_reads": facts_reads, "usage": {}, "seen": seen, "unread": unread, "gone": gone,
             "unread_issues": unread_issues, "gone_issues": gone_issues, "waiting_issues": waiting, "effects": effects,

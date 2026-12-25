@@ -733,6 +733,19 @@ class Tracking(unittest.TestCase):
         mine = effects.Allowed(replay, *effects.controller_permits(cfg, "combsmith", [self.HOME]))
         return effects.tracking(mine, cfg, out()["record"], causes, found), replay
 
+    def test_a_red_daily_mutant_run_opens_the_tracking_issue_with_the_maintainer_assigned(self):  # issue 2531
+        record = out()["record"]
+        him = [dict(json.loads((ROOT / "trials" / "P-46.json").read_text())["exchanges"][0]["response"]["body"]["user"],
+                    login="don-petry", id=36422719, type="User")]
+        for cause in ("mutants_daily_failed", "mutants_daily_unread"):
+            body = effects.rendered(record, [cause])
+            self.assertEqual(effects.causes_of(body), [cause])
+            opened = issued(0, "POST /repos/%s/issues" % self.HOME,
+                            {"title": effects.TITLE, "body": body, "assignees": ["don-petry"]}, body=body, number=52,
+                            assignees=him)
+            got, replay = self.track([cause], [], opened)
+            self.assertEqual((got, replay._left), (("applied", "52", None), []), cause)
+
     def test_one_tracking_issue_is_opened_once_edited_in_place_and_closed_when_clear(self):
         # #193's ruling 8: opened, with the Maintainer assigned, when a cause first stands and none is open; edited in
         # place, its body alone, when the causes change, which notifies no one; closed, completed, when none stands.

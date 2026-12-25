@@ -115,4 +115,12 @@ MUTANTS = [
     ("the off alert hides the pass's other alerts", 'controller/health.py',
      '    causes |= {"advisory_off_unreadable"} if off_unread else set()\n',
      '    causes = {"advisory_off_unreadable"} if off_unread else causes\n', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
+    # Issue 2531: the daily full mutant run, an alert short of a success and when it was not read.
+    ('a daily run short of success raises no alert', 'controller/health.py',
+     '        causes |= {"mutants_daily_failed"} if "code" not in daily and daily["conclusion"] != "success" else set()\n',
+     '', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
+    ('only a failed daily run is red', 'controller/health.py',
+     'daily["conclusion"] != "success" else set()', 'daily["conclusion"] == "failure" else set()', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
+    ('an unread daily run raises no alert', 'controller/health.py',
+     '        causes |= {"mutants_daily_unread"} if "code" in daily else set()\n', '', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
 ]

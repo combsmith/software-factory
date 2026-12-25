@@ -60,7 +60,7 @@ def thresholds(window: list, usage, rule: dict) -> dict:
 
 def alerts(reasons: list, context: dict, capacity, automatic: list, left_out: bool, not_run: bool, unnamed: dict,
            reconciled=(), credentials: bool = False, never_started: bool = False, unrevoked: bool = False,
-           ceiling_unread: bool = False, off_unread: bool = False) -> list:
+           ceiling_unread: bool = False, off_unread: bool = False, daily=None) -> list:
     """Each cause once, however many items it defers (L-48). A cause that holds the whole scope is raised from the
     context as well as from the Decisions, so that it is raised with no item to defer. The automatic pause defers as
     `capacity` does, and is the causes `automatic` names, what holds it, unless a capacity fault holds too. Facts left out are one cause,
@@ -90,6 +90,11 @@ def alerts(reasons: list, context: dict, capacity, automatic: list, left_out: bo
     causes |= {"advisory_ceiling_unreadable"} if ceiling_unread else set()
     # An unreadable off variable: an alert of its own, which holds no pause (issue 2504).
     causes |= {"advisory_off_unreadable"} if off_unread else set()
+    # The daily full mutant run: only a success shows no survivor; any other conclusion, or no read, is an alert of
+    # its own, which holds no pause and calls the Maintainer by the tracking issue (issue 2531).
+    if daily is not None:
+        causes |= {"mutants_daily_unread"} if "code" in daily else set()
+        causes |= {"mutants_daily_failed"} if "code" not in daily and daily["conclusion"] != "success" else set()
     return sorted(causes)
 
 
