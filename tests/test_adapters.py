@@ -12441,8 +12441,9 @@ class Closed(unittest.TestCase):
             self.assertNotIn(login, json.dumps(got))
 
     def skips(self, *pages, msg=None):
-        with self.assertRaises(github.Unanswered, msg=msg):
+        with self.assertRaises(github.Unanswered, msg=msg) as skipped:
             self.places(*pages)
+        self.assertNotIsInstance(skipped.exception, github.Answered, msg)     # an Answered stops the run (issue 2502)
 
     def test_a_rate_limited_read_of_threads_stops_the_run_as_github_unavailable(self):  # issue 2487
         with self.assertRaises(github.Answered) as limited:
@@ -13679,6 +13680,7 @@ class ClosedList(unittest.TestCase):
         with mock.patch.object(closed, "LISTED", 50), self.assertRaises(github.Unanswered) as refused:
             closed.listed(walks, canary(), since, sleep=lambda seconds: slept.append((walks.walks, seconds)))
         self.assertIs(isinstance(refused.exception, closed.PastBound), bound, found[-1:])
+        self.assertNotIsInstance(refused.exception, github.Answered, found[-1:])     # an Answered stops the run (issue 2502)
         tries = 3 if moved else 1     # each wait after its walk, and before the next
         self.assertEqual((walks.walks, slept), (tries, [(walk, 5) for walk in range(1, tries)]), found[-1:])
 
