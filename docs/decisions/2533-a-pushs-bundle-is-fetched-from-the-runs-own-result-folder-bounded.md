@@ -1,6 +1,6 @@
-# 9999. A push's bundle is fetched from the Run's own result folder, bounded
+# 2533. A push's bundle is fetched from the Run's own result folder, bounded
 
-Status: accepted. 2026-12-25, the Solution Architect's split of issue 838's issue Run, part one; issue 838. Extends decisions 0188 and 0219.
+Status: accepted. 2026-12-25, the Solution Architect's split of issue 838's issue Run, part one; issue 838, pull request 2533. Extends decisions 0188 and 0219.
 
 ## Decision
 
