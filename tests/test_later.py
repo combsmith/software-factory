@@ -71,7 +71,7 @@ class Fake:
                 return diff if isinstance(diff, dict) else {"status": 200, "body": diff, "headers": {}}
             return {"status": 200, "headers": {}, "body": {
                 "status": "ahead", "behind_by": 0, "merge_base_commit": {"sha": compare.group(1)}, "files": files}}
-        issue = re.fullmatch(r"/repos/%s/issues/(\d+)/timeline\?per_page=100(?:&page=\d+)?" % REPO, path)
+        issue = re.fullmatch(r"/repos/[^/]+/[^/]+/issues/(\d+)/timeline\?per_page=100(?:&page=\d+)?", path)
         if issue:
             return self.timelines.get(int(issue.group(1)), {"status": 200, "body": [], "headers": {}})
         login = re.fullmatch(r"/repos/%s/collaborators/(\w+)/permission" % REPO, path).group(1)
@@ -411,6 +411,63 @@ class Later(unittest.TestCase):
         asked = len(self.fake.asked)
         self.read(after, held=held)
         self.assertEqual(len(self.fake.asked), asked)
+
+    def test_each_merges_references_and_each_issues_timeline_are_read_once_for_all_its_readers(self):  # issue 2477
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.closes(11, BUG)
+        self.fake.labelled(20, PUT)
+        first = self.read(after, held=held)
+        self.assertEqual([(e["issue"], e["defect"]) for e in first["by"]], [(20, True)])
+        self.fake.asked = []
+        self.assertEqual(self.read(after, held=held), first)
+        self.assertNotIn("/graphql", self.asked())
+        self.assertNotIn("/timeline", self.asked())
+
+    def test_references_or_a_timeline_not_read_whole_are_asked_again(self):  # issue 2477
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.labelled(20, PUT)
+        for unread in ("refs", "limited", "shape", "node", "timelines"):
+            if unread in ("refs", "limited", "shape"):
+                self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}} if unread == "refs" else \
+                    {"status": 200, "headers": {}, "body": {"errors": [{"type": "RATE_LIMITED"}]} if unread == "limited"
+                     else {"data": None}}
+            elif unread == "node":
+                self.fake.closes(11, BUG)
+                self.node()["number"] = 0
+            else:
+                self.fake.closes(11, BUG)
+                self.fake.timelines[20] = {"status": 200, "headers": {}, "body": {}}     # no list: not whole
+            with self.assertRaises(Unanswered):
+                self.read(after, held=held)
+        self.fake.labelled(20, PUT)
+        found = self.read(after, held=held)
+        self.assertEqual([(e["issue"], e["defect"]) for e in found["by"]], [(20, True)])
+
+    def test_answers_held_for_one_m_are_passed_over_by_anothers_own_time(self):  # issue 2477
+        at, closed = "2026-12-06T10:00:00Z", "2027-03-01T10:00:00Z"     # a second M, after the issue; both windows closed
+        after = self.chain((11, at, text("a.md", (6, 6, ["-f", "+F"]))),
+                           (12, LATEST, text("a.md", (3, 3, ["-C", "+c"]), (6, 6, ["-F", "+f"]))))     # reaches both
+        held = {}
+        self.fake.closes(12, BUG)     # made at LATER: after M, before the second M
+        self.fake.labelled(20, PUT)
+        first = self.read(after, now=closed, held=held)
+        self.assertEqual((self.entry(first, 12)["issue"], self.entry(first, 12)["defect"]), (20, True))
+        self.m = after[0]
+        self.fake.asked = []
+        second = self.read(after[1:], now=closed, held=held)
+        self.assertEqual((self.entry(second, 12)["issue"], self.entry(second, 12)["defect"]), (None, False))
+        self.assertEqual(self.fake.asked, [])
+
+    def test_answers_held_for_one_repo_are_asked_again_for_another(self):  # issue 2477
+        held, other = {}, "combsmith/other"
+        self.fake.closes(11, BUG)
+        self.fake.labelled(20, PUT)
+        self.read(self.chain((11, LATER, FIXING)), held=held)     # this repo's references and issue 20, held
+        self.fake.closes(11, (20, LATER, other, ["bug"]))
+        self.fake.asked = []
+        later._defect(self.fake, other, 11, "bug", AT, self.accounts, held)
+        self.assertIn("/graphql", self.asked())
+        self.assertIn("/repos/%s/issues/20/timeline" % other, self.asked())
 
     def test_ms_own_diff_never_read_is_none(self):
         self.unread(self.m)

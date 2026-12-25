@@ -107,7 +107,7 @@ RAW = {
     "adapters.closed._final": {"contents": R}, "adapters.closed._opened": {"contents": R},
     "adapters.closed.override": {"actions": R}, "adapters.closed.places": {"pull_requests": R},
     "adapters.closed.compared": {"contents": R},
-    "adapters.later._defect": {"pull_requests": R, "issues": R},   # a later merge's closing issues (issue 1675)
+    "adapters.later._references": {"pull_requests": R, "issues": R},   # a later merge's closing issues (issue 1675)
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -123,7 +123,7 @@ SITES = {
     "adapters.closed.override": 1,
     "adapters.closed.places": 1,
     "adapters.closed.compared": 2,
-    "adapters.later._defect": 1,
+    "adapters.later._references": 1,
     "adapters.branches.work_head": 1,
     "adapters.checks._read": 2,       # its two queries, the second with each suite's branch: the same reads
     "adapters.edits.last_edited_at": 1,
