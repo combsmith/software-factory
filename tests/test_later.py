@@ -62,7 +62,9 @@ class Fake:
         self.asked.append(request)
         path = request["path"]
         if path == "/graphql":
-            number = request["body"]["variables"]["number"]
+            number, asked = request["body"]["variables"]["number"], request["body"]["variables"]
+            if "%s/%s" % (asked["owner"], asked["name"]) != REPO:     # another repo's are only those a test gave it
+                return self.refs[("%s/%s" % (asked["owner"], asked["name"]), number)]
             return self.refs.get(number) or self.closes(number) or self.refs[number]
         compare = re.fullmatch(r"/repos/([^/]+/[^/]+)/compare/(\w+)\.\.\.(\w+)", path)
         if compare:     # another repo's answers are only those a test gave it
@@ -91,11 +93,11 @@ class Fake:
                 "changed_files": len(files), "additions": sum(f[1]["additions"] for f in files),
                 "deletions": sum(f[1]["deletions"] for f in files)}
 
-    def closes(self, number: int, *issues, more=False, count=None):
+    def closes(self, number: int, *issues, more=False, count=None, repo=REPO):
         nodes = [{"number": n, "createdAt": made, "repository": {"nameWithOwner": repo},
                   "labels": {"totalCount": len(names), "nodes": [{"name": x} for x in names]}}
                  for n, made, repo, names in issues]
-        self.refs[number] = {"status": 200, "headers": {}, "body": {"data": {"repository": {"pullRequest": {
+        self.refs[number if repo == REPO else (repo, number)] = {"status": 200, "headers": {}, "body": {"data": {"repository": {"pullRequest": {
             "closingIssuesReferences": {"totalCount": len(nodes) if count is None else count,
                                         "pageInfo": {"hasNextPage": more}, "nodes": nodes}}}}}}
 
@@ -193,7 +195,7 @@ class Later(unittest.TestCase):
         self.assertEqual((self.entry(found, 11)["reverted"], found["lines"]), (None, 0))
 
     def test_an_m_whose_lines_cannot_be_placed_counts_none(self):
-        held = {(REPO, self.m["parent"], self.m["merge_commit"]): (later.sides(M_FILE[0]), {"a.md": None})}
+        held = {("diff", REPO, self.m["parent"], self.m["merge_commit"]): (later.sides(M_FILE[0]), {"a.md": None})}
         found = self.read([], held=held)
         self.assertEqual((found["lines"], found["complete"]), (None, {"reverted": True, "lines": False,
                                                                       "defect": False}))
@@ -431,8 +433,11 @@ class Later(unittest.TestCase):
         held, after = {}, self.chain((11, LATER, FIXING))
         self.fake.labelled(20, PUT)
         bad = {"item": ["no object"], "name": [{"event": "labeled", "label": {}}],
-               "time": [{"event": "unlabeled", "label": {"name": "wontfix"}, "created_at": "soon"}]}
-        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "name", "time"):
+               "time": [{"event": "unlabeled", "label": {"name": "wontfix"}, "created_at": "soon"}],
+               "actor": [{"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": {}}],
+               "app": [{"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": MAINTAINER,
+                        "performed_via_github_app": "an app"}]}
+        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "name", "time", "actor", "app"):
             if unread in ("refs", "limited", "shape"):
                 self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}} if unread == "refs" else \
                     {"status": 200, "headers": {}, "body": {"errors": [{"type": "RATE_LIMITED"}]} if unread == "limited"
@@ -469,7 +474,7 @@ class Later(unittest.TestCase):
         self.fake.closes(11, BUG)
         self.fake.labelled(20, PUT)
         self.read(self.chain((11, LATER, FIXING)), held=held)     # this repo's references and issue 20, held
-        self.fake.closes(11, (20, LATER, other, ["bug"]))
+        self.fake.closes(11, (20, LATER, other, ["bug"]), repo=other)
         self.fake.labelled(20, PUT, repo=other)
         self.fake.asked = []
         later._defect(self.fake, other, 11, "bug", AT, self.accounts, held)
@@ -479,15 +484,18 @@ class Later(unittest.TestCase):
     def test_references_at_odds_with_their_count_are_asked_again(self):  # issue 2506
         held, after = {}, self.chain((11, LATER, FIXING))
         self.fake.labelled(20, PUT)
-        for odd in ({"count": 2}, {}):
-            self.fake.closes(11, BUG, *([BUG] if not odd else []), **odd)     # one fewer than counted, or one twice
+        page = [BUG] + [(n, LATER, REPO, []) for n in range(21, 21 + later.REFS - 1)]     # a full page
+        for issues, odd in (([BUG], {"count": 2}), ([BUG, BUG], {}), ([BUG], {"more": True, "count": 5}),
+                            (page, {"more": True, "count": later.REFS})):     # short, twice, cut short, cut at its count
+            self.fake.closes(11, *issues, **odd)
             self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
         self.fake.closes(11, BUG)
         self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], True)
 
     def test_a_cut_page_of_references_is_held(self):  # issue 2506
         held, after = {}, self.chain((11, LATER, FIXING))
-        self.fake.closes(11, BUG, more=True, count=5)     # one page of five
+        self.fake.closes(11, BUG, *[(n, LATER, REPO, []) for n in range(21, 21 + later.REFS - 1)], more=True,
+                         count=later.REFS + 5)     # a full page, cut at the bound
         self.read(after, held=held)
         self.fake.asked = []
         self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)

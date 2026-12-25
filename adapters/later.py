@@ -126,7 +126,7 @@ def _hunks(found: dict, shapes: dict) -> dict:
 
 def _diff(transport, repo: str, parent: str, sha: str, held: dict):
     """`(sides, hunks)` of a merge's diff, read once a job; None where it never can be read (decision 1997)."""
-    pair = (repo.lower(), parent, sha)     # a pair of commits is one repo's
+    pair = ("diff", repo.lower(), parent, sha)     # a pair of commits is one repo's
     if pair not in held:
         got = closed.compared(transport, repo, parent, sha)
         shapes = None if got is None else _parsed(got[0])
@@ -193,7 +193,8 @@ def _given(merged: dict, after: list, spans: list, now: str) -> None:
 
 
 def _labels(events: list) -> list:
-    """`[(at, event)]`: a timeline's label events, each read: an object, naming its label, at a time that can be read."""
+    """`[(at, event)]`: a timeline's label events, each read: an object naming its label, its actor and any App, at a
+    time that can be read."""
     out = []
     for event in events:
         event = timeline._object(event, "the timeline")
@@ -201,6 +202,7 @@ def _labels(events: list) -> list:
             name = event.get("label").get("name") if isinstance(event.get("label"), dict) else None
             if not isinstance(name, str) or not name:
                 raise Unanswered("a label event names no label")
+            timeline.Accounts.account(event.get("actor")), timeline.via_app(event)     # who put it, read before holding
             out.append((timeline._time(event.get("created_at")), event))
     return out
 
@@ -245,8 +247,10 @@ def _references(transport, repo: str, number: int, held: dict) -> tuple:
             or type(refs["pageInfo"].get("hasNextPage")) is not bool:
         raise Unanswered("the closing references of %d could not be read" % number)
     read = refs, [_issue(node, repo) for node in refs["nodes"]]
-    if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] == len(refs["nodes"]) == len(set(read[1])):
-        held[kept] = read     # a page cut at the bound is held; one at odds with its count is asked again
+    nodes, more = refs["nodes"], refs["pageInfo"]["hasNextPage"]
+    if len(set(read[1])) == len(nodes) and (len(nodes) == REFS < refs["totalCount"] if more else
+                                            refs["totalCount"] == len(nodes)):
+        held[kept] = read     # whole, or a full page cut at the bound; one at odds with itself is asked again
     return read
 
 
