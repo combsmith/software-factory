@@ -25,6 +25,9 @@ MUTANTS = [
      '|generativelanguage\\\\.googleapis', '|generativelanguage.googleapis', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
     ("the dot before com in a reader's Google host may be any character", 'schemas/harness.schema.json',
      'googleapis\\\\.com)$"', 'googleapis.com)$"', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),
+    # Issue 2310: the review's reach switch is a boolean.
+    ("a reach switch may be any value", 'schemas/harness.schema.json',
+     '"reach": {\n          "type": "boolean"\n        }', '"reach": {}', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("the day's ceiling may be nought", 'schemas/harness.schema.json',
      '"advisory_ceiling_usd_per_day": {\n      "type": "number",\n      "minimum": 0.01,',
      '"advisory_ceiling_usd_per_day": {\n      "type": "number",\n      "minimum": 0,', ('tests.test_tools.Repo.test_a_reader_is_an_advisory_lens_and_the_days_ceiling_has_no_default',)),

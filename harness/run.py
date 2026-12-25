@@ -31,7 +31,7 @@ import time
 import uuid
 
 from adapters import advice
-from harness import engine, passes, shared, steps, structure, task
+from harness import engine, passes, reach, shared, steps, structure, task
 from kernel.coverage import readable_rubric
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -272,6 +272,36 @@ def omitting(the_task: dict, characters: int) -> dict:
     return dict(the_task, omitted=sorted(the_task["omitted"] + [left], key=lambda o: o["kind"]))
 
 
+# The criteria a reach list bears on (issue 2310), and what a review shown one is told after its instructions.
+REACH_CRITERIA = ("PR-3", "PR-6")
+REACH_FIRST = ("\n\nThe text of kind reach lists, by path and lines, each test, mutant and check of the head that names a "
+               "path the change touches. Before you judge %s, open each listed entry at the head with Read. Judge "
+               "neither met while a listed entry is unread. Where the text says entries were dropped, say so; never "
+               "guess what they hold." % " or ".join(REACH_CRITERIA))
+
+
+def with_reach(the_task: dict, head: str, told: str) -> tuple:
+    """(the Task with a text more, kind `reach`, by pointer, `outside`; the words). Its room is what the CLI's one
+    argument leaves, an entry past it dropped and named. With no diff, room or list, the Task as it was."""
+    change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
+    if len(change) != 1:
+        return the_task, ""
+    try:
+        empty = reach.text([], [], the_task["content_id"], change[0]["source"])
+        longest = len(engine.argv("", dict(the_task, texts=the_task["texts"] + [empty]), "", "", told + REACH_FIRST,
+                                  True)[2].encode())
+        kept, dropped = reach.select(head, NUMBER.sub("", change[0]["body"]), engine.LONGEST - longest)
+        shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])
+    except Exception:       # NOSONAR any fault of the selector leaves the Task as it was
+        kept, dropped, shown = [], [], {"body": ""}
+    # The log's alone, for a replay to count.
+    print("harness.run: reach given=%d dropped=%d" % (len(kept), sum(g.get("count", g.get("more", 0)) for g in dropped)),
+          file=sys.stderr)
+    if not shown["body"]:
+        return the_task, ""
+    return dict(the_task, texts=the_task["texts"] + [shown]), REACH_FIRST
+
+
 def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.monotonic, session: str = None,
            head: str = None) -> dict:
     """The Result of `the_task`: the Engine's, or a failed one for the Factory's own fault read before the CLI starts.
@@ -323,6 +353,10 @@ def answer(the_task: dict, job_env: dict, config: dict, call=None, clock=time.mo
         # Made here, where a live Run and a held-out case meet with the head unpacked, so a replay measures what a live
         # Run would be shown (the Solution Architect's SA-9).
         the_task = with_structure(the_task, head, told)
+    if review["reach"] is True:
+        # The words come only with the text.
+        the_task, more = with_reach(the_task, head, told)
+        told += more
     asked = call or cli_call
 
     def called(args, env, timeout):

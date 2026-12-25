@@ -92,9 +92,14 @@ MUTANTS = [
      '            pass\n', ("tests.test_harness.Passes.test_results_are_joined_by_the_merge_rule",)),
     # Issue 1677, SA-10: the structure text is a fifth switch, off unless a replay's copy turns it on, a boolean alone.
     ("the structure text is shown by default", 'harness/passes.py',
-     '"read_head": False, "structure": False}', '"read_head": False, "structure": True}', ('tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was',)),
+     '"read_head": False, "structure": False,', '"read_head": False, "structure": True,', ('tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was',)),
     ("a structure switch harness/1 refuses is read", 'harness/passes.py',
-     '           "structure": lambda v: v is True or v is False}', '           "structure": lambda v: True}', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+     '           "structure": lambda v: v is True or v is False,', '           "structure": lambda v: True,', ('tests.test_harness.Passes.test_the_structure_switch_shows_what_a_python_change_touches_as_the_authors_text',)),
+    # Issue 2310: the reach list is a sixth switch, off unless a replay's copy turns it on, a boolean alone.
+    ("the reach list is shown by default", 'harness/passes.py',
+     '            "reach": False}', '            "reach": True}', ('tests.test_harness.Passes.test_the_committed_configuration_asks_a_review_once_as_it_always_was',)),
+    ("a reach switch harness/1 refuses is read", 'harness/passes.py',
+     '"reach": lambda v: v is True or v is False}', '"reach": lambda v: True}', ('tests.test_harness.Passes.test_each_switch_asks_as_its_approach_says',)),
     # Issue 2087: a sum past result/1's most is unknown.
     ("a joined review counts a sum past its most", 'harness/passes.py',
      '        usage[name] = None if usage[name] is None or usage[name] > MOST[name] else usage[name]\n', '',
