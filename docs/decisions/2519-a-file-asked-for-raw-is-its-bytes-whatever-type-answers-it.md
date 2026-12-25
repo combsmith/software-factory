@@ -1,4 +1,4 @@
-# 0000. A file asked for raw is its bytes whatever type answers it
+# 2519. A file asked for raw is its bytes whatever type answers it
 
 Status: accepted. 2026-12-25, the Solution Architect and the Factory Builder; issue 2510. Amends decision 0044's "What the transport sends", for an answer asked with the raw type alone.
 
