@@ -13,11 +13,11 @@ Two behaviours of decision 1618 now each have a Boundary row, with no change to 
 
 Limits:
 - A red scheduled run calls no person yet. GitHub sends a scheduled run's failure notice only to whoever last edited the schedule (decision 0106), and the schedule's actor is `github-merge-queue[bot]`, so the notice reaches no one. Issue 1583's "calls a person on a survivor" is still owed (issue 2531).
-- A change to one file of `tools/mutants_of/` reaches that file's own mutants, those of any file that imports it and any mutant that targets it, not every mutant. A file added or removed there reaches every mutant. This is by design (decision 1618) and narrower than the words of issue 1583. Only the three shared files `RUN_ALL` lists reach every mutant on any change: `tools/mutants_of/__init__.py`, `tools/mutants_of/common.py` and `tools/mutants_of/weights.json`.
+- A change to one file of `tools/mutants_of/`, or one added there, reaches that file's own mutants and those whose target or file of mutants imports it, the loaders `BY_NAME` lists among them, not every mutant. One removed reaches every mutant. This is by design (decision 1618) and narrower than the words of issue 1583. Only the three shared files `RUN_ALL` lists reach every mutant on any change: `tools/mutants_of/__init__.py`, `tools/mutants_of/common.py` and `tools/mutants_of/weights.json`.
 
 ## Why
 
-Issue 1583's done-when asks for a boundary test and a mutant for each behaviour. Decision 1618 named only the narrowed run and a fault in it. The tests and mutants for these two behaviours were already on main but no record cited them. Record 1618 is not edited once merged, so this record names the two rows.
+Issue 1583's done-when asks for a boundary test and a mutant for each behaviour. Decision 1618 named only the narrowed run and a fault in it. The tests and mutants for these two behaviours were already on main, but no record named these mutants. The rows could have gone into record 1618, but the two Limits here are new rulings, so they stand in a record of their own.
 
 ## Boundaries
 
