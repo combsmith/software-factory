@@ -4,7 +4,7 @@
   "type": "object",
   "$defs": {
     "contract": {
-      "description": "What an opening case expects of the Run that drafts its issue's contract (issue 1906): `contract`, a push of the issue's contract and its tests and a draft, with at least `tests_least` criteria of kind `test`; or `refused`, with the code the Run refuses by and no Effect. Each field is given with its verdict alone, which the scorer holds, as this validator has no `not`.",
+      "description": "An opening's answer (issue 1906): `contract`, a push of the issue's contract, its tests and a draft, with `tests_least` tests at least; or `refused`, by that code and with no Effect. The scorer holds each field to its verdict.",
       "type": "object",
       "additionalProperties": false,
       "required": ["verdict"],
