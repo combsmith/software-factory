@@ -1,4 +1,4 @@
-# 9999. An opening's eval case is scored by the contract its Run pushes
+# 2539. An opening's eval case is scored by the contract its Run pushes
 
 Status: accepted. 2026-12-25, the Solution Architect; issue 1906. Extends decision 2408, decision 2437 and decision 2442.
 
