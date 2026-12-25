@@ -1138,11 +1138,12 @@ class Schemas(unittest.TestCase):
                             ("an-id-made-of-text", "$.findings[0].id"),
                             ("a-finding-that-carries-its-text", "$.findings[0]")):
             self.assertEqual(wrong("advice", name), [place], name)
-        # The reasons are the design's ten, a re-run's, a fallback's not called (record 2294) and a spent credit (record
-        # 2365), and no other, and a reader's words lie under `body` alone.
+        # The reasons are the design's ten, a re-run's, a fallback's not called (record 2294), a spent credit (record
+        # 2365) and a reader switched off (issue 2504), and no other, and a reader's words lie under `body` alone.
         self.assertEqual(SCHEMAS["advice"]["properties"]["reason"]["enum"],
                          [None, "too_large", "cut_short", "unparsed", "not_the_model", "rate_limited", "refused",
-                          "timed_out", "no_key", "no_credit", "not_called", "transport", "budget", "rerun"])
+                          "timed_out", "no_key", "no_credit", "not_called", "transport", "budget", "rerun",
+                          "switched_off"])
         whole = loaded("examples/advice.json")
         for path, value in ((("texts", 0, "id"), "a title"), (("texts", 0, "body"), ""), (("texts", 0, "category"), "style"),
                             (("findings", 0, "surface", "key"), "PRRT_kw7"), (("findings", 0, "content_id"), "5d0c"),

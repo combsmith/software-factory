@@ -1983,6 +1983,7 @@ Every human control is one ordinary GitHub action, the same for every Role and e
 | Override | Merge through GitHub's own bypass | The merge is recorded as an Override and a reason is asked for on the item |
 | Pause | Set the variable `FACTORY_PAUSED` for the org or a repo | In that scope the Factory admits no Run, issues no approval, enqueues nothing and takes nothing out of the merge queue; only a person clears it |
 | Lower the advisory ceiling | Set the repo variable `FACTORY_ADVISORY_CEILING_USD_PER_DAY` to a figure in dollars | The day's advisory ceiling is the lesser of it and the configured figure, never more; a figure that cannot be read asks no reader (decision 2384) |
+| Switch an advisory reader off | Set the repo variable `FACTORY_ADVISORY_OFF` to readers' names, a comma between two | Each reader it names is asked nothing, `switched_off`; a variable that cannot be read switches every reader off (decisions 2512 and 2520) |
 | Re-evaluate | Nothing | Every pass evaluates every open item |
 
 A pass reads every open issue, most of them only as a listing (§4.1, the issue Lifecycle). It

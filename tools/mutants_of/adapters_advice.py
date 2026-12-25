@@ -380,7 +380,7 @@ MUTANTS = [
     ('a fallback not called is no reason a read never asked may give', ADVICE,
      '"no_key", "not_called", "timed_out"', '"no_key", "timed_out"', ADVICE_COST),
     ('a re-run is no reason a read never asked may give', ADVICE,
-     '"rate_limited", "rerun")', '"rate_limited")', ADVICE_COST),
+     '"rate_limited", "rerun",\n', '"rate_limited",\n', ADVICE_COST),
     # Issue 1066: what Azure answered in trial P-76, replayed, one mutant to each reading.
     ("Azure's 401 for a key it does not know is a fault of the transport", ADVICE,
      '"no_key" if status in (401, 403) else ',
@@ -598,4 +598,6 @@ MUTANTS = [
     ("a fault in a list of one is not read", ADVICE,
      '        body = body[0]\n', '        pass\n', ADVICE_READ),
     ("a list of more than one fault is read as its first", ADVICE, ' and len(body) == 1 and', ' and', ADVICE_READ),
+    ('a reader switched off is no reason a read never asked may give', ADVICE,
+     '"rerun",\n           "switched_off")', '"rerun")', ('tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent',)),
 ]

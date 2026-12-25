@@ -57,7 +57,8 @@
         "not_called",
         "transport",
         "budget",
-        "rerun"
+        "rerun",
+        "switched_off"
       ]
     },
     "findings": {

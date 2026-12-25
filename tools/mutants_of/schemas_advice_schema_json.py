@@ -18,8 +18,8 @@ MUTANTS = [
      '"const": "advisory"',
      '"type": "string"', ADVICE_RESULT),
     ('advice/1 holds a reason the design does not list', 'schemas/advice.schema.json',
-     '"rerun"\n',
-     '"rerun",\n        "turns_spent"\n', ADVICE_RESULT),
+     '"switched_off"\n',
+     '"switched_off",\n        "turns_spent"\n', ADVICE_RESULT),
     # Record 2294: a fallback not called says so.
     ('advice/1 holds no reason for a fallback not called', 'schemas/advice.schema.json',
      '"no_key",\n        "no_credit",\n        "not_called",\n', '"no_key",\n        "no_credit",\n', ADVICE_RESULT),
@@ -50,4 +50,7 @@ MUTANTS = [
      '"maximum": 1000000000\n        },\n        "cost_usd"', '"maximum": 10000000000\n        },\n        "cost_usd"', ADVICE_RESULT),
     ("a read may say it took more than a day", 'schemas/advice.schema.json',
      '"maximum": 86400', '"maximum": 864000', ADVICE_RESULT),
+    # Issue 2504: a reader the repo variable switched off says so.
+    ('advice/1 holds no reason for a reader switched off', 'schemas/advice.schema.json',
+     '"rerun",\n        "switched_off"\n', '"rerun"\n', ('tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent',)),
 ]
