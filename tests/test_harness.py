@@ -2030,13 +2030,15 @@ class Passes(unittest.TestCase):
                                 -1: ("tests/test_decide.py:6-8 test decide\ndropped 1 test tests/test_glossary.py:4-6\n",
                                      "harness.run: reach given=1 dropped=1\n")})
         # With no room for any word, or a fault in the selector or its text, the Task is asked as it was, told nothing more.
+        sized = reach.text([], [], CONTENT, diff["source"])
         for given in ({"room": 1}, {"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError},
-                      {"fault": MemoryError, "at": "text"}):
+                      {"fault": MemoryError, "at": "text"}, {"fault": [sized, MemoryError], "at": "text"}):
             with self.subTest(given=given), \
                     unittest.mock.patch.object(engine, "LONGEST", longest + given.get("room", 10 ** 6)):
-                shown, told, _, _ = sent(switched(reach=True), the_task, fault=given.get("fault"), at=given.get("at", "select"))
-                self.assertEqual((shown["texts"], shown["omitted"], run.REACH_FIRST in told),
-                                 (the_task["texts"], the_task["omitted"], False))
+                shown, told, _, logged = sent(switched(reach=True), the_task, fault=given.get("fault"),
+                                              at=given.get("at", "select"))
+                self.assertEqual((shown["texts"], shown["omitted"], run.REACH_FIRST in told, logged),
+                                 (the_task["texts"], the_task["omitted"], False, "harness.run: reach given=0 dropped=0\n"))
 
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()

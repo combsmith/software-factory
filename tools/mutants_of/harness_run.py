@@ -264,6 +264,11 @@ MUTANTS = [
      '    shown = reach.text(kept, dropped, the_task["content_id"], the_task["role"])', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("a fault in the reach selector fails the Run", 'harness/run.py',
      '    except Exception:       # NOSONAR any fault of the selector leaves', '    except ValueError:       # NOSONAR any fault of the selector leaves', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
+    ("the reach text is made outside the guard", 'harness/run.py',
+     '        shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])\n    except Exception:       # NOSONAR'
+     ' any fault of the selector leaves the Task as it was\n        kept, dropped, shown = [], [], {"body": ""}\n',
+     '    except Exception:\n        kept, dropped = [], []\n    shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])\n',
+     ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("an empty reach list is shown with its words", 'harness/run.py',
      '    if not shown["body"]:\n        return the_task, ""\n', '', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("the reach counts are not logged", 'harness/run.py',

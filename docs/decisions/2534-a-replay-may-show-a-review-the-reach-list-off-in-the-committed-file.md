@@ -8,7 +8,7 @@ The review block gains a sixth switch, `reach`, true or false. The committed `co
 
 Switched on, `answer` in `harness/run.py` adds one text to the Task a review is asked: decision 2313's list of what the change reaches, by pointer alone, read from the head already unpacked. The Role opens each entry with its read tools.
 
-The text is kind `reach`, trust `outside`, by the diff's pusher, as the diff is labelled. Its room is what the CLI's one argument leaves. The selector drops an entry past it whole and names it, so the Task is never too large. With no room for a word, or a fault in the selector, the Task is asked as it was.
+The text is kind `reach`, trust `outside`, by the diff's pusher, as the diff is labelled. Its room is what the CLI's one argument leaves. The selector drops an entry past it whole and names it, so the Task is never too large. With no room for a word, or any fault in making the list, the Task is asked as it was.
 
 Only with the text, the review is told, after its instructions, to read each listed entry before it judges PR-3 or PR-6, to judge neither met while one is unread, and never to guess a dropped one. The words are `REACH_FIRST` in `harness/run.py`.
 

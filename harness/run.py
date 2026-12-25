@@ -282,7 +282,7 @@ REACH_FIRST = ("\n\nThe text of kind reach lists, by path and lines, each test, 
 
 def with_reach(the_task: dict, head: str, told: str) -> tuple:
     """(the Task with a text more, kind `reach`, by pointer, `outside`; the words). Its room is what the CLI's one
-    argument leaves, an entry past it dropped and named. With no diff, room or selector, the Task as it was."""
+    argument leaves, an entry past it dropped and named. With no diff, room or list, the Task as it was."""
     change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
     if len(change) != 1:
         return the_task, ""
@@ -292,7 +292,7 @@ def with_reach(the_task: dict, head: str, told: str) -> tuple:
                                   True)[2].encode())
         kept, dropped = reach.select(head, NUMBER.sub("", change[0]["body"]), engine.LONGEST - longest)
         shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])
-    except Exception:       # NOSONAR any fault of the selector leaves the Task as it was, its text and room too
+    except Exception:       # NOSONAR any fault of the selector leaves the Task as it was
         kept, dropped, shown = [], [], {"body": ""}
     # The log's alone, for a replay to count.
     print("harness.run: reach given=%d dropped=%d" % (len(kept), sum(g.get("count", g.get("more", 0)) for g in dropped)),
