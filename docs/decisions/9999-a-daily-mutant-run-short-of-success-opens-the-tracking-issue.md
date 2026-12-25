@@ -9,7 +9,7 @@ Each pass reads the latest completed scheduled run of `.github/workflows/mutants
 | What | Decided |
 |---|---|
 | Red | Every conclusion but `success` raises one alert, `mutants_daily_failed`: a cancelled, skipped or timed-out run shows nothing about survivors |
-| Unread | A list not answered, or naming no run, raises `mutants_daily_unread` on every pass, even before the shim is live |
+| Unread | A list not answered, or naming no run, raises `mutants_daily_unread` on every pass, even before the schedule's first run on main |
 | No pause | Both are alerts alone: a red mutant day stops no dispatch, as with issues 2382 and 2504 |
 | Clearing | The alert is derived at each pass, so the next green run clears it and decision 0056 closes the issue |
 
