@@ -783,4 +783,7 @@ MUTANTS = [
     ("the entry hands the pass no read of the ceiling's variable", "controller/__main__.py",
      '"advisory_ceiling": ceiling,', '"advisory_ceiling": None,',
      ("tests.test_controller.Entry.test_the_entry_hands_the_pass_the_ceiling_variable_as_read",)),
+    ("the entry hands the pass no read of the off variable", "controller/__main__.py",
+     '"advisory_off": off,', '"advisory_off": None,',
+     ("tests.test_controller.Entry.test_the_entry_hands_the_pass_the_off_variable_as_read",)),
 ]

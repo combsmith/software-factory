@@ -47,6 +47,10 @@ DAY = len("2026-01-01")
 # The variable's one form: dollars with no leading zero, and at most two places of cents (issue 2381).
 FIGURE = re.compile(r"(0|[1-9][0-9]{0,4})(\.[0-9]{1,2})?")
 UNREADABLE = "advisory_ceiling_unreadable"
+# The off variable's one form: configured readers' names, a comma between two, each once, at most OFF_MOST (issue
+# 2504). A space, an empty name or any other text is a name no reader has.
+OFF_MOST = 16
+OFF_UNREADABLE = "advisory_off_unreadable"
 # What apply records for a Lens whose check runs' token GitHub did not confirm revoked (issue 925).
 NOT_REVOKED = "token_not_revoked"
 
@@ -146,6 +150,18 @@ def day_ceiling(configured, variable) -> dict:
     lowered = float(variable) if "." in variable else int(variable)
     return {"configured": configured, "variable": lowered,
             "applied": None if configured is None else min(configured, lowered)}
+
+
+def switched_off(readers, variable) -> dict:
+    """The off variable as the pass records it (issue 2504): its names and the readers off. A name no reader has, one
+    twice, or text in no form or unread switches every reader off, with a code."""
+    configured = sorted(readers) if isinstance(readers, dict) else []
+    if variable is None:
+        return {"variable": None, "off": []}
+    names = variable.split(",") if isinstance(variable, str) else []
+    if not names or len(names) > OFF_MOST or len(set(names)) != len(names) or not set(names) <= set(configured):
+        return {"variable": None, "off": configured, "code": OFF_UNREADABLE}
+    return {"variable": names, "off": sorted(names)}
 
 
 def admits(records, whole, now, harness, variable=None) -> bool:

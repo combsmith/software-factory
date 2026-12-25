@@ -134,4 +134,16 @@ MUTANTS = [
     ("the ceiling's answer is held to the Pause's name", 'adapters/pause.py',
      'body.get("name") != name', 'body.get("name") != NAME',
      ('tests.test_adapters.AdvisoryCeiling.test_a_ceiling_variable_github_holds_none_of_is_unset_and_one_set_is_its_text',)),
+    # Issue 2504: the repo's own variable that switches advisory readers off.
+    ("an off variable GitHub holds none of is unreadable", 'adapters/pause.py',
+     'UNREADABLE if transport is None else _value(transport, repo, OFF)[0]',
+     'UNREADABLE if transport is None else (_value(transport, repo, OFF)[0] or UNREADABLE)',
+     ('tests.test_adapters.AdvisoryOff.test_an_off_variable_github_holds_none_of_is_unset_and_one_set_is_its_text',)),
+    ("the off variable is read by the ceiling's name", 'adapters/pause.py',
+     '_value(transport, repo, OFF)[0]', '_value(transport, repo, CEILING)[0]',
+     ('tests.test_adapters.AdvisoryOff.test_an_off_variable_github_holds_none_of_is_unset_and_one_set_is_its_text',)),
+    ("with no transport the off variable reads unset", 'adapters/pause.py',
+     'return UNREADABLE if transport is None else _value(transport, repo, OFF)[0]',
+     'return None if transport is None else _value(transport, repo, OFF)[0]',
+     ('tests.test_adapters.AdvisoryOff.test_an_off_variable_refused_or_answered_otherwise_is_unreadable',)),
 ]

@@ -50,4 +50,11 @@ MUTANTS = [
     ("a carried span may carry more", 'schemas/pass.schema.json',
      '"additionalProperties": false,\n                    "required": ["seen_at", "gone_at"],',
      '"additionalProperties": true,\n                    "required": ["seen_at", "gone_at"],', ('tests.test_controller.Record.test_carried_keyword_spans_are_bounded',)),
+    # Issue 2504: the readers switched off, held to their form.
+    ("an unreadable off variable may still name readers", 'schemas/pass.schema.json',
+     '          "variable": {\n            "type": "null"\n          }\n        }\n      }\n    },\n    "advisory_unrevoked"', '          "variable": {}\n        }\n      }\n    },\n    "advisory_unrevoked"', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
+    ("an off variable's code may be any word", 'schemas/pass.schema.json',
+     '"const": "advisory_off_unreadable"', '"type": "string"', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
+    ("a review may be told readers off in any form", 'schemas/pass.schema.json',
+     '"advisory_off": {\n            "description"', '"advisory_offs": {\n            "description"', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
 ]

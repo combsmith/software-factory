@@ -23,6 +23,7 @@ from adapters.github import Unanswered, request
 
 NAME = "FACTORY_PAUSED"
 CEILING = "FACTORY_ADVISORY_CEILING_USD_PER_DAY"
+OFF = "FACTORY_ADVISORY_OFF"
 PAUSED, NOT_PAUSED = "true", "false"     # the two values a person sets, as `controller/pass_.py` reads them
 UNREADABLE = {"unreadable": True}      # no text a variable can hold: `human_pause` reads anything else as unreadable
 # Why a scope is unreadable, the part a caller names it by: GitHub refused the list of the org's variables, or the
@@ -139,3 +140,9 @@ def ceiling(transport, repo: str):
     """`repo`'s own variable that may lower the day's advisory ceiling (issue 2381), read as the Pause is: its text, None
     where GitHub holds none, or UNREADABLE. No org's variable lowers it."""
     return UNREADABLE if transport is None else _value(transport, repo, CEILING)[0]
+
+
+def off(transport, repo: str):
+    """`repo`'s own variable that switches advisory readers off (issue 2504), read as the ceiling's is: its text, None
+    where GitHub holds none, or UNREADABLE. No org's variable switches one off."""
+    return UNREADABLE if transport is None else _value(transport, repo, OFF)[0]

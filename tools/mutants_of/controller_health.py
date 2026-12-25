@@ -109,4 +109,10 @@ MUTANTS = [
     ('the ceiling alert hides the pass\'s other alerts', 'controller/health.py',
      '    causes |= {"advisory_ceiling_unreadable"} if ceiling_unread else set()\n',
      '    causes = {"advisory_ceiling_unreadable"} if ceiling_unread else causes\n', ('tests.test_controller.Record.test_an_unreadable_ceiling_variable_raises_an_alert_of_its_own_and_no_pause',)),
+    # Issue 2504: the alert for an off variable the pass could not read.
+    ('an unreadable off variable raises no alert', 'controller/health.py',
+     '    causes |= {"advisory_off_unreadable"} if off_unread else set()\n', '', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
+    ("the off alert hides the pass's other alerts", 'controller/health.py',
+     '    causes |= {"advisory_off_unreadable"} if off_unread else set()\n',
+     '    causes = {"advisory_off_unreadable"} if off_unread else causes\n', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
 ]

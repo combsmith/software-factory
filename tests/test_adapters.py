@@ -809,6 +809,28 @@ class AdvisoryCeiling(unittest.TestCase):
         self.assertEqual(asked, [])
 
 
+class AdvisoryOff(unittest.TestCase):
+    """`adapters/pause.py`'s `off`: the repo's own variable that switches advisory readers off (issue 2504)."""
+
+    REPO = "combsmith/software-factory"
+    answering = staticmethod(AdvisoryCeiling.answering)
+
+    def test_an_off_variable_github_holds_none_of_is_unset_and_one_set_is_its_text(self):
+        asked = []
+        self.assertIsNone(pause.off(self.answering(404, {"message": "Not Found"}, asked=asked), self.REPO))
+        self.assertEqual(asked, [("GET", "/repos/combsmith/software-factory/actions/variables/FACTORY_ADVISORY_OFF")])
+        self.assertEqual(pause.off(self.answering(200, {"name": pause.OFF, "value": "astra,kimi"}), self.REPO),
+                         "astra,kimi")
+
+    def test_an_off_variable_refused_or_answered_otherwise_is_unreadable(self):
+        for status in (403, 401, 500, 301, 201):
+            self.assertIs(pause.off(self.answering(status, {"name": pause.OFF, "value": "astra"}), self.REPO),
+                          pause.UNREADABLE, status)
+        for body in ({"name": pause.CEILING, "value": "astra"}, {"name": pause.OFF, "value": 1}, {"name": pause.OFF}):
+            self.assertIs(pause.off(self.answering(200, body), self.REPO), pause.UNREADABLE, body)
+        self.assertIs(pause.off(None, self.REPO), pause.UNREADABLE)
+
+
 class Own(unittest.TestCase):
     def test_the_pull_requests_own_facts_and_the_title_beside_them(self):
         # Decision 0039: the title comes back beside the facts, from the same read, and is never in them.
