@@ -64,16 +64,20 @@ class Fake:
         if path == "/graphql":
             number = request["body"]["variables"]["number"]
             return self.refs.get(number) or self.closes(number) or self.refs[number]
-        compare = re.fullmatch(r"/repos/%s/compare/(\w+)\.\.\.(\w+)" % REPO, path)
-        if compare:
-            files, diff = self.compares.get(compare.groups(), ([], ""))
+        compare = re.fullmatch(r"/repos/([^/]+/[^/]+)/compare/(\w+)\.\.\.(\w+)", path)
+        if compare:     # another repo's answers are only those a test gave it
+            repo, pair = compare.group(1), compare.groups()[1:]
+            files, diff = self.compares.get(pair, ([], "")) if repo == REPO else self.compares[(repo,) + pair]
             if request["accept"] == "application/vnd.github.diff":
                 return diff if isinstance(diff, dict) else {"status": 200, "body": diff, "headers": {}}
             return {"status": 200, "headers": {}, "body": {
-                "status": "ahead", "behind_by": 0, "merge_base_commit": {"sha": compare.group(1)}, "files": files}}
-        issue = re.fullmatch(r"/repos/[^/]+/[^/]+/issues/(\d+)/timeline\?per_page=100(?:&page=\d+)?", path)
+                "status": "ahead", "behind_by": 0, "merge_base_commit": {"sha": pair[0]}, "files": files}}
+        issue = re.fullmatch(r"/repos/([^/]+/[^/]+)/issues/(\d+)/timeline\?per_page=100(?:&page=\d+)?", path)
         if issue:
-            return self.timelines.get(int(issue.group(1)), {"status": 200, "body": [], "headers": {}})
+            repo, number = issue.group(1), int(issue.group(2))
+            if repo != REPO:
+                return self.timelines[(repo, number)]
+            return self.timelines.get(number, {"status": 200, "body": [], "headers": {}})
         login = re.fullmatch(r"/repos/%s/collaborators/(\w+)/permission" % REPO, path).group(1)
         user = {"maint": MAINTAINER, "triager": TRIAGER}[login]
         return {"status": 200, "headers": {}, "body": {"permission": self.permissions[login],
@@ -95,11 +99,11 @@ class Fake:
             "closingIssuesReferences": {"totalCount": len(nodes) if count is None else count,
                                         "pageInfo": {"hasNextPage": more}, "nodes": nodes}}}}}}
 
-    def labelled(self, issue: int, *events, cut=False):
+    def labelled(self, issue: int, *events, cut=False, repo=REPO):
         listed = [{"event": kind, "created_at": at, "actor": who, "label": {"name": name},
                    "performed_via_github_app": app} for kind, at, who, name, app in events]
-        self.timelines[issue] = {"status": 200, "body": listed,
-                                 "headers": {"link": '<https://api.github.com/x?page=2>; rel="next"'} if cut else {}}
+        self.timelines[issue if repo == REPO else (repo, issue)] = {"status": 200, "body": listed,
+            "headers": {"link": '<https://api.github.com/x?page=2>; rel="next"'} if cut else {}}
 
 
 # M: line 2 of a.md replaced by two lines, and line 9 removed: one file, two lines added, two removed.
@@ -189,7 +193,7 @@ class Later(unittest.TestCase):
         self.assertEqual((self.entry(found, 11)["reverted"], found["lines"]), (None, 0))
 
     def test_an_m_whose_lines_cannot_be_placed_counts_none(self):
-        held = {(self.m["parent"], self.m["merge_commit"]): (later.sides(M_FILE[0]), {"a.md": None})}
+        held = {(REPO, self.m["parent"], self.m["merge_commit"]): (later.sides(M_FILE[0]), {"a.md": None})}
         found = self.read([], held=held)
         self.assertEqual((found["lines"], found["complete"]), (None, {"reverted": True, "lines": False,
                                                                       "defect": False}))
@@ -426,7 +430,9 @@ class Later(unittest.TestCase):
     def test_references_or_a_timeline_not_read_whole_are_asked_again(self):  # issue 2477
         held, after = {}, self.chain((11, LATER, FIXING))
         self.fake.labelled(20, PUT)
-        for unread in ("refs", "limited", "shape", "node", "timelines"):
+        bad = {"item": ["no object"], "name": [{"event": "labeled", "label": {}}],
+               "time": [{"event": "unlabeled", "label": {"name": "wontfix"}, "created_at": "soon"}]}
+        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "name", "time"):
             if unread in ("refs", "limited", "shape"):
                 self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}} if unread == "refs" else \
                     {"status": 200, "headers": {}, "body": {"errors": [{"type": "RATE_LIMITED"}]} if unread == "limited"
@@ -436,7 +442,7 @@ class Later(unittest.TestCase):
                 self.node()["number"] = 0
             else:
                 self.fake.closes(11, BUG)
-                self.fake.timelines[20] = {"status": 200, "headers": {}, "body": {}}     # no list: not whole
+                self.fake.timelines[20] = {"status": 200, "headers": {}, "body": bad.get(unread, {})}     # {}: not whole
             with self.assertRaises(Unanswered):
                 self.read(after, held=held)
         self.fake.labelled(20, PUT)
@@ -464,10 +470,53 @@ class Later(unittest.TestCase):
         self.fake.labelled(20, PUT)
         self.read(self.chain((11, LATER, FIXING)), held=held)     # this repo's references and issue 20, held
         self.fake.closes(11, (20, LATER, other, ["bug"]))
+        self.fake.labelled(20, PUT, repo=other)
         self.fake.asked = []
         later._defect(self.fake, other, 11, "bug", AT, self.accounts, held)
         self.assertIn("/graphql", self.asked())
         self.assertIn("/repos/%s/issues/20/timeline" % other, self.asked())
+
+    def test_references_at_odds_with_their_count_are_asked_again(self):  # issue 2506
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.labelled(20, PUT)
+        for odd in ({"count": 2}, {}):
+            self.fake.closes(11, BUG, *([BUG] if not odd else []), **odd)     # one fewer than counted, or one twice
+            self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
+        self.fake.closes(11, BUG)
+        self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], True)
+
+    def test_a_cut_page_of_references_is_held(self):  # issue 2506
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.closes(11, BUG, more=True, count=5)     # one page of five
+        self.read(after, held=held)
+        self.fake.asked = []
+        self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
+        self.assertNotIn("/graphql", self.asked())
+
+    def test_one_issue_two_merges_close_is_asked_once(self):  # issue 2506
+        held, after = {}, self.chain((11, LATER, text("a.md", (2, 2, ["-B", "+b"]))), (12, LATEST, FIXING))
+        self.fake.closes(11, BUG)
+        self.fake.closes(12, BUG)
+        self.fake.labelled(20, PUT)
+        found = self.read(after, held=held)
+        self.assertEqual([(e["number"], e["issue"], e["defect"]) for e in found["by"]], [(11, 20, True), (12, 20, True)])
+        self.assertEqual(self.asked().count("/issues/20/timeline"), 1)
+
+    def test_answers_are_held_for_a_repo_named_in_any_case(self):  # issue 2506
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.closes(11, BUG)
+        self.fake.labelled(20, PUT)
+        first = self.read(after, held=held)
+        self.fake.asked = []
+        self.assertEqual(later.read(self.fake, REPO.title(), self.m, after, [], "bug", self.accounts, NOW, held), first)
+        self.assertEqual(self.fake.asked, [])
+
+    def test_a_diff_held_for_one_repo_is_asked_again_for_another(self):  # issue 2506
+        held, other = {}, "combsmith/other"
+        self.unread(self.m)
+        self.assertIsNone(self.read([], held=held))
+        self.fake.compares[(other, self.m["parent"], self.m["merge_commit"])] = ([M_FILE[1]], M_FILE[0])
+        self.assertIsNotNone(later._diff(self.fake, other, self.m["parent"], self.m["merge_commit"], held))
 
     def test_ms_own_diff_never_read_is_none(self):
         self.unread(self.m)
