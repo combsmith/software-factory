@@ -315,6 +315,14 @@ class Transport(unittest.TestCase):
         self.assertEqual(heldout.beside(live, "o", "home", "pr-review", "c-1", "tree", hashlib.sha256(sent).hexdigest()),
                          (sent, None, None))
 
+        # At any status: an error GitHub answers to a raw request, typed as JSON, is its text too.
+        class Refusing:
+            def open(self, req, timeout=None):
+                raise github.urllib.error.HTTPError(req.full_url, 403, "x", Typed.headers, io.BytesIO(sent))
+        live.opener = Refusing()
+        self.assertEqual(live.send(github.request("GET", "/repos/o/home/contents/f", github.RAW))["body"], sent.decode())
+        self.assertEqual(live.send(github.request("GET", "/repos/o/home/contents/f"))["body"], {"sha": "stand-in", "tree": []})
+
     def test_a_transport_with_no_token_sends_a_commits_tarball_alone(self):
         # Decision 0138: the eval job and the canary read the public cases' repo's heads with no credential at all, and
         # a transport made for that sends nothing else, so no other read is ever made with no token by mistake.

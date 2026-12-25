@@ -12,7 +12,7 @@ artifact its reader asks the wider bound for (decision 0045's row of #196); and 
 archive of that repo and that commit (decision 0138, the Maintainer's "Tarball, allow codeload", 2026-11-04; P-60),
 bounded at 32 MiB. A redirect from either is refused: there is no second hop. The address it is sent to can carry a
 signature, and is never put in an error or kept. `Live.anonymous()` sends no token, and a commit's tarball alone. A body
-that is not JSON is text decoded without loss, so its bytes are what any hash is taken over. `Replay`
+not JSON, or asked for raw, is text decoded without loss, so any hash is over its bytes. `Replay`
 answers from a fixture's exchanges in the order they were recorded, each once, matched by method, path, Accept and the
 whole body, a GraphQL query's variables among it, and refuses anything else: it never answers with an empty default
 (L-51). It refuses a redirect as `Live` does, and follows an artifact's download or a tarball as `Live` does, to the
