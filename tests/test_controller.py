@@ -549,6 +549,10 @@ class Record(unittest.TestCase):
         for odd in ({"variable": ["kimi"], "off": every, "code": "advisory_off_unreadable"},
                     {"variable": None, "off": every, "code": "the variable could not be read"}):
             self.assertNotEqual(shared.errors(dict(record, advisory_off=odd), "pass"), [], odd)
+        # An entry's readers off are a list of names, never one name alone.
+        record = passed(reads(pulls=[pr(1)]), cfg=told)["record"]
+        entry = dict(record["pull_requests"][0], advisory_off="kimi")
+        self.assertNotEqual(shared.errors(dict(record, pull_requests=[entry]), "pass"), [])
         # An entry that admits no review holds neither.
         entries = passed(reads(pulls=[pr(42)], runs=[run(number=42)]), cfg=told)["record"]["pull_requests"]
         self.assertEqual([("advisory_ask" in e, "advisory_off" in e) for e in entries], [(False, False)])
