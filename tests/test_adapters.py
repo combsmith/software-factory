@@ -6193,11 +6193,14 @@ class Beside(unittest.TestCase):
                                      (dict(self.raw(self.HEAD), status=600), None, (None, "unanswered", None)),
                                      (github.RedirectRefused(600), None, (None, "unanswered", None))):
             self.assertEqual(self.read(answer, sha256=sha256)[0], said, answer)
-        # Each file is held to its own bound, the head's at the tarball's and the tree's at the tool's.
+        self.assertEqual(self.read(self.raw(self.TREE), "tree", self.TREE, sha256=other)[0], (None, "hash_differs", None))
+        # Each file is held to its own bound, the head's at the tarball's and the tree's at the tool's, in bytes: a
+        # body of two-byte characters is over it while its characters are under it.
         for kind, most in (("head", github.TARRED), ("tree", heldout.LISTED)):
-            whole, over = b"a" * most, b"a" * (most + 1)
+            whole, over, wide = b"a" * most, b"a" * (most + 1), "\u00e9".encode() * (most // 2 + 1)
             self.assertEqual(self.read(self.raw(whole), kind, whole)[0], (whole, None, None), kind)
             self.assertEqual(self.read(self.raw(over), kind, over)[0], (None, "too_large", None), kind)
+            self.assertEqual(self.read(self.raw(wide), kind, wide)[0], (None, "too_large", None), kind)
 
     def test_a_file_beside_a_case_that_could_be_another_is_not_asked(self):
         for role, ident, kind, sha256 in (("pr-review", "../c-1", "head", None), ("pr-review", "c-1.json", "head", None),
