@@ -531,14 +531,17 @@ class Record(unittest.TestCase):
                 read["advisory_off"] = off
             record = passed(read, cfg=told)["record"]
             self.assertEqual(shared.errors(record, "pass"), [])
+            self.assertEqual("advisory_off_unreadable" in record["alerts"], "code" in record["advisory_off"])
             return [(e.get("advisory_ask"), e.get("advisory_off")) for e in record["pull_requests"]], record["advisory_off"]
         self.assertEqual(told_by(None), ([(True, []), (True, []), (False, [])], {"variable": None, "off": []}))
         self.assertEqual(told_by("kimi"), ([(True, ["kimi"]), (True, ["kimi"]), (False, ["kimi"])],
                                            {"variable": ["kimi"], "off": ["kimi"]}))
-        self.assertEqual(told_by("kimi,astra")[1], {"variable": ["kimi", "astra"], "off": ["astra", "kimi"]})
+        both = ["astra", "kimi"]
+        self.assertEqual(told_by("kimi,astra"), ([(True, both), (True, both), (False, both)],
+                                                 {"variable": ["kimi", "astra"], "off": both}))
         # A variable in no form, or a read the entry never handed, switches every reader off; the yes still stands.
         every = ["astra", "kimi"]
-        for odd in ("carbon", "astra,", {"unreadable": True}, 5, KeyError):
+        for odd in ("carbon", "astra,", "kimi,kimi", "", 0, False, {}, {"unreadable": True}, 5, KeyError):
             self.assertEqual(told_by(odd), ([(True, every), (True, every), (False, every)],
                                             {"variable": None, "off": every, "code": "advisory_off_unreadable"}), odd)
         # A record that names readers beside the code, or another code, is in no form.
