@@ -1,4 +1,4 @@
-# 0000. The advise step refuses a reader switched off
+# 2520. The advise step refuses a reader switched off
 
 Status: accepted. 2026-12-25, the Solution Architect; issue 2504, "harness: let a repo Variable switch an advisory reader off without a cut". Completes what decision 2512 owes.
 
