@@ -13,7 +13,7 @@ import base64
 import hashlib
 import re
 
-from adapters.github import TARRED, RedirectRefused, Unanswered, raw, request
+from adapters.github import RAW, TARRED, RedirectRefused, Unanswered, raw, request
 
 LARGEST = 1024 * 1024       # bytes a case may be: a facts snapshot and a diff; GitHub inlines a file's content to 1 MiB
 OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
@@ -21,7 +21,6 @@ NAME = re.compile(r"[A-Za-z0-9_.-]{1,100}")
 PART = re.compile(r"[a-z0-9][a-z0-9-]*")      # a Role or a case id, as eval-set/1 holds them: no dot, no slash
 SHA256 = re.compile(r"[0-9a-f]{64}")
 LISTED = 8 * 1024 * 1024        # bytes a kept tree may be, as tools/heads_into_home.py writes it
-RAW = "application/vnd.github.raw"      # the file's bytes whole in one answer, past 1 MiB too (P-62)
 KEPT = {"head": (".tar.gz", TARRED), "tree": (".tree.json", LISTED)}    # what is kept beside a case, and its bound
 
 
