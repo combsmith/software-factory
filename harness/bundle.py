@@ -8,15 +8,16 @@ and nothing else. A binary change has no hunks a person can read, and makes the 
 person's to push. Every name a section carries is read, the header's, a rename's or a
 copy's two, and the `---` and `+++` sides, since any of them may be what `git apply` writes; a line this reading does not
 know, or a hunk whose lines are not the count its header gives, makes the bundle unreadable, never fewer names.
-Filling `fetch_bundle` is issue 838's box "The hand-over"; until then it fetches nothing."""
+`fetched_from` fetches it from the Run's own result folder (issue 838, "The hand-over")."""
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 
 from adapters import rules
 from adapters.github import Unanswered
-from harness import apply, shared
+from harness import apply, shared, steps
 
 # Every push's bundle, a patch given or not, holds at most four bytes a character of effect/1's patch text.
 LARGEST = 4 * shared.SCHEMAS["effect"]["properties"]["push_commits"]["items"]["properties"]["patch"]["properties"][
@@ -50,10 +51,30 @@ class NotHandedOver(Exception):
 
 
 def fetch_bundle(artifact: str, digest: str) -> bytes:
-    """The bundle `run` handed over, by its artifact: at most `LARGEST` and one byte, never raising on more (issue
-    2448). Filling it is issue 838's, "harness: the opening Run pushes its one commit and opens the draft", box "The
-    hand-over". It raises NotHandedOver for an artifact not handed over, and Unfetched for a fetch failed or unmade."""
-    raise Unfetched("no bundle is fetched yet (issue 838)")
+    """The fetch given no folder, which fetches nothing. Every fetch returns at most `LARGEST` and one byte, never
+    raising on more; it raises NotHandedOver for an artifact not handed over, and Unfetched for a fetch failed."""
+    raise Unfetched("no folder is given to fetch a bundle from")
+
+
+def fetched_from(base, folder: str):
+    """The fetch of what `run` handed over, from the result artifact's `folder` inside `base`: at most `LARGEST` and one
+    byte, through no link (issue 2448). Another artifact, or no regular file, is NotHandedOver, the Role's; no folder
+    to read, the Factory's download, is Unfetched."""
+    def fetch(artifact: str, digest: str) -> bytes:
+        if artifact != shared.BUNDLE_ARTIFACT:
+            raise NotHandedOver(artifact)
+        try:
+            root, real = os.path.realpath(str(base)), steps.inside(base, folder)
+            if real != os.path.normpath(os.path.join(root, folder)):
+                raise steps.Stop("path_outside")
+            steps.standing(root, real)
+        except steps.Stop:
+            raise Unfetched("no result folder to fetch the bundle from") from None
+        data = steps.bounded(base, folder, shared.BUNDLE_FILE, LARGEST + 1)
+        if data is None:
+            raise NotHandedOver(artifact)
+        return data
+    return fetch
 
 
 def _name(said: bytes):

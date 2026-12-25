@@ -1926,6 +1926,59 @@ class Bundle(unittest.TestCase):
             self.assertEqual(bundle.held(result["effects"], self.BASE, "the read token", REPO,
                                          lambda a, d: fetch(a, d, data[:-2] + b"d\n")), ("item", "bundle_digest_differs"))
 
+    def test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded(self):  # issue 838, "The hand-over"
+        def handed(data):
+            return {"push_commits": [{"id": "e9", "bundle": {"artifact": shared.BUNDLE_ARTIFACT,
+                                                             "digest": "sha256:" + hashlib.sha256(data).hexdigest()}}]}
+
+        def hold(effects, fetch):
+            with unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: (own_list(), None)):
+                return bundle.held(effects, self.BASE, "the read token", REPO, fetch)
+        with tempfile.TemporaryDirectory() as root:
+            folder = pathlib.Path(root, "result")
+            folder.mkdir()
+            fetch = bundle.fetched_from(root, "result")
+            # What `run` wrote is fetched by its artifact, and passes the hold.
+            data = a_bundle(changed("docs/a.md"))
+            (folder / shared.BUNDLE_FILE).write_bytes(data)
+            self.assertEqual(fetch(shared.BUNDLE_ARTIFACT, "any"), data)
+            self.assertIsNone(hold(handed(data), fetch))
+            # Bytes that are not the digest the push names are the Role's.
+            self.assertEqual(hold(handed(data[:-2] + b"d\n"), fetch), ("item", "bundle_digest_differs"))
+            # An artifact not the one `run` hands the bundle over in is never read.
+            with unittest.mock.patch.object(bundle.steps, "bounded", lambda *a: self.fail("read")):
+                with self.assertRaises(bundle.NotHandedOver):
+                    fetch("bundle", "any")
+                self.assertEqual(self.held(data, fetch=fetch)[0], ("item", "bundle_not_handed_over"))
+            # At the bound it is read whole; past it, at most the bound and one byte, and the Role's.
+            (folder / shared.BUNDLE_FILE).write_bytes(of_size(bundle.LARGEST))
+            self.assertEqual(fetch(shared.BUNDLE_ARTIFACT, "any"), of_size(bundle.LARGEST))
+            self.assertIsNone(hold(handed(of_size(bundle.LARGEST)), fetch))
+            (folder / shared.BUNDLE_FILE).write_bytes(of_size(bundle.LARGEST + 9))
+            self.assertEqual(len(fetch(shared.BUNDLE_ARTIFACT, "any")), bundle.LARGEST + 1)
+            self.assertEqual(hold(handed(of_size(bundle.LARGEST + 9)), fetch), ("item", "bundle_too_large"))
+            # No file, a folder, or a link in its place, even to the patch itself: nothing handed over, the Role's.
+            (folder / shared.BUNDLE_FILE).unlink()
+            self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
+            (folder / shared.BUNDLE_FILE).mkdir()
+            self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
+            (folder / shared.BUNDLE_FILE).rmdir()
+            pathlib.Path(root, "elsewhere.patch").write_bytes(data)
+            (folder / shared.BUNDLE_FILE).symlink_to(pathlib.Path(root, "elsewhere.patch"))
+            self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
+            # No result folder to read, the download's, is the Factory's: none, a file, or a link in its place.
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "other")), ("environment", "bundle_unfetched"))
+            pathlib.Path(root, "file").write_bytes(data)
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "file")), ("environment", "bundle_unfetched"))
+            pathlib.Path(root, "linked").symlink_to(folder)
+            (folder / shared.BUNDLE_FILE).unlink()
+            (folder / shared.BUNDLE_FILE).write_bytes(data)
+            self.assertIsNone(hold(handed(data), fetch))
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "linked")), ("environment", "bundle_unfetched"))
+            # Another folder that is there is read alone, never the result folder beside it.
+            pathlib.Path(root, "empty").mkdir()
+            self.assertEqual(hold(handed(data), bundle.fetched_from(root, "empty")), ("item", "bundle_not_handed_over"))
+
     def test_every_name_a_patch_writes_or_reads_is_read_from_it(self):
         self.assertEqual(bundle.names(a_bundle(changed("docs/a.md"))), (["docs/a.md"], []))
         # A rename's and a copy's source are read, as is each side of a hunk's file.
@@ -2087,9 +2140,10 @@ class Bundle(unittest.TestCase):
         self.assertEqual(self.held(b"not a patch\n")[0], ("item", "bundle_unreadable"))
         # The names are the bundle's, never the Result's: one that says docs/ alone but changes the rules is refused.
         self.assertEqual(self.held(other)[0], ("item", "push_protected"))
-        # Until the run job's shape is chosen, no bundle can be fetched.
+        # A step that names no folder fetches nothing, the Factory's (issue 838).
         with self.assertRaises(bundle.Unfetched):
             bundle.fetch_bundle("bundle", push_effect(data)["bundle"]["digest"])
+        self.assertEqual(self.held(data, fetch=bundle.fetch_bundle)[0], ("environment", "bundle_unfetched"))
         # A Result that asks for no push reads no list.
         with unittest.mock.patch.object(bundle.rules, "listed_at", lambda *a: self.fail("read")):
             self.assertIsNone(bundle.held({"submit_review": []}, self.BASE, "t", REPO))
