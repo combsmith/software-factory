@@ -7,7 +7,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
 `reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits.
 `evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
-`ran(runs, seen, suites, actions, base)`: a commit's Actions runs and suites (issue 1930).
+`ran(runs, seen, suites, actions, base, repo)`: a commit's runs and suites (issue 1930).
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'

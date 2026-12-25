@@ -6,7 +6,7 @@
 - `branch_rules(transport, repo, branch)`: its active rules in order, `(type, checks, keys, tools)`.
 - `protected_checks`, `pattern_checks(transport, repo, branch)`: classic required checks; by pattern, also deployments.
 - `check_suites`, `status_count`, `deployers`, `workflow_runs(transport, repo, sha)`: a commit's suites as
-  `(app_id, runs)`, its count of statuses, each deployment's App or None, and its runs as `(event, path, branch)`.
+  `(app_id, runs)`, its count of statuses, each deployment's App or None, its runs as `(event, path, branch, home)`.
 
 A check is `(context, app id or None)`. Each gives `(fact, None)`, else `(None, code)`. Limits: shapes
 no trial recorded are GitHub's documented ones, but P-115's paged runs; a full or next-naming page is unreadable,

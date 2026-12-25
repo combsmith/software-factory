@@ -862,8 +862,7 @@ class Grant(unittest.TestCase):
             ours = sum(1 for app, count in got if app == 15368 and count)
             judged.append((why, gone, ours, len(runs), grant.ran(runs, seen, got, 15368, "main", repo)))
             self.assertEqual(grant.ran(runs[1:], seen, got, 15368, "main", repo), grant.UNREADABLE, sha)
-        # The default head's Dependabot run refuses even on `main`; P-111 kept no head repository, so its code scanning
-        # run there is refused too (issues 2256 and 2464).
+        # The default head's Dependabot run refuses even on `main` (issue 2256).
         self.assertEqual(judged, [(None, None, 3, 3, None)] * 3 + [(None, None, 3, 3, grant.RUN)])
 
 class Waiting(unittest.TestCase):

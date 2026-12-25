@@ -1,4 +1,4 @@
-# 9464. The push grant lets a scan run stand only if its head repo is the repo
+# 2517. The push grant lets a scan run stand only if its head repo is the repo
 
 Status: accepted. 2026-12-24, the Solution Architect and the Maintainer; issue 2464, after the re-read of trial P-117. Amends decision 2463's Decision and Limits, for code scanning's dynamic run alone.
 
