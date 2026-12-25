@@ -1,4 +1,4 @@
-# 9999. A replay may show a review the reach list, off in the committed file
+# 2534. A replay may show a review the reach list, off in the committed file
 
 Status: accepted. 2026-12-25, the Solution Architect, issue 2310. Amends decision 0185's switch row and extends decision 1756: a sixth switch.
 
