@@ -1956,19 +1956,22 @@ class Passes(unittest.TestCase):
                 "tests/test_glossary.py": "import unittest\n\n\nclass Glossary(unittest.TestCase):\n"
                                           "    def test_glossary(self):\n        open(\"docs/glossary.md\")\n"}
 
-        def sent(config, the_task, room=None, fault=None, files=laid):
+        argued = []
+
+        def sent(config, the_task, room=None, fault=None, files=laid, at="select"):
             with tempfile.TemporaryDirectory() as d:
                 for path, body in files.items():
                     os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
                     pathlib.Path(d, path).write_text(body)
                 expected = reach.text(*reach.select(d, DIFF.decode(), room or 10 ** 6), CONTENT, diff["source"])
                 cli, errors = CLI(), io.StringIO()
-                with contextlib.redirect_stderr(errors), unittest.mock.patch.object(reach, "select", side_effect=fault) \
+                with contextlib.redirect_stderr(errors), unittest.mock.patch.object(reach, at, side_effect=fault) \
                         if fault else contextlib.nullcontext():
                     r = run.answer(the_task, JOB, dict(config, release=the_task["release"]), cli, Clock(*[0.0] * 20),
                                    SESSION, d)
             self.assertEqual((r["status"], len(cli.asked())), ("completed", 1))
             told = cli.asked()[0]["args"][cli.asked()[0]["args"].index("-p") + 1]
+            argued.append(told)
             return json.loads(told.split(engine.TASK, 1)[1]), told.split(engine.TASK, 1)[0], expected, errors.getvalue()
         the_task = built([text()])
         diff = the_task["texts"][0]
@@ -1987,6 +1990,9 @@ class Passes(unittest.TestCase):
         criteria = [c["id"] for c in json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())["criteria"]]
         self.assertEqual(run.REACH_CRITERIA, ("PR-3", "PR-6"))
         self.assertTrue(set(run.REACH_CRITERIA) <= set(criteria) and "Before you judge PR-3 or PR-6," in run.REACH_FIRST)
+        for clause in ("open each listed entry at the head with Read", "Judge neither met while a listed entry is unread",
+                       "Where the text says entries were dropped, say so; never guess what they hold."):
+            self.assertIn(clause, run.REACH_FIRST)
         # The diff is read as git wrote it, not as the Task numbers it: an edit inside one test class lists it alone.
         two = "import unittest\n\n\nclass One(unittest.TestCase):\n    def test_one(self):\n        pass\n        return\n\n\n" \
               "class Two(unittest.TestCase):\n    def test_two(self):\n        pass\n"
@@ -2013,20 +2019,22 @@ class Passes(unittest.TestCase):
         # Its room is what the CLI's one argument leaves: an entry past it is dropped whole and named, never too large.
         whole = dict(the_task, texts=the_task["texts"] + [dict(expected, body="")])
         longest = len(engine.argv("", whole, "", "", run.instructions(ROOT, the_task) + run.REACH_FIRST, True)[2].encode())
+        fits = {}
         for room in (task.carried(expected["body"]), task.carried(expected["body"]) - 1):
             with self.subTest(room=room), unittest.mock.patch.object(engine, "LONGEST", longest + room):
                 shown, _, cut, logged = sent(switched(reach=True), the_task, room)
                 self.assertEqual(shown["texts"][-1], cut)
-                self.assertLessEqual(len(engine.argv("", shown, "", "", run.instructions(ROOT, the_task) + run.REACH_FIRST,
-                                                     True)[2].encode()), longest + room)
-        self.assertEqual((cut["body"], logged), ("tests/test_decide.py:6-8 test decide\n"
-                                                 "dropped 1 test tests/test_glossary.py:4-6\n",
-                                                 "harness.run: reach given=1 dropped=1\n"))
-        # With no room for any word, or a fault in the selector, the Task is asked as it was, told nothing more.
-        for given in ({"room": 1}, {"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError}):
+                self.assertLessEqual(len(argued[-1].encode()), longest + room)
+                fits[room - task.carried(expected["body"])] = (cut["body"], logged)
+        self.assertEqual(fits, {0: (expected["body"], "harness.run: reach given=2 dropped=0\n"),
+                                -1: ("tests/test_decide.py:6-8 test decide\ndropped 1 test tests/test_glossary.py:4-6\n",
+                                     "harness.run: reach given=1 dropped=1\n")})
+        # With no room for any word, or a fault in the selector or its text, the Task is asked as it was, told nothing more.
+        for given in ({"room": 1}, {"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError},
+                      {"fault": MemoryError, "at": "text"}):
             with self.subTest(given=given), \
                     unittest.mock.patch.object(engine, "LONGEST", longest + given.get("room", 10 ** 6)):
-                shown, told, _, _ = sent(switched(reach=True), the_task, fault=given.get("fault"))
+                shown, told, _, _ = sent(switched(reach=True), the_task, fault=given.get("fault"), at=given.get("at", "select"))
                 self.assertEqual((shown["texts"], shown["omitted"], run.REACH_FIRST in told),
                                  (the_task["texts"], the_task["omitted"], False))
 

@@ -286,14 +286,14 @@ def with_reach(the_task: dict, head: str, told: str) -> tuple:
     change = [t for t in the_task["texts"] if t["id"].startswith("diff:")]
     if len(change) != 1:
         return the_task, ""
-    empty = reach.text([], [], the_task["content_id"], change[0]["source"])
-    longest = len(engine.argv("", dict(the_task, texts=the_task["texts"] + [empty]), "", "", told + REACH_FIRST,
-                              True)[2].encode())
     try:
+        empty = reach.text([], [], the_task["content_id"], change[0]["source"])
+        longest = len(engine.argv("", dict(the_task, texts=the_task["texts"] + [empty]), "", "", told + REACH_FIRST,
+                                  True)[2].encode())
         kept, dropped = reach.select(head, NUMBER.sub("", change[0]["body"]), engine.LONGEST - longest)
-    except Exception:       # NOSONAR any fault of the selector leaves the Task as it was
-        kept, dropped = [], []
-    shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])
+        shown = reach.text(kept, dropped, the_task["content_id"], change[0]["source"])
+    except Exception:       # NOSONAR any fault of the selector leaves the Task as it was, its text and room too
+        kept, dropped, shown = [], [], {"body": ""}
     # The log's alone, for a replay to count.
     print("harness.run: reach given=%d dropped=%d" % (len(kept), sum(g.get("count", g.get("more", 0)) for g in dropped)),
           file=sys.stderr)
