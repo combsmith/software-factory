@@ -18,6 +18,7 @@ Status: accepted. 2026-12-25, the Solution Architect's split of issue 838's issu
 Limits:
 - No step passes `fetched_from` yet. `harness/apply_step.py` wires it, with an issue's apply, in a later part of issue 838. Until then decision 2408's lock of `fetch_bundle` raising still holds.
 - A read of the file itself that fails, in a folder that is there, is the Role's: the steps' bounded read does not tell it from no file.
+- A folder removed or replaced between the check and the read is charged to the Role; only the apply job's own filesystem can change it then (security read, 552da599e).
 - The digest stays the caller's to hold: `held` and `apply` take the bytes only by it, as decision 0188 says.
 
 ## Why
