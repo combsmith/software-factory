@@ -440,12 +440,15 @@ class Apply(unittest.TestCase):
             self.assertEqual({k: task[k] for k in carried if k in task},
                              {k: admit["admit"][k] for k in carried if k in admit["admit"]}, example)
             self.assertTrue({"pull_request", "base_head"} & set(task), example)
-        # An issue has no threads: an Effect on one is on no thread of the item. Nor does it hold a change: a Finding's
-        # place on an issue's Result is on no change.
-        self.assertEqual(asked(given, res=Opening.answer(comment=[dict(LATER, on="PRRT_kw7")])),
-                         ("item", "thread_not_on_item"))
-        self.assertEqual(asked(given, res=result(), permitted=("submit_review", "create_check_run")),
-                         ("item", "finding_not_on_change"))
+        # An issue has no threads and holds no change: an Effect on a thread, or a Finding's place, is refused, even
+        # where its facts list them.
+        listing = dict(given["facts"], threads=[support.thread("PRRT_kw7")],
+                       changed_paths=[support.changed(f["location"]["path"]) for f in RESULT["findings"]])
+        for facts in (given["facts"], listing):
+            self.assertEqual(asked(given, facts=facts, res=Opening.answer(comment=[dict(LATER, on="PRRT_kw7")])),
+                             ("item", "thread_not_on_item"))
+            self.assertEqual(asked(given, facts=facts, res=result(), permitted=("submit_review", "create_check_run")),
+                             ("item", "finding_not_on_change"))
 
     def test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave(self):  # issue 2316
         other = support.run(name="r_01JA7Z", status="in_progress", at="2026-10-11T12:59:00Z")
