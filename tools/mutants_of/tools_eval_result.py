@@ -289,6 +289,8 @@ MUTANTS = [
      '    if not openings:\n        return [DRAFTED[1]]\n', '', OPENING),
     ("a Result apply would refuse whole passes", 'tools/eval_result.py',
      '    why = apply._effects(', '    why = None and apply._effects(', OPENING),
+    ("a Result whose Disposition apply would refuse passes", 'tools/eval_result.py',
+     ' or apply._dispositions(held, result, seen, {}, {})\n', '\n', OPENING),
     ("a push whose contract the guard refuses passes", 'tools/eval_result.py',
      '        why = why or contracted.refusal(issue, push._contract(changes, issue), changes, {})\n', '', OPENING),
     ("a contract off its schema passes", 'tools/eval_result.py',

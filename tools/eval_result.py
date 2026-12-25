@@ -187,9 +187,9 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     if not openings:
         return [DRAFTED[1]]
     # The whole Result is held as `apply` holds it: an Effect not permitted or named twice, a Finding not posted, a
-    # draft's text (issue 2539).
-    why = apply._effects({"item": case["facts"]["item"], "permitted_effects": PERMITTED}, result,
-                         {"threads": [], "changed_paths": []}, {}, {})
+    # draft's text, a Disposition on no Finding shown (issue 2539).
+    held, seen = {"item": case["facts"]["item"], "permitted_effects": PERMITTED}, {"threads": [], "changed_paths": []}
+    why = apply._effects(held, result, seen, {}, {}) or apply._dispositions(held, result, seen, {}, {})
     if why is not None:
         return [why]
     try:
@@ -232,7 +232,7 @@ def _contract_score(case: dict, result: dict, known: dict) -> dict:
             or not readable_head(case["facts"]) \
             or (want["verdict"] == "contract" and case["facts"]["branch_head"] is not None):
         return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["answer_disagrees_with_verdict"]}
-    wrote = any(result["effects"].get(kind) for kind in result["effects"])
+    wrote = any(result["effects"].values())
     if want["verdict"] == "refused":
         reasons = [DRAFTED[6]] if wrote else []
         if (result["status"], result["reason"]) != ("refused", want["reason"]):

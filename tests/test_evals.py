@@ -544,14 +544,14 @@ class Scoring(unittest.TestCase):
                    "@@ -0,0 +1 @@\n+%s\n" % (path, path, path, text)
 
         def scored(said=contract, case=case, files=(test,), status="completed", reason=None, body=None, findings=(),
-                   **effects):
+                   dispositions=(), **effects):
             body = body if body is not None else new("acceptance/41.json", json.dumps(said)) + "".join(
                 new(f, "def test_an_unbooked_stall_is_listed(): assert False") for f in files)
             digest = "sha256:" + hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()
             pushed = [{"id": "e1", "bundle": {"artifact": "result", "digest": digest}, "patch": {"body": body}}]
             made = dict(push_commits=pushed, open_pull_request=opening)
             made.update(effects)
-            r = dict(example_result(), status=status, reason=reason, findings=list(findings),
+            r = dict(example_result(), status=status, reason=reason, findings=list(findings), dispositions=list(dispositions),
                      effects={k: v for k, v in made.items() if v is not None})
             self.assertEqual(validate(r, known["result"], schemas=known), [])
             got = eval_result.score(case, r)
@@ -580,11 +580,14 @@ class Scoring(unittest.TestCase):
         self.assertIsNotNone(why)
         self.assertEqual(scored(open_pull_request=untitled), ("fail", [why]))
         self.assertEqual(scored(status="incomplete", reason="engine_timeout"), ("fail", ["result_not_completed"]))
-        # So does a Result `apply` refuses whole: an Effect not permitted or named twice, a Finding not posted.
+        # So does a Result `apply` refuses whole: an Effect not permitted or named twice, a Finding not posted, a
+        # Disposition on no Finding shown.
         self.assertEqual(set(eval_result.PERMITTED), set(load("roles/qa-lead.json")["intents"][0]["permitted_effects"]))
         self.assertEqual(scored(comment=load("examples/effect.json")["comment"]), ("fail", ["effect_not_permitted"]))
         self.assertEqual(scored(open_pull_request=[dict(opening[0], id="e1")]), ("fail", ["effect_named_twice"]))
         self.assertEqual(scored(findings=load("examples/result.json")["findings"][:1]), ("fail", ["finding_not_posted_once"]))
+        self.assertEqual(scored(dispositions=[{"finding": "f_ab12", "proposal": {"outcome": "fixed"}}]),
+                         ("fail", ["disposition_of_no_finding"]))
         # A contract the guards pass is held to its schema, its issue, its own protection, the kinds a Lens reports and
         # the tests the case asks for, each fault said.
         self.assertEqual(scored(said=contract_with(criteria=[dict(contract["criteria"][0], statement="Short.")])),
