@@ -4,7 +4,7 @@ Status: accepted. 2026-12-25, the Solution Architect's split of issue 838's issu
 
 ## Decision
 
-`harness/bundle.py`'s `fetched_from(base, folder)` builds the fetch that issue 838's box "The hand-over" asks for. It reads the bundle `run` handed over from the folder `apply` downloaded the Run's own result artifact into.
+`harness/bundle.py`'s `fetched_from(base, folder)` reads the bundle `run` handed over from the folder `apply` downloaded the Run's result artifact into (issue 838, "The hand-over").
 
 | What | Decided |
 |---|---|
@@ -13,10 +13,10 @@ Status: accepted. 2026-12-25, the Solution Architect's split of issue 838's issu
 | How | Through no link, folder or other file: `harness/steps.py`'s `bounded`, the read that takes the Result's own file |
 | Whose fault | Another artifact, or no regular file where the bundle should be, is `bundle_not_handed_over`, the Role's: no item can pause the Factory through what its Run hands over |
 | No result folder | No folder to read, none, not a folder or a link in its place, is the download's: the Factory's `bundle_unfetched` |
-| No folder | `fetch_bundle`, the fetch given no folder, still fetches nothing, the Factory's `bundle_unfetched` |
+| No folder | `fetch_bundle`, given no folder, still fetches nothing: `bundle_unfetched` |
 
 Limits:
-- No step passes `fetched_from` yet. `harness/apply_step.py` wires it, with an issue's apply, in a later part of issue 838. Until then decision 2408's lock of `fetch_bundle` raising still holds.
+- No step passes `fetched_from` yet; `harness/apply_step.py` wires it in a later part of issue 838. Until then decision 2408's lock of `fetch_bundle` raising still holds.
 - A read of the file itself that fails, in a folder that is there, is the Role's: the steps' bounded read does not tell it from no file.
 - A folder removed or replaced between the check and the read is charged to the Role; only the apply job's own filesystem can change it then (security read, 552da599e).
 - The digest stays the caller's to hold: `held` and `apply` take the bytes only by it, as decision 0188 says.
