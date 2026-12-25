@@ -1985,7 +1985,8 @@ class Passes(unittest.TestCase):
         self.assertTrue(told.endswith(run.instructions(ROOT, the_task) + run.REACH_FIRST))
         self.assertLess(told.index(engine.HEAD), told.index(run.REACH_FIRST))
         criteria = [c["id"] for c in json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())["criteria"]]
-        self.assertTrue(set(run.REACH_CRITERIA) <= set(criteria) and all(c in run.REACH_FIRST for c in run.REACH_CRITERIA))
+        self.assertEqual(run.REACH_CRITERIA, ("PR-3", "PR-6"))
+        self.assertTrue(set(run.REACH_CRITERIA) <= set(criteria) and "Before you judge PR-3 or PR-6," in run.REACH_FIRST)
         # The diff is read as git wrote it, not as the Task numbers it: an edit inside one test class lists it alone.
         two = "import unittest\n\n\nclass One(unittest.TestCase):\n    def test_one(self):\n        pass\n        return\n\n\n" \
               "class Two(unittest.TestCase):\n    def test_two(self):\n        pass\n"
@@ -2005,6 +2006,10 @@ class Passes(unittest.TestCase):
         bare = dict(the_task, texts=others(the_task))
         shown, told, _, _ = sent(switched(reach=True), bare)
         self.assertEqual((shown["texts"], run.REACH_FIRST in told), (others(the_task), False))
+        # Where the change reaches nothing, the list says so, with its words.
+        shown, told, cut, logged = sent(switched(reach=True), the_task, files={})
+        self.assertEqual((shown["texts"][-1], told.endswith(run.REACH_FIRST)), (cut, True))
+        self.assertEqual((cut["body"], logged), ("none was reached\n", "harness.run: reach given=0 dropped=0\n"))
         # Its room is what the CLI's one argument leaves: an entry past it is dropped whole and named, never too large.
         whole = dict(the_task, texts=the_task["texts"] + [dict(expected, body="")])
         longest = len(engine.argv("", whole, "", "", run.instructions(ROOT, the_task) + run.REACH_FIRST, True)[2].encode())
@@ -2018,7 +2023,7 @@ class Passes(unittest.TestCase):
                                                  "dropped 1 test tests/test_glossary.py:4-6\n",
                                                  "harness.run: reach given=1 dropped=1\n"))
         # With no room for any word, or a fault in the selector, the Task is asked as it was, told nothing more.
-        for given in ({"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError}):
+        for given in ({"room": 1}, {"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError}):
             with self.subTest(given=given), \
                     unittest.mock.patch.object(engine, "LONGEST", longest + given.get("room", 10 ** 6)):
                 shown, told, _, _ = sent(switched(reach=True), the_task, fault=given.get("fault"))

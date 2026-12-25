@@ -247,6 +247,8 @@ MUTANTS = [
      '    if review["reach"] is True:', '    if False:', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("the reach words are never told", 'harness/run.py',
      '        told += more\n', '', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
+    ("the reach words name other criteria", 'harness/run.py',
+     'REACH_CRITERIA = ("PR-3", "PR-6")', 'REACH_CRITERIA = ("PR-1", "PR-2")', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("the reach list is given each entry's lines", 'harness/run.py',
      'engine.LONGEST - longest)', 'engine.LONGEST - longest, True)', ('tests.test_harness.Passes.test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text',)),
     ("the reach list's room is the whole argument", 'harness/run.py',
