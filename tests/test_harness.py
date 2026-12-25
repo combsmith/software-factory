@@ -1749,7 +1749,8 @@ class Passes(unittest.TestCase):
         self.assertEqual(r["status"], "completed")
         self.assertEqual([c["args"] for c in asked],
                          [engine.argv("/opt/claude", the_task, MODEL, SESSION, told, read=True)])
-        self.assertFalse(any(text in arg for arg in asked[0]["args"] for text in (engine.READ_FIRST, engine.CHECKLIST)))
+        self.assertFalse(any(text in arg for arg in asked[0]["args"]
+                             for text in (engine.READ_FIRST, engine.CHECKLIST, run.REACH_FIRST)))
 
     def test_each_switch_asks_as_its_approach_says(self):
         listed = json.loads((ROOT / "roles" / "pr-review" / "checklist.json").read_text())
@@ -1791,16 +1792,18 @@ class Passes(unittest.TestCase):
         self.assertFalse(any("This pass judges one changed file" in " ".join(c["args"]) for c in asked))
         # An Intent that reviews nothing is asked as it always was, whatever the block switches on.
         other = dict(built(), intent="adjudicate-findings")
-        for review in ({"runs": 2}, {"passes": "per_file"}, {"checklist": True}, {"read_head": True}):
+        for review in ({"runs": 2}, {"passes": "per_file"}, {"checklist": True}, {"read_head": True}, {"reach": True}):
             with self.subTest(review=review):
                 cli = CLI()
                 run.answer(other, JOB, dict(switched(**review), release=other["release"]), cli, Clock(*[0.0] * 20), SESSION)
                 self.assertEqual(len(cli.asked()), 1)
                 told = " ".join(cli.asked()[0]["args"])
-                self.assertFalse(any(text in told for text in (engine.READ_FIRST, engine.CHECKLIST, "This pass judges one changed file")))
+                self.assertFalse(any(text in told for text in (engine.READ_FIRST, engine.CHECKLIST, run.REACH_FIRST,
+                                                               "This pass judges one changed file")))
         # A block harness/1 does not allow is refused, never read as something else.
         for given in (None, [], {"runs": 4}, {"runs": "2"}, {"runs": True}, {"passes": "per_hunk"}, {"checklist": 1}, {"union": 2},
-                      {"runs": 2, "checklist": True}, {"passes": "per_file", "read_head": True}):
+                      {"runs": 2, "checklist": True}, {"passes": "per_file", "read_head": True}, {"reach": 1},
+                      {"reach": "true"}, {"reach": True, "read_head": True}):
             with self.subTest(given=given), self.assertRaises(ValueError):
                 passes.settings({"review": given})
         # Three runs are allowed, and asked.
@@ -1945,6 +1948,82 @@ class Passes(unittest.TestCase):
                     shown = json.loads(args[args.index("-p") + 1].split(engine.TASK, 1)[1])
                     self.assertEqual((shown["texts"], shown["omitted"]),
                                      (the_task["texts"], [{"kind": "structure", "texts": 1, "characters": 0}]))
+
+    def test_the_reach_switch_lists_what_the_change_reaches_by_pointer_as_the_authors_text(self):
+        import io
+        laid = {"tests/test_decide.py": "import unittest\n\nfrom kernel.decide import decide\n\n\n"
+                                        "class Decide(unittest.TestCase):\n    def test_decide(self):\n        decide()\n",
+                "tests/test_glossary.py": "import unittest\n\n\nclass Glossary(unittest.TestCase):\n"
+                                          "    def test_glossary(self):\n        open(\"docs/glossary.md\")\n"}
+
+        def sent(config, the_task, room=None, fault=None, files=laid):
+            with tempfile.TemporaryDirectory() as d:
+                for path, body in files.items():
+                    os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
+                    pathlib.Path(d, path).write_text(body)
+                expected = reach.text(*reach.select(d, DIFF.decode(), room or 10 ** 6), CONTENT, diff["source"])
+                cli, errors = CLI(), io.StringIO()
+                with contextlib.redirect_stderr(errors), unittest.mock.patch.object(reach, "select", side_effect=fault) \
+                        if fault else contextlib.nullcontext():
+                    r = run.answer(the_task, JOB, dict(config, release=the_task["release"]), cli, Clock(*[0.0] * 20),
+                                   SESSION, d)
+            self.assertEqual((r["status"], len(cli.asked())), ("completed", 1))
+            told = cli.asked()[0]["args"][cli.asked()[0]["args"].index("-p") + 1]
+            return json.loads(told.split(engine.TASK, 1)[1]), told.split(engine.TASK, 1)[0], expected, errors.getvalue()
+        the_task = built([text()])
+        diff = the_task["texts"][0]
+        # One text more, after the others: each entry's pointer alone, never its lines, as the diff is the author's.
+        shown, told, expected, logged = sent(switched(reach=True), the_task)
+        self.assertEqual(shown["texts"], the_task["texts"] + [expected])
+        self.assertEqual({k: expected[k] for k in ("id", "trust", "source")},
+                         {"id": "reach:" + CONTENT.split(":")[1], "trust": "outside", "source": diff["source"]})
+        self.assertEqual(expected["body"], "tests/test_decide.py:6-8 test decide\n"
+                                           "tests/test_glossary.py:4-6 test docs/glossary.md\n")
+        self.assertEqual(shown["omitted"], the_task["omitted"])
+        self.assertEqual(logged, "harness.run: reach given=2 dropped=0\n")
+        # Told, after the head's note and the Role's instructions, to read each entry before it judges the criteria.
+        self.assertTrue(told.endswith(run.instructions(ROOT, the_task) + run.REACH_FIRST))
+        self.assertLess(told.index(engine.HEAD), told.index(run.REACH_FIRST))
+        criteria = [c["id"] for c in json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())["criteria"]]
+        self.assertTrue(set(run.REACH_CRITERIA) <= set(criteria) and all(c in run.REACH_FIRST for c in run.REACH_CRITERIA))
+        # The diff is read as git wrote it, not as the Task numbers it: an edit inside one test class lists it alone.
+        two = "import unittest\n\n\nclass One(unittest.TestCase):\n    def test_one(self):\n        pass\n        return\n\n\n" \
+              "class Two(unittest.TestCase):\n    def test_two(self):\n        pass\n"
+        edit = (b"diff --git a/tests/test_two.py b/tests/test_two.py\n--- a/tests/test_two.py\n+++ b/tests/test_two.py\n"
+                b"@@ -6,0 +7 @@ class One(unittest.TestCase):\n+        return\n")
+        content = "sha256:" + hashlib.sha256(edit).hexdigest()
+        edited = built(diff=edit, facts=facts(content), record=record(dict(REVIEW, content_id=content)))
+        shown, _, _, _ = sent(switched(reach=True), edited, files={"tests/test_two.py": two})
+        self.assertEqual(shown["texts"][-1]["body"], "tests/test_two.py:4-7 test edited\n")
+        # The switch is a boolean, as harness/1 holds it.
+        refused = json.loads((ROOT / "examples" / "invalid" / "harness.a-reach-switch-that-is-no-boolean.json").read_text())
+        self.assertEqual(shared.errors(refused, "harness"), ["$.review.reach: expected boolean"])
+        self.assertEqual(shared.errors(switched(reach=True)["harness"], "harness"), [])
+        # Off, as the committed file leaves it, nothing more is shown or told; nor where the Task holds no diff.
+        shown, told, _, logged = sent(run.configuration(), the_task)
+        self.assertEqual((shown["texts"], run.REACH_FIRST in told, logged), (the_task["texts"], False, ""))
+        bare = dict(the_task, texts=others(the_task))
+        shown, told, _, _ = sent(switched(reach=True), bare)
+        self.assertEqual((shown["texts"], run.REACH_FIRST in told), (others(the_task), False))
+        # Its room is what the CLI's one argument leaves: an entry past it is dropped whole and named, never too large.
+        whole = dict(the_task, texts=the_task["texts"] + [dict(expected, body="")])
+        longest = len(engine.argv("", whole, "", "", run.instructions(ROOT, the_task) + run.REACH_FIRST, True)[2].encode())
+        for room in (task.carried(expected["body"]), task.carried(expected["body"]) - 1):
+            with self.subTest(room=room), unittest.mock.patch.object(engine, "LONGEST", longest + room):
+                shown, _, cut, logged = sent(switched(reach=True), the_task, room)
+                self.assertEqual(shown["texts"][-1], cut)
+                self.assertLessEqual(len(engine.argv("", shown, "", "", run.instructions(ROOT, the_task) + run.REACH_FIRST,
+                                                     True)[2].encode()), longest + room)
+        self.assertEqual((cut["body"], logged), ("tests/test_decide.py:6-8 test decide\n"
+                                                 "dropped 1 test tests/test_glossary.py:4-6\n",
+                                                 "harness.run: reach given=1 dropped=1\n"))
+        # With no room for any word, or a fault in the selector, the Task is asked as it was, told nothing more.
+        for given in ({"room": 0}, {"room": -1}, {"fault": RecursionError}, {"fault": MemoryError}):
+            with self.subTest(given=given), \
+                    unittest.mock.patch.object(engine, "LONGEST", longest + given.get("room", 10 ** 6)):
+                shown, told, _, _ = sent(switched(reach=True), the_task, fault=given.get("fault"))
+                self.assertEqual((shown["texts"], shown["omitted"], run.REACH_FIRST in told),
+                                 (the_task["texts"], the_task["omitted"], False))
 
     def test_a_task_is_split_at_each_changed_files_header_within_a_bound(self):
         the_task = built()

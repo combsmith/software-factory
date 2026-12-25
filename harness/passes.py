@@ -1,11 +1,11 @@
 """What a review may ask of the model more than once, and how the answers become one Result (issue 581).
 
 `settings(config)` reads the Harness's optional `review` block: a pass per changed file, more than one run over the
-whole Task, a fault checklist per criterion, reading the head before a criterion is met, or a text of what the change
-touches in Python (issue 1677). The committed configuration
-gives none of them, so a live Run and the gate are asked as they always were; a private replay sets one in its own copy
-to measure one approach against the same commit. `split(task)` gives one Task per changed file, and `union(results)`
-joins the Results by the merge rule the record states.
+whole Task, a fault checklist per criterion, reading the head before a criterion is met, a text of what the change
+touches in Python (issue 1677), or a list of the tests, mutants and checks it reaches (issue 2310). The committed
+configuration gives none of them, so a live Run and the gate are asked as they always were; a private replay sets one
+in its own copy to measure one approach against the same commit. `split(task)` gives one Task per changed file, and
+`union(results)` joins the Results by the merge rule the record states.
 """
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ from harness import task as tasks
 
 # What a review is asked when the configuration says nothing of it: one pass over the whole Task, once, and no more told
 # than the Role's instructions and its rubric. Each key a configuration may set is here, and no other is read.
-DEFAULTS = {"passes": "whole", "runs": 1, "checklist": False, "read_head": False, "structure": False}
+DEFAULTS = {"passes": "whole", "runs": 1, "checklist": False, "read_head": False, "structure": False,
+            "reach": False}
 # A change of more files than this is judged in one pass, so a replay's cost per case has a bound.
 MOST_FILES = 8
 # The head's path of one file's part of a diff, from git's header line.
@@ -38,7 +39,7 @@ MOST = {**dict.fromkeys(SUMMED[:5], 10 ** 9), "cost_usd": 100000, "seconds": flo
 # What each key may be, as harness/1 gives it, so that a private copy edited by hand is refused, never misread.
 ALLOWED = {"passes": lambda v: v in ("whole", "per_file"), "runs": lambda v: type(v) is int and 1 <= v <= 3,
            "checklist": lambda v: v is True or v is False, "read_head": lambda v: v is True or v is False,
-           "structure": lambda v: v is True or v is False}
+           "structure": lambda v: v is True or v is False, "reach": lambda v: v is True or v is False}
 
 
 def settings(config: dict) -> dict:
