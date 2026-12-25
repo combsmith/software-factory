@@ -123,4 +123,11 @@ MUTANTS = [
      'daily["conclusion"] != "success" else set()', 'daily["conclusion"] == "failure" else set()', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
     ('an unread daily run raises no alert', 'controller/health.py',
      '        causes |= {"mutants_daily_unread"} if "code" in daily else set()\n', '', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
+    ("an unread daily run hides the pass's other alerts", 'controller/health.py',
+     'causes |= {"mutants_daily_unread"} if "code" in daily else set()',
+     'causes = {"mutants_daily_unread"} if "code" in daily else causes', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
+    ("a red daily run hides the pass's other alerts", 'controller/health.py',
+     'causes |= {"mutants_daily_failed"} if "code" not in daily and daily["conclusion"] != "success" else set()',
+     'causes = {"mutants_daily_failed"} if "code" not in daily and daily["conclusion"] != "success" else causes',
+     ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
 ]

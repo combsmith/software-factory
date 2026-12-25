@@ -609,6 +609,8 @@ class Record(unittest.TestCase):
             self.assertEqual((out["alerts"], out["record"]["mutants_daily"]), (["mutants_daily_unread"], unread), odd)
         self.assertEqual(raised({"run": 7, "conclusion": "failure"}, True, pulls=[], pause={"org": "maybe", "repos": {}})
                          ["alerts"], ["mutants_daily_failed", "pause_unreadable"])
+        self.assertEqual(raised(daily.unread(), True, pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
+                         ["mutants_daily_unread", "pause_unreadable"])
 
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.

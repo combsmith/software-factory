@@ -1,6 +1,6 @@
 # 2541. A daily mutant run short of success opens the tracking issue
 
-Status: accepted. 2026-12-26, the Solution Architect's ruling on issue 2531. Amends decision 1618; lifts Limit 1 of decision 2532.
+Status: accepted. 2026-12-25, the Solution Architect's ruling on issue 2531. Amends decision 1618; lifts Limit 1 of decision 2532.
 
 ## Decision
 
