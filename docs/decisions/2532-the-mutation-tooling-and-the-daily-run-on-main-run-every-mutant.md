@@ -1,4 +1,4 @@
-# 9999. The mutation tooling and the daily run on main run every mutant
+# 2532. The mutation tooling and the daily run on main run every mutant
 
 Status: accepted. 2026-12-25, the Solution Architect's ruling on issue 1583, held by two more Boundary rows. Amends decision 1618.
 
