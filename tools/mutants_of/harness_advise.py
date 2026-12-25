@@ -840,6 +840,6 @@ MUTANTS = [
      ('tests.test_advise.Advise.test_a_reader_switched_off_is_refused_before_anything_is_sent',)),
     ("a fallback switched off is asked where its first's Result calls it", 'harness/advise.py',
      '"budget" if lens in past else bar(lens), keys[lens]',
-     '"budget" if lens in past else None if lens in fallback.values() and asked_for(lens, turn) else bar(lens), keys[lens]',
+     '"budget" if lens in past else barred if lens in fallback.values() and asked_for(lens, turn) else bar(lens), keys[lens]',
      ('tests.test_advise.Advise.test_a_first_reader_switched_off_never_calls_its_fallback',)),
 ]
