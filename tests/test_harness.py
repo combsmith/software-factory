@@ -3852,6 +3852,8 @@ class Push(unittest.TestCase):
                 got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
             self.assertEqual((got, decoder.loads.called), (((commit, PUSH_BRANCH), None) if read else (None, contracted.UNREAD),
                                                           read), name)
+            if not read:
+                self.assertEqual(live.asked, ["GET"] * 3, name)     # only the push's reads are sent
         # The base's list still holds it, and is asked first.
         exchanges, told, _ = self.twins([pushed, spec])
         got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges,
@@ -3941,11 +3943,17 @@ class Push(unittest.TestCase):
 
     def test_the_contracts_decode_imports_no_module_of_the_harness_or_the_adapters(self):  # issue 2542
         # A leaf, so a scorer that reads a contract loads neither the push nor `apply`, which imports it.
-        # What importing it loads is read, not how its imports are spelled: only the guards may come with it.
-        code = ("import os, sys\nimport harness.contract\nprint(*sorted(name for name, module in list(sys.modules.items())"
-                " if os.path.abspath(getattr(module, '__file__', None) or '/').startswith(os.getcwd() + os.sep)))")
-        loaded = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
-                                timeout=60).stdout.split()
+        # What importing it and decoding load is read, not how its imports are spelled: only the guards may come with it.
+        code = ("import os, sys\nsys.path.insert(0, sys.argv[1])\nimport harness.contract\n"
+                "from guards import contracted\n"
+                "at = contracted.FOLDER + '1' + contracted.SUFFIX\n"
+                "assert harness.contract._contract({'written': {at: ('100644', b'{}')}}, 1) == {}\n"
+                "print(*sorted(name for name, module in list(sys.modules.items())"
+                " if os.path.abspath(getattr(module, '__file__', None) or '/').startswith(sys.argv[1] + os.sep)))")
+        done = subprocess.run([sys.executable, "-B", "-c", code, str(ROOT)], cwd=ROOT, capture_output=True, text=True,
+                              timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        loaded = done.stdout.split()
         self.assertEqual([name for name in loaded if name.split(".")[0] != "guards"], ["harness", "harness.contract"])
 
 
