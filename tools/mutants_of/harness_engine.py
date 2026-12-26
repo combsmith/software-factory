@@ -107,7 +107,7 @@ MUTANTS = [
      '    if version(cli, env, call) != engine["version"]:\n        return failed(task, "engine_version", _usage(task, config, session, 0.0))\n',
      '', ('tests.test_harness.Engine.test_the_version_is_held_before_and_after_the_call',)),
     ('the version is not read after the call', 'harness/engine.py',
-     '    if version(cli, env, call) != engine["version"]:\n        return failed(task, "engine_version", usage)\n',
+     '    if version(cli, env, call) != engine["version"]:\n        return failed(task, "engine_version", usage, said)\n',
      '', ('tests.test_harness.Engine.test_the_version_is_held_before_and_after_the_call',)),
     # Decision 0147: the model pinned by its full id, an answer kept only from it, the tier's effort, and no update.
     ('a Run another model erred in keeps its own reason', 'harness/engine.py',
@@ -120,18 +120,18 @@ MUTANTS = [
      'said.get("modelUsage") and usage', 'said.get("modelUsage") is not None and usage',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ("another model's answer is held to the schema before the model is read", 'harness/engine.py',
-     '    if usage["answering_model"] != engine["model"]:\n        return failed(task, "engine_model", usage)\n'
+     '    if usage["answering_model"] != engine["model"]:\n        return failed(task, "engine_model", usage, said)\n'
      '    result = dict(found, release=task["release"], usage=usage)\n',
      '    result = dict(found, release=task["release"], usage=usage)\n'
      '    if not (validate(found, handed(task), schemas=shared.SCHEMAS) or shared.errors(result, "result")\n'
      '            or not sound(result, task)) and usage["answering_model"] != engine["model"]:\n'
-     '        return failed(task, "engine_model", usage)\n',
+     '        return failed(task, "engine_model", usage, said)\n',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('only an object names a model on an erred Run', 'harness/engine.py',
      '    if isinstance(said, dict) and said.get("modelUsage") and usage["answering_model"] != engine["model"]:\n',
      '    if isinstance(said, dict) and isinstance(said.get("modelUsage"), dict) and said.get("modelUsage") and usage["answering_model"] != engine["model"]:\n', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('an answer is kept from any model', 'harness/engine.py',
-     '    if usage["answering_model"] != engine["model"]:\n        return failed(task, "engine_model", usage)\n',
+     '    if usage["answering_model"] != engine["model"]:\n        return failed(task, "engine_model", usage, said)\n',
      '', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
     ('the first of several models is the one that answered', 'harness/engine.py',
      '    if not isinstance(named, dict) or len(named) != 1:\n', '    if not isinstance(named, dict) or len(named) < 1:\n', ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
@@ -221,8 +221,8 @@ MUTANTS = [
      '"DISABLE_AUTOUPDATER": "1",',
      '"DISABLE_AUTOUPDATER": "0",', ('tests.test_harness.Engine.test_the_cli_is_given_no_tool',)),
     # Decision 0121: a CLI with no answer is told from an answer that fails, closes the eval's gate, and stays an attempt.
-    ("a CLI with no answer reads as an answer that fails", 'harness/engine.py', 'return failed(task, "no_answer", usage)', 'return failed(task, "result_invalid", usage)', ("tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result",)),
-    ("an answer that fails reads as no answer", 'harness/engine.py', 'return result if held(result, task, found) else failed(task, "result_invalid", usage)', 'return result if held(result, task, found) else failed(task, "no_answer", usage)', ("tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result",)),
+    ("a CLI with no answer reads as an answer that fails", 'harness/engine.py', 'return failed(task, "no_answer", usage, said)', 'return failed(task, "result_invalid", usage, said)', ("tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result",)),
+    ("an answer that fails reads as no answer", 'harness/engine.py', 'return result if held(result, task, found) else failed(task, "result_invalid", usage, said)', 'return result if held(result, task, found) else failed(task, "no_answer", usage, said)', ("tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result",)),
     # Issue 567: a Result's reason is one of the Engine's codes, and a Finding's lines are on a hunk of its file.
     ("a model's reason is taken on a failed Result", 'harness/engine.py',
      'REASONS = dict(MODEL_REASONS, failed=HARNESS_REASONS)',
@@ -306,8 +306,8 @@ MUTANTS = [
      '                push = dict(copy.deepcopy(push), bundle={', ('tests.test_harness.Engine.test_a_push_is_handed_its_patch_and_no_bundle',)),
     # Issue 856, the hand's first part: what a Task showed of its Findings is the Harness's to fill, bound by the Result's digest.
     ('the model is handed what the Task showed, to write', 'harness/engine.py',
-     'FILLED = ("release", "usage", "shown")',
-     'FILLED = ("release", "usage")', ('tests.test_harness.Engine.test_the_harness_fills_shown',)),
+     'FILLED = ("release", "usage", "shown", "api_error_status")',
+     'FILLED = ("release", "usage", "api_error_status")', ('tests.test_harness.Engine.test_the_harness_fills_shown',)),
     ('what the Task showed is not filled', 'harness/engine.py',
      '    result["shown"] = shown(task)\n',
      '', ('tests.test_harness.Engine.test_the_harness_fills_shown',)),
@@ -460,4 +460,18 @@ MUTANTS = [
     ("an author has no refusal of its own", 'harness/engine.py',
      '"refused": ("task_not_a_review", "issue_asks_nothing")}',
      '"refused": ("task_not_a_review",)}', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
+    # Issue 2561: a failed call's Result names the provider's status, and a 429 is the provider's limit.
+    ("a rate limit is the Engine's failure", 'harness/engine.py',
+     '        elif reason == "engine_failed" and provider_status(said) == RATE_LIMITED:', '        elif False:', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("the provider's status is not kept", 'harness/engine.py',
+     '    return result if said is NOT_ASKED else dict(result, api_error_status=provider_status(said))',
+     '    return result', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("a Result never asked names a status", 'harness/engine.py',
+     'usage: dict, said=NOT_ASKED) -> dict:', 'usage: dict, said=None) -> dict:', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("a number of no integer is the provider's status", 'harness/engine.py',
+     'type(status) is int and 100 <= status <= 599', 'type(status) in (int, float) and 100 <= status <= 599', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("a status below HTTP's is kept", 'harness/engine.py', '100 <= status <= 599', '99 <= status <= 599', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("a status past HTTP's is kept", 'harness/engine.py', '100 <= status <= 599', '100 <= status <= 600', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    ("the CLI is handed the provider's status", 'harness/engine.py',
+     'FILLED = ("release", "usage", "shown", "api_error_status")', 'FILLED = ("release", "usage", "shown")', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
 ]

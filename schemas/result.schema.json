@@ -51,6 +51,7 @@
         "engine_model",
         "task_too_large",
         "engine_failed",
+        "engine_rate_limited",
         "engine_timeout",
         "no_answer",
         "result_invalid",
@@ -101,6 +102,15 @@
     },
     "coverage": {
       "$ref": "coverage.schema.json"
+    },
+    "api_error_status": {
+      "description": "The Harness's, on a failed Result of a Run the CLI was asked: the HTTP status the CLI says the provider answered, or null where it names none (issue 2561). No text of the CLI's is kept. The model is not handed the field, and an answer that names it is no Result.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 100,
+      "maximum": 599
     },
     "usage": {
       "type": "object",

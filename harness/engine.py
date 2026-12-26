@@ -73,10 +73,13 @@ MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",), "refused": ("task
 # The one refusal each Task is handed: an opening's is the author's, any other's the review's (issue 2434).
 REFUSAL = {True: "issue_asks_nothing", False: "task_not_a_review"}
 HARNESS_REASONS = ("credential_missing", "engine_version", "engine_model", "task_too_large", "engine_failed",
-                   "engine_timeout", "no_answer", "result_invalid", "diff_not_whole", "head_unreadable", "rubric_unreadable",
+                   "engine_rate_limited", "engine_timeout", "no_answer", "result_invalid", "diff_not_whole", "head_unreadable", "rubric_unreadable",
                    "findings_not_shown", "issue_not_whole")
 REASONS = dict(MODEL_REASONS, failed=HARNESS_REASONS)
-FILLED = ("release", "usage", "shown")
+FILLED = ("release", "usage", "shown", "api_error_status")
+# The provider's status that says it limited the call, by rate or usage: the provider's capacity, not the Engine's fault.
+RATE_LIMITED = 429
+NOT_ASKED = object()     # what `failed` is told of a Run the CLI was never asked, which names no status at all
 PUSH = "push_commits"       # the Effect whose bundle the Harness fills, and whose Task's Run reads the commit it writes on
 COUNTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 MODEL_ID = re.compile(r"[a-z0-9.-]{1,128}")      # a model's id as result/1 holds it; any other the CLI names is none
@@ -315,10 +318,12 @@ def usage_of(task: dict, config: dict, session: str) -> dict:
     return _usage(task, config, session, 0.0)
 
 
-def failed(task: dict, reason: str, usage: dict) -> dict:
-    """The Result the Harness writes whole: `failed`, a reason code, empty lists, and the usage."""
-    return {"schema": "result/1", "run": task["run"], "release": task["release"], "status": "failed", "reason": reason,
-            "dispositions": [], "findings": [], "effects": {}, "coverage": [], "usage": usage}
+def failed(task: dict, reason: str, usage: dict, said=NOT_ASKED) -> dict:
+    """The Result the Harness writes whole: `failed`, a reason code, empty lists, and the usage; and, for a Run the CLI
+    was asked, what it `said` of the provider's status, or null (issue 2561)."""
+    result = {"schema": "result/1", "run": task["run"], "release": task["release"], "status": "failed", "reason": reason,
+              "dispositions": [], "findings": [], "effects": {}, "coverage": [], "usage": usage}
+    return result if said is NOT_ASKED else dict(result, api_error_status=provider_status(said))
 
 
 def _answer(text: str):
@@ -342,6 +347,12 @@ def version(cli: str, env: dict, call) -> str:
     if done.returncode != 0:
         return ""
     return (done.stdout.splitlines() or [""])[0].split(" ")[0]
+
+
+def provider_status(said):
+    """The HTTP status the CLI says the provider answered, or None where it names none in that form (issue 2561)."""
+    status = said.get("api_error_status") if isinstance(said, dict) else None
+    return status if type(status) is int and 100 <= status <= 599 else None
 
 
 def _credential_unusable(done, said) -> bool:
@@ -416,6 +427,8 @@ def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session:
         reason = None if done.returncode == 0 and not erred else "engine_failed"
         if isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED:
             reason = "no_answer"
+        elif reason == "engine_failed" and provider_status(said) == RATE_LIMITED:
+            reason = "engine_rate_limited"
         if exhausted is not None:
             reason = exhausted
     except subprocess.TimeoutExpired:
@@ -428,28 +441,28 @@ def run(task: dict, cli: str, job_env: dict, config: dict, call, clock, session:
         usage = _add_prior(usage, first_said)
     # The version is read again after the call: an engine that changed under the Run is not the one pinned.
     if version(cli, env, call) != engine["version"]:
-        return failed(task, "engine_version", usage)
+        return failed(task, "engine_version", usage, said)
     # A Run the CLI says another model took part in is the Engine's, whatever else befell it: one that erred or ran out
     # by a fallback model is not the reviewer's. One that names no model, in any empty form, keeps its own reason
     # (decision 0147).
     if isinstance(said, dict) and said.get("modelUsage") and usage["answering_model"] != engine["model"]:
-        return failed(task, "engine_model", usage)
+        return failed(task, "engine_model", usage, said)
     if reason is not None:
-        return failed(task, reason, usage)
+        return failed(task, reason, usage, said)
     found = said.get("structured_output") if isinstance(said, dict) else None
     # A CLI that exited 0 and gave no answer to hold to a schema is told from an answer that fails it (decision 0121).
     if not isinstance(found, dict):
-        return failed(task, "no_answer", usage)
+        return failed(task, "no_answer", usage, said)
     # An answer is kept only from the pinned model, as the CLI names the one that answered, and that is decided before
     # the answer is held to any schema: another model's answer that fails one is still the Engine's (decision 0147).
     if usage["answering_model"] != engine["model"]:
-        return failed(task, "engine_model", usage)
+        return failed(task, "engine_model", usage, said)
     result = dict(found, release=task["release"], usage=usage)
     result["shown"] = shown(task)
     # The Harness fills a push's bundle before the Result is held to result/1, which requires it; what the model
     # answered is held as it answered it, with no bundle (issue 880).
     result = bundled(result)
-    return result if held(result, task, found) else failed(task, "result_invalid", usage)
+    return result if held(result, task, found) else failed(task, "result_invalid", usage, said)
 
 
 def held(result: dict, task: dict, found: dict = None) -> bool:

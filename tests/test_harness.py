@@ -918,7 +918,7 @@ class Engine(unittest.TestCase):
                 (err(result="Credit balance is too low", total_cost_usd=1.0, modelUsage={MODEL: {}}), "failed", "no_answer"),
                 (err(result="Credit balance is too low", num_turns=10, modelUsage={MODEL: {}}), "failed", "no_answer"),
                 (err(result="Credit balance is too low", modelUsage={MODEL + "-other": {}}), "failed", "engine_model"),
-                (err(api_error_status=429), "failed", "engine_failed"),
+                (err(api_error_status=429), "failed", "engine_rate_limited"),
                 (err(api_error_status=529), "failed", "engine_failed"),
                 (err(subtype="error_during_execution"), "failed", "engine_failed"),
                 (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout"),
@@ -934,6 +934,7 @@ class Engine(unittest.TestCase):
                       usage={"input_tokens": 9}, modelUsage={MODEL: {}})
         for sub_out, status, reason, model_seen, cost_seen, turns_seen in (
                 (err(api_error_status=401), "failed", "engine_failed", None, 0.01, 1),
+                (err(api_error_status=429), "failed", "engine_rate_limited", None, 0.01, 1),
                 (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout", None, 0.01, 1),
                 (err(subtype="error_max_budget_usd", total_cost_usd=0.99, num_turns=2, modelUsage={MODEL: {}}),
                  "failed", "no_answer", MODEL, 1.0, 3)):
@@ -942,6 +943,45 @@ class Engine(unittest.TestCase):
             self.assertEqual((r["status"], r["reason"], r["usage"]["answering_model"], r["usage"]["cost_usd"],
                               r["usage"]["turns"], r["usage"]["input_tokens"], len(cli.asked())),
                              (status, reason, model_seen, cost_seen, turns_seen, 9, 2), sub_out)
+            # The status kept is the fallback's, the call that ended the Run (issue 2561).
+            said = json.loads(sub_out.stdout) if isinstance(sub_out, Done) else {}
+            self.assertEqual(r["api_error_status"], said.get("api_error_status"), sub_out)
+
+    def test_a_failed_calls_result_names_the_providers_status(self):  # issue 2561
+        # The status the CLI names is kept on a failed Result of a call; a 429 is the provider's limit, and any other is
+        # `engine_failed`. A status out of HTTP's range, or in words, is none.
+        def erred(**over):
+            return json.dumps(dict(json.loads(answer()), **dict({"is_error": True, "structured_output": None,
+                                                                "modelUsage": {}}, **over)))
+        for status, reason, kept in ((429, "engine_rate_limited", 429), (529, "engine_failed", 529),
+                                     (500, "engine_failed", 500), (401, "engine_failed", 401),
+                                     (100, "engine_failed", 100), (599, "engine_failed", 599),
+                                     (99, "engine_failed", None), (600, "engine_failed", None),
+                                     ("429", "engine_failed", None), (True, "engine_failed", None),
+                                     (429.0, "engine_failed", None), (None, "engine_failed", None)):
+            for code in (1, 0):
+                r = engined(CLI(said=erred(api_error_status=status), returncode=code))
+                self.assertEqual((r["status"], r["reason"], r["api_error_status"]), ("failed", reason, kept), status)
+                self.assertEqual(shared.errors(r, "result"), [], status)
+        self.assertEqual((lambda r: (r["reason"], r["api_error_status"]))(engined(CLI(said=erred(), returncode=1))),
+                         ("engine_failed", None))
+        # A run the model ended keeps its own reason, and the status beside it.
+        ended = engined(CLI(said=erred(api_error_status=429, subtype="error_max_turns"), returncode=1))
+        self.assertEqual((ended["reason"], ended["api_error_status"]), ("no_answer", 429))
+        # A call that could not be made, or ran past its time, names none.
+        for raises, why in ((OSError("no such file"), "engine_failed"),
+                            (subprocess.TimeoutExpired(["claude"], 600), "engine_timeout")):
+            r = engined(CLI(raises=raises))
+            self.assertEqual((r["reason"], r["api_error_status"]), (why, None))
+        # A completed Result names none, nor does a Result the CLI was never asked for.
+        self.assertNotIn("api_error_status", engined())
+        self.assertNotIn("api_error_status", engined(job_env={k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}))
+        # result/1 holds it to a status or null; the CLI is never handed it, and an answer that writes it is no Result.
+        whole = shared.SCHEMAS["result"]["properties"]["api_error_status"]
+        self.assertEqual((whole["type"], whole["minimum"], whole["maximum"]), (["integer", "null"], 100, 599))
+        self.assertNotIn("api_error_status", engine.handed(built())["properties"])
+        r = engined(CLI(said=answer(judged(api_error_status=429))))
+        self.assertEqual((r["status"], r["reason"]), ("failed", "result_invalid"))
 
     def test_a_review_reads_its_head_with_the_read_tools_alone_held_to_it(self):  # decision 0138, P-59
         # Where the head is asked for, the CLI is given Read, Grep and Glob alone, named as the allowed tools since the

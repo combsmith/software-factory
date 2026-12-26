@@ -494,6 +494,8 @@ class Apply(unittest.TestCase):
                            # So is an opening never asked because the item's texts left its issue no room (issue 2434).
                            ({"status": "failed", "reason": "issue_not_whole"}, ("item", "issue_not_whole")),
                            ({"status": "failed", "reason": "engine_failed"}, ("environment", "engine_failed")),
+                           # The provider's own limit is capacity, which defers every model Run (issue 2561).
+                           ({"status": "failed", "reason": "engine_rate_limited"}, ("capacity", "engine_rate_limited")),
                            # A timeout cannot tell a slow provider from a slow item (issue 433, until issue 314).
                            ({"status": "failed", "reason": "engine_timeout"}, ("environment", "engine_timeout")),
                            ({"status": "failed", "reason": "credential_missing"}, ("environment", "credential_missing")),
