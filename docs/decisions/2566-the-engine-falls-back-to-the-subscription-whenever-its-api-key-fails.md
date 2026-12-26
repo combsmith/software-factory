@@ -4,7 +4,7 @@ Status: accepted. Replaces `docs/decisions/1416-the-engine-tries-the-api-key-fir
 
 ## Decision
 
-Headless `claude -p` calls in `harness/engine.py` try `ANTHROPIC_API_KEY` first when it is set. With `CLAUDE_CODE_OAUTH_TOKEN` set too, any failed call on the key falls back once to the token. A 401, 429, 400, 402, 5xx, 529, an unknown text or an exit 0 with no answer the CLI can read all fall back. A healthy answer (exit 0, `is_error` false), a `MODEL_ENDED` subtype, a wrong answering model or a timeout do not. `_credential_unusable` reads the call's exit and `is_error` alone, never a text.
+Headless `claude -p` calls in `harness/engine.py` try `ANTHROPIC_API_KEY` first when it is set. With `CLAUDE_CODE_OAUTH_TOKEN` set too, any failed call on the key falls back once to the token. A 401, 429, 400, 402, 5xx, 529, an unknown text or an exit 0 with no JSON result all fall back. A healthy answer (exit 0, `is_error` false), a `MODEL_ENDED` subtype, a wrong answering model or a timeout do not. `_credential_unusable` reads the call's exit and `is_error` alone, never a text.
 
 - Each CLI call gets one model credential with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, or `credential_missing` when neither is set. The fallback gets only the remaining seconds, turns and budget, sums the key's spend into `usage`, and is skipped once any limit is spent.
 - `harness/eval/canary.py` redacts whichever credential `env` holds before slicing `stderr`. `harness/eval/run.py` drops a failed `ANTHROPIC_API_KEY` for later asks, by the same predicate, and clears its state on fallback.

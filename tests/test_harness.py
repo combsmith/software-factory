@@ -935,6 +935,7 @@ class Engine(unittest.TestCase):
                 (OSError("no such file"), "failed", "engine_failed"),
                 (Done(envelope(modelUsage={MODEL + "-other": {}}), 0), "failed", "engine_model"),
                 (Done(answer(judged(status="maybe")), 0), "failed", "result_invalid"),
+                (Done(answer(structured_output=None), 0), "failed", "no_answer"),
                 (Done(envelope(result="Credit balance is too low"), 0, "Credit balance is too low"), "completed", None)):
             cli = Scripted([outcome, ok])
             r = engined(cli, job_env=both)
