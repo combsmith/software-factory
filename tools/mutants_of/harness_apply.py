@@ -233,6 +233,10 @@ MUTANTS = [
     ("a Result the model wrote wrong is the Factory's fault", 'harness/apply.py',
      '"item" if reason in THE_ITEMS or result["status"] != "failed" else "environment"',
      '"item" if result["status"] != "failed" else "environment"', ('tests.test_apply.Apply.test_a_result_not_the_runs_or_not_completed_writes_nothing',)),
+    # Issue 2561: the provider's limit is capacity, which defers every model Run (design section 3.10).
+    ("a rate limit is the environment's", 'harness/apply.py',
+     '        if reason == "engine_rate_limited":\n', '        if False:\n',
+     ('tests.test_apply.Apply.test_a_result_not_the_runs_or_not_completed_writes_nothing',)),
     ("a failed Engine is the Role's fault", 'harness/apply.py',
      '"item" if reason in THE_ITEMS or result["status"] != "failed" else "environment"',
      '"item"', ('tests.test_apply.Apply.test_a_result_not_the_runs_or_not_completed_writes_nothing',)),

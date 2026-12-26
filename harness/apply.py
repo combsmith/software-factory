@@ -588,6 +588,8 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
         return "item", "reason_not_the_status"
     if result["status"] != "completed":
         reason = result["reason"] or result["status"]
+        if reason == "engine_rate_limited":
+            return "capacity", reason      # the provider's limit, which defers every model Run (design section 3.10)
         return ("item" if reason in THE_ITEMS or result["status"] != "failed" else "environment"), reason
     if rubric is not None:
         said, _ = covered(rubric, result["coverage"], result["findings"], _changed(facts))

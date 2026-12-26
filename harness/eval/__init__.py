@@ -371,8 +371,8 @@ def cause_of(err: BaseException) -> dict:
 def transient(result, seen) -> bool:
     """Whether a case's Result failed by the vendor or the network, a fault a later call may not meet: the Engine's
     `engine_failed`, with the CLI ending at `api_error` and the vendor's status a 5xx, an overload's 529 among them, or
-    none, as a connection that failed gives. A 4xx, a rate limit's 429 among them, is not: asking again would meet it
-    again (issue 615)."""
+    none, as a connection that failed gives. A 4xx is not, nor a 429, now `engine_rate_limited`: asking again would meet
+    it again (issue 615)."""
     if not (isinstance(result, dict) and result.get("status") == "failed" and result.get("reason") == "engine_failed"
             and isinstance(seen, dict) and seen.get("terminal_reason") == "api_error"):
         return False
@@ -497,7 +497,8 @@ def _fetched(env: dict, workspace: pathlib.Path, transport, heads, found: dict, 
 
 # The reasons of a failed Result that say the model gave no answer, by the Engine's fault or the Factory's: never the
 # reviewer's. `result_invalid` stays the reviewer's: an answer that could not be held to its schema (decision 0121).
-ENGINE_FAULTS = ("credential_missing", "engine_version", "engine_model", "engine_failed", "engine_timeout", "task_too_large",
+ENGINE_FAULTS = ("credential_missing", "engine_version", "engine_model", "engine_failed", "engine_rate_limited",
+                 "engine_timeout", "task_too_large",
                  "rubric_unreadable", "no_answer", "head_unreadable", "vendor_unavailable")
 # What stops a run reaching or trusting a case, whatever the rest of the set read: no bar can be held over it. A case's own
 # fault is another matter, one case not passed, which is the bar's to weigh (decision 0120).
