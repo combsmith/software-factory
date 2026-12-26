@@ -343,8 +343,8 @@ def version(cli: str, env: dict, call) -> str:
 def _credential_unusable(done, said) -> bool:
     """Whether an API-key call failed other than by the model ending: any refusal, limit, bill, outage or unknown
     text falls back to the subscription, which is the Engine's working credential when the key is refused."""
-    erred = isinstance(said, dict) and said.get("is_error") is not False
-    return not ((done.returncode == 0 and not erred) or (
+    healthy = done.returncode == 0 and isinstance(said, dict) and said.get("is_error") is False
+    return not (healthy or (
             isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED))
 
 

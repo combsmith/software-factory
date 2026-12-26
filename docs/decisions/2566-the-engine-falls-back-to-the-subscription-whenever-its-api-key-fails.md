@@ -4,7 +4,7 @@ Status: accepted. Replaces `docs/decisions/1416-the-engine-tries-the-api-key-fir
 
 ## Decision
 
-Headless `claude -p` calls in `harness/engine.py` try `ANTHROPIC_API_KEY` first when it is set. With `CLAUDE_CODE_OAUTH_TOKEN` set too, any failed call on the key falls back once to the token. A 401, 429, 400, 402, 5xx, 529 or an unknown text all fall back. A healthy answer, a `MODEL_ENDED` subtype, a wrong answering model or a timeout do not. `_credential_unusable` reads the call's exit and `is_error` alone, never a text.
+Headless `claude -p` calls in `harness/engine.py` try `ANTHROPIC_API_KEY` first when it is set. With `CLAUDE_CODE_OAUTH_TOKEN` set too, any failed call on the key falls back once to the token. A 401, 429, 400, 402, 5xx, 529, an unknown text or an exit 0 with no answer the CLI can read all fall back. A healthy answer (exit 0, `is_error` false), a `MODEL_ENDED` subtype, a wrong answering model or a timeout do not. `_credential_unusable` reads the call's exit and `is_error` alone, never a text.
 
 - Each CLI call gets one model credential with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, or `credential_missing` when neither is set. The fallback gets only the remaining seconds, turns and budget, sums the key's spend into `usage`, and is skipped once any limit is spent.
 - `harness/eval/canary.py` redacts whichever credential `env` holds before slicing `stderr`. `harness/eval/run.py` drops a failed `ANTHROPIC_API_KEY` for later asks, by the same predicate, and clears its state on fallback.
@@ -24,6 +24,8 @@ The API key is not topped up, and from 2026-12-26 16:25Z the service refused it 
 | `harness/engine.py` gives each CLI process at most one model credential | `tests/test_harness.py::test_the_cli_is_given_exactly_the_named_environment_and_the_one_credential`, mutant: "CLI gets both credentials" |
 | A rate limit, usage limit, bill or outage on the key falls back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "a rate-limited API key does not fall back" |
 | A failed key call with no answer falls back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "an API key that fails with no answer does not fall back" |
+| A key call that exits 0 with no answer falls back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "an API key that exits 0 with no answer does not fall back" |
+| A wrong answering model on the key does not fall back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "a wrong answering model on the API key falls back" |
 | A healthy answer on the key does not fall back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "healthy answer falls back" |
 | A model that ended on the key does not fall back | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "cost ceiling on API key falls back" |
 | The retry is bounded to the remaining limits and sums spend | `harness/engine.py`, `tests/test_harness.py::test_api_key_fallback`, mutant: "fallback drops API-key spend" |

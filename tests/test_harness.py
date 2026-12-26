@@ -895,6 +895,15 @@ class Engine(unittest.TestCase):
             r_solo = engined(solo, job_env=api_only)
             self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
 
+        for blank in (Done("", 0), Done("not json", 0)):
+            cli = Scripted([blank, ok])
+            r = engined(cli, job_env=both)
+            self.assertEqual((r["status"], len(cli.asked()), cli.asked()[-1]["env"].get(engine.CREDENTIAL_NAME)),
+                             ("completed", 2, TOKEN), blank.stdout)
+            solo = Scripted([blank, ok])
+            r_solo = engined(solo, job_env=api_only)
+            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "no_answer", 1))
+
         spent = err(result="Credit balance is too low", num_turns=4, total_cost_usd=0.35, modelUsage={MODEL: {}},
                     usage={"input_tokens": 500, "cache_creation_input_tokens": 100,
                            "cache_read_input_tokens": 50, "output_tokens": 120})
