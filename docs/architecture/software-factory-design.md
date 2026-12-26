@@ -966,7 +966,7 @@ cost is not known exactly; its duration is the estimate.
 | Outcome | Example | Counts as an attempt | Then |
 |---|---|---|---|
 | `item` | The Engine produced an invalid Result; a reviewing Result left a criterion uncovered; the fix did not pass | Yes | The item's attempt ceiling applies |
-| `capacity` | The model window ran out mid-Run | No | Every model Run is deferred until the window is expected to reset |
+| `capacity` | The model window ran out mid-Run; the provider refused the call with a 429, `engine_rate_limited` (issue 2561) | No | Every model Run is deferred until the window is expected to reset |
 | `environment` | A token expired; an App was uninstalled; GitHub was unavailable | No | Several in a row pause Admission automatically, raise one alert, and clear when a probe Run succeeds. A Run GitHub started no job of counts the same, named `runs_never_started` (decision 0116) |
 | `superseded` | The item was held or changed before `apply`, or a newer Run in its group replaced it while it waited | No | The next pass decides afresh |
 | `person` | A file the patch reads that GitHub will never hand over; the code itself stays in the outcome's reason | No | The item is held as `run_needs_person`, and a writer's action renews it as it renews the attempts. Read before the brakes; it counts toward the Run ceiling, as it reached a model (issue 838) |
