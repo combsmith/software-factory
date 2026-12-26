@@ -1,6 +1,7 @@
 """The mutants of `harness/apply.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/apply.py",)
+ASKED = ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)
 MUTANTS = [
     # The token sweep after slice 1's third dry run: each step's token holds every read its code can reach.
     ("apply's token holds no grant for the Pause", 'harness/apply.py',
@@ -188,6 +189,8 @@ MUTANTS = [
     ('the Kernel is asked with this Run among the Runs', 'harness/apply.py',
      '        again = decide(facts, others, context, kernel, now)\n',
      '        again = decide(facts, runs, context, kernel, now)\n', ('tests.test_apply.Apply.test_a_change_under_the_run_writes_nothing_and_is_superseded',)),
+    ("an issue asked with this Run", 'harness/apply.py', 'issue.decide(facts, others,', 'issue.decide(facts, runs,',
+     ASKED),
     ('this Run is counted active when the Kernel is asked', 'harness/apply.py',
      '        context = dict(context, active_runs=active - len(mine))\n',
      '        pass\n', ('tests.test_apply.Apply.test_a_change_under_the_run_writes_nothing_and_is_superseded',)),
@@ -202,25 +205,25 @@ MUTANTS = [
      '        same = True\n', ('tests.test_apply.Apply.test_a_change_under_the_run_writes_nothing_and_is_superseded',)),
     # Issue 838: an issue's Run is asked of the issue Kernel again, held to every part its admission names (0226).
     ("an issue's Run is asked of the pull request's Kernel", 'harness/apply.py',
-     '    if kind == issue.WORK_ITEM:\n        again = issue.decide(', '    if False:\n        again = issue.decide(', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     '    if kind == issue.WORK_ITEM:\n        again = issue.decide(', '    if False:\n        again = issue.decide(', ASKED),
     ("an issue's Hold is read by the pull request's derive", 'harness/apply.py',
-     'held = issue.derive if kind == issue.WORK_ITEM else derive.derive', 'held = derive.derive', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     'held = issue.derive if kind == issue.WORK_ITEM else derive.derive', 'held = derive.derive', ASKED),
     ("facts of another item are asked", 'harness/apply.py',
-     'if facts.get("item") != task["item"] or kind not in', 'if kind not in', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     'if facts.get("item") != task["item"] or kind not in', 'if kind not in', ASKED),
     ("an item of neither type is asked of a Kernel", 'harness/apply.py',
-     ' or kind not in (PULL_REQUEST, issue.WORK_ITEM):\n', ':\n', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     ' or kind not in (PULL_REQUEST, issue.WORK_ITEM):\n', ':\n', ASKED),
     ("an issue's Run is still admitted whatever the second asking admits", 'harness/apply.py',
-     '        same = issue.still_admitted({"admit": was}, again)\n', '        same = True\n', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     '        same = issue.still_admitted({"admit": was}, again)\n', '        same = True\n', ASKED),
     ("an issue's threads are read from its facts", 'harness/apply.py',
-     'return facts["threads"] if facts["item"]["type"] == PULL_REQUEST else []', 'return facts.get("threads", [])', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     'return facts["threads"] if facts["item"]["type"] == PULL_REQUEST else []', 'return facts.get("threads", [])', ASKED),
     ("an issue's change is read from its facts", 'harness/apply.py',
      'return facts["changed_paths"] if facts["item"]["type"] == PULL_REQUEST else []',
-     'return facts.get("changed_paths", [])', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     'return facts.get("changed_paths", [])', ASKED),
     ("the admission's base is not carried", 'harness/apply.py',
-     'CARRIED = ("pull_request", "branch_head", "base_head")', 'CARRIED = ("pull_request", "branch_head")', ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     'CARRIED = ("pull_request", "branch_head", "base_head")', 'CARRIED = ("pull_request", "branch_head")', ASKED),
     ("an implementing Run's pull request is not carried", 'harness/apply.py',
      '**{part: admit[part] for part in CARRIED if part in admit}}', '**{part: admit[part] for part in CARRIED[1:] if part in admit}}',
-     ('tests.test_apply.Apply.test_an_issues_run_is_asked_of_the_issue_kernel_again_before_it_writes',)),
+     ASKED),
     ("another Run's Result is written", 'harness/apply.py',
      '    if (result["run"], result["release"]) != (task["run"], task["release"]):\n',
      '    if result["run"] != task["run"]:\n', ('tests.test_apply.Apply.test_a_result_not_the_runs_or_not_completed_writes_nothing',)),

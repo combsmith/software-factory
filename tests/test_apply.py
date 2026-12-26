@@ -19,7 +19,8 @@ import unittest.mock
 
 from adapters import effects, github, identity
 from adapters.facts import Moved
-from harness import apply, bundle, draft, engine, run, shared
+from controller import configuration, pass_
+from harness import apply, apply_step, bundle, draft, engine, run, shared
 from harness import task as task_
 from kernel import issue as issue_kernel
 from tests import support
@@ -395,17 +396,17 @@ class Apply(unittest.TestCase):
                                  4242, lines=False)
         given = Opening.issued()
         issued = Opening.read
-        # Still admitted, it goes on to the Result's own checks; so with the default branch moved, which it is not held to.
+        # Still admitted, it goes on, so with the default branch moved.
         self.assertIsNone(asked(given))
         self.assertIsNone(asked(given, facts=issued(base_head="c" * 40)))
-        # A change under it is refused: the branch made meanwhile, new content, its label taken off, a Hold.
+        # A change under it is refused.
         ready = issues.READIED_BY_A_PERSON
         for facts, code in ((issued(branch_head=d, branch_pushed=True), "not_admitted"),
                             (issued(content_id="sha256:bbbb"), "content_moved"),
                             (issued(label_events=ready + [issues.unlabelled(issues.READY, minute=3)]), "not_admitted"),
                             (issued(label_events=ready + [issues.labelled(issues.HOLD, minute=3)]), "item_held")):
             self.assertEqual(asked(given, facts=facts)[:2], ("superseded", code), code)
-        # The base stands on both admissions or on neither: a Task without it is no longer admitted.
+        # The base stands on both admissions or on neither.
         bare = {k: v for k, v in given["task"].items() if k != "base_head"}
         self.assertEqual(asked(given, task=bare)[:2], ("superseded", "not_admitted"))
         # The issue Kernel's own code is carried beside not_admitted.
@@ -416,12 +417,12 @@ class Apply(unittest.TestCase):
         odd = dict(Opening.ISSUE, type="discussion")
         self.assertEqual(asked(given, task=dict(given["task"], item=odd), facts=issued(item=odd)),
                          ("superseded", "not_admitted"))
-        # So on a pull request's facts, which the pull request's Kernel would admit whatever their item.
+        # So on a pull request's facts.
         for item in (dict(ITEM, number=ITEM["number"] + 1), dict(ITEM, type="discussion")):
             facts = the_facts(item=item)
             task = the_task(texts=[covering(facts)], **({"item": item} if item["type"] != ITEM["type"] else {}))
             self.assertEqual(refused(task=task, facts=facts), ("superseded", "not_admitted"), item)
-        # An implementing Run admitted again with no change goes on; one whose Task lost its pull request does not.
+        # An implementing Run goes on; one whose Task lost its pull request does not.
         drafted = Opening.implementing(d)
         self.assertEqual((drafted["task"]["pull_request"], drafted["task"]["branch_head"]), (11, d))
         self.assertIsNone(asked(drafted))
@@ -440,8 +441,7 @@ class Apply(unittest.TestCase):
             self.assertEqual({k: task[k] for k in carried if k in task},
                              {k: admit["admit"][k] for k in carried if k in admit["admit"]}, example)
             self.assertTrue({"pull_request", "base_head"} & set(task), example)
-        # An issue has no threads and holds no change: an Effect on a thread, or a Finding's place, is refused, even
-        # where its facts list them.
+        # An issue has no threads and holds no change, even where its facts list them.
         listing = dict(given["facts"], threads=[support.thread("PRRT_kw7")],
                        changed_paths=[support.changed(f["location"]["path"]) for f in RESULT["findings"]])
         for facts in (given["facts"], listing):
@@ -449,6 +449,20 @@ class Apply(unittest.TestCase):
                              ("item", "thread_not_on_item"))
             self.assertEqual(asked(given, facts=facts, res=result(), permitted=("submit_review", "create_check_run")),
                              ("item", "finding_not_on_change"))
+
+    def test_an_issues_run_is_asked_again_with_the_kernel_the_pass_asked(self):  # issue 838, decision 0218
+        # With the App names as written, not as the pass gives them, the Controller's label does not count.
+        written = issues.config(intents=issues.intents(investigate={"role": ROLE["name"], "app": "an-analyst"}),
+                                label_apps={k: v[:-5] for k, v in issues.SERVED["label_apps"].items()})
+        config = dict(configuration.load(ROOT, RELEASE, apply_step.APP), kernel=written)
+        told = apply_step.asked_of(config, Opening.ISSUE)
+        self.assertEqual(told, dict(pass_.issue_config(written), lifecycle=config["lifecycles"]["issue"]))
+        given = Opening.issued(issues.INVESTIGATE, kernel=told, label_events=[issues.labelled(issues.TRIAGE, issues.CONTROLLER)])
+        for kernel, why in ((told, None), (dict(written, lifecycle=told["lifecycle"]), "label_not_counted")):
+            got = apply.refusal(dict(given["task"], permitted_effects=["comment"]), Opening.answer(comment=[LATER]),
+                                given["facts"], given["records"], support.context(active_runs=1), kernel, NOW, ROLE,
+                                None, AUTHORITY, ADVISORY, 4242, lines=False)
+            self.assertEqual(got and got[-1], why)
 
     def test_a_run_the_kernel_no_longer_admits_is_refused_with_the_reason_it_gave(self):  # issue 2316
         other = support.run(name="r_01JA7Z", status="in_progress", at="2026-10-11T12:59:00Z")
@@ -1476,10 +1490,10 @@ class Opening(unittest.TestCase):
     INTENTS = {issues.OPEN: {"role": ROLE["name"], "app": issues.AUTHOR_APP["name"]}}
 
     @classmethod
-    def issued(cls, intent=issues.OPEN, records=None, **over) -> dict:
+    def issued(cls, intent=issues.OPEN, records=None, kernel=None, **over) -> dict:
         """`job`'s inputs for an issue's Run the issue Kernel admits: its Task, carrying what the admission names, the
         facts `read` gives (in `ready`, no branch yet), this Run's record in progress and the Kernel's configuration."""
-        kernel = dict(issues.config(intents=issues.intents(opening=cls.INTENTS[issues.OPEN])), author_role=ROLE["name"])
+        kernel = kernel or dict(issues.config(intents=issues.intents(opening=cls.INTENTS[issues.OPEN])), author_role=ROLE["name"])
         item = over.get("item", dict(cls.ISSUE))
         facts = cls.read(**over)
         mine = dict(issues.run(intent=intent, content="sha256:aaaa", status="in_progress", minute=58, name=RUN,
