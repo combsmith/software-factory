@@ -4,9 +4,9 @@ Status: accepted. 2026-12-25, the Solution Architect; issue 2542, pull request 2
 
 ## Decision
 
-`harness/contract.py` holds `_contract`, its parse hooks, `CONTRACT_BYTES` and `DIGITS`, moved unchanged from `harness/push.py`. It imports only `json` and `guards/contracted.py`, no module of `harness/` or `adapters/`. `harness/push.py` and `harness/apply.py` call its `_contract`. Decision 2442's rows on the decode now name `harness/contract.py`.
+`harness/contract.py` holds `_contract`, its parse hooks, `CONTRACT_BYTES` and `DIGITS`, moved unchanged from `harness/push.py`. It imports only `json` and `guards/`, no module of `harness/` or `adapters/`. `harness/push.py` and `harness/apply.py` call its `_contract`. Decision 2442's rows on the decode now name `harness/contract.py`.
 
-Limits: this moves code and changes no behaviour. The decode cannot sit in `guards/`, which `tools/check_purity.py` lets import only the Kernel. `tests/test_harness.py::Push.test_nothing_but_apply_calls_the_push` still holds direct imports alone; decision 0219's rule is on calling the push, and `tools/check_writes.py` holds the write.
+Limits: this moves code and changes no behaviour. The decode cannot sit in `guards/`, which `tools/check_purity.py` lets import only itself, and the decode imports `json`. `tests/test_harness.py::Push.test_nothing_but_apply_calls_the_push` still holds direct imports alone; decision 0219's rule is on calling the push, and `tools/check_writes.py` holds the write.
 
 ## Why
 
