@@ -1,7 +1,5 @@
 """The mutants of `harness/bundle.py`: tools/mutants.py runs them."""
 
-# qa-lead's pushed contract, decoded from its bytes for `harness/push.py` and `harness/apply.py` (issues 2439, 2448).
-QA_LEAD = ('tests.test_harness.Push.test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list',)
 TARGETS = ("harness/bundle.py",)
 MUTANTS = [
     # Issue 139, its push wired (the Factory Builder's rulings of 2026-11-10): a push is held to the base's list of
@@ -123,28 +121,4 @@ MUTANTS = [
      'shared.BUNDLE_FILE, LARGEST + 1)', 'shared.BUNDLE_FILE, LARGEST - 1)', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
     ("the bundle is read from the result folder, whatever folder is given", 'harness/bundle.py',
      'steps.bounded(base, folder, shared.BUNDLE_FILE', 'steps.bounded(base, shared.BUNDLE_ARTIFACT, shared.BUNDLE_FILE', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
-    # qa-lead's pushed contract read from its own bytes (issue 2439, decision 2437); moved from `harness/push.py`.
-    ("a pushed contract holding no JSON value is read", 'harness/bundle.py',
-     ' parse_constant=_constant,', '', QA_LEAD),
-    ("a pushed contract holding no finite number is read", 'harness/bundle.py',
-     ' parse_float=_finite,', '', QA_LEAD),
-    ("a pushed contract giving a key twice is read", 'harness/bundle.py',
-     ', object_pairs_hook=_pairs)', ')', QA_LEAD),
-    ("a pushed contract holding a byte of no text is read", 'harness/bundle.py',
-     'written[1].decode("utf-8"),', 'written[1].decode("utf-8", "ignore"),', QA_LEAD),
-    ("a push that writes no contract reads one", 'harness/bundle.py',
-     '    if written is None or len(written[1]) > CONTRACT_BYTES:', '    if len(written[1]) > CONTRACT_BYTES:', QA_LEAD),
-    ("a pushed contract past its bytes is read", 'harness/bundle.py',
-     ' or len(written[1]) > CONTRACT_BYTES:', ':', QA_LEAD),
-    ("a pushed contract at its bytes is unread", 'harness/bundle.py',
-     'len(written[1]) > CONTRACT_BYTES', 'len(written[1]) >= CONTRACT_BYTES', QA_LEAD),
-    ("a pushed contract's number of too many digits is read", 'harness/bundle.py',
-     'parse_int=_whole, ', '', QA_LEAD),
-    ("a pushed contract's number one digit short is unread", 'harness/bundle.py',
-     'len(digits.lstrip("-")) >= DIGITS', 'len(digits.lstrip("-")) >= DIGITS - 1', QA_LEAD),
-    ("a pushed contract's digits are counted with its sign", 'harness/bundle.py',
-     'len(digits.lstrip("-")) >= DIGITS', 'len(digits) >= DIGITS', QA_LEAD),
-    ("a pushed contract too deep to read raises", 'harness/bundle.py',
-     '    except (ValueError, RecursionError):\n        return None\n',
-     '    except ValueError:\n        return None\n', QA_LEAD),
 ]

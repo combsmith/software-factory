@@ -12,13 +12,11 @@ know, or a hunk whose lines are not the count its header gives, makes the bundle
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 
 from adapters import rules
 from adapters.github import Unanswered
-from guards import contracted
 from harness import apply, shared, steps
 
 # Every push's bundle, a patch given or not, holds at most four bytes a character of effect/1's patch text.
@@ -42,10 +40,6 @@ NO_NEWLINE = b"\\ No newline at end of file"
 # What git never writes in a name it leaves unquoted: a double quote, a backslash or a control character, a tab among
 # them. A name that holds one unquoted is read otherwise by git than here, so it is no name this reads.
 UNQUOTED_NOT = re.compile(r'["\\\x00-\x1f\x7f]')
-# A pushed contract is read whole by GitHub's contents API once merged, which inlines a file of 1 MiB at most.
-CONTRACT_BYTES = 1024 * 1024
-# A whole number of this many digits no contract needs: Python 3.9 reads one of any length.
-DIGITS = 64
 
 
 class Unfetched(Exception):
@@ -266,38 +260,3 @@ def held(effects: dict, base: str, transport, repo: str, fetch=fetch_bundle):
         if refused is not None:
             return ("environment" if refused == rules.UNREADABLE else "item"), refused
     return None
-
-
-def _constant(name: str):
-    raise ValueError("%s is no value of JSON's" % name)
-
-
-def _finite(text: str) -> float:
-    if abs(float(text)) == float("inf"):
-        raise ValueError("%s is no finite number" % text)
-    return float(text)
-
-
-def _whole(digits: str) -> int:
-    if len(digits.lstrip("-")) >= DIGITS:
-        raise ValueError("a whole number of more digits than a contract holds")
-    return int(digits)
-
-
-def _pairs(pairs: list) -> dict:
-    if len(dict(pairs)) != len(pairs):
-        raise ValueError("a key is given twice")
-    return dict(pairs)
-
-
-def _contract(changes, issue):
-    """The contract the push writes for `issue`, or None; one past `CONTRACT_BYTES` is not decoded. Limits: the bundle
-    and its applied bytes are held by then: this bounds the decode alone (issue 2448)."""
-    written = changes["written"].get(contracted.FOLDER + str(issue) + contracted.SUFFIX)
-    if written is None or len(written[1]) > CONTRACT_BYTES:
-        return None
-    try:
-        return json.loads(written[1].decode("utf-8"), parse_constant=_constant, parse_float=_finite,
-                          parse_int=_whole, object_pairs_hook=_pairs)
-    except (ValueError, RecursionError):
-        return None

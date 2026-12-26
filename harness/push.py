@@ -43,7 +43,8 @@ from adapters import push as port
 from guards import contracted
 from guards import judged, patch, workflows
 from guards import push as guard
-from harness import apply, bundle, push_loop
+from harness import apply, push_loop
+from harness import contract as decoding
 
 TOLD = ("repo", "branch", "parent", "head", "message", "patch", "judged", "contracted")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -174,7 +175,7 @@ def push(reader, sender, told) -> tuple:
         issue = told["contracted"]
         if issue is None:
             return None
-        return contracted.refusal(issue, bundle._contract(got["changes"], issue), got["changes"], got["tree"])
+        return contracted.refusal(issue, decoding._contract(got["changes"], issue), got["changes"], got["tree"])
 
     def on_base():
         case = standing()[0]

@@ -3711,7 +3711,7 @@ class Push(unittest.TestCase):
 
     def test_qa_leads_push_is_held_to_its_contract_and_its_tests_beside_the_base_list(self):  # issues 2439, 2443
         from guards import contracted, push as guard
-        from harness import bundle, push
+        from harness import contract as decoding, push
         from tests.test_apply import own_list
         from tests.test_guards import CONTRACT_AT, contract, criterion
         test, spec = "tests/test_unbooked.py", ("tests/test_unbooked.py", "100644", b"import unittest\n")
@@ -3740,9 +3740,9 @@ class Push(unittest.TestCase):
                  contracted.UNREAD),
                 ("a contract giving a key twice", [(CONTRACT_AT, "100644", b'{"x": 1, "x": 1, ' + opened), spec], {},
                  contracted.UNREAD),
-                ("a contract past its bytes", [(CONTRACT_AT, "100644", b'{"x": "' + b"a" * bundle.CONTRACT_BYTES + b'", '
+                ("a contract past its bytes", [(CONTRACT_AT, "100644", b'{"x": "' + b"a" * decoding.CONTRACT_BYTES + b'", '
                                                  + opened), spec], {}, contracted.UNREAD),
-                ("a contract holding a number of too many digits", [(CONTRACT_AT, "100644", b'{"x": -' + b"9" * bundle.DIGITS
+                ("a contract holding a number of too many digits", [(CONTRACT_AT, "100644", b'{"x": -' + b"9" * decoding.DIGITS
                                                                      + b', ' + opened), spec], {}, contracted.UNREAD),
                 ("an issue of no number", [pushed, spec], dict(contracted="512"), guard.NOT_PERMITTED)):
             exchanges, told, _ = self.twins(files)
@@ -3750,8 +3750,8 @@ class Push(unittest.TestCase):
             # Only the push's reads are sent, and none where told a judged contract.
             self.assertEqual((got, live.asked), ((None, code), [] if "judged" in over else ["GET"] * 3), name)
         # A contract at its bounds is read: its whole bytes, and a number one digit short.
-        for name, text in (("its bytes", pushed[2][:-1] + b" " * (bundle.CONTRACT_BYTES - len(pushed[2])) + b"\n"),
-                           ("its digits", b'{"x": -' + b"9" * (bundle.DIGITS - 1) + b', ' + opened)):
+        for name, text in (("its bytes", pushed[2][:-1] + b" " * (decoding.CONTRACT_BYTES - len(pushed[2])) + b"\n"),
+                           ("its digits", b'{"x": -' + b"9" * (decoding.DIGITS - 1) + b', ' + opened)):
             exchanges, told, commit = self.twins([(CONTRACT_AT, "100644", text), spec])
             got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
             self.assertEqual(got, ((commit, PUSH_BRANCH), None), name)
@@ -3841,6 +3841,13 @@ class Push(unittest.TestCase):
         # The dispatch, wiring only (the Solution Architect, 2026-11-28 and 2026-12-10): no module but `apply`'s, and
         # the tests, imports the push, so no push leaves by any other path.
         self.assertEqual(importers("harness.push"), ["harness/apply.py"])
+
+    def test_the_contracts_decode_imports_no_module_of_the_harness_or_the_adapters(self):  # issue 2542
+        # A leaf, so a scorer that reads a contract loads neither the push nor `apply`, which imports it.
+        tree = ast.parse((ROOT / "harness" / "contract.py").read_text())
+        modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+        modules += ["." * node.level + (node.module or "") for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+        self.assertEqual(sorted(modules), ["__future__", "guards", "json"])
 
 
 CI_WORKFLOW = ".github/workflows/ci.yml"
