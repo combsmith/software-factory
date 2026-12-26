@@ -874,7 +874,11 @@ class Engine(unittest.TestCase):
         unusable = [err(api_error_status=401), err(api_error_status="401")] + [err(result=m) for m in (
             "Credit balance is too low", "Credit balance too low", "Insufficient credit", "Insufficient funds",
             "Invalid API key", "Invalid x-api-key", "Incorrect API key", "authentication_error",
-        )] + [Done("Credit balance is too low\n", 1), Done("", 1, "Error: Invalid API key")]
+        )] + [Done("Credit balance is too low\n", 1), Done("", 1, "Error: Invalid API key")] + [
+            # Any other refusal of the key falls back too: its limits, its bill, the service, a text no one recorded.
+            err(api_error_status=c) for c in (429, "429", 400, 402, 500, 503, 529)] + [
+            err(subtype="error_during_execution"), err(result="You have reached your usage limit"),
+            Done("", 1), Done("not json", 2, "anything at all")]
         for first in unusable:
             cli = Scripted([first, ok])
             r = engined(cli, job_env=both, clock=Clock(10.0, 11.5, 14.5))
@@ -918,9 +922,6 @@ class Engine(unittest.TestCase):
                 (err(result="Credit balance is too low", total_cost_usd=1.0, modelUsage={MODEL: {}}), "failed", "no_answer"),
                 (err(result="Credit balance is too low", num_turns=10, modelUsage={MODEL: {}}), "failed", "no_answer"),
                 (err(result="Credit balance is too low", modelUsage={MODEL + "-other": {}}), "failed", "engine_model"),
-                (err(api_error_status=429), "failed", "engine_failed"),
-                (err(api_error_status=529), "failed", "engine_failed"),
-                (err(subtype="error_during_execution"), "failed", "engine_failed"),
                 (subprocess.TimeoutExpired(["claude"], 600), "failed", "engine_timeout"),
                 (OSError("no such file"), "failed", "engine_failed"),
                 (Done(envelope(modelUsage={MODEL + "-other": {}}), 0), "failed", "engine_model"),
