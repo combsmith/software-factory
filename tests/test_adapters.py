@@ -962,14 +962,15 @@ class DailyMutants(unittest.TestCase):
             self.assertUnread(self.answering(200, {}, asked=asked), repo, branch, (repo, branch))
         self.assertEqual(asked, [])
 
-    @pending
     def test_the_daily_run_is_read_as_a_trial_recorded_githubs_answer(self):
-        # No trial has recorded the list yet: P-119 records it, for a scheduled caller whose called workflow failed and
-        # one whose called workflow passed (issue 2531). It answers the read once, in order, and holds nothing else.
+        # P-119 recorded the list twice (issue 2531): each answer, replayed alone, is read as its run's id and conclusion,
+        # `failure` the first and `success` the second, in the pass record's form.
         recorded = exchanges("P-119")
         repo = recorded[0]["response"]["body"]["workflow_runs"][0]["repository"]["full_name"]
-        got = daily.read(github.Replay(recorded[:1]), repo, "main")
-        self.assertEqual((got["conclusion"], self.held(got)), ("failure", []))
+        for at, word in ((0, "failure"), (1, "success")):
+            got = daily.read(github.Replay(recorded[at:at + 1]), repo, "main")
+            self.assertEqual((got, self.held(got)), ({"run": recorded[at]["response"]["body"]["workflow_runs"][0]["id"],
+                                                      "conclusion": word}, []), word)
 
 
 class Own(unittest.TestCase):
