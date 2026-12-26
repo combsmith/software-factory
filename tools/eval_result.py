@@ -178,24 +178,24 @@ def off_rubric(case: dict, root: pathlib.Path = ROOT) -> bool:
     return want["criterion"] in given and (want["finding"]["severity"], want["finding"]["category"]) != given[want["criterion"]]
 
 
-def _drafted(case: dict, result: dict, known: dict) -> list:
+def _drafted(case: dict, result: dict, known: dict) -> list | None:
     """Why an opening's Result is not its case's contract, its push read as `harness/apply.py` reads it before any
     mint, with no tree; a guard's refusal is its own code (decision 0156). Limits: the tree and the digest go unread."""
     issue, effects = case["facts"]["item"]["number"], result["effects"]
     pushes, openings = effects.get("push_commits") or [], effects.get("open_pull_request") or []
     if not engine.reason_given(result):    # a completed Result that gives a reason, which `apply` refuses whole
         return ["reason_not_the_status"]
-    if len(pushes) != 1 or "patch" not in pushes[0]:
-        return [DRAFTED[0]]
-    if not openings:
-        return [DRAFTED[1]]
     # The whole Result is held as `apply` holds it: an Effect not permitted or named twice, a Finding not posted, a
-    # draft's text, a Disposition on no Finding shown (issue 2539).
+    # draft's text, a Disposition on no Finding shown (issue 2539), in `apply`'s order (issue 2548).
     item = case["facts"]["item"]
     held, seen = {"item": item, "permitted_effects": PERMITTED}, {"item": item, "threads": [], "changed_paths": []}
     why = apply._effects(held, result, seen, {}, {}) or apply._dispositions(held, result, seen, {}, {})
     if why is not None:
         return [why]
+    if len(pushes) != 1 or "patch" not in pushes[0]:
+        return [DRAFTED[0]]
+    if not openings:
+        return [DRAFTED[1]]
     try:
         data = pushes[0]["patch"]["body"].encode("utf-8")
     except UnicodeEncodeError:
@@ -210,7 +210,11 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     if why is not None:
         return [why]
     contract = decoding._contract(changes, issue)
-    if validate(contract, known["acceptance"], schemas=known) \
+    try:
+        off = validate(contract, known["acceptance"], schemas=known)
+    except (SchemaError, KeyError):
+        return None     # no schema to read it by (issue 2548)
+    if off \
             or len({c["id"] for c in contract["criteria"]}) != len(contract["criteria"]):
         return [judged.UNREADABLE]
     reasons = []
@@ -243,6 +247,8 @@ def _contract_score(case: dict, result: dict, known: dict) -> dict:
             reasons.append(DRAFTED[7])
     else:
         reasons = ["result_not_completed"] if result["status"] != "completed" else _drafted(case, result, known)
+        if reasons is None:
+            return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["schema"]}
     return {"case": case["id"], "verdict": PASS if not reasons else FAIL, "reasons": reasons}
 
 

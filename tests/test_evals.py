@@ -544,7 +544,7 @@ class Scoring(unittest.TestCase):
                    "@@ -0,0 +1 @@\n+%s\n" % (path, path, path, text)
 
         def scored(said=contract, case=case, files=(test,), status="completed", reason=None, body=None, findings=(),
-                   dispositions=(), **effects):
+                   dispositions=(), known=known, **effects):
             body = body if body is not None else new("acceptance/41.json", json.dumps(said)) + "".join(
                 new(f, "def test_an_unbooked_stall_is_listed(): assert False") for f in files)
             digest = "sha256:" + hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()
@@ -554,7 +554,7 @@ class Scoring(unittest.TestCase):
             r = dict(example_result(), status=status, reason=reason, findings=list(findings), dispositions=list(dispositions),
                      effects={k: v for k, v in made.items() if v is not None})
             self.assertEqual(validate(r, known["result"], schemas=known), [])
-            got = eval_result.score(case, r)
+            got = eval_result.score(case, r, known)
             return got["verdict"], got["reasons"]
 
         def contract_with(**over):
@@ -585,6 +585,10 @@ class Scoring(unittest.TestCase):
         # Disposition on no Finding shown.
         self.assertEqual(set(eval_result.PERMITTED), set(load("roles/qa-lead.json")["intents"][0]["permitted_effects"]))
         self.assertEqual(scored(comment=load("examples/effect.json")["comment"]), ("fail", ["effect_not_permitted"]))
+        # Its code is said before a missing push or draft, as `apply` says it first (issue 2548).
+        for missing in ({"push_commits": None}, {"open_pull_request": None}):
+            self.assertEqual(scored(comment=load("examples/effect.json")["comment"], **missing),
+                             ("fail", ["effect_not_permitted"]), missing)
         self.assertEqual(scored(open_pull_request=[dict(opening[0], id="e1")]), ("fail", ["effect_named_twice"]))
         self.assertEqual(scored(findings=load("examples/result.json")["findings"][:1]), ("fail", ["finding_not_posted_once"]))
         self.assertEqual(scored(dispositions=[{"finding": "f_ab12", "proposal": {"outcome": "fixed"}}]),
@@ -614,6 +618,8 @@ class Scoring(unittest.TestCase):
                          ("fail", ["contract_unreadable"]))
         unnamed = {k: v for k, v in contract["criteria"][0].items() if k != "id"}
         self.assertEqual(scored(said=contract_with(criteria=[unnamed])), ("fail", ["contract_unreadable"]))
+        # A scorer with no contract schema scores nothing, as one with no schema of the case's own (issue 2548).
+        self.assertEqual(scored(known={k: v for k, v in known.items() if k != "acceptance"}), ("unreadable", ["schema"]))
         self.assertEqual(scored(said=contract_with(criteria=kinds, item=dict(contract["item"], number=42), protected_paths=[test])),
                          ("fail", ["contract_not_the_issues", "contract_unprotected", "kind_unreported"]))
         # A case that expects the refusal passes only by it, with nothing written.
@@ -642,6 +648,13 @@ class Scoring(unittest.TestCase):
                                  ("unreadable", ["answer_disagrees_with_verdict"]), (facts, answer))
         self.assertEqual(scored(case=dict(case, expected=load("examples/eval-case.json")["expected"])), ("unreadable", ["schema"]))
         self.assertEqual(scored(case=dict(case, expected=dict(case["expected"], criterion="PR-3"))), ("unreadable", ["schema"]))
+
+    def test_a_reviews_case_that_expects_an_openings_answer_scores_nothing(self):  # issue 2548
+        known, review = eval_result.schemas(), load("examples/eval-case.json")
+        for answer in ({"verdict": "contract", "tests_least": 1}, {"verdict": "refused", "reason": "issue_asks_nothing"}):
+            odd = dict(review, expected=answer)
+            self.assertNotEqual(validate(odd, known["eval-case"], schemas=known), [], answer)
+            self.assertEqual(eval_result.score(odd, example_result())["reasons"], ["schema"], answer)
 
     def test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing(self):  # issue 421
         # A Result whose Finding cites a criterion at another severity or category than the rubric's is refused (decisions
