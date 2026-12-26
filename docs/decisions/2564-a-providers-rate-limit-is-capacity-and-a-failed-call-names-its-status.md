@@ -1,4 +1,4 @@
-# 0000. A provider's rate limit is capacity, and a failed call names its status
+# 2564. A provider's rate limit is capacity, and a failed call names its status
 
 Status: accepted. 2026-12-26, the Solution Architect. Extends decision 0146 by one code, `engine_rate_limited`, and leaves 1416's fallback as it is.
 
