@@ -4,21 +4,20 @@ the Solution Architect's ruling of 2026-12-25 on it).
 `.github/workflows/mutants-daily.yml` calls `mutants-all.yml` on its schedule (decision 1618). GitHub lists the run
 under the caller's file, so that list is read: its newest completed scheduled run on the branch, one to the page,
 with the Controller's token under the need `read:records.runs`. It hands back the pass record's `mutants_daily`: the
-run's id and its conclusion, a word of GitHub's enum below, or `UNREAD` where the list was not answered 200, lists no
-run, or lists one that is not such a run of this repo. It decides nothing: what a conclusion means is the pass's."""
+run's id and its conclusion, a word of GitHub's enum that `controller/reads.py` lists, or `UNREAD` where the list was
+not answered 200, lists no run, or lists one that is not such a run of this repo. It decides nothing: what a
+conclusion means is the pass's."""
 from __future__ import annotations
 
 import re
 
 from adapters.github import Unanswered, request
+# The run's form is the pass's, which imports nothing that reaches out: `controller/reads.py` holds it.
+from controller.reads import DAILY_CONCLUSIONS as CONCLUSIONS, DAILY_UNREAD as UNREAD, daily_unread as unread
 
 WORKFLOW = "mutants-daily.yml"
 EVENT = "schedule"
-CODE = "mutants_daily_unread"
-UNREAD = {"run": None, "conclusion": None, "code": CODE}
-# Every conclusion GitHub gives a completed run; one it adds later is unread until it is listed here.
-CONCLUSIONS = ("success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale",
-               "startup_failure")
+CODE = UNREAD["code"]
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}")
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 
@@ -32,11 +31,6 @@ def path(repo: str, branch: str) -> str:
 def _name(value):
     """The full name a run's repository object gives, or None for anything that is not one."""
     return value.get("full_name") if isinstance(value, dict) else None
-
-
-def unread() -> dict:
-    """A fresh copy of `UNREAD`, so that no caller can change it for the next."""
-    return dict(UNREAD)
 
 
 def _is_daily(row, repo: str, branch: str) -> bool:

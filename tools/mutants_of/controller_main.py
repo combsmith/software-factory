@@ -786,4 +786,7 @@ MUTANTS = [
     ("the entry hands the pass no read of the off variable", "controller/__main__.py",
      '"advisory_off": off,', '"advisory_off": None,',
      ("tests.test_controller.Entry.test_the_entry_hands_the_pass_the_off_variable_as_read",)),
+    ("the entry hands the pass no read of the daily run", "controller/__main__.py",
+     '"mutants_daily": daily_run,', '"mutants_daily": None,',
+     ("tests.test_controller.Entry.test_the_entry_hands_the_pass_the_daily_run_as_read",)),
 ]

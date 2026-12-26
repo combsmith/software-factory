@@ -4,6 +4,7 @@ F849_ALERTS = ("tests.test_controller.Issues.test_an_issue_left_unread_by_the_bu
 F849_UNLISTED = ("tests.test_controller.Issues.test_an_issue_list_read_short_raises_its_own_alert_and_no_other",)
 STAMPED = ("tests.test_controller.Entry.test_a_record_that_stamps_a_waiting_issue_after_its_own_time_is_unreadable",)
 CARRYING = ("tests.test_adapters.KeywordSpans.test_a_record_that_left_the_issue_out_by_its_budget_is_passed_over_for_it_alone",)
+DAILY = ("tests.test_adapters.DailyMutants",)
 TARGETS = ("controller/reads.py",)
 MUTANTS = [
     # Asked once the issues are listed, as a pass that read their Runs would: `listed` exists only after the records are read.
@@ -106,4 +107,9 @@ MUTANTS = [
      'CARRYING = (BUDGET, MOVED, UNANSWERED)', 'CARRYING = (BUDGET, UNANSWERED)', CARRYING),
     ("an issue GitHub did not answer for breaks the chain of spans", 'controller/reads.py',
      'CARRYING = (BUDGET, MOVED, UNANSWERED)', 'CARRYING = (BUDGET, MOVED)', CARRYING),
+    # Issue 2531: the daily full mutant run's form, which `adapters/daily.py` reads it in and the pass holds it to.
+    ("a conclusion GitHub gives is unread", 'controller/reads.py',
+     'DAILY_CONCLUSIONS = ("success", "failure",', 'DAILY_CONCLUSIONS = ("failure",', DAILY),
+    ("the unread fact handed back is the constant itself", 'controller/reads.py',
+     '    return dict(DAILY_UNREAD)', '    return DAILY_UNREAD', DAILY),
 ]

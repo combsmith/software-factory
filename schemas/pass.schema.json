@@ -203,7 +203,9 @@
           "issue_list_unreadable",
           "advisory_token_not_revoked",
           "advisory_ceiling_unreadable",
-          "advisory_off_unreadable"
+          "advisory_off_unreadable",
+          "mutants_daily_failed",
+          "mutants_daily_unread"
         ]
       }
     },

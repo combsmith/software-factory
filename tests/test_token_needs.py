@@ -39,6 +39,7 @@ RAW = {
     "adapters.branches._opened": {"pull_requests": R}, "adapters.branches.work_head": {"contents": R},
     # The head's rollup, with each check suite's App and workflow run, and the pull request's place in the queue.
     "adapters.checks._read": {"pull_requests": R, "checks": R, "actions": R},
+    "adapters.daily._listed": {"actions": R},          # the daily full mutant run's latest, for the pass (issue 2531)
     "adapters.edits.last_edited_at": {"pull_requests": R},
     "adapters.linked.joined": {"issues": R, "pull_requests": R},       # the pull requests that close an issue
     "adapters.effects._check": {"checks": W}, "adapters.effects._comment": {"pull_requests": W},
@@ -126,6 +127,7 @@ SITES = {
     "adapters.later._references": 1,
     "adapters.branches.work_head": 1,
     "adapters.checks._read": 2,       # its two queries, the second with each suite's branch: the same reads
+    "adapters.daily._listed": 1,
     "adapters.edits.last_edited_at": 1,
     "adapters.effects._check": 3,
     "adapters.effects._comment": 3,

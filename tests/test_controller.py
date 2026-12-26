@@ -22,7 +22,7 @@ import unittest
 import unittest.mock
 import zlib
 
-from adapters import acceptance, effects, github, keyword_spans, passes, records
+from adapters import acceptance, daily, effects, github, keyword_spans, passes, records
 import controller.__main__ as entry
 from controller import configuration, pass_, shared
 from controller import credentials as credentials_
@@ -128,7 +128,7 @@ def reads(pulls=None, runs=(), unidentified=(), complete=True, pause=None, event
     the records port's list read whole, and a reconciliation that found nothing."""
     out = {"started": {"event": event, "actor": actor, "attempt": attempt},
            "pause": {"org": None, "repos": {REPO: None, OTHER_REPO: None}} if pause is None else pause,
-           "advisory_ceiling": None, "advisory_off": None,
+           "advisory_ceiling": None, "advisory_off": None, "mutants_daily": {"run": 1, "conclusion": "success"},
            "records": listed(runs, unidentified, complete) if records_ else None,
            "pull_requests": [pr()] if pulls is None else pulls,
            "issues": [] if issues is None else issues,
@@ -578,6 +578,40 @@ class Record(unittest.TestCase):
         self.assertEqual(raised("abc", pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
                          ["advisory_off_unreadable", "pause_unreadable"])
 
+    def test_a_daily_run_short_of_success_raises_an_alert_and_no_pause(self):  # issue 2531
+        def raised(listed, held=False, **more) -> dict:
+            read = reads(**more)
+            if listed is KeyError:
+                del read["mutants_daily"]
+            else:
+                read["mutants_daily"] = listed
+            out = passed(read)
+            self.assertEqual((shared.errors(out["record"], "pass"), shared.errors(out["view"]["health"], "health")),
+                             ([], []))
+            self.assertEqual((out["record"]["alerts"], out["view"]["health"]["alerts"]), (out["alerts"], out["alerts"]))
+            if not held:
+                self.assertEqual(out["view"]["health"]["pause"], {"state": "none", "by": []}, listed)
+                self.assertEqual(decisions(out)[0]["outcome"], "admit", listed)
+            return out
+        out = raised({"run": 7, "conclusion": "success"})
+        self.assertEqual((out["alerts"], out["record"]["mutants_daily"]), ([], {"run": 7, "conclusion": "success"}))
+        # Only a success shows that every mutant ran and none survived: each other conclusion is one alert.
+        for word in daily.CONCLUSIONS[1:]:
+            out = raised({"run": 7, "conclusion": word})
+            self.assertEqual((out["alerts"], out["record"]["mutants_daily"]),
+                             (["mutants_daily_failed"], {"run": 7, "conclusion": word}), word)
+        # A list not read, one that named no run, or a read the entry never handed, is unread, and raised every pass.
+        unread = {"run": None, "conclusion": None, "code": "mutants_daily_unread"}
+        for odd in (daily.unread(), KeyError, None, {"run": 7}, {"run": 0, "conclusion": "success"},
+                    {"run": "7", "conclusion": "success"}, {"run": True, "conclusion": "success"},
+                    {"run": 7, "conclusion": "Success"}, {"run": 7, "conclusion": "success", "code": "x"}, "success"):
+            out = raised(odd)
+            self.assertEqual((out["alerts"], out["record"]["mutants_daily"]), (["mutants_daily_unread"], unread), odd)
+        self.assertEqual(raised({"run": 7, "conclusion": "failure"}, True, pulls=[], pause={"org": "maybe", "repos": {}})
+                         ["alerts"], ["mutants_daily_failed", "pause_unreadable"])
+        self.assertEqual(raised(daily.unread(), True, pulls=[], pause={"org": "maybe", "repos": {}})["alerts"],
+                         ["mutants_daily_unread", "pause_unreadable"])
+
     def test_a_records_unlisted_yeses_and_doubt_are_held_to_their_form(self):  # issue 932
         # The next pass reads back what a record carries, so its schema refuses any other shape of either field.
         base = passed(reads(pulls=[]))["record"]
@@ -916,6 +950,9 @@ class Record(unittest.TestCase):
                                  {"decide", "left_alone", "unnamed_scope", "stands"}, module)
             self.assertNotIn("now()", module.read_text(), module)
             self.assertNotIn("today()", module.read_text(), module)
+        # Of the adapters, the pass imports only one that reaches nothing out (issue 2531).
+        self.assertEqual({a.name for n in ast.walk(ast.parse((ROOT / "controller" / "pass_.py").read_text())) if isinstance(
+            n, ast.ImportFrom) and (n.module or "").split(".")[0] == "adapters" for a in n.names}, {"keyword_spans"})
 
     def test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
         # Each pass gives a pull request's facts the start and the count of passes of its deferral on facts read short:
@@ -2311,8 +2348,9 @@ class Entry(unittest.TestCase):
     def setUpClass(cls):
         cls.key = test_apply.throwaway_key().decode()
 
-    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND, off=NOT_FOUND):
-        from tests.test_adapters import a_pass, open_page, passes_listed
+    def table(self, numbers=(), total=None, pause=404, minted=201, repo_pause=None, ceiling=NOT_FOUND, off=NOT_FOUND,
+              mutants="success"):
+        from tests.test_adapters import a_daily_run, a_pass, open_page, passes_listed
         config = entry.configuration(ROOT, "factory/v0.3.1")
         runs = copy.deepcopy(exchanges("P-17")[4]["response"])
         runs["body"] = {"total_count": 0, "workflow_runs": []}
@@ -2345,7 +2383,20 @@ class Entry(unittest.TestCase):
             ("DELETE", "/installation/token"): {"status": 204, "headers": {}, "body": None},
             ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.CEILING)): dict(ceiling),
             ("GET", "/repos/%s/actions/variables/%s" % (self.HOME, entry.pause_.OFF)): dict(off),
+            # The daily full mutant run's latest: by default a success, so that it raises no alert (issue 2531).
+            ("GET", daily.path(self.HOME, "main")):
+                {"status": 200, "headers": {}, "body": {"total_count": 1, "workflow_runs": [a_daily_run(conclusion=mutants)]}}
+                if mutants else {"status": 403, "headers": {}, "body": None},
         }
+
+    def test_the_entry_hands_the_pass_the_daily_run_as_read(self):  # issue 2531
+        for mutants, held, alerts in (("success", {"run": 51815928947, "conclusion": "success"}, []),
+                                      ("failure", {"run": 51815928947, "conclusion": "failure"}, ["mutants_daily_failed"]),
+                                      (None, daily.unread(), ["mutants_daily_unread"])):
+            with self.subTest(mutants=mutants):
+                code, _, files, _ = self.run_entry(Hub(self.table(mutants=mutants)))
+                said = [a for a in files["pass.json"]["alerts"] if a.startswith("mutants_daily")]
+                self.assertEqual((code, files["pass.json"]["mutants_daily"], said), (0, held, alerts))
 
     def test_the_entry_hands_the_pass_the_ceiling_variable_as_read(self):  # issue 2381
         configured = entry.configuration(ROOT, "factory/v0.3.1")["harness"]["advisory_ceiling_usd_per_day"]

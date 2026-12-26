@@ -94,6 +94,11 @@ ISSUE_APPS = "issue_apps_unreadable"
 CARRYING = (BUDGET, MOVED, UNANSWERED)
 # The one entry of `left_out` a pass whose issue list was read short writes, naming no item.
 UNLISTED_ENTRY = {"item": None, "code": UNLISTED}
+# The daily full mutant run unread, and each conclusion GitHub gives a completed run, for `adapters/daily.py` and the pass,
+# which imports nothing that reaches out (issue 2531).
+DAILY_UNREAD = {"run": None, "conclusion": None, "code": "mutants_daily_unread"}
+DAILY_CONCLUSIONS = ("success", "failure", "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale",
+                     "startup_failure")
 
 
 # A repo's name as a pass record keeps one, which admits no space (issue 913).
@@ -106,6 +111,11 @@ def item(found):
                      and isinstance(found["repo"], str) and REPO.fullmatch(found["repo"])
                      and found["type"] in ("pull_request", "issue")
                      and type(found["number"]) is int and found["number"] >= 1) else None
+
+
+def daily_unread() -> dict:
+    """A fresh copy of `DAILY_UNREAD`, so that no caller can change it for the next."""
+    return dict(DAILY_UNREAD)
 
 
 def _named(entry):

@@ -490,6 +490,15 @@ def moved_once(left_out: list, why: list, before) -> set:
             and key(i) not in again}
 
 
+def mutants_daily(listed) -> dict:
+    """The daily full mutant run as the entry read it, held to the form `adapters/daily.py` gives, else unread: a read
+    the entry never handed, or one in any other form, is never a success (issue 2531)."""
+    if (isinstance(listed, dict) and set(listed) == {"run", "conclusion"} and type(listed["run"]) is int
+            and listed["run"] >= 1 and listed["conclusion"] in reads_.DAILY_CONCLUSIONS):
+        return dict(listed)
+    return reads_.daily_unread()
+
+
 def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     """One pass: the record, the Runs to dispatch, the acts, the view, the alerts and whether a successor starts."""
     rules = reads_.configured(config["controller"])
@@ -642,6 +651,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
     record["advisory_unlisted"] = carry
     record["advisory_ceiling"] = advisory_.day_ceiling((config.get("harness") or {}).get(advisory_.CEILING), lowered)
     record["advisory_off"] = off
+    record["mutants_daily"] = mutants_daily(reads.get("mutants_daily"))
     if until is not None:
         record["advisory_doubt_until"] = until
     # A Run whose advisory token was not confirmed revoked is read once. Each record carries it on, stamped when first
@@ -704,7 +714,7 @@ def run(reads: dict, config: dict, now: str, previous, mint) -> dict:
                             whole and never_started(runs, now, rules["automatic_pause"]),
                             bool(record["advisory_unrevoked"]),
                             record["advisory_ceiling"].get("code") == advisory_.UNREADABLE,
-                            off.get("code") == advisory_.OFF_UNREADABLE)
+                            off.get("code") == advisory_.OFF_UNREADABLE, record["mutants_daily"])
     alerts = sorted(alerts + [ISSUE_APPS]) if refused else alerts
     alerts = sorted(set(alerts) | {ISSUE_ALERTS[code] for code in why if code in ISSUE_ALERTS})
     decided = [e["facts"]["item"] for e in entries]

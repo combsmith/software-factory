@@ -754,5 +754,12 @@ MUTANTS = [
     ('a read the entry never handed is read as no reader off', 'controller/pass_.py',
      'reads.get("advisory_off", UNREAD))', 'reads.get("advisory_off"))', ('tests.test_controller.Record.test_the_pass_tells_each_review_the_readers_the_off_variable_switches_off',)),
     ("the pass hands health no unreadable off variable", 'controller/pass_.py',
-     'off.get("code") == advisory_.OFF_UNREADABLE)', 'False)', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
+     'off.get("code") == advisory_.OFF_UNREADABLE, record', 'False, record', ('tests.test_controller.Record.test_an_unreadable_off_variable_raises_an_alert_of_its_own_and_no_pause',)),
+    # Issue 2531: a daily run the entry never handed, or handed in another form, is unread, never a success.
+    ('a daily read in another form counts as a success', 'controller/pass_.py',
+     '        return dict(listed)\n    return reads_.daily_unread()\n',
+     '        return dict(listed)\n    return {"run": 1, "conclusion": "success"}\n', ('tests.test_controller.Record.test_a_daily_run_short_of_success_raises_an_alert_and_no_pause',)),
+    ('the pass imports the adapter that reads the daily run', 'controller/pass_.py',
+     'from adapters import keyword_spans\n', 'from adapters import daily, keyword_spans\n',
+     ('tests.test_controller.Record.test_the_pass_asks_the_kernel_through_its_entry_points_alone',)),
 ]
