@@ -294,7 +294,7 @@ MUTANTS = [
     ("a Result whose Disposition apply would refuse passes", 'tools/eval_result.py',
      ' or apply._dispositions(held, result, seen, {}, {})\n', '\n', OPENING),
     ("a push whose contract the guard refuses passes", 'tools/eval_result.py',
-     '        why = why or contracted.refusal(issue, decoding._contract(changes, issue), changes, {})\n', '', OPENING),
+     '        why = contracted.refusal(issue, contract, changes, {})\n', '', OPENING),
     ("a contract off its schema passes", 'tools/eval_result.py',
      '        off = validate(contract, known["acceptance"], schemas=known)\n', '        off = []\n', OPENING),
     # Issue 2548: a Result apply refuses whole says apply's code.

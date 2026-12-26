@@ -206,10 +206,12 @@ def _drafted(case: dict, result: dict, known: dict) -> list | None:
     why = contracted.named(issue, paths[0], paths[1])
     if why is None:
         changes, why = contracted.created(data)
-        why = why or contracted.refusal(issue, decoding._contract(changes, issue), changes, {})
+    if why is None:
+        contract = decoding._contract(changes, issue)
+        why = contracted.refusal(issue, contract, changes, {})
     if why is not None:
         return [why]
-    contract = decoding._contract(changes, issue)
+    # `refusal` has refused any contract `judged` cannot read, None among them (issue 2550).
     try:
         off = validate(contract, known["acceptance"], schemas=known)
     except SchemaError:
