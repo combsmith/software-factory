@@ -1,8 +1,92 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "eval-case/1: one held-out case for a reviewing Intent, as a file in the private home and never in this repo: the facts a Run would be given, the diff it would read, and the answer a reviewer should have given, the Finding it should have raised against one criterion of the rubric, or that criterion met. The diff is text, and goes to the model as data; the answer is codes.",
+  "title": "eval-case/1: one held-out case for an Intent, as a file in the private home and never in this repo: the facts a Run would be given, the diff it would read, and the answer it should have given: for a review, the Finding it should have raised against one criterion of the rubric, or that criterion met; for an opening, the contract it should push, or its refusal. The diff is text, and goes to the model as data; the answer is codes.",
   "type": "object",
   "$defs": {
+    "contract": {
+      "description": "An opening's answer (issue 1906): `contract`, a push of the issue's contract, its tests and a draft, with `tests_least` tests at least; or `refused`, by that code and with no Effect. The scorer holds each field to its verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict"],
+      "properties": {
+        "verdict": { "enum": ["contract", "refused"] },
+        "reason": { "const": "issue_asks_nothing" },
+        "tests_least": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "criterion",
+        "finding"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "finding",
+            "met",
+            "not_applicable"
+          ]
+        },
+        "reason": {
+          "description": "The code a criterion is set aside by, given with the verdict `not_applicable` and with no other: the criterion's only fault is a shown Finding the review rules `rejected`.",
+          "const": "finding_stands"
+        },
+        "criterion": {
+          "type": "string",
+          "pattern": "^[A-Z]+-[0-9]+$"
+        },
+        "finding": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "category",
+            "severity",
+            "location"
+          ],
+          "properties": {
+            "category": {
+              "enum": [
+                "functional",
+                "security",
+                "architecture",
+                "delivery",
+                "reliability",
+                "requirements",
+                "mechanical",
+                "uncategorised",
+                "human"
+              ]
+            },
+            "severity": {
+              "enum": [
+                "blocking",
+                "major",
+                "minor",
+                "info"
+              ]
+            },
+            "location": {
+              "$ref": "#/$defs/location"
+            },
+            "also_at": {
+              "description": "Every other place a careful reviewer could rightly put the same fault, three at most, each with its own path and lines inside a hunk of the case's diff on the head's side, added to every case blind by an audit that does not see the model's answers (decision 0143). Absent, the Finding has one place, its location.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/$defs/alternate"
+              }
+            }
+          }
+        }
+      }
+    },
     "alternate": {
       "description": "A place of also_at: a location that names its lines, since a path alone is the whole file (decision 0143).",
       "type": "object",
@@ -49,6 +133,15 @@
     }
   },
   "allOf": [
+    {
+      "$comment": "An opening's answer is the contract it pushes, or its refusal; a review's, a Finding or a criterion met (issue 1906)",
+      "if": { "properties": { "intent": { "const": "open-pull-request" } } },
+      "then": { "properties": { "expected": { "$ref": "#/$defs/contract" } } }
+    },
+    {
+      "if": { "properties": { "intent": { "pattern": "^(?!open-pull-request$)" } } },
+      "then": { "properties": { "expected": { "$ref": "#/$defs/answer" } } }
+    },
     {
       "$comment": "An opening's facts are an issue's, issue-facts/1, which tell the next opening's branch (issue 2253)",
       "if": { "properties": { "intent": { "const": "open-pull-request" } } },
@@ -144,6 +237,9 @@
         "body": { "type": "string", "minLength": 1 }
       }
     },
+    "expected": {
+      "description": "The answer the case holds a Run to: an opening's, of `#/$defs/contract`, and any other Intent's, of `#/$defs/answer`. The pairs of allOf type it."
+    },
     "shown": {
       "description": "The Findings the review is shown, as a live re-review is shown its Lens's open ones (issue 856): each by its id, with what the Lens wrote, which reaches the Task as the text `finding:` and the id under the case's own Role, and the ruling a reviewer should give. Optional: a case without it shows none.",
       "type": "array",
@@ -191,79 +287,6 @@
               "accepted",
               "rejected"
             ]
-          }
-        }
-      }
-    },
-    "expected": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "verdict",
-        "criterion",
-        "finding"
-      ],
-      "properties": {
-        "verdict": {
-          "enum": [
-            "finding",
-            "met",
-            "not_applicable"
-          ]
-        },
-        "reason": {
-          "description": "The code a criterion is set aside by, given with the verdict `not_applicable` and with no other: the criterion's only fault is a shown Finding the review rules `rejected`.",
-          "const": "finding_stands"
-        },
-        "criterion": {
-          "type": "string",
-          "pattern": "^[A-Z]+-[0-9]+$"
-        },
-        "finding": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "additionalProperties": false,
-          "required": [
-            "category",
-            "severity",
-            "location"
-          ],
-          "properties": {
-            "category": {
-              "enum": [
-                "functional",
-                "security",
-                "architecture",
-                "delivery",
-                "reliability",
-                "requirements",
-                "mechanical",
-                "uncategorised",
-                "human"
-              ]
-            },
-            "severity": {
-              "enum": [
-                "blocking",
-                "major",
-                "minor",
-                "info"
-              ]
-            },
-            "location": {
-              "$ref": "#/$defs/location"
-            },
-            "also_at": {
-              "description": "Every other place a careful reviewer could rightly put the same fault, three at most, each with its own path and lines inside a hunk of the case's diff on the head's side, added to every case blind by an audit that does not see the model's answers (decision 0143). Absent, the Finding has one place, its location.",
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "$ref": "#/$defs/alternate"
-              }
-            }
           }
         }
       }

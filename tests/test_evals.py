@@ -522,6 +522,127 @@ class Scoring(unittest.TestCase):
         extra["findings"].append(dict(extra["findings"][1], ref="n9", category="security", severity="blocking"))
         self.assertEqual(eval_result.score(found, extra)["verdict"], "pass")
 
+    def test_an_opening_is_scored_by_its_contract(self):  # issue 1906
+        # A synthetic case and Result, as no case lives here: issue 41's opening pushes its contract and its test, each
+        # new, and asks for the draft. The push is read as `apply` reads it before any mint.
+        known = eval_result.schemas()
+        example = load("examples/eval-case.an-opening.json")
+        case = dict(example, facts=dict(example["facts"], branch_head=None, branch_pushed=None))
+        self.assertEqual(validate(case, known["eval-case"], schemas=known), [])
+        self.assertFalse(eval_result.off_rubric(case))
+        test = "tests/test_stall.py"
+        contract = {"schema": "acceptance/1", "item": {"repo": "combsmith/software-factory", "type": "issue", "number": 41},
+                    "criteria": [{"id": "AC-1", "statement": "An unbooked stall is listed.", "priority": "P0",
+                                  "check": {"kind": "test", "ref": test + "::test_an_unbooked_stall_is_listed"}},
+                                 {"id": "AC-2", "statement": "The listing reads well to a stallholder.", "priority": "P2",
+                                  "check": {"kind": "human", "ref": "the-maintainer"}}],
+                    "protected_paths": ["acceptance/41.json", test]}
+        opening = load("examples/effect.an-opening.json")["open_pull_request"]
+
+        def new(path, text):
+            return "diff --git a/%s b/%s\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/%s\n" \
+                   "@@ -0,0 +1 @@\n+%s\n" % (path, path, path, text)
+
+        def scored(said=contract, case=case, files=(test,), status="completed", reason=None, body=None, findings=(),
+                   dispositions=(), **effects):
+            body = body if body is not None else new("acceptance/41.json", json.dumps(said)) + "".join(
+                new(f, "def test_an_unbooked_stall_is_listed(): assert False") for f in files)
+            digest = "sha256:" + hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()
+            pushed = [{"id": "e1", "bundle": {"artifact": "result", "digest": digest}, "patch": {"body": body}}]
+            made = dict(push_commits=pushed, open_pull_request=opening)
+            made.update(effects)
+            r = dict(example_result(), status=status, reason=reason, findings=list(findings), dispositions=list(dispositions),
+                     effects={k: v for k, v in made.items() if v is not None})
+            self.assertEqual(validate(r, known["result"], schemas=known), [])
+            got = eval_result.score(case, r)
+            return got["verdict"], got["reasons"]
+
+        def contract_with(**over):
+            return dict(contract, **over)
+        self.assertEqual(scored(), ("pass", []))
+        # What the guards refuse before any mint fails the case by their codes: a file beyond the contract and its
+        # tests, no contract, a patch no section of which can be read, or text with no UTF-8 form.
+        self.assertEqual(scored(files=(test, "docs/stall.md")), ("fail", ["push_beyond_contract"]))
+        self.assertEqual(scored(body=new(test, "x")), ("fail", ["push_contract_unread"]))
+        self.assertEqual(scored(body="diff --git a/x"), ("fail", ["bundle_unreadable"]))
+        self.assertEqual(scored(body=new("acceptance/41.json", "\ud800")), ("fail", ["contract_not_pushed"]))
+        self.assertEqual(scored(said=contract_with(criteria=[dict(contract["criteria"][0], check={"kind": "test", "ref": test})])),
+                         ("fail", ["push_contract_unread"]))
+        # No push, or no draft, is no contract; nor a Result that did not complete.
+        self.assertEqual(scored(push_commits=None), ("fail", ["contract_not_pushed"]))
+        self.assertEqual(scored(push_commits=[{"id": "e1", "bundle": {"artifact": "result", "digest": "sha256:" + "0" * 64}}]),
+                         ("fail", ["contract_not_pushed"]))
+        self.assertEqual(scored(open_pull_request=None), ("fail", ["draft_missing"]))
+        # A draft `apply` would not write fails by the code it would refuse it with.
+        from harness import open_draft
+        untitled = [dict(opening[0], title={"body": "no area and no colon"})]
+        why = open_draft.text(untitled[0], 41)[0]
+        self.assertIsNotNone(why)
+        self.assertEqual(scored(open_pull_request=untitled), ("fail", [why]))
+        self.assertEqual(scored(status="incomplete", reason="engine_timeout"), ("fail", ["result_not_completed"]))
+        self.assertEqual(scored(reason="issue_asks_nothing"), ("fail", ["reason_not_the_status"]))
+        # So does a Result `apply` refuses whole: an Effect not permitted or named twice, a Finding not posted, a
+        # Disposition on no Finding shown.
+        self.assertEqual(set(eval_result.PERMITTED), set(load("roles/qa-lead.json")["intents"][0]["permitted_effects"]))
+        self.assertEqual(scored(comment=load("examples/effect.json")["comment"]), ("fail", ["effect_not_permitted"]))
+        self.assertEqual(scored(open_pull_request=[dict(opening[0], id="e1")]), ("fail", ["effect_named_twice"]))
+        self.assertEqual(scored(findings=load("examples/result.json")["findings"][:1]), ("fail", ["finding_not_posted_once"]))
+        self.assertEqual(scored(dispositions=[{"finding": "f_ab12", "proposal": {"outcome": "fixed"}}]),
+                         ("fail", ["disposition_of_no_finding"]))
+        # A contract the guards pass is held to its schema, its issue, its own protection, the kinds a Lens reports and
+        # the tests the case asks for, each fault said.
+        self.assertEqual(scored(said=contract_with(criteria=[dict(contract["criteria"][0], statement="Short.")])),
+                         ("fail", ["contract_unreadable"]))
+        for item in (dict(contract["item"], number=42), dict(contract["item"], repo="combsmith/markets")):
+            self.assertEqual(scored(said=contract_with(item=item)), ("fail", ["contract_not_the_issues"]), item)
+        for protected in ([test], ["acceptance/41.json"], ["acceptance/", "docs/"]):
+            self.assertEqual(scored(said=contract_with(protected_paths=protected)), ("fail", ["contract_unprotected"]), protected)
+        self.assertEqual(scored(said=contract_with(protected_paths=["acceptance/4", "tests/test_stall"])), ("fail", ["contract_unprotected"]))
+        self.assertEqual(scored(said=contract_with(protected_paths=["acceptance/", "tests/"])), ("pass", []))
+        kinds = [contract["criteria"][0], dict(contract["criteria"][1], check={"kind": "static", "ref": "dependency-diff"})]
+        self.assertEqual(scored(said=contract_with(criteria=kinds)), ("fail", ["kind_unreported"]))
+        humans = [dict(contract["criteria"][1], id="AC-1")]
+        self.assertEqual(scored(said=contract_with(criteria=humans), files=()), ("fail", ["tests_short"]))
+        self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 0}),
+                                said=contract_with(criteria=humans), files=()), ("pass", []))
+        self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 2})), ("fail", ["tests_short"]))
+        # A test given twice is one test; a criterion's id given twice is a contract the Kernel cannot read.
+        twice = [contract["criteria"][0], dict(contract["criteria"][0], id="AC-3")]
+        self.assertEqual(scored(case=dict(case, expected={"verdict": "contract", "tests_least": 2}), said=contract_with(criteria=twice)),
+                         ("fail", ["tests_short"]))
+        self.assertEqual(scored(said=contract_with(criteria=[twice[0], dict(contract["criteria"][1], id="AC-1")])),
+                         ("fail", ["contract_unreadable"]))
+        unnamed = {k: v for k, v in contract["criteria"][0].items() if k != "id"}
+        self.assertEqual(scored(said=contract_with(criteria=[unnamed])), ("fail", ["contract_unreadable"]))
+        self.assertEqual(scored(said=contract_with(criteria=kinds, item=dict(contract["item"], number=42), protected_paths=[test])),
+                         ("fail", ["contract_not_the_issues", "contract_unprotected", "kind_unreported"]))
+        # A case that expects the refusal passes only by it, with nothing written.
+        refusing = dict(case, expected={"verdict": "refused", "reason": "issue_asks_nothing"})
+        self.assertEqual(validate(refusing, known["eval-case"], schemas=known), [])
+        nothing = {"push_commits": None, "open_pull_request": None}
+        self.assertEqual(scored(case=refusing, status="refused", reason="issue_asks_nothing", **nothing), ("pass", []))
+        self.assertEqual(scored(case=dict(refusing, facts=example["facts"]), status="refused", reason="issue_asks_nothing",
+                                **nothing), ("pass", []))
+        self.assertEqual(scored(case=refusing, status="refused", reason="task_not_a_review", **nothing), ("fail", ["refusal_differs"]))
+        for written in ({"push_commits": None}, {"open_pull_request": None}):
+            self.assertEqual(scored(case=refusing, status="refused", reason="issue_asks_nothing", **written),
+                             ("fail", ["contract_invented"]), written)
+        self.assertEqual(scored(case=refusing), ("fail", ["contract_invented", "refusal_differs"]))
+        # An answer whose fields are not its verdict's, or a contract asked of an opening whose branch is pushed, which
+        # may only ask for the draft (decision 0238), scores nothing; nor does an opening that expects a Finding.
+        for answer in ({"verdict": "contract"}, {"verdict": "contract", "tests_least": 1, "reason": "issue_asks_nothing"},
+                       {"verdict": "refused"}, {"verdict": "refused", "reason": "issue_asks_nothing", "tests_least": 0}):
+            odd = dict(case, expected=answer)
+            self.assertEqual(validate(odd, known["eval-case"], schemas=known), [], answer)
+            self.assertEqual(scored(case=odd), ("unreadable", ["answer_disagrees_with_verdict"]), answer)
+        self.assertEqual(scored(case=example), ("unreadable", ["answer_disagrees_with_verdict"]))
+        for facts in (dict(case["facts"], branch_pushed=True), dict(example["facts"], branch_pushed=None)):
+            for answer in (case["expected"], {"verdict": "refused", "reason": "issue_asks_nothing"}):
+                self.assertEqual(scored(case=dict(case, facts=facts, expected=answer)),
+                                 ("unreadable", ["answer_disagrees_with_verdict"]), (facts, answer))
+        self.assertEqual(scored(case=dict(case, expected=load("examples/eval-case.json")["expected"])), ("unreadable", ["schema"]))
+        self.assertEqual(scored(case=dict(case, expected=dict(case["expected"], criterion="PR-3"))), ("unreadable", ["schema"]))
+
     def test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing(self):  # issue 421
         # A Result whose Finding cites a criterion at another severity or category than the rubric's is refused (decisions
         # 0088 and 0095), so a case that expects one would reward a Result `apply` refuses: what is measured would not be
@@ -806,7 +927,7 @@ class TheSet(unittest.TestCase):
         from tests.test_tools import caught
         from tools import check_authority
         case = load("schemas/eval-case.schema.json")
-        answer = case["properties"]["expected"]["properties"]["finding"]["properties"]
+        answer = case["$defs"]["answer"]["properties"]["finding"]["properties"]
         answer["category"]["enum"].append("cosmetic")
         answer["severity"]["enum"].remove("info")
         problems = check_authority.run(case=case)
@@ -3065,7 +3186,8 @@ class EvalJob(unittest.TestCase):
             return from_admission(admit, *given)
 
         def assessed(facts, of=task.OPENING, manifests=None, head=None):
-            made = dict(case, role="qa-lead", intent=of, facts=facts, diff="",
+            answer = {"verdict": "contract", "tests_least": 0} if of == task.OPENING else case["expected"]
+            made = dict(case, role="qa-lead", intent=of, facts=facts, diff="", expected=answer,
                         head=head or facts.get("branch_head") or facts.get("base_head") or case["head"])
             (place / "cases" / (case["id"] + ".json")).write_text(json.dumps(made))
             found = {"role": "qa-lead", "intent": of, "cases": [{"id": case["id"]}]}
@@ -3097,7 +3219,8 @@ class EvalJob(unittest.TestCase):
             self.assertNotEqual(codes, ["unanswered"], over)
         self.assertEqual(job.case_fault(dict(case, facts=dict(issue))), "diff_not_content")
         self.assertIsNone(job.case_fault(dict(case, facts=dict(issue), diff="")))
-        opening = dict(case, role="qa-lead", intent=task.OPENING, facts=dict(issue), diff="")
+        opening = dict(case, role="qa-lead", intent=task.OPENING, facts=dict(issue), diff="",
+                       expected={"verdict": "refused", "reason": "issue_asks_nothing"})
         self.assertEqual(job._errors(opening, "eval-case"), [])
         self.assertTrue(job._errors(dict(opening, facts=dict(issue, branch_head="main")), "eval-case"))
         unread = {k: v for k, v in issue.items() if k != "base_head"}
