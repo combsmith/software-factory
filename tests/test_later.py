@@ -453,13 +453,13 @@ class Later(unittest.TestCase):
         self.fake.labelled(20, PUT)
         readable = {"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": MAINTAINER,
                     "performed_via_github_app": None}     # each case below breaks this event in one field alone
-        bad = {"item": ["no object"], "kind": [dict(readable, event=None)], "name": [dict(readable, label={})],
+        bad = {"item": ["no object"], "kind": [dict(readable, event=None)], "number": [dict(readable, event=7)], "name": [dict(readable, label={})],
                "time": [dict(readable, created_at="soon")], "actor": [dict(readable, actor={})],
                "login": [dict(readable, actor=dict(MAINTAINER, login="maint[bot]"))],
                "app": [dict(readable, performed_via_github_app="an app")]}
         self.assertEqual(later._labels([readable]), [(LATER, readable)])
-        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "kind", "name", "time", "actor",
-                       "login", "app"):
+        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "kind", "number", "name", "time",
+                       "actor", "login", "app"):
             if unread in ("refs", "limited", "shape"):
                 self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}} if unread == "refs" else \
                     {"status": 200, "headers": {}, "body": {"errors": [{"type": "RATE_LIMITED"}]} if unread == "limited"

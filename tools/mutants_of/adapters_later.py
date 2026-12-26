@@ -40,7 +40,7 @@ ODD = ("tests.test_later.Later.test_references_at_odds_with_their_count_are_aske
 CUT_HELD = ("tests.test_later.Later.test_a_cut_page_of_references_is_held",)
 CASE = ("tests.test_later.Later.test_answers_are_held_for_a_repo_named_in_any_case",)
 DIFFS = ("tests.test_later.Later.test_a_diff_held_for_one_repo_is_asked_again_for_another",)
-# Issue 2515: a label event is read whole, each label's in order, before its timeline is held.
+# Issue 2515: a last page of closing references past the bound is asked again.
 PAST = ("tests.test_later.Later.test_a_last_page_past_the_bound_is_asked_again",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',

@@ -3671,7 +3671,7 @@ class Timeline(unittest.TestCase):
                                 "by": {"kind": "app", "name": "combsmith-sf-controller[bot]", "can_write": False}}])
         # An event of no kind that can be read could be a label's (issue 2515).
         for broken in ({"label": None}, {"label": {"name": ""}}, {"created_at": "soon"}, {"actor": None},
-                       {"event": None}, {"event": ""}):
+                       {"event": None}, {"event": ""}, {"event": 7}):
             event = dict(events[0], **broken)
             with self.assertRaises(github.Unanswered, msg=broken):
                 timeline.label_events([event], self.accounts(router))
