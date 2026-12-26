@@ -278,7 +278,7 @@ def covering(facts: dict) -> dict:
     return diff(*(part("b/" + c["path"], (1, ["+x"] * 500)) for c in facts.get("changed_paths") or ()))
 
 
-# The Effect an issue's Run writes after its push and its opening: a comment on the issue.
+# An issue's Run's comment, after its push and its opening.
 LATER = {"id": "e3", "on": "item", "body": "Opened the draft."}
 
 
@@ -1486,13 +1486,12 @@ class Opening(unittest.TestCase):
             "## Record and protected edits\n\nNone: nothing else in the file changes.")
     GOOD = {"id": "e8", "title": {"body": "docs: end the glossary's first line with a stop"}, "body": BODY}
     ISSUE = dict(support.ITEM, type="issue", number=838)
-    # The Run's Intent on an issue, its Role this file's manifest's, as the issue Kernel's configuration names it.
+    # The Run's Intent on an issue, its Role this file's manifest's.
     INTENTS = {issues.OPEN: {"role": ROLE["name"], "app": issues.AUTHOR_APP["name"]}}
 
     @classmethod
     def issued(cls, intent=issues.OPEN, records=None, kernel=None, **over) -> dict:
-        """`job`'s inputs for an issue's Run the issue Kernel admits: its Task, carrying what the admission names, the
-        facts `read` gives (in `ready`, no branch yet), this Run's record in progress and the Kernel's configuration."""
+        """`job`'s inputs for an issue's Run the issue Kernel admits: its Task, facts, record and Kernel configuration."""
         kernel = kernel or dict(issues.config(intents=issues.intents(opening=cls.INTENTS[issues.OPEN])), author_role=ROLE["name"])
         item = over.get("item", dict(cls.ISSUE))
         facts = cls.read(**over)
@@ -1511,13 +1510,13 @@ class Opening(unittest.TestCase):
 
     @classmethod
     def implementing(cls, head: str, **over) -> dict:
-        """`issued` for an implementing Run: the issue's draft, the Factory's, fails its checks at `head`."""
+        """`issued` for an implementing Run: its draft fails its checks at `head`."""
         draft = issues.agents(draft=True, checks="failing", head={"sha": head, "ref": "factory-work/issue-838-1"})
         return cls.issued(intent=issue_kernel.IMPLEMENT, **dict({"linked": [draft]}, **over))
 
     @staticmethod
     def answer(**effects) -> dict:
-        """An issue's Run's Result: the Effects given and no Finding, since an issue holds no change to place one on."""
+        """An issue's Run's Result: the Effects given and no Finding."""
         return result(findings=[], coverage=[], effects=effects)
 
     def opening(self, title=None, body=None) -> dict:
