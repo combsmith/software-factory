@@ -46,8 +46,10 @@ from harness import bundle, engine, open_draft, shared
 from harness import push as pushing
 from harness import task as task_
 from kernel import derive, gate
+from kernel import issue
 from kernel import terms as t
 from kernel.coverage import covered
+from kernel.decide import WORK_ITEM as PULL_REQUEST
 from kernel.decide import decide
 from tools.hooks import protected
 
@@ -89,6 +91,8 @@ STANDS = "finding_stands"       # why a review sets a criterion aside whose only
 WORK_BRANCH = re.compile(t.WORK_BRANCH)
 # A reason as applied/1 holds one: a code, never a sentence.
 CODE = re.compile(r"[a-z_]+")
+# The parts of an issue's admission beside its Role, Intent and content that `apply` holds its Run to (decision 0226).
+CARRIED = ("pull_request", "branch_head", "base_head")
 # The longest path a posted Finding may name (decision 0145).
 PATH_LONGEST = 4096
 # `job`'s `work`, what a push and an opening are given (issue 838), and `fetch`, if given; with none, either is
@@ -196,9 +200,13 @@ def _this_run(listed, github_run) -> bool:
 
 
 def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, github_run):
-    """The code of a change under the Run, beside the Kernel's for `not_admitted`, or None. The Kernel is asked again
-    with this Run left out: a Run in progress admits nothing, and this one is; nor does a Run listed before its name,
+    """The code of a change under the Run, beside the Kernel's for `not_admitted`, or None. Its type's Kernel is asked
+    again, this Run left out: a Run in progress admits nothing, and this one is; nor does a Run listed before its name,
     and this one may be, so its own `GITHUB_RUN_ID` is dropped (decision 0036). Another unidentified Run defers it."""
+    # By the item's type (decisions 0028, 0031): facts of another item, or an item of neither type, are asked of none.
+    kind = task["item"].get("type")
+    if facts.get("item") != task["item"] or kind not in (PULL_REQUEST, issue.WORK_ITEM):
+        return "not_admitted"
     if facts["state"] != "open":
         return "item_closed"
     if facts["content_id"] != task["content_id"]:
@@ -206,7 +214,8 @@ def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict
     if context.get("paused") is not False:
         return "paused" if context.get("paused") else "pause_unreadable"
     others = [r for r in runs if r["run"] != task["run"]]
-    if derive.derive(facts, others, kernel)["state"] == t.HELD:
+    held = issue.derive if kind == issue.WORK_ITEM else derive.derive
+    if held(facts, others, kernel)["state"] == t.HELD:
         return "item_held"
     # This Run is left out of the Runs counted active too, as it is left out of the list.
     mine = [r for r in runs if r["run"] == task["run"] and r["status"] != "completed"]
@@ -217,9 +226,15 @@ def _superseded(task: dict, facts: dict, runs: list, context: dict, kernel: dict
     if isinstance(context.get("unidentified_runs"), list):
         context = dict(context, unidentified_runs=[u for u in context["unidentified_runs"]
                                                    if not _this_run(u, github_run)])
-    again = decide(facts, others, context, kernel, now)
-    if again["outcome"] != t.ADMIT or again["admit"] != {"role": task["role"], "intent": task["intent"],
-                                                          "content_id": task["content_id"]}:
+    if kind == issue.WORK_ITEM:
+        again = issue.decide(facts, others, context, kernel, now)
+        # The admission as the Task carries it, each part the Decision named; still_admitted leaves the base out (0226).
+        was = {part: task[part] for part in ("role", "intent", "content_id") + CARRIED if part in task}
+        same = issue.still_admitted({"admit": was}, again)
+    else:
+        again = decide(facts, others, context, kernel, now)
+        same = again.get("admit") == {"role": task["role"], "intent": task["intent"], "content_id": task["content_id"]}
+    if again["outcome"] != t.ADMIT or not same:
         code = again["reason"]
         return ("not_admitted", code) if isinstance(code, str) and CODE.fullmatch(code) else "not_admitted"
     return None
@@ -370,7 +385,7 @@ def _effects(task: dict, result: dict, facts: dict, advisory, adoptable: dict):
         return "review_twice"
     # A thread's id is global, and the App's token reaches every item it is installed on: an Effect on a thread is
     # on one of this item's (decision 0038).
-    threads = {th["id"] for th in facts["threads"]}
+    threads = {th["id"] for th in _threads(facts)}
     on = [e["on"] for e in effects.get("comment", ()) if e["on"] != "item"]
     if any(thread not in threads for thread in on):
         return "thread_not_on_item"
@@ -398,7 +413,7 @@ def _effects(task: dict, result: dict, facts: dict, advisory, adoptable: dict):
         # A Finding names a place in the change: a place outside it is no Finding of this review. The place is a path
         # the change holds on its head's side, a renamed file by its new name, as the facts name it, and of at most
         # PATH_LONGEST characters, however long a path the facts hold (decision 0145).
-        if len(where["path"]) > PATH_LONGEST or where["path"] not in {c["path"] for c in facts["changed_paths"]}:
+        if len(where["path"]) > PATH_LONGEST or where["path"] not in {c["path"] for c in _changed(facts)}:
             return "finding_not_on_change"
         # One adopted is adopted from a reviewer the configuration names advisory, and from that reviewer's thread on
         # this item: a surface the facts cannot show on this item is no Finding of this review.
@@ -412,7 +427,7 @@ def _effects(task: dict, result: dict, facts: dict, advisory, adoptable: dict):
                 if surface["key"] not in adoptable.get(adopted["lens"], ()):
                     return "adopted_surface_not_on_item"
             elif surface["type"] != "thread" or not any(
-                    th["id"] == surface["key"] and _opened_by(th, adopted["lens"]) for th in facts["threads"]):
+                    th["id"] == surface["key"] and _opened_by(th, adopted["lens"]) for th in _threads(facts)):
                 return "adopted_surface_not_on_item"
     return None
 
@@ -491,7 +506,7 @@ def _dispositions(task: dict, result: dict, facts: dict, role: dict, authority: 
     was shown and on no other. What it was shown is the Result's own `shown`, the Harness's word from the Task, which
     the model is never handed and the Result's digest binds; it is never worked out again from the item as it is now,
     where a thread opened or reopened since would pass for one the Run read (issue 856)."""
-    threads = {fid: th for th in facts["threads"] for fid in _findings_of(facts, th["id"])}
+    threads = {fid: th for th in _threads(facts) for fid in _findings_of(facts, th["id"])}
     named = [d["finding"] for d in result["dispositions"]]
     asked = [s["finding"] for s in result.get("shown", ())]
     listed = set(asked)
@@ -532,15 +547,25 @@ def _dispositions(task: dict, result: dict, facts: dict, role: dict, authority: 
 def rulings(result: dict, facts: dict) -> list:
     """`applied/1`'s rulings: each decision of a Result `_dispositions` took, `{finding, thread, result}`, the thread
     the Finding is on. The Lens's own record, by which the Kernel resolves its thread (issue 389)."""
-    threads = {fid: th["id"] for th in facts["threads"] for fid in _findings_of(facts, th["id"])}
+    threads = {fid: th["id"] for th in _threads(facts) for fid in _findings_of(facts, th["id"])}
     return [{"finding": d["finding"], "thread": threads[d["finding"]], "result": d["decision"]["result"]}
             for d in result["dispositions"] if "decision" in d]
+
+
+def _threads(facts: dict) -> list:
+    """The item's threads: a pull request's, as its facts list them; an issue has none."""
+    return facts["threads"] if facts["item"]["type"] == PULL_REQUEST else []
+
+
+def _changed(facts: dict) -> list:
+    """The paths the item's change holds: a pull request's; an issue holds no change a Finding can be on."""
+    return facts["changed_paths"] if facts["item"]["type"] == PULL_REQUEST else []
 
 
 def _findings_of(facts: dict, thread: str) -> list:
     """The ids a thread's Finding may have, from every Lens that could have opened it."""
     return [finding_id(th["opened_by"]["name"], {"type": "thread", "key": th["id"]})
-            for th in facts["threads"] if th["id"] == thread and isinstance(th.get("opened_by"), dict)]
+            for th in _threads(facts) if th["id"] == thread and isinstance(th.get("opened_by"), dict)]
 
 
 def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, role: dict,
@@ -564,7 +589,7 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
         reason = result["reason"] or result["status"]
         return ("item" if reason in THE_ITEMS or result["status"] != "failed" else "environment"), reason
     if rubric is not None:
-        said, _ = covered(rubric, result["coverage"], result["findings"], facts["changed_paths"])
+        said, _ = covered(rubric, result["coverage"], result["findings"], _changed(facts))
         if said != "covered":
             return ("item", "uncovered") if said == "uncovered" else ("environment", "coverage_unreadable")
     why = _effects(task, result, facts, advisory, adoptable or {}) or _dispositions(task, result, facts, role, authority)
@@ -699,7 +724,7 @@ def admitted(record: dict, run: str, role: dict, findings: list) -> dict:
     return {"run": run, "release": record["release"], "role": admit["role"], "intent": admit["intent"],
             "content_id": admit["content_id"], "item": dict(entry["decision"]["item"]),
             "permitted_effects": task_.permitted(admit, intents[0]), "findings": list(findings),
-            **({"branch_head": admit["branch_head"]} if "branch_head" in admit else {})}
+            **{part: admit[part] for part in CARRIED if part in admit}}
 
 
 def taken(data: bytes, digest: str):

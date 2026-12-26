@@ -1,6 +1,7 @@
 """The mutants of `harness/apply_step.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/apply_step.py",)
+ASKED = ('tests.test_apply.Apply.test_an_issues_run_is_asked_again_with_the_kernel_the_pass_asked',)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("apply hands its read again no pass record", 'harness/apply_step.py',
@@ -15,6 +16,11 @@ MUTANTS = [
     ("apply's diff is read with no token", 'harness/apply_step.py',
      'diff = lambda: change_at(reading,',
      'diff = lambda: change_at(None,', ('tests.test_steps.Apply.test_apply_writes_through_its_roles_allowlist_on_the_item_read_again',)),
+    ("an issue's Kernel as written", 'harness/apply_step.py', 'dict(pass_.issue_config(config["kernel"]),', 'dict(config["kernel"],', ASKED),
+    ("an issue's Lifecycle the pull request's", 'harness/apply_step.py', '["lifecycles"][ISSUE]', '["lifecycles"]["pull_request"]', ASKED),
+    ("no item an issue", 'harness/apply_step.py', '.get("type") == ISSUE:', '.get("type") == "issues":', ASKED),
+    ("any item an issue", 'harness/apply_step.py', '.get("type") == ISSUE:', '.get("type") != ISSUE:', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
+    ("another item asked of", 'harness/apply_step.py', 'asked_of(config, admit["item"]', 'asked_of(config, dict(admit["item"], type=ISSUE)', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     ("apply's diff bound is not the Kernel's", 'harness/apply_step.py',
      '"max_diff_characters": config["kernel"]["limits"]["max_diff_characters"]}',
      '"max_diff_characters": config["kernel"]["limits"]["max_diff_characters"] + 1}', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),

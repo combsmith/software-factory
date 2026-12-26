@@ -23,9 +23,10 @@ import time
 from adapters import advice as advice_, effects, identity, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
-from controller import configuration
+from controller import configuration, pass_
 from harness import apply, bundle, read as read_, reread, shared, steps, task
 from harness.steps import Stop
+from kernel.issue import WORK_ITEM as ISSUE
 
 APP = "pr-review"
 KEY = "PR_REVIEW_APP_KEY"
@@ -190,6 +191,13 @@ def show(advisory: list, why, mint, write, clock, ends) -> list:
     return [dict(a, **done.get(a["lens"], {})) for a in advisory]
 
 
+def asked_of(config: dict, item) -> dict:
+    """The Kernel's configuration `apply` asks again with, as `controller/pass_.py` asks it of the item's type."""
+    if isinstance(item, dict) and item.get("type") == ISSUE:
+        return dict(pass_.issue_config(config["kernel"]), lifecycle=config["lifecycles"][ISSUE])
+    return dict(config["kernel"], lifecycle=config["lifecycles"]["pull_request"])
+
+
 def _lenses(harness: dict) -> list:
     """The advisory Lenses a record names: each with a reader, as advice/1 can name it, in the configuration's order."""
     readers = harness.get("readers", {})
@@ -284,7 +292,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             login = config["app"]["name"] + "[bot]"
             allowed = effects.Allowed(transport, *effects.role_permits(admit["item"], head, "factory / " + parts["role"]))
             return effects.role_write(allowed, admit["item"], kind, req, login)
-        told = {"kernel": dict(config["kernel"], lifecycle=config["lifecycles"]["pull_request"]),
+        told = {"kernel": asked_of(config, admit["item"] if admit is not None else None),
                 "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"])),
                 "authority": steps.read_json(steps.ROOT, os.path.join("config", "authority.json")),
                 "advisory": harness["advisory"],
