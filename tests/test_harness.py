@@ -878,7 +878,9 @@ class Engine(unittest.TestCase):
             # Any other refusal of the key falls back too: its limits, its bill, the service, a text no one recorded.
             err(api_error_status=c) for c in (429, "429", 400, 402, 500, 503, 529)] + [
             err(subtype="error_during_execution"), err(result="You have reached your usage limit"),
-            Done("", 1), Done("not json", 2, "anything at all")]
+            Done("", 1), Done("not json", 2, "anything at all")] + [Done(answer(num_turns=0, total_cost_usd=0.0, **o), x) for o, x in (
+                ({}, 1), ({"is_error": True, "subtype": "error_during_execution", "structured_output": None}, 0),
+                ({"is_error": None}, 0))]
         for first in unusable:
             cli = Scripted([first, ok])
             r = engined(cli, job_env=both, clock=Clock(10.0, 11.5, 14.5))
