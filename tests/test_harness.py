@@ -965,6 +965,9 @@ class Engine(unittest.TestCase):
                 self.assertEqual(shared.errors(r, "result"), [], status)
         self.assertEqual((lambda r: (r["reason"], r["api_error_status"]))(engined(CLI(said=erred(), returncode=1))),
                          ("engine_failed", None))
+        # A call the pinned model took turns in before the provider refused it is still the provider's limit.
+        r = engined(CLI(said=erred(api_error_status=429, modelUsage={MODEL: {}}), returncode=1))
+        self.assertEqual((r["reason"], r["api_error_status"]), ("engine_rate_limited", 429))
         # A run the model ended keeps its own reason, and the status beside it.
         ended = engined(CLI(said=erred(api_error_status=429, subtype="error_max_turns"), returncode=1))
         self.assertEqual((ended["reason"], ended["api_error_status"]), ("no_answer", 429))
