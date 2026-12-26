@@ -9,7 +9,7 @@ A failed Result of a Run the CLI was asked names the provider's HTTP status, and
 | What | Decided |
 |---|---|
 | The status | `api_error_status` on `result/1`: the integer the CLI gives, 100 to 599, or null where it names none in that form. `harness/engine.py`'s `provider_status` reads it. |
-| Who fills it | The Harness, on each failed Result after the call. One never asked names none. The CLI is never handed it, and an answer that writes it is `result_invalid`. |
+| Who fills it | The Harness, on each failed Result after the call, from the last call made; null where the CLI could not start. One never asked names none. The CLI is never handed it, and an answer that writes it is `result_invalid`. |
 | The code | `engine_rate_limited` where the call failed and the status is 429. A 529, a 5xx, a 401 or none stay `engine_failed`; a model that ran out stays `no_answer`. |
 | Its outcome | `harness/apply.py` ends it `capacity`, so every model Run waits out the capacity window (design section 3.10). |
 | The eval | An Engine fault, never the reviewer's, failed by its call alone; it is not asked again, as a 4xx is not. |
@@ -24,8 +24,8 @@ Since 16:25Z on 2026-12-26 every Engine call failed in about a second, and the R
 
 | Boundary | Check |
 |---|---|
-| A failed call's Result names the status in range, null out of it or in words | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`; mutant: "a status past HTTP's is kept" |
-| A 429 is `engine_rate_limited`; a 529 stays `engine_failed` | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`; mutant: "a rate limit is the Engine's failure" |
-| A Result never asked names no status, and the CLI is never handed it | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`, `examples/invalid/result.a-provider-status-past-http.json`; mutant: "the CLI is handed the provider's status" |
+| A failed call's Result names the status in range, null out of it or in words | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`, `examples/invalid/result.a-provider-status-past-http.json`; mutant: "a status past HTTP's is kept" |
+| A failed call's 429 is `engine_rate_limited`; a 529 stays `engine_failed`, and a call that answered is kept | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`; mutant: "a rate limit is the Engine's failure" |
+| A Result never asked names no status, and the CLI is never handed it | `tests/test_harness.py::test_a_failed_calls_result_names_the_providers_status`, `harness/engine.py`; mutant: "the CLI is handed the provider's status" |
 | `apply` ends a rate-limited Result `capacity` | `tests/test_apply.py::test_a_result_not_the_runs_or_not_completed_writes_nothing`, `harness/apply.py`; mutant: "a rate limit is the environment's" |
 | The eval counts it the Engine's, its word kept | `tests/test_evals.py::test_a_fault_of_the_engine_or_the_factory_is_not_the_reviewers`, `harness/eval/__init__.py`; mutant: "a rate limit is the reviewer's fault" |

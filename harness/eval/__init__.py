@@ -371,8 +371,8 @@ def cause_of(err: BaseException) -> dict:
 def transient(result, seen) -> bool:
     """Whether a case's Result failed by the vendor or the network, a fault a later call may not meet: the Engine's
     `engine_failed`, with the CLI ending at `api_error` and the vendor's status a 5xx, an overload's 529 among them, or
-    none, as a connection that failed gives. A 4xx, a rate limit's 429 among them, is not: asking again would meet it
-    again (issue 615)."""
+    none, as a connection that failed gives. A 4xx is not, nor a 429, now `engine_rate_limited`: asking again would meet
+    it again (issue 615)."""
     if not (isinstance(result, dict) and result.get("status") == "failed" and result.get("reason") == "engine_failed"
             and isinstance(seen, dict) and seen.get("terminal_reason") == "api_error"):
         return False

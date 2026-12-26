@@ -968,6 +968,15 @@ class Engine(unittest.TestCase):
         # A run the model ended keeps its own reason, and the status beside it.
         ended = engined(CLI(said=erred(api_error_status=429, subtype="error_max_turns"), returncode=1))
         self.assertEqual((ended["reason"], ended["api_error_status"]), ("no_answer", 429))
+        # Each failed Result after the call names it, whatever the reason that ended it.
+        other = {"claude-" + "sonnet-5-5": {}}
+        for cli, why in ((CLI(versions=(PIN, "2.1.307"), said=erred(api_error_status=503), returncode=1), "engine_version"),
+                         (CLI(said=erred(api_error_status=503, modelUsage=other), returncode=1), "engine_model"),
+                         (CLI(said=answer(structured_output=None, api_error_status=503)), "no_answer"),
+                         (CLI(said=answer(modelUsage={}, api_error_status=503)), "engine_model"),
+                         (CLI(said=answer(judged(api_error_status=429), api_error_status=503)), "result_invalid")):
+            r = engined(cli)
+            self.assertEqual((r["status"], r["reason"], r["api_error_status"]), ("failed", why, 503), why)
         # A call that could not be made, or ran past its time, names none.
         for raises, why in ((OSError("no such file"), "engine_failed"),
                             (subprocess.TimeoutExpired(["claude"], 600), "engine_timeout")):
@@ -975,6 +984,10 @@ class Engine(unittest.TestCase):
             self.assertEqual((r["reason"], r["api_error_status"]), (why, None))
         # A completed Result names none, nor does a Result the CLI was never asked for.
         self.assertNotIn("api_error_status", engined())
+        # A call that answered is kept, whatever status the CLI names beside it: a 429 its own retries got past.
+        r = engined(CLI(said=json.dumps(dict(json.loads(answer()), api_error_status=429))))
+        self.assertEqual(r["status"], "completed")
+        self.assertNotIn("api_error_status", r)
         self.assertNotIn("api_error_status", engined(job_env={k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}))
         # result/1 holds it to a status or null; the CLI is never handed it, and an answer that writes it is no Result.
         whole = shared.SCHEMAS["result"]["properties"]["api_error_status"]
