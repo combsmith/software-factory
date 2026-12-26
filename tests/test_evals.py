@@ -2664,9 +2664,12 @@ class EvalJob(unittest.TestCase):
             with mock.patch.object(step, "run_id", lambda: live.RUN):
                 return [rev(c) for c in cases_], rev, cli.asked()
 
+        for refused in (e401, err(429), err(400), err(529)):
+            (r1, r2), _, asked = run_on(dict(both), refused, good, good, cases_=(case, other))
+            self.assertEqual((r1["status"], r2["status"], [(key in c["env"], sub in c["env"]) for c in asked]),
+                             ("completed", "completed", [(True, False), (False, True), (False, True)]), refused)
         (r1, r2), _, asked = run_on(both, e401, good, good, cases_=(case, other))
-        self.assertEqual((r1["status"], r2["status"], both[key], [(key in c["env"], sub in c["env"]) for c in asked]),
-                         ("completed", "completed", live.API_KEY, [(True, False), (False, True), (False, True)]))
+        self.assertEqual(both[key], live.API_KEY)
         for first, why, creds in ((err(401, total_cost_usd=1.0, modelUsage={live.MODEL: {}}), "no_answer", [False, True]),
                                   (err(401, modelUsage={live.MODEL + "-other": {}}), "engine_model", [False, False])):
             (r1, r2), _, asked = run_on(dict(both), first, good, cases_=(case, other))
