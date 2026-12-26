@@ -35,7 +35,7 @@ import copy
 import datetime
 import re
 
-from adapters import daily as daily_, keyword_spans
+from adapters import keyword_spans
 from controller import advisory as advisory_
 from controller import credentials as credentials_
 from controller import feed as feed_
@@ -494,9 +494,9 @@ def mutants_daily(listed) -> dict:
     """The daily full mutant run as the entry read it, held to the form `adapters/daily.py` gives, else unread: a read
     the entry never handed, or one in any other form, is never a success (issue 2531)."""
     if (isinstance(listed, dict) and set(listed) == {"run", "conclusion"} and type(listed["run"]) is int
-            and listed["run"] >= 1 and listed["conclusion"] in daily_.CONCLUSIONS):
+            and listed["run"] >= 1 and listed["conclusion"] in reads_.DAILY_CONCLUSIONS):
         return dict(listed)
-    return daily_.unread()
+    return reads_.daily_unread()
 
 
 def run(reads: dict, config: dict, now: str, previous, mint) -> dict:

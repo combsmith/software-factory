@@ -950,6 +950,9 @@ class Record(unittest.TestCase):
                                  {"decide", "left_alone", "unnamed_scope", "stands"}, module)
             self.assertNotIn("now()", module.read_text(), module)
             self.assertNotIn("today()", module.read_text(), module)
+        # Of the adapters, the pass imports only one that reaches nothing out (issue 2531).
+        self.assertEqual({a.name for n in ast.walk(ast.parse((ROOT / "controller" / "pass_.py").read_text())) if isinstance(
+            n, ast.ImportFrom) and (n.module or "").split(".")[0] == "adapters" for a in n.names}, {"keyword_spans"})
 
     def test_the_records_carry_how_long_a_deferral_on_facts_read_short_has_lasted(self):  # issue 1313
         # Each pass gives a pull request's facts the start and the count of passes of its deferral on facts read short:
