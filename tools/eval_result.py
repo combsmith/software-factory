@@ -206,14 +206,16 @@ def _drafted(case: dict, result: dict, known: dict) -> list | None:
     why = contracted.named(issue, paths[0], paths[1])
     if why is None:
         changes, why = contracted.created(data)
-        why = why or contracted.refusal(issue, decoding._contract(changes, issue), changes, {})
+    if why is None:
+        contract = decoding._contract(changes, issue)
+        why = contracted.refusal(issue, contract, changes, {})
     if why is not None:
         return [why]
-    contract = decoding._contract(changes, issue)
+    # `refusal` has refused any contract `judged` cannot read, None among them (issue 2550).
     try:
         off = validate(contract, known["acceptance"], schemas=known)
-    except (SchemaError, KeyError):
-        return None     # no schema to read it by (issue 2548)
+    except SchemaError:
+        return None     # a schema it cannot be read by (issue 2548)
     if off \
             or len({c["id"] for c in contract["criteria"]}) != len(contract["criteria"]):
         return [judged.UNREADABLE]
@@ -266,6 +268,8 @@ def score(case: dict, result: dict, known: dict = None) -> dict:
         return {"case": case.get("id") if isinstance(case, dict) else None, "verdict": UNREADABLE, "reasons": ["schema"]}
     # An opening's case asks for a contract, which no rubric holds: an author raises nothing (decision 2408).
     if case["intent"] == task.OPENING:
+        if "acceptance" not in known:     # no contract can be read, so no Result is scored (issue 2550)
+            return {"case": case["id"], "verdict": UNREADABLE, "reasons": ["schema"]}
         return _contract_score(case, result, known)
     want = case["expected"]
     if (want["verdict"] == "finding") != (want["finding"] is not None):
