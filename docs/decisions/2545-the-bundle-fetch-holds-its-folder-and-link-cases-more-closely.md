@@ -1,4 +1,4 @@
-# 9999. The bundle fetch holds its folder and link cases more closely
+# 2545. The bundle fetch holds its folder and link cases more closely
 
 Status: accepted. 2026-12-26, the Solution Architect's ruling on an advisory read of pull request 2533; issue 2537. Extends decision 2533.
 
@@ -8,13 +8,13 @@ Three cases, three mutants and a fourth mutant changed now hold decision 2533's 
 
 | What | Decided |
 |---|---|
-| A link inside the folder | A `bundle.patch` that links to another patch in the same result folder is not followed: `bundle_not_handed_over` |
+| A link inside the folder | A `bundle.patch` that is a symbolic link to another patch in the same result folder is not followed: `bundle_not_handed_over` |
 | The fetch given no folder | `fetch_bundle` fetches nothing, even where it runs beside a result folder that holds a bundle |
 | A second folder | The folder given is read for its own bytes, even where the result folder beside it holds a bundle |
 | A mutant's name | "a bundle not found is read as empty" now passes empty bytes on, as its name says |
 
 Limits:
-- A read that fails after the folder check is charged to the Role. A folder replaced by another real folder that holds a patch of the digest the bundle names is not detected. The bytes are still taken only by their digest, and only the apply job's own filesystem can make that swap.
+- A read that fails after the folder check is charged to the Role. A base or result folder replaced by another real folder that holds a patch of the digest the bundle names is not detected. The bytes are still taken only by their digest, and only the apply job's own filesystem can make that swap.
 - Each case holds one weaker fetch by its mutant, not every form a fetch could take.
 
 ## Why
