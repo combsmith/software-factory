@@ -3841,7 +3841,7 @@ class Push(unittest.TestCase):
             got, live, _ = self.pushed(self.told(**dict(dict(told, contracted=512), **over)), exchanges=exchanges)
             # Only the push's reads are sent, and none where told a judged contract.
             self.assertEqual((got, live.asked), ((None, code), [] if "judged" in over else ["GET"] * 3), name)
-        # A contract at its bounds is read: 1 MiB whole, and a number of 63 digits. A file a byte past is refused undecoded.
+        # A contract at its bounds is read: 1 MiB, and 63 digits. A byte past is refused undecoded.
         def padded(size):
             return pushed[2][:-1] + b" " * (size - len(pushed[2])) + b"\n"
         for name, text, read in (("its bytes", padded(1024 * 1024), True),
@@ -3850,10 +3850,10 @@ class Push(unittest.TestCase):
             exchanges, told, commit = self.twins([(CONTRACT_AT, "100644", text), spec])
             with unittest.mock.patch.object(decoding, "json", wraps=json) as decoder:
                 got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
-            self.assertEqual((got, decoder.loads.called), (((commit, PUSH_BRANCH), None) if read else (None, contracted.UNREAD),
-                                                          read), name)
+            self.assertEqual((got, bool(decoder.mock_calls)), (((commit, PUSH_BRANCH), None) if read
+                                                                else (None, contracted.UNREAD), read), name)
             if not read:
-                self.assertEqual(live.asked, ["GET"] * 3, name)     # only the push's reads are sent
+                self.assertEqual(live.asked, ["GET"] * 3, name)
         # The base's list still holds it, and is asked first.
         exchanges, told, _ = self.twins([pushed, spec])
         got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges,
@@ -3943,11 +3943,15 @@ class Push(unittest.TestCase):
 
     def test_the_contracts_decode_imports_no_module_of_the_harness_or_the_adapters(self):  # issue 2542
         # A leaf, so a scorer that reads a contract loads neither the push nor `apply`, which imports it.
-        # What importing it and decoding load is read, not how its imports are spelled: only the guards may come with it.
+        # Its import statements, then what importing and decoding load: only the guards may come with it.
+        tree = ast.parse((ROOT / "harness" / "contract.py").read_text())
+        modules = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        modules |= {"." * node.level + (node.module or "") for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        self.assertLessEqual({name.split(".")[0] for name in modules}, {"__future__", "guards", "json"})
         code = ("import os, sys\nsys.path.insert(0, sys.argv[1])\nimport harness.contract\n"
                 "from guards import contracted\n"
                 "at = contracted.FOLDER + '1' + contracted.SUFFIX\n"
-                "assert harness.contract._contract({'written': {at: ('100644', b'{}')}}, 1) == {}\n"
+                "assert harness.contract._contract({'written': {at: ('100644', b'{\"a\": [1, 1.5]}')}}, 1) == {'a': [1, 1.5]}\n"
                 "print(*sorted(name for name, module in list(sys.modules.items())"
                 " if os.path.abspath(getattr(module, '__file__', None) or '/').startswith(sys.argv[1] + os.sep)))")
         done = subprocess.run([sys.executable, "-B", "-c", code, str(ROOT)], cwd=ROOT, capture_output=True, text=True,
