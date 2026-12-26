@@ -193,24 +193,31 @@ def _given(merged: dict, after: list, spans: list, now: str) -> None:
 
 
 def _labels(events: list) -> list:
-    """`[(at, event)]`: a timeline's label events, each read: an object naming its label, its actor and any App, at a
-    time that can be read."""
-    out = []
+    """`[(at, event)]`: a timeline's label events, each read: an object of a kind, naming its label, its actor, a
+    User by a login GitHub gives, and any App, at a time that can be read, each label's in order."""
+    out, last = [], {}
     for event in events:
-        event = timeline._object(event, "the timeline")
-        if event.get("event") in timeline.LABELS:
+        event = timeline._kind(timeline._object(event, "the timeline"))
+        if event["event"] in timeline.LABELS:
             name = event.get("label").get("name") if isinstance(event.get("label"), dict) else None
             if not isinstance(name, str) or not name:
                 raise Unanswered("a label event names no label")
-            timeline.Accounts.account(event.get("actor")), timeline.via_app(event)     # who put it, read before holding
-            out.append((timeline._time(event.get("created_at")), event))
+            login, _, kind = timeline.Accounts.account(event.get("actor"))     # who put it, read before holding
+            if kind == "User":
+                timeline._user(login)
+            timeline.via_app(event)
+            at = timeline._time(event.get("created_at"))
+            if at < last.get(name, at):
+                raise Unanswered("a label's events are out of time order")
+            last[name] = at
+            out.append((at, event))
     return out
 
 
 def _stands(labelled: list, label: str, accounts: timeline.Accounts):
-    """Whether a writing User, no App acting, put the label at its last event; None where none is, or out of order."""
+    """Whether a writing User, no App acting, put the label at its last event; None where none is."""
     found = [(at, event) for at, event in labelled if event["label"]["name"] == label]
-    if not found or found[-1][1]["event"] != "labeled" or [f[0] for f in found] != sorted(f[0] for f in found):
+    if not found or found[-1][1]["event"] != "labeled":
         return None
     return gate.is_person(accounts.acted(found[-1][1]))
 
@@ -248,8 +255,8 @@ def _references(transport, repo: str, number: int, held: dict) -> tuple:
         raise Unanswered("the closing references of %d could not be read" % number)
     read = refs, [_issue(node, repo) for node in refs["nodes"]]
     nodes, more = refs["nodes"], refs["pageInfo"]["hasNextPage"]
-    if len(set(read[1])) == len(nodes) and (len(nodes) == REFS < refs["totalCount"] if more else
-                                            refs["totalCount"] == len(nodes)):
+    if len(set(read[1])) == len(nodes) <= REFS and (len(nodes) == REFS < refs["totalCount"] if more else
+                                                     refs["totalCount"] == len(nodes)):
         held[kept] = read     # whole, or a full page cut at the bound; one at odds with itself is asked again
     return read
 
