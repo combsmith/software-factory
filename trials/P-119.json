@@ -550,7 +550,7 @@
           "name": "don-petry, the Maintainer, through his own gh login"
         },
         "via": "cli",
-        "call": "python3, in a scratch directory outside the repo: each read's run, the time between the merge and each run, and the parts of the pass, from the reads above and the canary's pull request 160 alone",
+        "call": "python3, in a scratch directory outside the repo: each read's run, the time from each run's five-minute slot to its start and between the two runs, and the parts of the pass, from the reads above alone",
         "headers": {},
         "body": null
       },
@@ -559,13 +559,6 @@
         "headers": {},
         "body": {
           "principle": "The verdict follows the pass condition written before the run, from issue 2531 and the Solution Architect's ruling of 2026-12-25 on it.",
-          "pull_request": {
-            "number": 160,
-            "merged_at": "2026-12-25T22:56:08Z",
-            "merge_commit_sha": "0361b0c5511854ef838bab765f5abeb41a2e261e"
-          },
-          "cron": "*/5 * * * *",
-          "workflow_id": 468535773,
           "runs": [
             {
               "read_at": "Sat, 26 Dec 2026 02:49:01 GMT",
@@ -623,12 +616,19 @@
             }
           ],
           "schedule": {
-            "merge_to_first_run_created": "3h 52m 18s",
-            "first_to_second_run_created": "6h 20m 41s",
-            "each_run_created_to_started": [
-              "0h 00m 00s",
-              "0h 00m 00s"
-            ]
+            "each_run_slot_to_started": [
+              {
+                "slot": "2026-12-26T02:45:00Z",
+                "run_started_at": "2026-12-26T02:48:26Z",
+                "after": "0h 03m 26s"
+              },
+              {
+                "slot": "2026-12-26T09:05:00Z",
+                "run_started_at": "2026-12-26T09:09:07Z",
+                "after": "0h 04m 07s"
+              }
+            ],
+            "first_to_second_run_created": "6h 20m 41s"
           },
           "called_workflows_own_runs_in_the_list": 0
         }

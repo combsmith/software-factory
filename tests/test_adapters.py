@@ -963,8 +963,8 @@ class DailyMutants(unittest.TestCase):
         self.assertEqual(asked, [])
 
     def test_the_daily_run_is_read_as_a_trial_recorded_githubs_answer(self):
-        # P-119 records the list for a scheduled caller whose called workflow failed, then for one whose called workflow
-        # passed (issue 2531). Each read answers once, in order, and gives the caller's run with the called one's outcome.
+        # P-119 recorded the list twice (issue 2531): each answer, replayed alone, is read as its run's id and conclusion,
+        # `failure` the first and `success` the second, in the pass record's form.
         recorded = exchanges("P-119")
         repo = recorded[0]["response"]["body"]["workflow_runs"][0]["repository"]["full_name"]
         for at, word in ((0, "failure"), (1, "success")):
