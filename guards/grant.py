@@ -7,7 +7,7 @@ seen only where pinned to the Actions App. Default setup, configured, refuses wh
 `refusal(rules, scan, actions)`: `rules` and `scan` from `adapters/settings.py`, `actions` the Actions App's id.
 `reported(suites, statuses, deployers, own)`: one commit's reports, `own` the Apps the caller admits.
 `evaluated(rulesets)`: the port's rulesets (issue 1921): unknown words refuse, else evaluate-mode branches.
-`ran(runs, seen, suites, actions, base)`: a commit's Actions runs and suites (issue 1930).
+`ran(runs, seen, suites, actions, base, repo)`: a commit's runs and suites (issue 1930).
 Each gives None or the first refusing code.
 
 Limits: an Actions check no job reports passes, and a CodeQL scanning rule while default setup is off; parameters'
@@ -54,12 +54,12 @@ RULE = ("type", "checks", "keys", "tools")
 CHECK = ("context", "app")
 SUITE_PAIR = ("app", "runs")
 RULESET_PAIR = ("target", "enforcement")
-RUN_FIELDS = ("event", "path", "head_branch")
+RUN_FIELDS = ("event", "path", "head_branch", "head_repository")
 FOLDER = ".github/workflows/"    # the folder whose files alone the workflows' read sees
 ENDINGS = (".yml", ".yaml")
 NAMED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"   # a workflow name's, as the read's
 DYNAMIC = "dynamic"     # GitHub's own run, Pages' or Dependabot's or Copilot's, of no workflow file in the repo
-SCAN_RUN = "dynamic/github-code-scanning/codeql"    # code scanning's, building only the branch it names (P-117)
+SCAN_RUN = "dynamic/github-code-scanning/codeql"    # code scanning's, naming only the branch it ran on (P-117)
 TAGS = "tag"            # a ruleset of tags holds no branch
 BRANCHES = "branch"
 JUDGED = ("active", "disabled")     # an active ruleset's rules are `refusal`'s to judge; a disabled one's run nothing
@@ -167,11 +167,19 @@ def _workflow(path) -> bool:
     return path.startswith(FOLDER) and name.casefold().endswith(ENDINGS) and all(char in NAMED for char in name)
 
 
-def ran(runs, seen, suites, actions, base):
-    """None, or `UNREADABLE` if more `actions` suites ran than `runs`, or `RUN` for one outside `seen` or dynamic but
-    code scanning's on `base`. Limits: a run whose suite counts none, or listed twice, may stand for one missed (2292)."""
-    if not (type(runs) is tuple and all(type(run) is tuple and len(run) == len(RUN_FIELDS) and _words(run[:-1])
-                                        and (run[-1] is None or _text(run[-1])) for run in runs)
+def _run(run) -> bool:
+    """Whether `run` is `(event, path, branch, home)`: two names, then a branch and a head repository, each a name or none."""
+    if not (type(run) is tuple and len(run) == len(RUN_FIELDS)):
+        return False
+    event, path, branch, home = run
+    return _text(event) and _text(path) and (branch is None or _text(branch)) and (home is None or _text(home))
+
+
+def ran(runs, seen, suites, actions, base, repo):
+    """None; `UNREADABLE` if more `actions` suites ran than `runs`, or `RUN` for one outside `seen` or dynamic but
+    code scanning's on `base` from `repo`. Limits: a run whose suite counts none, or listed twice, may stand for one
+    missed (2292)."""
+    if not (type(runs) is tuple and all(_run(run) for run in runs) and _text(repo)
             and _words(seen) and all(_workflow(path) for path in seen)
             and type(suites) is tuple and all(_suite(suite) for suite in suites) and _apps((actions,)) and _text(base)):
         return UNREADABLE
@@ -180,8 +188,11 @@ def ran(runs, seen, suites, actions, base):
     if sum(1 for app, count in suites if app == actions and count) > len(runs):
         return UNREADABLE
     # Limits: another repo's workflow giving a seen path passes; evaluate mode waits for issue 1967.
-    for event, path, branch in runs:
-        # Issue 2256: code scanning's run on the base builds no work branch.
+    for event, path, branch, home in runs:
+        # Issue 2464: a dynamic run from another repo's head, or none, is not shown to be the repo's own.
+        if event == DYNAMIC and home != repo:
+            return RUN
+        # Issue 2256: code scanning's run naming the base names no work branch.
         if event == DYNAMIC and path == SCAN_RUN and branch == base:
             continue
         if event == DYNAMIC or path not in seen:

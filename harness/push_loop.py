@@ -165,12 +165,12 @@ def granted(reader, repo, base, work, heads):
 
 
 def _ran(reader, repo, sha, suites, base):
-    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha`, its `suites` and the
-    `base` the grant is asked of."""
+    """None, or `grant.ran`'s code for `sha`'s Actions runs against the workflows read at `sha`, its `suites`, the
+    `base` the grant is asked of and the `repo` whose runs were read."""
     runs, why = settings.workflow_runs(reader, repo, sha)
     files, why = (None, why) if why is not None else workflow_files.workflows_at(reader, repo, sha)
     if why is not None:
         return why
     # By path, not the text that ran: another repo's required workflow giving a path seen here passes, held by an
     # active `workflows` rule's refusal; a merge ref runs the base's files only where its list holds `.github/workflows/`.
-    return grant.ran(runs, tuple(files), suites, ACTIONS, base)
+    return grant.ran(runs, tuple(files), suites, ACTIONS, base, repo)

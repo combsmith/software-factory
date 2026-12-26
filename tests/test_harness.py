@@ -3315,12 +3315,15 @@ class PushLoop(unittest.TestCase):
                  settings.RUNS_UNREADABLE, 12),
                 (lambda name, at: (None, rules.WORKFLOWS_UNREADABLE) if (name, at) == ("workflows_at", a) else None,
                  rules.WORKFLOWS_UNREADABLE, 13),
-                (lambda name, at: ((("push", ".github/workflows/made.yml", "main"),), None) if (name, at) == ("workflow_runs", b)
-                 else None, grant.RUN, None),
+                (lambda name, at: ((("push", ".github/workflows/made.yml", "main", repo),), None)
+                 if (name, at) == ("workflow_runs", b) else None, grant.RUN, None),
                 # Issue 2256: code scanning's dynamic run passes on the base the grant is asked of, not on the work branch.
-                (lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "main"),), None)
+                (lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "main", repo),), None)
                  if name == "workflow_runs" else None, None, None),
-                (lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "work"),), None)
+                (lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "work", repo),), None)
+                 if (name, at) == ("workflow_runs", b) else None, grant.RUN, None),
+                # Issue 2464: and only from the repo whose runs were read, not a fork's head.
+                (lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "main", "someone/r"),), None)
                  if (name, at) == ("workflow_runs", b) else None, grant.RUN, None),
                 # No run beside an Actions suite that ran is two reads that disagree; with none that ran, or only another
                 # App's suite, no run is none.
@@ -3334,7 +3337,7 @@ class PushLoop(unittest.TestCase):
                 self.assertEqual(push_loop.granted("t", repo, "main", "work", (a, b)), code)
             self.assertEqual(asked, grant_reads("t", repo, ("main", "work"), (a, b))[:reads])
         # Each commit's runs are judged against the base the grant is asked of, whatever its name (issue 2256).
-        trunk = lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "trunk"),), None) \
+        trunk = lambda name, at: ((("dynamic", "dynamic/github-code-scanning/codeql", "trunk", repo),), None) \
             if name == "workflow_runs" else None
         for base, code in (("trunk", None), ("main", grant.RUN)):
             with granting([], trunk):
@@ -3973,7 +3976,7 @@ def granting(asked: list, said=None):
              "protected_checks": ((), None),
              "pattern_checks": (((), False), None),
              "check_suites": (((15368, 3),), None), "status_count": (0, None), "deployers": ((), None),
-             "workflow_runs": ((("push", CI_WORKFLOW, "main"),), None), "workflows_at": ({CI_WORKFLOW: "on: push"}, None)}
+             "workflow_runs": ((("push", CI_WORKFLOW, "main", None),), None), "workflows_at": ({CI_WORKFLOW: "on: push"}, None)}
 
     def read(name):
         def answer(transport, repo, *at):
