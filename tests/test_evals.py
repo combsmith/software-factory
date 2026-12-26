@@ -619,8 +619,8 @@ class Scoring(unittest.TestCase):
                          ("fail", ["contract_unreadable"]))
         unnamed = {k: v for k, v in contract["criteria"][0].items() if k != "id"}
         self.assertEqual(scored(said=contract_with(criteria=[unnamed])), ("fail", ["contract_unreadable"]))
-        # A scorer with no contract schema, or one it cannot read by, scores nothing, as one with no schema of the case's
-        # own (issue 2548), whatever the Result did and whatever the case expects (issue 2550).
+        # With no contract schema an opening's case is `unreadable`, as with no schema of its own (issue 2548), whatever
+        # the Result did or the case expects (issue 2550). A malformed one is caught only where a contract is validated.
         unknown = {k: v for k, v in known.items() if k != "acceptance"}
         self.assertEqual(scored(known=unknown), ("unreadable", ["schema"]))
         self.assertEqual(scored(known=dict(known, acceptance={"type": "contract"})), ("unreadable", ["schema"]))

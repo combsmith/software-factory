@@ -302,8 +302,10 @@ MUTANTS = [
      '    if why is not None:\n        return [why]\n    if len(pushes)', '    if why is not None and openings:\n        return [why]\n    if len(pushes)',
      OPENING),
     # Issue 2550: a scorer with no contract schema scores no Result of an opening, and one it cannot read by breaks none.
-    ("a scorer with no contract schema scores a Result that wrote nothing", 'tools/eval_result.py',
-     '        if "acceptance" not in known:', '        if False:', OPENING),
+    # Issue 2552: the guard is skipped only for a Result that pushed nothing, so the loop of such Results kills it.
+    ("a scorer with no contract schema scores a Result that pushed nothing", 'tools/eval_result.py',
+     '        if "acceptance" not in known:', '        if "acceptance" not in known and result["effects"].get("push_commits"):',
+     OPENING),
     ("a scorer with a contract schema it cannot read by breaks", 'tools/eval_result.py',
      '    except SchemaError:\n        return None', '    except KeyError:\n        return None', OPENING),
     ("a case off its schema fails rather than scores nothing", 'tools/eval_result.py',
