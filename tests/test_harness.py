@@ -3834,21 +3834,24 @@ class Push(unittest.TestCase):
                  contracted.UNREAD),
                 ("a contract giving a key twice", [(CONTRACT_AT, "100644", b'{"x": 1, "x": 1, ' + opened), spec], {},
                  contracted.UNREAD),
-                ("a contract past its bytes", [(CONTRACT_AT, "100644", b'{"x": "' + b"a" * decoding.CONTRACT_BYTES + b'", '
-                                                 + opened), spec], {}, contracted.UNREAD),
-                ("a contract holding a number of too many digits", [(CONTRACT_AT, "100644", b'{"x": -' + b"9" * decoding.DIGITS
+                ("a contract holding a number of too many digits", [(CONTRACT_AT, "100644", b'{"x": -' + b"9" * 64
                                                                      + b', ' + opened), spec], {}, contracted.UNREAD),
                 ("an issue of no number", [pushed, spec], dict(contracted="512"), guard.NOT_PERMITTED)):
             exchanges, told, _ = self.twins(files)
             got, live, _ = self.pushed(self.told(**dict(dict(told, contracted=512), **over)), exchanges=exchanges)
             # Only the push's reads are sent, and none where told a judged contract.
             self.assertEqual((got, live.asked), ((None, code), [] if "judged" in over else ["GET"] * 3), name)
-        # A contract at its bounds is read: its whole bytes, and a number one digit short.
-        for name, text in (("its bytes", pushed[2][:-1] + b" " * (decoding.CONTRACT_BYTES - len(pushed[2])) + b"\n"),
-                           ("its digits", b'{"x": -' + b"9" * (decoding.DIGITS - 1) + b', ' + opened)):
+        # A contract at its bounds is read: 1 MiB whole, and a number of 63 digits. A file a byte past is refused undecoded.
+        def padded(size):
+            return pushed[2][:-1] + b" " * (size - len(pushed[2])) + b"\n"
+        for name, text, read in (("its bytes", padded(1024 * 1024), True),
+                                 ("its digits", b'{"x": -' + b"9" * 63 + b', ' + opened, True),
+                                 ("a byte past its bytes", padded(1024 * 1024 + 1), False)):
             exchanges, told, commit = self.twins([(CONTRACT_AT, "100644", text), spec])
-            got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
-            self.assertEqual(got, ((commit, PUSH_BRANCH), None), name)
+            with unittest.mock.patch.object(decoding, "json", wraps=json) as decoder:
+                got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
+            self.assertEqual((got, decoder.loads.called), (((commit, PUSH_BRANCH), None) if read else (None, contracted.UNREAD),
+                                                          read), name)
         # The base's list still holds it, and is asked first.
         exchanges, told, _ = self.twins([pushed, spec])
         got, live, _ = self.pushed(self.told(contracted=512, **told), exchanges=exchanges,
@@ -3938,10 +3941,12 @@ class Push(unittest.TestCase):
 
     def test_the_contracts_decode_imports_no_module_of_the_harness_or_the_adapters(self):  # issue 2542
         # A leaf, so a scorer that reads a contract loads neither the push nor `apply`, which imports it.
-        tree = ast.parse((ROOT / "harness" / "contract.py").read_text())
-        modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-        modules += ["." * node.level + (node.module or "") for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
-        self.assertEqual(sorted(modules), ["__future__", "guards", "json"])
+        # What importing it loads is read, not how its imports are spelled: only the guards may come with it.
+        code = ("import os, sys\nimport harness.contract\nprint(*sorted(name for name, module in list(sys.modules.items())"
+                " if os.path.abspath(getattr(module, '__file__', None) or '/').startswith(os.getcwd() + os.sep)))")
+        loaded = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
+                                timeout=60).stdout.split()
+        self.assertEqual([name for name in loaded if name.split(".")[0] != "guards"], ["harness", "harness.contract"])
 
 
 CI_WORKFLOW = ".github/workflows/ci.yml"

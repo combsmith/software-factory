@@ -32,4 +32,15 @@ MUTANTS = [
      '    except ValueError:\n        return None\n', QA_LEAD),
     ("the contract's decode imports apply, which imports the push", CONTRACT_PY,
      'from guards import contracted\n', 'from guards import contracted\nfrom harness import apply\n', LEAF),
+    # Drifts the tests once let pass (issue 2546).
+    ("the contract's decode loads apply by no import statement", CONTRACT_PY,
+     'from guards import contracted\n', 'from guards import contracted\n\n__import__("harness.apply")\n', LEAF),
+    ("a pushed contract past its bytes is decoded, then refused", CONTRACT_PY,
+     '    if written is None or len(written[1]) > CONTRACT_BYTES:\n        return None\n',
+     '    if written is None:\n        return None\n    if len(written[1]) > CONTRACT_BYTES:\n'
+     '        return json.loads(written[1]) and None\n', QA_LEAD),
+    ("a pushed contract's bytes are bounded a byte past 1 MiB", CONTRACT_PY,
+     'CONTRACT_BYTES = 1024 * 1024\n', 'CONTRACT_BYTES = 1024 * 1024 + 1\n', QA_LEAD),
+    ("a pushed contract's number of 64 digits is read", CONTRACT_PY,
+     'DIGITS = 64\n', 'DIGITS = 65\n', QA_LEAD),
 ]
