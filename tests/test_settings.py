@@ -681,6 +681,11 @@ class WorkflowRuns(unittest.TestCase):
             (("push", ".github/workflows/ci.yml", "refs/pull/7/head", "someone/widgets"),
              ("push", ".github/workflows/ci.yml", "main", None), ("push", ".github/workflows/ci.yml", "main", None),
              ("push", ".github/workflows/ci.yml", "main", None)), None))
+        # Issue 2522: a head repository of a null name, beside runs that name the repo, is none.
+        asked = Answers(body=runs(run(), run(home=None), run()), path=RUNS)
+        self.assertEqual(settings.workflow_runs(asked, REPO, SHA), (
+            (("push", ".github/workflows/ci.yml", "main", REPO), ("push", ".github/workflows/ci.yml", "main", None),
+             ("push", ".github/workflows/ci.yml", "main", REPO)), None))
         # A full page that holds its count is whole: no next page is asked.
         for many in (99, 100):
             asked = Answers(body=runs(*[run() for _ in range(many)]), path=RUNS)
