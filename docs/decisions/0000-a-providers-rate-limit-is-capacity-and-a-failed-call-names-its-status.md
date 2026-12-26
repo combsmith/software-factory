@@ -14,7 +14,7 @@ A failed Result of a Run the CLI was asked names the provider's HTTP status, and
 | Its outcome | `harness/apply.py` ends it `capacity`, so every model Run waits out the capacity window (design section 3.10). |
 | The eval | An Engine fault, never the reviewer's, failed by its call alone; it is not asked again, as a 4xx is not. |
 
-Limits: a usage limit the CLI states only in words is still `engine_failed`, since no trial has recorded its shape. No text of the CLI's is kept.
+Limits: a usage limit the CLI states only in words is still `engine_failed`, since no trial has recorded its shape. No text of the CLI's is kept. One 429 defers every model Run for `capacity_window_seconds`; the CLI's own retries come first, so it is a lasting limit, not a burst.
 
 ## Why
 
