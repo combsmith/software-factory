@@ -10,6 +10,7 @@ import base64
 import copy
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -2083,7 +2084,7 @@ class Bundle(unittest.TestCase):
             (folder / shared.BUNDLE_FILE).write_bytes(of_size(bundle.LARGEST + 9))
             self.assertEqual(len(fetch(shared.BUNDLE_ARTIFACT, "any")), bundle.LARGEST + 1)
             self.assertEqual(hold(handed(of_size(bundle.LARGEST + 9)), fetch), ("item", "bundle_too_large"))
-            # No file, a folder, or a link in its place, even to the patch itself: nothing handed over, the Role's.
+            # No file, a folder, or a link in its place, to a patch outside the folder or in it: nothing handed over.
             (folder / shared.BUNDLE_FILE).unlink()
             self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
             (folder / shared.BUNDLE_FILE).mkdir()
@@ -2091,6 +2092,10 @@ class Bundle(unittest.TestCase):
             (folder / shared.BUNDLE_FILE).rmdir()
             pathlib.Path(root, "elsewhere.patch").write_bytes(data)
             (folder / shared.BUNDLE_FILE).symlink_to(pathlib.Path(root, "elsewhere.patch"))
+            self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
+            (folder / shared.BUNDLE_FILE).unlink()
+            (folder / "other.patch").write_bytes(data)
+            (folder / shared.BUNDLE_FILE).symlink_to(folder / "other.patch")
             self.assertEqual(hold(handed(data), fetch), ("item", "bundle_not_handed_over"))
             # No result folder to read, the download's, is the Factory's: none, a file, or a link in its place.
             self.assertEqual(hold(handed(data), bundle.fetched_from(root, "other")), ("environment", "bundle_unfetched"))
@@ -2101,9 +2106,22 @@ class Bundle(unittest.TestCase):
             (folder / shared.BUNDLE_FILE).write_bytes(data)
             self.assertIsNone(hold(handed(data), fetch))
             self.assertEqual(hold(handed(data), bundle.fetched_from(root, "linked")), ("environment", "bundle_unfetched"))
-            # Another folder that is there is read alone, never the result folder beside it.
+            # The fetch given no folder fetches nothing, even where it runs beside a result folder that holds a bundle.
+            here = os.getcwd()
+            try:
+                os.chdir(root)
+                with self.assertRaises(bundle.Unfetched):
+                    bundle.fetch_bundle(shared.BUNDLE_ARTIFACT, "any")
+            finally:
+                os.chdir(here)
+            # Another folder that is there is read alone, never the result folder beside it, with a bundle or none.
             pathlib.Path(root, "empty").mkdir()
             self.assertEqual(hold(handed(data), bundle.fetched_from(root, "empty")), ("item", "bundle_not_handed_over"))
+            second = a_bundle(changed("docs/b.md"))
+            pathlib.Path(root, "second").mkdir()
+            pathlib.Path(root, "second", shared.BUNDLE_FILE).write_bytes(second)
+            self.assertEqual(bundle.fetched_from(root, "second")(shared.BUNDLE_ARTIFACT, "any"), second)
+            self.assertIsNone(hold(handed(second), bundle.fetched_from(root, "second")))
 
     def test_every_name_a_patch_writes_or_reads_is_read_from_it(self):
         self.assertEqual(bundle.names(a_bundle(changed("docs/a.md"))), (["docs/a.md"], []))

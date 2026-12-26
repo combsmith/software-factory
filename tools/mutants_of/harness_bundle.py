@@ -100,7 +100,8 @@ MUTANTS = [
     ("an artifact not the result's is read as the bundle", 'harness/bundle.py',
      '        if artifact != shared.BUNDLE_ARTIFACT:\n            raise NotHandedOver(artifact)\n', '', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
     ("a bundle not found is read as empty", 'harness/bundle.py',
-     '        if data is None:\n            raise NotHandedOver(artifact)\n', '', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
+     '        if data is None:\n            raise NotHandedOver(artifact)\n',
+     '        if data is None:\n            return b""\n', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
     ("a bundle not found is the Factory's", 'harness/bundle.py',
      '        if data is None:\n            raise NotHandedOver(artifact)\n',
      '        if data is None:\n            raise Unfetched(artifact)\n', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
@@ -121,4 +122,20 @@ MUTANTS = [
      'shared.BUNDLE_FILE, LARGEST + 1)', 'shared.BUNDLE_FILE, LARGEST - 1)', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
     ("the bundle is read from the result folder, whatever folder is given", 'harness/bundle.py',
      'steps.bounded(base, folder, shared.BUNDLE_FILE', 'steps.bounded(base, shared.BUNDLE_ARTIFACT, shared.BUNDLE_FILE', ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
+    # Issue 2537, an advisory read of pull request 2533: a link inside the folder, the no-folder fetch beside a result
+    # folder, and a second folder that holds a bundle.
+    ("a link to a patch inside the result folder is followed", 'harness/bundle.py',
+     '        data = steps.bounded(base, folder, shared.BUNDLE_FILE, LARGEST + 1)\n',
+     '        path = steps.inside(base, os.path.join(folder, shared.BUNDLE_FILE))\n'
+     '        data = open(path, "rb").read(LARGEST + 1) if os.path.isfile(path) and path.startswith(real + os.sep) else None\n',
+     ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
+    ("the fetch with no folder reads the result folder where it runs", 'harness/bundle.py',
+     '    raise Unfetched("no folder is given to fetch a bundle from")\n',
+     '    return fetched_from(os.curdir, shared.BUNDLE_ARTIFACT)(artifact, digest)\n',
+     ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
+    ("the bundle is read from the result folder once the folder given holds one", 'harness/bundle.py',
+     '        data = steps.bounded(base, folder, shared.BUNDLE_FILE, LARGEST + 1)\n',
+     '        data = steps.bounded(base, folder, shared.BUNDLE_FILE, LARGEST + 1) and steps.bounded(\n'
+     '            base, shared.BUNDLE_ARTIFACT, shared.BUNDLE_FILE, LARGEST + 1)\n',
+     ('tests.test_apply.Bundle.test_the_bundle_is_fetched_from_the_runs_own_result_folder_and_bounded',)),
 ]
