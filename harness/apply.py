@@ -43,6 +43,7 @@ from adapters.rules import UNREADABLE as LIST_UNREADABLE
 from guards import contracted, judged
 from guards.push import NOT_PERMITTED
 from harness import bundle, engine, open_draft, shared
+from harness import contract as decoding
 from harness import push as pushing
 from harness import task as task_
 from kernel import derive, gate
@@ -318,7 +319,7 @@ def _dispatch(admit: dict, result: dict, head: str, work, role: dict, github_run
         if mine and why is None:
             # So are its sections, and the contract read from its own bytes, with no tree read (issue 2453).
             changes, why = contracted.created(data)
-            why = why or contracted.refusal(issue, pushing._contract(changes, issue), changes, {})
+            why = why or contracted.refusal(issue, decoding._contract(changes, issue), changes, {})
         if why is not None:
             return None, _owned(why)
         told[PUSHED] = {"repo": item["repo"], "branch": branch, "parent": head, "head": work["branch_head"],
