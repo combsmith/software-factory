@@ -40,6 +40,8 @@ ODD = ("tests.test_later.Later.test_references_at_odds_with_their_count_are_aske
 CUT_HELD = ("tests.test_later.Later.test_a_cut_page_of_references_is_held",)
 CASE = ("tests.test_later.Later.test_answers_are_held_for_a_repo_named_in_any_case",)
 DIFFS = ("tests.test_later.Later.test_a_diff_held_for_one_repo_is_asked_again_for_another",)
+# Issue 2515: a label event is read whole, each label's in order, before its timeline is held.
+PAST = ("tests.test_later.Later.test_a_last_page_past_the_bound_is_asked_again",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -114,9 +116,9 @@ MUTANTS = [
     ("a labeller below write counts", 'adapters/later.py',
      'gate.is_person(accounts.acted(found[-1][1]))', 'accounts.acted(found[-1][1])["kind"] == "human"', PERSON),
     ("an unlabel last is not read", 'adapters/later.py',
-     'found[-1][1]["event"] != "labeled" or ', '', LAST),
+     ' or found[-1][1]["event"] != "labeled":', ':', LAST),
     ("events out of time order are read", 'adapters/later.py',
-     ' or [f[0] for f in found] != sorted(f[0] for f in found):', ':', LAST),
+     'if at < last.get(name, at):', 'if False:', LAST),
     ("another label's event is the label's", 'adapters/later.py',
      'if event["label"]["name"] == label]', 'if True]', LAST),
     ("a cut timeline is read", 'adapters/later.py',
@@ -201,7 +203,7 @@ MUTANTS = [
     ("closing references at odds with their count are held", 'adapters/later.py',
      'refs["totalCount"] == len(nodes)):', 'True):', ODD),
     ("closing references naming one issue twice are held", 'adapters/later.py',
-     'if len(set(read[1])) == len(nodes) and (', 'if (', ODD),
+     'if len(set(read[1])) == len(nodes) <= REFS and (', 'if (', ODD),
     ("a cut page of closing references is asked again", 'adapters/later.py',
      '(len(nodes) == REFS < refs["totalCount"] if more else', '(False if more else', CUT_HELD),
     ("a page of closing references cut short is held", 'adapters/later.py',
@@ -209,11 +211,17 @@ MUTANTS = [
     ("a full page of closing references at its count is held", 'adapters/later.py',
      ' < refs["totalCount"] if more else', ' if more else', ODD),
     ("a label event's actor is held unread", 'adapters/later.py',
-     'timeline.Accounts.account(event.get("actor")), timeline.via_app(event)', 'timeline.via_app(event)', AGAIN),
+     'login, _, kind = timeline.Accounts.account(event.get("actor"))', 'login, kind = "a", "Bot"', AGAIN),
     ("a label event's App is held unread", 'adapters/later.py',
-     'timeline.Accounts.account(event.get("actor")), timeline.via_app(event)',
-     'timeline.Accounts.account(event.get("actor"))', AGAIN),
+     '            timeline.via_app(event)\n', '', AGAIN),
     ("a timeline is held before its events are read", 'adapters/later.py',
      'held[listed] = (None if cut else _labels(events)), cut',
      'held[listed] = None, True; held[listed] = (None if cut else _labels(events)), cut', AGAIN),
+    ("an event of no kind is passed over", 'adapters/later.py',
+     'event = timeline._kind(timeline._object(event, "the timeline"))',
+     'event = timeline._object(event, "the timeline"); event.setdefault("event", None)', AGAIN),
+    ("a User's login GitHub never gives is held", 'adapters/later.py',
+     '            if kind == "User":\n                timeline._user(login)\n', '', AGAIN),
+    ("a last page of closing references past the bound is held", 'adapters/later.py',
+     'if len(set(read[1])) == len(nodes) <= REFS and (', 'if len(set(read[1])) == len(nodes) and (', PAST),
 ]
