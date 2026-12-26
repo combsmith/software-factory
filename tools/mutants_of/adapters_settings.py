@@ -285,7 +285,7 @@ MUTANTS = [
      '        runs.append(pair + (branch, home))\n', '        runs.append(pair + (branch, None))\n', RUNS),
     ("a run's head repository is read as the repo asked", 'adapters/settings.py',
      '        runs.append(pair + (branch, home))\n', '        runs.append(pair + (branch, repo))\n', RUNS),
-    # Issue 2522: a head repository of a null name is none, not the repo.
+    # Issue 2522: a head repository of a null name is none, not the repo. Only a null name, not a missing one, trips it.
     ("a head repository of a null name is read as the repo", 'adapters/settings.py',
      'home = _home(run.get("head_repository")) if',
      'home = repo if (run.get("head_repository") or {}).get("full_name", 0) is None else _home(run.get("head_repository")) if',
