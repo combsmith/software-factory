@@ -35,6 +35,11 @@ RATED = ("tests.test_later.Later.test_a_rate_limited_answer_stops_the_run_as_git
 HELD = ("tests.test_later.Later.test_each_merges_references_and_each_issues_timeline_are_read_once_for_all_its_readers",)
 AGAIN = ("tests.test_later.Later.test_references_or_a_timeline_not_read_whole_are_asked_again",)
 REPOS = ("tests.test_later.Later.test_answers_held_for_one_repo_are_asked_again_for_another",)
+# Issue 2506: what is held is read first, and held by its repo in any case.
+ODD = ("tests.test_later.Later.test_references_at_odds_with_their_count_are_asked_again",)
+CUT_HELD = ("tests.test_later.Later.test_a_cut_page_of_references_is_held",)
+CASE = ("tests.test_later.Later.test_answers_are_held_for_a_repo_named_in_any_case",)
+DIFFS = ("tests.test_later.Later.test_a_diff_held_for_one_repo_is_asked_again_for_another",)
 MUTANTS = [
     ("references refused keep no status", 'adapters/later.py',
      'raise Answered(answer["status"], "the closing', 'raise Unanswered("the closing', SHAPE),
@@ -113,11 +118,11 @@ MUTANTS = [
     ("events out of time order are read", 'adapters/later.py',
      ' or [f[0] for f in found] != sorted(f[0] for f in found):', ':', LAST),
     ("another label's event is the label's", 'adapters/later.py',
-     'if name == label:', 'if True:', LAST),
+     'if event["label"]["name"] == label]', 'if True]', LAST),
     ("a cut timeline is read", 'adapters/later.py',
      'person = None if cut else _stands(', 'person = _stands(', CUT),
     ("references that name a next page are whole", 'adapters/later.py',
-     'if refs["pageInfo"]["hasNextPage"] or refs["totalCount"]', 'if refs["totalCount"]', CUT),
+     'if refs["pageInfo"]["hasNextPage"] or refs["totalCount"] != len(nodes)', 'if refs["totalCount"] != len(nodes)', CUT),
     ("references counted short are whole", 'adapters/later.py',
      ' or refs["totalCount"] != len(nodes) or len(set(keys))', ' or len(set(keys))', CUT),
     ("an issue named twice is whole", 'adapters/later.py',
@@ -133,7 +138,7 @@ MUTANTS = [
     ("a None answer leaves its flag true", 'adapters/later.py',
      ' and entry["reverted"] is not None', '', UNREAD),
     ("the cache is not asked", 'adapters/later.py',
-     'if (parent, sha) not in held:', 'if True:', ONCE),
+     'if pair not in held:', 'if True:', ONCE),
     ("past the bound the flags hold", 'adapters/later.py',
      '{k: v and whole for k, v in complete.items()}', '{k: v for k, v in complete.items()}', BOUND),
     ("past the bound no merge within it is mapped", 'adapters/later.py',
@@ -159,7 +164,7 @@ MUTANTS = [
     ("a rate-limited read of the closing references is unanswered", 'adapters/later.py',
      'limited(answer, "the closing', '(answer, "the closing', RATED),
     ("a merge's closing references are asked again by each reader", 'adapters/later.py',
-     'if kept not in held:', 'if True:', HELD),
+     'if kept in held:', 'if False:', HELD),
     ("an issue's timeline is asked again by each reader", 'adapters/later.py',
      'if listed not in held:', 'if True:', HELD),
     ("closing references not answered are held", 'adapters/later.py',
@@ -175,8 +180,8 @@ MUTANTS = [
      'held[kept] = {"nodes": [], "totalCount": 0, "pageInfo": {"hasNextPage": False}}, []; '
      'raise Unanswered("the closing references of %d could not be read"', AGAIN),
     ("closing references are held before each is read", 'adapters/later.py',
-     'held[kept] = refs, [_issue(node, repo) for node in refs["nodes"]]',
-     'held[kept] = refs, []; held[kept] = refs, [_issue(node, repo) for node in refs["nodes"]]', AGAIN),
+     'read = refs, [_issue(node, repo) for node in refs["nodes"]]',
+     'held[kept] = refs, []; read = refs, [_issue(node, repo) for node in refs["nodes"]]', AGAIN),
     ("a timeline not read whole is held", 'adapters/later.py',
      'raise Unanswered("the timeline of issue %d was not read whole" % issue)',
      'held[listed] = events, cut; raise Unanswered("the timeline of issue %d was not read whole" % issue)',
@@ -185,4 +190,30 @@ MUTANTS = [
      'kept = ("references", repo.lower(), number)', 'kept = ("references", number)', REPOS),
     ("an issue's timeline is held for each repo alike", 'adapters/later.py',
      'listed = ("timeline", repo.lower(), issue)', 'listed = ("timeline", issue)', REPOS),
+    ("a diff is held for each repo alike", 'adapters/later.py',
+     'pair = ("diff", repo.lower(), parent, sha)', 'pair = ("diff", parent, sha)', DIFFS),
+    ("a diff is held by the repo's case", 'adapters/later.py',
+     'pair = ("diff", repo.lower(), parent, sha)', 'pair = ("diff", repo, parent, sha)', CASE),
+    ("closing references are held by the repo's case", 'adapters/later.py',
+     'kept = ("references", repo.lower(), number)', 'kept = ("references", repo, number)', CASE),
+    ("a timeline is held by the repo's case", 'adapters/later.py',
+     'listed = ("timeline", repo.lower(), issue)', 'listed = ("timeline", repo, issue)', CASE),
+    ("closing references at odds with their count are held", 'adapters/later.py',
+     'refs["totalCount"] == len(nodes)):', 'True):', ODD),
+    ("closing references naming one issue twice are held", 'adapters/later.py',
+     'if len(set(read[1])) == len(nodes) and (', 'if (', ODD),
+    ("a cut page of closing references is asked again", 'adapters/later.py',
+     '(len(nodes) == REFS < refs["totalCount"] if more else', '(False if more else', CUT_HELD),
+    ("a page of closing references cut short is held", 'adapters/later.py',
+     'len(nodes) == REFS < refs["totalCount"]', 'refs["totalCount"]', ODD),
+    ("a full page of closing references at its count is held", 'adapters/later.py',
+     ' < refs["totalCount"] if more else', ' if more else', ODD),
+    ("a label event's actor is held unread", 'adapters/later.py',
+     'timeline.Accounts.account(event.get("actor")), timeline.via_app(event)', 'timeline.via_app(event)', AGAIN),
+    ("a label event's App is held unread", 'adapters/later.py',
+     'timeline.Accounts.account(event.get("actor")), timeline.via_app(event)',
+     'timeline.Accounts.account(event.get("actor"))', AGAIN),
+    ("a timeline is held before its events are read", 'adapters/later.py',
+     'held[listed] = (None if cut else _labels(events)), cut',
+     'held[listed] = None, True; held[listed] = (None if cut else _labels(events)), cut', AGAIN),
 ]

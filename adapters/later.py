@@ -126,11 +126,12 @@ def _hunks(found: dict, shapes: dict) -> dict:
 
 def _diff(transport, repo: str, parent: str, sha: str, held: dict):
     """`(sides, hunks)` of a merge's diff, read once a job; None where it never can be read (decision 1997)."""
-    if (parent, sha) not in held:
+    pair = ("diff", repo.lower(), parent, sha)     # a pair of commits is one repo's
+    if pair not in held:
         got = closed.compared(transport, repo, parent, sha)
         shapes = None if got is None else _parsed(got[0])
-        held[(parent, sha)] = None if shapes is None else (_sides(shapes), _hunks(got[1], shapes))
-    return held[(parent, sha)]
+        held[pair] = None if shapes is None else (_sides(shapes), _hunks(got[1], shapes))
+    return held[pair]
 
 
 def _forward(hunks: dict, tracks: dict):
@@ -191,17 +192,24 @@ def _given(merged: dict, after: list, spans: list, now: str) -> None:
         raise Unanswered("a Finding's lines cannot be read")
 
 
-def _stands(events: list, label: str, accounts: timeline.Accounts):
-    """Whether a writing User, no App acting, put the label at its last event; None where none is, or out of order."""
-    found = []
+def _labels(events: list) -> list:
+    """`[(at, event)]`: a timeline's label events, each read: an object naming its label, its actor and any App, at a
+    time that can be read."""
+    out = []
     for event in events:
         event = timeline._object(event, "the timeline")
         if event.get("event") in timeline.LABELS:
             name = event.get("label").get("name") if isinstance(event.get("label"), dict) else None
             if not isinstance(name, str) or not name:
                 raise Unanswered("a label event names no label")
-            if name == label:
-                found.append((timeline._time(event.get("created_at")), event))
+            timeline.Accounts.account(event.get("actor")), timeline.via_app(event)     # who put it, read before holding
+            out.append((timeline._time(event.get("created_at")), event))
+    return out
+
+
+def _stands(labelled: list, label: str, accounts: timeline.Accounts):
+    """Whether a writing User, no App acting, put the label at its last event; None where none is, or out of order."""
+    found = [(at, event) for at, event in labelled if event["label"]["name"] == label]
     if not found or found[-1][1]["event"] != "labeled" or [f[0] for f in found] != sorted(f[0] for f in found):
         return None
     return gate.is_person(accounts.acted(found[-1][1]))
@@ -223,22 +231,27 @@ def _references(transport, repo: str, number: int, held: dict) -> tuple:
     """`(refs, keys)`: merge `number`'s closing references as GitHub answers, read once a job, or again until read.
     Each M passes over them by its own time, so the answer is held, not what an M made of it."""
     kept = ("references", repo.lower(), number)     # a number is one repo's
-    if kept not in held:
-        owner, name = repo.split("/")
-        answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": {
-            "owner": owner, "name": name, "number": number}}))
-        if answer["status"] != 200:
-            raise Answered(answer["status"], "the closing references of %d" % number)
-        limited(answer, "the closing references of %d" % number)
-        refs = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
-        for key in ("data", "repository", "pullRequest", "closingIssuesReferences"):
-            refs = refs.get(key) if isinstance(refs, dict) else None
-        if not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
-                or type(refs.get("totalCount")) is not int or not isinstance(refs.get("pageInfo"), dict) \
-                or type(refs["pageInfo"].get("hasNextPage")) is not bool:
-            raise Unanswered("the closing references of %d could not be read" % number)
-        held[kept] = refs, [_issue(node, repo) for node in refs["nodes"]]
-    return held[kept]
+    if kept in held:
+        return held[kept]
+    owner, name = repo.split("/")
+    answer = transport.send(request("POST", "/graphql", body={"query": QUERY, "variables": {
+        "owner": owner, "name": name, "number": number}}))
+    if answer["status"] != 200:
+        raise Answered(answer["status"], "the closing references of %d" % number)
+    limited(answer, "the closing references of %d" % number)
+    refs = answer["body"] if isinstance(answer["body"], dict) and not answer["body"].get("errors") else {}
+    for key in ("data", "repository", "pullRequest", "closingIssuesReferences"):
+        refs = refs.get(key) if isinstance(refs, dict) else None
+    if not isinstance(refs, dict) or not isinstance(refs.get("nodes"), list) \
+            or type(refs.get("totalCount")) is not int or not isinstance(refs.get("pageInfo"), dict) \
+            or type(refs["pageInfo"].get("hasNextPage")) is not bool:
+        raise Unanswered("the closing references of %d could not be read" % number)
+    read = refs, [_issue(node, repo) for node in refs["nodes"]]
+    nodes, more = refs["nodes"], refs["pageInfo"]["hasNextPage"]
+    if len(set(read[1])) == len(nodes) and (len(nodes) == REFS < refs["totalCount"] if more else
+                                            refs["totalCount"] == len(nodes)):
+        held[kept] = read     # whole, or a full page cut at the bound; one at odds with itself is asked again
+    return read
 
 
 def _defect(transport, repo: str, number: int, label: str, since: str, accounts: timeline.Accounts,
@@ -256,14 +269,14 @@ def _defect(transport, repo: str, number: int, label: str, since: str, accounts:
             return None, None
         if label not in [n["name"] for n in node["labels"]["nodes"]]:
             continue
-        listed = ("timeline", repo.lower(), issue)     # held once whole or cut; one not read whole is asked again
+        listed = ("timeline", repo.lower(), issue)     # held once read whole, or cut; any other is asked again
         if listed not in held:
             events, whole, cut = timeline.bounded(transport, {"number": issue, "base": {"repo": {"full_name": repo}}})
             if not whole and not cut:
                 raise Unanswered("the timeline of issue %d was not read whole" % issue)
-            held[listed] = events, cut
-        events, cut = held[listed]
-        person = None if cut else _stands(events, label, accounts)
+            held[listed] = (None if cut else _labels(events)), cut
+        labelled, cut = held[listed]
+        person = None if cut else _stands(labelled, label, accounts)
         if person is None:
             return None, None
         if person:
