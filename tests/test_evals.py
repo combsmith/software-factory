@@ -564,6 +564,7 @@ class Scoring(unittest.TestCase):
         # tests, no contract, a patch no section of which can be read, or text with no UTF-8 form.
         self.assertEqual(scored(files=(test, "docs/stall.md")), ("fail", ["push_beyond_contract"]))
         self.assertEqual(scored(body=new(test, "x")), ("fail", ["push_contract_unread"]))
+        self.assertEqual(scored(body=new("acceptance/41.json", "{") + new(test, "x")), ("fail", ["push_contract_unread"]))
         self.assertEqual(scored(body="diff --git a/x"), ("fail", ["bundle_unreadable"]))
         self.assertEqual(scored(body=new("acceptance/41.json", "\ud800")), ("fail", ["contract_not_pushed"]))
         self.assertEqual(scored(said=contract_with(criteria=[dict(contract["criteria"][0], check={"kind": "test", "ref": test})])),
@@ -618,8 +619,15 @@ class Scoring(unittest.TestCase):
                          ("fail", ["contract_unreadable"]))
         unnamed = {k: v for k, v in contract["criteria"][0].items() if k != "id"}
         self.assertEqual(scored(said=contract_with(criteria=[unnamed])), ("fail", ["contract_unreadable"]))
-        # A scorer with no contract schema scores nothing, as one with no schema of the case's own (issue 2548).
-        self.assertEqual(scored(known={k: v for k, v in known.items() if k != "acceptance"}), ("unreadable", ["schema"]))
+        # A scorer with no contract schema, or one it cannot read by, scores nothing, as one with no schema of the case's
+        # own (issue 2548), whatever the Result did and whatever the case expects (issue 2550).
+        unknown = {k: v for k, v in known.items() if k != "acceptance"}
+        self.assertEqual(scored(known=unknown), ("unreadable", ["schema"]))
+        self.assertEqual(scored(known=dict(known, acceptance={"type": "contract"})), ("unreadable", ["schema"]))
+        for more in ({"push_commits": None}, {"open_pull_request": None}, {"status": "incomplete", "reason": "engine_timeout"},
+                     {"case": dict(case, expected={"verdict": "refused", "reason": "issue_asks_nothing"}),
+                      "status": "refused", "reason": "issue_asks_nothing", "push_commits": None, "open_pull_request": None}):
+            self.assertEqual(scored(known=unknown, **more), ("unreadable", ["schema"]), more)
         self.assertEqual(scored(said=contract_with(criteria=kinds, item=dict(contract["item"], number=42), protected_paths=[test])),
                          ("fail", ["contract_not_the_issues", "contract_unprotected", "kind_unreported"]))
         # A case that expects the refusal passes only by it, with nothing written.
@@ -654,7 +662,8 @@ class Scoring(unittest.TestCase):
         for answer in ({"verdict": "contract", "tests_least": 1}, {"verdict": "refused", "reason": "issue_asks_nothing"}):
             odd = dict(review, expected=answer)
             self.assertNotEqual(validate(odd, known["eval-case"], schemas=known), [], answer)
-            self.assertEqual(eval_result.score(odd, example_result())["reasons"], ["schema"], answer)
+            got = eval_result.score(odd, example_result())
+            self.assertEqual((got["verdict"], got["reasons"]), ("unreadable", ["schema"]), answer)
 
     def test_a_case_whose_expected_finding_is_off_its_rubric_scores_nothing(self):  # issue 421
         # A Result whose Finding cites a criterion at another severity or category than the rubric's is refused (decisions
