@@ -10,7 +10,8 @@ import pathlib
 import sys
 
 from guards import contracted, judged
-from harness import apply, bundle, push, task
+from harness import apply, bundle, task
+from harness import contract as decoding
 from kernel.coverage import readable_rubric
 from kernel.derive import matches
 from kernel.issue import readable_head
@@ -188,7 +189,8 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
         return [DRAFTED[1]]
     # The whole Result is held as `apply` holds it: an Effect not permitted or named twice, a Finding not posted, a
     # draft's text, a Disposition on no Finding shown (issue 2539).
-    held, seen = {"item": case["facts"]["item"], "permitted_effects": PERMITTED}, {"threads": [], "changed_paths": []}
+    item = case["facts"]["item"]
+    held, seen = {"item": item, "permitted_effects": PERMITTED}, {"item": item, "threads": [], "changed_paths": []}
     why = apply._effects(held, result, seen, {}, {}) or apply._dispositions(held, result, seen, {}, {})
     if why is not None:
         return [why]
@@ -202,10 +204,10 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     why = contracted.named(issue, paths[0], paths[1])
     if why is None:
         changes, why = contracted.created(data)
-        why = why or contracted.refusal(issue, push._contract(changes, issue), changes, {})
+        why = why or contracted.refusal(issue, decoding._contract(changes, issue), changes, {})
     if why is not None:
         return [why]
-    contract = push._contract(changes, issue)
+    contract = decoding._contract(changes, issue)
     if validate(contract, known["acceptance"], schemas=known) \
             or len({c["id"] for c in contract["criteria"]}) != len(contract["criteria"]):
         return [judged.UNREADABLE]
