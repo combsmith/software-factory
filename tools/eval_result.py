@@ -10,7 +10,7 @@ import pathlib
 import sys
 
 from guards import contracted, judged
-from harness import apply, bundle, task
+from harness import apply, bundle, engine, task
 from harness import contract as decoding
 from kernel.coverage import readable_rubric
 from kernel.derive import matches
@@ -183,6 +183,8 @@ def _drafted(case: dict, result: dict, known: dict) -> list:
     mint, with no tree; a guard's refusal is its own code (decision 0156). Limits: the tree and the digest go unread."""
     issue, effects = case["facts"]["item"]["number"], result["effects"]
     pushes, openings = effects.get("push_commits") or [], effects.get("open_pull_request") or []
+    if not engine.reason_given(result):    # a completed Result that gives a reason, which `apply` refuses whole
+        return ["reason_not_the_status"]
     if len(pushes) != 1 or "patch" not in pushes[0]:
         return [DRAFTED[0]]
     if not openings:

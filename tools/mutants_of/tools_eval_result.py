@@ -285,6 +285,8 @@ MUTANTS = [
      '    except UnicodeEncodeError:\n        return [DRAFTED[0]]\n', '    except UnicodeEncodeError:\n        return []\n', OPENING),
     ("a patch no section of which is read passes", 'tools/eval_result.py',
      '        return ["bundle_unreadable"]\n', '        return []\n', OPENING),
+    ("a completed Result that gives a reason passes", 'tools/eval_result.py',
+     '    if not engine.reason_given(result):', '    if False:', OPENING),
     ("an opening that asks for no draft passes", 'tools/eval_result.py',
      '    if not openings:\n        return [DRAFTED[1]]\n', '', OPENING),
     ("a Result apply would refuse whole passes", 'tools/eval_result.py',

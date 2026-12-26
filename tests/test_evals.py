@@ -580,6 +580,7 @@ class Scoring(unittest.TestCase):
         self.assertIsNotNone(why)
         self.assertEqual(scored(open_pull_request=untitled), ("fail", [why]))
         self.assertEqual(scored(status="incomplete", reason="engine_timeout"), ("fail", ["result_not_completed"]))
+        self.assertEqual(scored(reason="issue_asks_nothing"), ("fail", ["reason_not_the_status"]))
         # So does a Result `apply` refuses whole: an Effect not permitted or named twice, a Finding not posted, a
         # Disposition on no Finding shown.
         self.assertEqual(set(eval_result.PERMITTED), set(load("roles/qa-lead.json")["intents"][0]["permitted_effects"]))
