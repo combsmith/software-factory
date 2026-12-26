@@ -3669,7 +3669,9 @@ class Timeline(unittest.TestCase):
                                 "by": {"kind": "human", "name": "don-petry", "can_write": True}},
                                {"label": "factory:hold", "action": "unlabeled", "at": at,
                                 "by": {"kind": "app", "name": "combsmith-sf-controller[bot]", "can_write": False}}])
-        for broken in ({"label": None}, {"label": {"name": ""}}, {"created_at": "soon"}, {"actor": None}):
+        # An event of no kind that can be read could be a label's (issue 2515).
+        for broken in ({"label": None}, {"label": {"name": ""}}, {"created_at": "soon"}, {"actor": None},
+                       {"event": None}, {"event": ""}):
             event = dict(events[0], **broken)
             with self.assertRaises(github.Unanswered, msg=broken):
                 timeline.label_events([event], self.accounts(router))
