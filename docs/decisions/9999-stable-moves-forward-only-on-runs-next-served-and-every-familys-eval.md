@@ -1,0 +1,32 @@
+# 9999. Stable moves forward only on Runs next served and every family's eval
+
+Status: accepted. 2026-12-27, the Solution Architect; issue 2573. Extends decisions 0006 and 0076; decision 0150's gate stands.
+
+## Decision
+
+| What | Decided |
+|---|---|
+| The rules | `release/promote.py`, pure; `release/cut.py` delegates its `promote` step there. `stable` moves only by a promotion or a rollback. |
+| Forward only | The Release is newer than the one `stable` is on, or no `stable` tag exists. A `stable` on no Release alone is refused. |
+| Served | `next` has a success Deployment of the Release's commit. |
+| The gate | `verify` passed on its commit, and the eval gate is open for that Release. |
+| A Run counts | Its `applied/1` record names the Release, an Effect was read back, and none failed. A refused Effect neither counts nor closes. |
+| The evals | Every family the ring file serves has an eval pass for the Release. |
+| The bar | The count of Runs is the ring file's, never a constant in code. |
+| Rollback | `stable` rolls back as `next` does: no gate, back only. |
+
+Limits: no step reads the evidence yet, nor counts each Run once; a later part owes both. `release/move.py` still moves `next` alone, so no workflow reaches a promotion or `stable`'s rollback until a later part. A Release with some failed Runs still promotes on enough good ones. Every family is evaluated whether or not the Release changed it, since no rule says which Intent's inputs changed.
+
+## Why
+
+`stable` serves nothing because promotion was never built, so no Consumer can be served from a Channel moved on evidence. Run conclusions counted green Runs in an empty ring (L-47); the `applied/1` record says what each Effect did. A change detector for Intents was rejected: no record defines an Intent's inputs.
+
+## Boundaries
+
+| Boundary | Check |
+|---|---|
+| Each rule of a promotion refuses with its own code | `tests/test_release.py::Promote.test_each_rule_of_a_promotion_refuses_with_its_own_code`, `release/promote.py`; mutant: "a Release next never served is promoted" |
+| Evidence not read whole, or of another Release, refuses | `tests/test_release.py::Promote.test_evidence_not_read_whole_or_of_another_release_refuses_the_promotion`, `release/promote.py`; mutant: "evidence not read whole promotes" |
+| The bar is the ring file's count and every family it serves | `tests/test_release.py::Promote.test_the_bar_is_the_ring_files_runs_and_every_family_it_serves`, `release/promote.py`; mutant: "the bar ignores a family the ring file serves" |
+| A Run counts only with an Effect read back and none failed | `tests/test_release.py::Promote.test_a_run_counts_only_with_an_effect_read_back_and_none_failed`, `release/promote.py`; mutant: "a Run with a failed Effect counts" |
+| `stable` is cut or moved only by a promotion or a rollback | `tests/test_release.py::Cut.test_stable_moves_only_by_a_promotion_or_a_rollback`, `release/cut.py`; mutant: "stable is cut or moved" |
