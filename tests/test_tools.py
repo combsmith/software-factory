@@ -5706,7 +5706,7 @@ class Workflows(unittest.TestCase):
         self.assertIn("names whom its opener holds it to, the Maintainer or a listed App's bot, as its author",
                       printed.getvalue())
         self.assertNotIn("is the Maintainer's", printed.getvalue())
-        # Record 9999 (issue 2397): the opener fixes whom every commit names. A listed App's own are its bot's as author
+        # Record 2586 (issue 2397): the opener fixes whom every commit names. A listed App's own are its bot's as author
         # and GitHub's as committer, as trial P-116 recorded; the queue's head is its bot's by its author alone.
         app = {"login": "sf-qa[bot]", "id": 5, "type": "Bot"}
         bot = (app["login"], "5+sf-qa[bot]@users.noreply.github.com")

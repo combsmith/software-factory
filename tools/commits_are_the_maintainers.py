@@ -3,7 +3,7 @@
 The `commits` job of the required check runs this from a checkout of the base, never the head, as `verify` runs
 `needs_passed.py`: a change cannot make its own verdict pass. It fetches the head from origin, the repo itself, and
 reads each commit between BASE_SHA and HEAD_SHA. Each one's author and committer must be the identity
-`config/hooks.json` names as the Maintainer, or a listed App's bot and GitHub (record 9999). The queue's commits are told by
+`config/hooks.json` names as the Maintainer, or a listed App's bot and GitHub (record 2586). The queue's commits are told by
 their place: on a merge group (EVENT merge_group) the head, which the queue made, is read for
 its author alone, since GitHub commits it. Anything else refuses: another identity, a range that holds no commit, or a
 commit list the check cannot read. The session hook `tools/hooks/identity.py` guards the same mistake before a commit;
@@ -73,7 +73,7 @@ def commits(root: pathlib.Path, base: str, head: str, run=git) -> list:
 
 
 def held(root: pathlib.Path, user, who: tuple) -> tuple:
-    """(whom, author, committer) each commit names, by the opener (record 9999): the Maintainer, where either the
+    """(whom, author, committer) each commit names, by the opener (record 2586): the Maintainer, where either the
     Maintainer or a refused opener opened it; a listed App's bot and GitHub; for others, None."""
     listed = isinstance(user, dict) and type(user.get("id")) is int and (user.get("login"), user["id"]) in openers(root)
     if not listed or user["login"] == json.loads((root / "config" / "hooks.json").read_text())["maintainer"]["login"]:

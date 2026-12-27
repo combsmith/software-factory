@@ -135,7 +135,7 @@ MUTANTS = [
     ("the job reads no record", "tools/commits_are_the_maintainers.py",
      "    found = problems(root, environ, user=user) + opened + record_problems(root, environ)\n",
      "    found = problems(root, environ, user=user) + opened\n", OPENER_JOB),
-    # Record 9999 (issue 2397): the opener fixes whom every commit names; a listed App's are its bot's, GitHub committing.
+    # Record 2586 (issue 2397): the opener fixes whom every commit names; a listed App's are its bot's, GitHub committing.
     ("a listed App's commits are held to the Maintainer", 'tools/commits_are_the_maintainers.py',
      'if not listed or user["login"] == json.loads',
      'if True or user["login"] == json.loads', COMMITS_TESTS),

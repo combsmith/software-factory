@@ -1,4 +1,4 @@
-# 9999. A listed App's own commits name its bot, and GitHub as committer
+# 2586. A listed App's own commits name its bot, and GitHub as committer
 
 Status: accepted. 2026-12-27, the Solution Architect's ruling on issue 2397, after trial P-116 failed the shape of 2026-12-23. Extends records 0087 and 1914, and amends record 0041's row "The commits GitHub makes" and record 0087's row "What the `commits` job holds".
 
