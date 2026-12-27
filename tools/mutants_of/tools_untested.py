@@ -518,6 +518,9 @@ MUTANTS = [
      '        large = [h for h in todo if h["outcome"] in UNRUN and h["new_n"] > LARGE]\n',
      '        large = [h for h in todo if h["outcome"] in UNRUN and h["new_n"] >= LARGE]\n',
      ("tests.test_untested.Reverts.test_a_hunk_of_more_than_forty_added_lines_alone_falls_back_to_mutants",)),
+    ("untested reads a pull request again", ".github/workflows/untested.yml",
+     "on:\n  merge_group:\n", "on:\n  pull_request:\n  merge_group:\n",
+     ("tests.test_untested.Job.test_it_reads_no_pull_request_and_runs_on_the_merge_group_alone",)),
     ("the advisory job checks out the head", ".github/workflows/untested.yml",
      "          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n"
      "      - run: python3 -m tools.untested tests\n", "      - run: python3 -m tools.untested tests\n",

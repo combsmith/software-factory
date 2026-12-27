@@ -754,7 +754,6 @@ jobs:
 UNTESTED_WORKFLOW = "untested.yml"
 UNTESTED_FILE = """name: untested
 on:
-  pull_request:
   merge_group:
 permissions: {}
 jobs:
