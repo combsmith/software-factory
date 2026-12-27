@@ -22,7 +22,7 @@ from unittest import mock
 
 from adapters import artifacts, azure
 from controller import advisory
-from harness import advise, handed, shared, steps, unasked
+from harness import advise, credential, handed, shared, steps, unasked
 from tests import support
 from tools import jsonschema_lite
 
@@ -2210,6 +2210,57 @@ class Unasked(unittest.TestCase):
                 self.assertEqual(unasked.main(["not a name", "advice"], {}), 0)
             os.chdir(here)
             self.assertEqual(os.listdir(where), [])
+
+
+class Credential(unittest.TestCase):
+    """The credential step, `harness/credential.py`: the Engine's credential is asked once, where the advise step would
+    ask a reader, and the step fails only where none answers (issue 2574)."""
+
+    NAMES = tuple(n for n in config()["advisory"] if n in config()["readers"])
+
+    def told(self, outcomes: list, env=None, **given) -> tuple:
+        calls = []
+
+        def call(args, env, timeout, **_):
+            calls.append(list(args))
+            return outcomes.pop(0)
+        with tempfile.TemporaryDirectory() as where:
+            base = pathlib.Path(where)
+            folder(base, **given)
+            env = {ATTEMPT: "1", "CLAUDE_CODE_OAUTH_TOKEN": "a-stand-in", "CLAUDE_CLI": "/opt/claude"} if env is None else env
+            said, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(err):
+                code = credential.main([], env, call, base, ROOT)
+        return code, len(calls), (said.getvalue() + err.getvalue()).strip()
+
+    def test_the_step_asks_only_where_a_reader_would_be_asked(self):
+        env = {ATTEMPT: "1"}
+        for given, attempt, want in (
+                ({}, "1", True), ({"off": self.NAMES[:1]}, "1", len(self.NAMES) > 1),
+                ({"ask": False}, "1", False), ({"ask": None}, "1", False), ({"intent": "open-change"}, "1", False),
+                ({"change": {"class": "dependency"}}, "1", False), ({}, "2", False), ({}, None, False),
+                ({"off": self.NAMES}, "1", False), ({"off": "astra"}, "1", False),
+                ({"whole": {"code": "variable_unreadable"}}, "1", False),
+                ({"drop": ("facts.json",)}, "1", False), ({"drop": ("record.json",)}, "1", False),
+                ({"drop": ("run",)}, "1", False), ({"run": "r_another"}, "1", False)):
+            with tempfile.TemporaryDirectory() as where:
+                base = pathlib.Path(where)
+                folder(base, **given)
+                self.assertEqual(advise.would_ask("task", {} if attempt is None else dict(env, **{ATTEMPT: attempt}),
+                                                  base, ROOT), want, (given, attempt))
+
+    def test_the_step_fails_only_where_no_credential_answers(self):
+        answered = subprocess.CompletedProcess([], 0, json.dumps({"is_error": False}), "")
+        refused = subprocess.CompletedProcess([], 1, json.dumps({"is_error": True, "subtype": "success"}), "")
+        self.assertEqual(self.told([answered]), (0, 1, "harness.credential: answered"))
+        self.assertEqual(self.told([refused]), (1, 1, "harness.credential: no_credential_answered"))
+        both = {ATTEMPT: "1", "CLAUDE_CODE_OAUTH_TOKEN": "a", "ANTHROPIC_API_KEY": "b", "CLAUDE_CLI": "/opt/claude"}
+        self.assertEqual(self.told([refused, answered], both), (0, 2, "harness.credential: answered"))
+        self.assertEqual(self.told([refused, refused], both), (1, 2, "harness.credential: no_credential_answered"))
+        self.assertEqual(self.told([], {ATTEMPT: "1"}), (1, 0, "harness.credential: no_credential_answered"))
+        # Where no reader would be asked, nothing is asked and the Engine runs as before.
+        self.assertEqual(self.told([], ask=False), (0, 0, "harness.credential: not_asked"))
+        self.assertEqual(self.told([], {"CLAUDE_CODE_OAUTH_TOKEN": "a"}), (0, 0, "harness.credential: not_asked"))
 
 
 class Handed(unittest.TestCase):

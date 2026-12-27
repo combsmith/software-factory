@@ -358,7 +358,7 @@ permissions: {}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 68
     environment: factory-run
     permissions:
       contents: read
@@ -409,6 +409,13 @@ jobs:
           READER_APP_KEY: ${{ secrets.READER_APP_KEY }}
         timeout-minutes: 6
         run: python3 -m harness.read
+      - name: Check that a model credential answers, before the advisory readers are paid
+        env:
+          CLAUDE_CLI: /usr/local/bin/claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        timeout-minutes: 3
+        run: python3 -m harness.credential
       - name: Ask the advisory readers, which exits 0 whatever a reader does
         id: advise
         env:

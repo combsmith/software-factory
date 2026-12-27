@@ -28,7 +28,8 @@ MUTANTS = [
      '-o /tmp/claude "${url}"\n', '-o /tmp/claude "${url}"; make\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the Engine runs a CLI from the head's folder", '.github/workflows/run-jobs.yml',
-     '          CLAUDE_CLI: /usr/local/bin/claude\n', '          CLAUDE_CLI: task/head/claude\n',
+     '          CLAUDE_CLI: /usr/local/bin/claude\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n        timeout-minutes: 20\n',
+     '          CLAUDE_CLI: task/head/claude\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n        timeout-minutes: 20\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the Run's first job checks out with no ref", '.github/workflows/run-jobs.yml',
      '          ref: ${{ job.workflow_sha }}\n', '',
@@ -37,7 +38,7 @@ MUTANTS = [
      '      commit: ${{ steps.commit.outputs.commit }}\n', '      commit: ${{ inputs.item }}\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the run job runs on a runner of its own", '.github/workflows/run-jobs.yml',
-     '    runs-on: ubuntu-24.04\n    timeout-minutes: 65\n', '    runs-on: self-hosted\n    timeout-minutes: 65\n',
+     '    runs-on: ubuntu-24.04\n    timeout-minutes: 68\n', '    runs-on: self-hosted\n    timeout-minutes: 68\n',
      ('tests.test_tools.Workflows.test_no_job_of_a_run_runs_the_items_code',)),
     ("the Result is uploaded from the harness's folder", '.github/workflows/run-jobs.yml',
      '          path: result/\n', '          path: harness/\n',
@@ -141,4 +142,7 @@ MUTANTS = [
     ("the outcome step is handed nothing of the cost's upload", '.github/workflows/run-jobs.yml',
      '          COST_UPLOAD: ${{ steps.cost.outcome }}\n', '',
      ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    # Issue 2574: a credential that does not answer skips the readers and the Engine.
+    ("the credential step never fails its job", '.github/workflows/run-jobs.yml',
+     '        run: python3 -m harness.credential\n', '        run: python3 -m harness.credential || true\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
 ]

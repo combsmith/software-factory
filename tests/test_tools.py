@@ -7147,6 +7147,8 @@ class Workflows(unittest.TestCase):
         handed = good[good.index("      - name: Write the readers' cost as the run job handed"):
                       good.index("      - id: result\n")]
         applying = good[good.index("      - name: Apply the Result\n"):good.index("      - id: applied\n")]
+        checked = good[good.index("      - name: Check that a model credential answers"):good.index("      - name: Ask the advisory readers")]
+        advising = good[good.index("      - name: Ask the advisory readers"):good.index("      - name: Upload what the readers cost")]
         broken = {
             "no bubblewrap": good.replace("          sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap\n", ""),
             "the reader's key beside the model": good.replace(model, model + reader),
@@ -7201,6 +7203,10 @@ class Workflows(unittest.TestCase):
                                                       "          PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}\n" + advisory),
             "no advise step": good.replace("        run: python3 -m harness.advise\n", ""),
             "the advise step past the model's": good.replace("        timeout-minutes: 28\n", "        timeout-minutes: 40\n"),
+            # The credential step (issue 2574): its own, after the read and before the readers are paid.
+            "no credential step": good.replace("        run: python3 -m harness.credential\n", ""),
+            "the credential step after the readers": good.replace(checked, "").replace(advising, advising + checked),
+            "the credential step with no limit of its own": good.replace(checked, checked.replace("        timeout-minutes: 3\n", "")),
             "no digests handed on": good.replace("      advice_digests: ${{ steps.advise.outputs.digests }}\n", ""),
             "no digests handed to apply": good.replace("          ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}\n", ""),
             "advice taken where there is none": good.replace("        if: always() && needs.run.outputs.advice != ''\n", "        if: always()\n"),
@@ -7223,8 +7229,8 @@ class Workflows(unittest.TestCase):
             "a cost missing passes": good.replace(handed, handed.replace("          if-no-files-found: error\n", "          if-no-files-found: ignore\n")),
             "the cost uploaded after the Result is applied": good.replace(handed, "").replace(applying, applying + handed),
             "apply's old limit": good.replace("    timeout-minutes: 15\n    environment: factory-apply\n", "    timeout-minutes: 13\n    environment: factory-apply\n"),
-            "the job's old limit": good.replace("    timeout-minutes: 65\n    environment: factory-run\n",
-                                                "    timeout-minutes: 64\n    environment: factory-run\n"),
+            "the job's old limit": good.replace("    timeout-minutes: 68\n    environment: factory-run\n",
+                                                "    timeout-minutes: 67\n    environment: factory-run\n"),
             # Each download's outcome reaches the outcome step, which charges one that failed to GitHub (issue 1964).
             "the outcome step is handed nothing of the advice's download": good.replace("          ADVICE_DOWNLOAD: ${{ steps.advice.outcome }}\n", ""),
             "the outcome step is handed nothing of the Result's download": good.replace("          RESULT_DOWNLOAD: ${{ steps.result.outcome }}\n", ""),
@@ -7450,8 +7456,8 @@ class Workflows(unittest.TestCase):
                 ("the item handed on as the commit", good.replace("      commit: ${{ steps.commit.outputs.commit }}\n",
                                                                   "      commit: ${{ inputs.item }}\n")),
                 ("the commit handed on by another step", good.replace("        id: commit\n", "        id: other\n")),
-                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 65\n",
-                                                     "    runs-on: self-hosted\n    timeout-minutes: 65\n")),
+                ("a runner of its own", good.replace("    runs-on: ubuntu-24.04\n    timeout-minutes: 68\n",
+                                                     "    runs-on: self-hosted\n    timeout-minutes: 68\n")),
                 ("the Result uploaded from the harness", good.replace("          path: result/\n", "          path: harness/\n")),
                 ("the Result downloaded into the Release's folder", good.replace(
                     "          artifact-ids: ${{ needs.run.outputs.artifact }}\n          path: result\n      - name: Verify the Result\n",

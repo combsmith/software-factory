@@ -1225,4 +1225,7 @@ MUTANTS = [
      r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 (-I )?-S \w+(/\w+)*\.py)$")', ('tests.test_tools.Workflows.test_a_file_of_the_repo_runs_in_a_workflow_only_isolated_and_without_site',)),
     ("a file of the repo may run in a workflow with site", 'tools/check_workflows.py',
      r'|python3 -I -S \w+(/\w+)*\.py)$")', r'|python3 -I (-S )?\w+(/\w+)*\.py)$")', ('tests.test_tools.Workflows.test_a_file_of_the_repo_runs_in_a_workflow_only_isolated_and_without_site',)),
+    # Issue 2574: the credential step is held word for word.
+    ("the held run job lets the credential step fail open", 'tools/check_workflows.py',
+     '        run: python3 -m harness.credential\n', '        run: python3 -m harness.credential || true\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
 ]
