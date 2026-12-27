@@ -360,9 +360,9 @@ def _credential_unusable(done, said) -> bool:
 
 
 # The credential's check before the advisory readers are paid (issue 2574): a fixed ask, no Task text and no tool, at
-# the pinned model, held to one turn, a dollar and a minute a credential.
+# the pinned model, held to one turn, a dollar and 80 seconds a credential.
 CHECK = "Answer with the one word yes."
-CHECK_BUDGET, CHECK_SECONDS = "1", 60
+CHECK_BUDGET, CHECK_SECONDS = "1", 80
 
 
 def check_argv(cli: str, model: str) -> list:
@@ -371,13 +371,13 @@ def check_argv(cli: str, model: str) -> list:
 
 
 def answers(cli: str, job_env: dict, config: dict, call) -> bool:
-    """Whether a model credential answers the fixed ask: each in the order `run` tries them, alone and under the
-    scrub, by the predicate of its fallback (decision 2566). A call that cannot be made or runs out is no answer."""
+    """Whether a model credential answers the fixed ask: each alone, under the scrub, in `run`'s order and by its
+    fallback's predicate (decision 2566). A call that cannot be made or runs out ends it, as in `run`."""
     for name in credentials(job_env):
         try:
             done = call(check_argv(cli, config["engine"]["model"]), env=environment(job_env, name), timeout=CHECK_SECONDS)
         except (subprocess.SubprocessError, OSError, ValueError):
-            continue
+            return False
         if not _credential_unusable(done, _answer(done.stdout)):
             return True
     return False

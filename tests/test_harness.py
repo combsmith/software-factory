@@ -864,9 +864,9 @@ class Engine(unittest.TestCase):
                 (both, [ended], True, [engine.API_KEY_NAME]),
                 (both, [refused, ok], True, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
                 (both, [Done("", 0), ok], True, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
-                (both, [OSError("no cli"), ok], True, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
-                (both, [subprocess.TimeoutExpired("claude", 60), refused], False,
-                 [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
+                (JOB, [OSError("no cli")], False, [engine.CREDENTIAL_NAME]),
+                (both, [OSError("no cli"), ok], False, [engine.API_KEY_NAME]),
+                (both, [subprocess.TimeoutExpired("claude", 80), ok], False, [engine.API_KEY_NAME]),
                 (both, [refused, Done(answer(), 1)], False, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
                 ({k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}, [], False, [])):
             cli = Answers(*outcomes)

@@ -1021,8 +1021,8 @@ EVAL_INPUTS = {"release": [("required", "true"), ("type", "string")],
                "set": [("default", "pr-review"), ("required", "false"), ("type", "string")]}
 # The model's credentials, organisation secrets no branch policy narrows (decision 0053): named in eval.yml's run step
 # and in the Run's jobs' workflow, run-jobs.yml, and in no other workflow; run.yml, a shim, names no secret. Within
-# run-jobs.yml, that only its run step names it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
-# write" (issue 194), its PR 3.
+# run-jobs.yml, that its run and credential steps alone name it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
+# write" (issue 194).
 MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY", re.I)
 MODEL_WORKFLOWS = {EVAL_WORKFLOW, "run-jobs.yml"}
 # The CLI's environment scrub, which the Engine alone sets beside --tools "" (decision 0050): a workflow can pass the CLI

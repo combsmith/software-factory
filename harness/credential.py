@@ -3,10 +3,10 @@ advisory reader is paid (issue 2574).
 
     python3 -m harness.credential [TASK]
 
-TASK is what `harness.read` wrote. Where the advise step would ask a reader, by its own predicate
+TASK is what `harness.read` wrote. Where the advise step may ask a reader, by its own predicate
 (`harness.advise.would_ask`), the CLI at CLAUDE_CLI is asked a fixed question by `harness.engine.answers`. The step
 exits 1 when no model credential answers, so GitHub skips `advise` and the Engine; otherwise, and wherever no reader
-would be asked, it exits 0 and asks nothing. It holds the model's credentials and no other secret.
+can be asked, it exits 0 and asks nothing. It holds the model's credentials and no other secret.
 """
 from __future__ import annotations
 
