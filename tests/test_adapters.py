@@ -14537,14 +14537,18 @@ P121 = [queue_event("added_to_merge_queue", at=QUEUED_AT), queue_event("merged")
 class QueueMerge(unittest.TestCase):
     """A merge the queue makes after the queue App's own enqueue, and its close, as `adapters/seen.py` reads them."""
 
-    def read(self, events, since=None) -> tuple:
+    @staticmethod
+    def told(queue=True) -> dict:
         from adapters import seen
-        from tests.test_reconcile import APPS, IDENTITIES, ISSUE, ITEM, SINCE, GitHub, kept
+        from tests.test_reconcile import KNOWN
+        return seen.identities(dict(KNOWN, queue=dict(QUEUE_APP)) if queue else KNOWN)[0]
+
+    def read(self, events, since=None, queue=True) -> tuple:
+        from adapters import seen
+        from tests.test_reconcile import APPS, ISSUE, ITEM, SINCE, GitHub, kept
         since = since or SINCE
         github = GitHub({("GET", ISSUE + "/comments?since=%s&per_page=100" % since): []})
-        told = dict(IDENTITIES)
-        told[(QUEUE_APP["id"], "Bot")] = "queue"
-        writes, merged, whole = seen.read(github, ITEM, kept(events=list(events)), told, APPS, since)
+        writes, merged, whole = seen.read(github, ITEM, kept(events=list(events)), self.told(queue), APPS, since)
         return [(w["by"], w["kind"]) for w in writes], [m["at"] for m in merged], whole
 
     def test_a_merge_and_its_close_by_the_queue_app_after_its_own_enqueue_are_no_writes_as_P_121_recorded(self):
@@ -14599,14 +14603,26 @@ class QueueMerge(unittest.TestCase):
 
     def parts(self, events) -> tuple:
         from adapters import seen
-        from tests.test_reconcile import APPS, IDENTITIES, ITEM, SINCE, GitHub, kept
-        told = dict(IDENTITIES)
-        told[(QUEUE_APP["id"], "Bot")] = "queue"
-        return seen.read(GitHub(), ITEM, kept(events=list(events)), told, APPS, SINCE)
+        from tests.test_reconcile import APPS, ITEM, SINCE, GitHub, kept
+        return seen.read(GitHub(), ITEM, kept(events=list(events)), self.told(), APPS, SINCE)
 
     def test_an_enqueue_before_the_window_on_a_page_read_still_stands(self):
         # The enqueue is older than the window, on a page read: it is no write here, and its merge is none either.
         self.assertEqual(self.read(P121, since="2026-10-29T02:30:00Z"), ([], [MERGED_AT], True))
+
+    def test_an_enqueue_on_a_first_page_left_unread_gives_its_merge_no_credit(self):
+        from adapters import seen
+        from tests.test_reconcile import APPS, ISSUE, ITEM, LEFT_ANSWERS, Pages
+        since, early = "2026-10-29T02:30:00Z", "2026-10-29T02:26:00Z"
+        # A pull request that left is read from its timeline's end back past the window: the first page is not joined.
+        pages = [[P121[0]], [queue_event("mentioned", at=early)], [queue_event("mentioned", at=early)] + P121[1:]]
+        github = Pages({ISSUE + "/timeline?per_page=100": pages},
+                       {**LEFT_ANSWERS, ("GET", ISSUE + "/comments?since=%s&per_page=100" % since): []})
+        writes = seen.read(github, ITEM, seen.LEFT, self.told(), APPS, since)[0]
+        self.assertIn(("queue", "merge"), [(w["by"], w["kind"]) for w in writes])
+
+    def test_with_no_queue_account_the_queue_apps_events_are_no_writes(self):
+        self.assertEqual(self.read(P121, queue=False), ([], [MERGED_AT], True))
 
 
 if __name__ == "__main__":

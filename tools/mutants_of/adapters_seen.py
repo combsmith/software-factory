@@ -687,7 +687,7 @@ MUTANTS = [
      'if converted and name == "locked" and _positive(', 'if converted and _positive(',
      ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
     # Issue 381: the queue's merge after the queue App's own enqueue, and its close, are no write of the App's
-    # (trials/P-121.json, the record pull request 9999 adds).
+    # (trials/P-121.json, from pull request 2593; the record pull request 9999 adds).
     ("the queue's merge is the queue App's write", 'adapters/seen.py',
      'if by is not None and place not in queued:', 'if by is not None:', ('tests.test_adapters.QueueMerge.test_a_merge_and_its_close_by_the_queue_app_after_its_own_enqueue_are_no_writes_as_P_121_recorded',)),
     ("one second's events are read in reverse list order", 'adapters/seen.py',
@@ -710,6 +710,13 @@ MUTANTS = [
      '                out.add(place)\n            merge = False\n', '                out.add(place)\n', ('tests.test_adapters.QueueMerge.test_a_close_by_the_queue_app_with_no_merge_before_it_is_its_write',)),
     ("a merge left out is not read as merged", 'adapters/seen.py',
      'if kind == "merge" and at:', 'if kind == "merge" and at and place not in queued:', ('tests.test_adapters.QueueMerge.test_a_merge_the_queue_made_is_still_read_for_an_override',)),
+    ("an enqueue on a first page not joined is kept", 'adapters/seen.py',
+     'if (number or joined) and (once is None or once not in seen):',
+     'if (number or joined or _object(one).get("event") == "added_to_merge_queue") and (once is None or once not in seen):',
+     ('tests.test_adapters.QueueMerge.test_an_enqueue_on_a_first_page_left_unread_gives_its_merge_no_credit',)),
+    ("an unset queue account is the queue App's", 'adapters/seen.py',
+     'queue = accounts.get("queue")', 'queue = accounts.get("queue") or {"id": 349593770}',
+     ('tests.test_adapters.QueueMerge.test_with_no_queue_account_the_queue_apps_events_are_no_writes',)),
     ("an enqueue before the window stands for nothing", 'adapters/seen.py',
      'queued = _queued(parts["events"], identities)',
      'queued = _queued([e if _at(_object(e).get("created_at"), since) else {} for e in parts["events"]], identities)',
