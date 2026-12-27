@@ -3265,6 +3265,9 @@ class Grant(unittest.TestCase):
         self.assertIsNone(_ran((), (), (), ACTIONS, "main"))
         # Issue 2464: a workflow's run of no head repository is judged by its path.
         self.assertIsNone(_ran((("push", seen[0], "main"),), seen, (), ACTIONS, "main", None))
+        # Issue 2522: and an ordinary run from another repo's head, since only a dynamic run's head is judged.
+        self.assertIsNone(_ran((("pull_request", seen[0], "refs/pull/7/merge"),), seen, (), ACTIONS, "main",
+                               "someone/software-factory"))
 
     def test_a_run_of_no_workflow_the_read_saw_refuses_the_grant(self):
         seen = (".github/workflows/verify.yml", ".github/workflows/lint.yaml")
@@ -3312,6 +3315,9 @@ class Grant(unittest.TestCase):
             self.assertEqual(_ran((("dynamic", scan, "main"),), seen, (), ACTIONS, "main", home), "grant_run_outside", home)
         self.assertEqual(grant.ran((("dynamic", scan, "main", REPO),), seen, (), ACTIONS, "main", "someone/software-factory"),
                          "grant_run_outside")
+        # Issue 2522: each run by its own head, so a second run from a fork is refused after one from the repo.
+        self.assertEqual(grant.ran((("dynamic", scan, "main", REPO), ("dynamic", scan, "main", "someone/software-factory")),
+                                   seen, (), ACTIONS, "main", REPO), "grant_run_outside")
 
     def test_runs_or_paths_in_no_shape_the_port_gives_are_unreadable(self):
         good = ("push", ".github/workflows/verify.yml", "main", REPO)

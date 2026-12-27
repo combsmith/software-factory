@@ -214,6 +214,12 @@ MUTANTS = [
      RUN_HOME),
     ("a workflow's run from another head is refused", 'guards/grant.py',
      'if event == DYNAMIC and home != repo:', 'if home != repo:', RUN_PASSES),
+    # Issue 2522: each run by its own head, and a workflow's run from another repo's head judged by its path alone.
+    ("every run is judged by the first run's head", 'guards/grant.py',
+     'if event == DYNAMIC and home != repo:', 'if event == DYNAMIC and runs[0][3] != repo:', RUN_HOME),
+    ("a workflow's run from another repo's head is refused", 'guards/grant.py',
+     'if event == DYNAMIC and home != repo:', 'if home not in (repo, None) or event == DYNAMIC and home != repo:',
+     RUN_PASSES),
     ("a repo no repository's name is judged", 'guards/grant.py', ' for run in runs) and _text(repo)\n', ' for run in runs)\n',
      RUN_SHAPE),
     ("a run's head repository in no shape is judged", 'guards/grant.py',
