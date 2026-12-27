@@ -7341,7 +7341,7 @@ class Workflows(unittest.TestCase):
                 ("step",): {"env", "id", "if", "name", "run", "timeout-minutes", "uses", "with"},
                 ("env",): {"ADVISORY_AZURE_KEY", "ADVISORY_BEDROCK_KEY", "ADVISORY_GOOGLE_KEY", "ANTHROPIC_API_KEY", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLI_CHECKSUM", "CLI_VERSION",
                            "GH_TOKEN", "ITEM", "NAME",
-                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "QA_LEAD_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
+                           "NEEDS", "PASS", "PR_REVIEW_APP_KEY", "READER_APP_KEY", "REPO", "RUN_DIGEST", "ADVICE_DIGESTS", "APPROVER_TOKEN",
                            "FACTORY_PAUSED", "GITHUB_TOKEN", "QUEUE_APP_KEY", "COST",
                            "RESULT_DOWNLOAD", "READER_DOWNLOAD", "ADVICE_DOWNLOAD", "COST_UPLOAD", "APPLIED_UPLOAD"},
                 "actions/checkout": {"ref", "fetch-tags", "persist-credentials"},
@@ -7576,7 +7576,6 @@ class Workflows(unittest.TestCase):
     def test_a_key_and_its_environment_are_named_by_their_one_file(self):  # decision 0035
         named = {"READER_APP_KEY": "run-jobs.yml", "ADVISORY_AZURE_KEY": "run-jobs.yml", "ADVISORY_BEDROCK_KEY": "run-jobs.yml",
                  "ADVISORY_GOOGLE_KEY": "run-jobs.yml", "factory-apply": "run-jobs.yml", "PR_REVIEW_APP_KEY": "run-jobs.yml",
-                 "QA_LEAD_APP_KEY": "run-jobs.yml",
                  "factory-run": "run-jobs.yml", "APPROVER_TOKEN": "approve-job.yml", "factory-approve": "approve-job.yml",
                  "CONTROLLER_APP_KEY": "pass.yml", "factory-poller": "pass.yml"}
         for key, owner in named.items():

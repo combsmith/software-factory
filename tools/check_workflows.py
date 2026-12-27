@@ -551,7 +551,6 @@ jobs:
           RUN_DIGEST: ${{ needs.run.outputs.digest }}
           ADVICE_DIGESTS: ${{ needs.run.outputs.advice_digests }}
           PR_REVIEW_APP_KEY: ${{ secrets.PR_REVIEW_APP_KEY }}
-          QA_LEAD_APP_KEY: ${{ secrets.QA_LEAD_APP_KEY }}
         timeout-minutes: 4
         run: python3 -m harness.apply_step
       - id: applied
@@ -817,8 +816,7 @@ jobs:
 # Each key and the environment it lives in, by the one file that may name them (decision 0035): no other workflow names
 # either, so no other job, and no job a fork's code could reach, holds the key.
 KEYED = {PASS_WORKFLOW: re.compile(r"factory-poller|CONTROLLER_APP_KEY", re.I),      # GitHub's names of these
-         RUN_JOBS: re.compile(r"factory-run|factory-apply|READER_APP_KEY|QA_LEAD_APP_KEY"
-                              r"|PR_REVIEW_APP_KEY|ADVISORY_AZURE_KEY"
+         RUN_JOBS: re.compile(r"factory-run|factory-apply|READER_APP_KEY|PR_REVIEW_APP_KEY|ADVISORY_AZURE_KEY"
                               r"|ADVISORY_BEDROCK_KEY|ADVISORY_GOOGLE_KEY", re.I),  # ignore case
          APPROVE_JOB: re.compile(r"factory-approve|APPROVER_TOKEN", re.I),
          QUEUE_JOB: re.compile(r"factory-queue|QUEUE_APP_KEY", re.I)}
