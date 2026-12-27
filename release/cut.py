@@ -1,25 +1,26 @@
-"""The rules that cut a Release and move a Channel, pure (rulings 4, 4″ and 5′).
+"""The rules that cut a Release and move a Channel, pure.
 
-`plan(step, refs, facts, channels)` returns `(writes, None)` or `([], code)`. `refs` is every `factory/` tag and the
+`plan(step, refs, facts, channels, bar)` returns `(writes, None)` or `([], code)`. `refs` is every `factory/` tag and the
 commit it names, `{name: sha}`; `channels` the Channels `release/rings.json` declares; `facts` what was read of the
-commit asked about, which it names (`commit`): whether it is on `main` (`on_main`), whether `verify` concluded success
-on it (`verified`), and the eval gate's verdict on it (`gate`, `harness.eval.verdict`'s word, `pass` or why not) for
+commit asked (`commit`): whether it is on `main` (`on_main`), whether `verify` concluded success
+on it (`verified`), and the eval gate's verdict on it (`gate`, `harness.eval.verdict`'s word) for
 the Release it judged (`release`). A write is `("create", tag, commit)` or `("move", channel, commit)`; nothing here
 writes it. A commit is its full sha; refs that hold anything else, or a step that cannot be read, are refused.
 
 - `cut` (`version`, `commit`, `channel`): the tag is created and the Channel moved to it, in one plan, only when
   every rule holds; the eval gate is read before anything is written, so a closed gate burns no version.
 - `move` (`channel`, `to`): the Channel moves to an existing Release, through the same gate.
+- `promote` (`channel`, `to`): `release/promote.py`'s rules, given `bar`.
 - `rollback` (`channel`, `to` or none): the Channel moves back to an existing Release below the one it points at, by
   default the greatest, with no gate, so that it works while the Factory is broken (section 9.1). Since it passes no
   gate, it never moves forward, nor from a Channel at no Release: that is the Maintainer's admin login (ruling 5′).
 
 A Channel moves only to a commit that is one Release's alone, so that `release/current.py` names it after the move.
-No step writes a Release tag once it exists, nor `stable` until slice 3 builds promotion.
+No step writes a Release tag once it exists, and `stable` moves only by a promotion or a rollback.
 """
 from __future__ import annotations
 
-from release import current
+from release import current, promote
 
 NOT_ON_MAIN = "not_on_main"
 NOT_VERIFIED = "not_verified"
@@ -28,7 +29,7 @@ NOT_NEWER = "not_newer"
 ANOTHER_MAJOR = "another_major"
 RELEASE_IS_IMMUTABLE = "release_is_immutable"
 NOT_A_RELEASE = "not_a_release"
-PROMOTION_NOT_BUILT = "promotion_not_built"
+STABLE_ONLY_BY_PROMOTION = "stable_only_by_promotion"
 EVAL_GATE_CLOSED = "eval_gate_closed"
 NOT_A_CHANNEL = "not_a_channel"
 NO_EARLIER_RELEASE = "no_earlier_release"
@@ -36,8 +37,8 @@ NOT_EARLIER = "not_earlier"
 STEP_UNREADABLE = "step_unreadable"
 PASS = "pass"
 CODES = frozenset({NOT_ON_MAIN, NOT_VERIFIED, ALREADY_RELEASED, NOT_NEWER, ANOTHER_MAJOR, RELEASE_IS_IMMUTABLE,
-                   NOT_A_RELEASE, PROMOTION_NOT_BUILT, EVAL_GATE_CLOSED, NOT_A_CHANNEL, NO_EARLIER_RELEASE,
-                   NOT_EARLIER, STEP_UNREADABLE})
+                   NOT_A_RELEASE, STABLE_ONLY_BY_PROMOTION, EVAL_GATE_CLOSED, NOT_A_CHANNEL, NO_EARLIER_RELEASE,
+                   NOT_EARLIER, STEP_UNREADABLE}) | promote.CODES
 HEX = frozenset("0123456789abcdef")
 SHA_LENGTH = 40
 
@@ -52,21 +53,20 @@ def releases(refs) -> dict:
     return {current.version(name): name for name in refs if current.version(name)}
 
 
-def _ring(name, channels) -> tuple:
+def _ring(name, channels, command) -> tuple:
     """(the Channel's major, None) for a Channel a step may move, or (None, the code that refuses it)."""
     if current.version(name):
         return None, RELEASE_IS_IMMUTABLE
     found = current.channel(name)
     if not found or name not in channels:
         return None, NOT_A_CHANNEL
-    if found[1] == "stable":
-        return None, PROMOTION_NOT_BUILT
+    if found[1] == "stable" and command not in ("promote", "rollback"):
+        return None, STABLE_ONLY_BY_PROMOTION
     return found[0], None
 
 
 def _gated(facts, release) -> str | None:
-    """None when a Channel may move to the commit read: `verify` passed on it and the eval gate is open for `release`;
-    else the code."""
+    """None when `verify` passed on the commit read and the eval gate is open for `release`; else the code."""
     if facts.get("verified") is not True:
         return NOT_VERIFIED
     if facts.get("gate") != PASS or facts.get("release") != release:
@@ -74,7 +74,7 @@ def _gated(facts, release) -> str | None:
     return None
 
 
-def plan(step, refs, facts, channels) -> tuple:
+def plan(step, refs, facts, channels, bar=None) -> tuple:
     """`(writes, None)` for the step asked, or `([], code)`; see the module's docstring."""
     if not isinstance(step, dict) or not isinstance(refs, dict) or not isinstance(facts, dict) \
             or not isinstance(channels, (set, frozenset)):
@@ -82,7 +82,7 @@ def plan(step, refs, facts, channels) -> tuple:
     if not all(isinstance(name, str) and sha(commit) for name, commit in refs.items()):
         return [], STEP_UNREADABLE
     command = step.get("command")
-    major, refused = _ring(step.get("channel"), channels)
+    major, refused = _ring(step.get("channel"), channels, command)
     if refused:
         return [], refused
     if command == "cut":
@@ -91,6 +91,8 @@ def plan(step, refs, facts, channels) -> tuple:
         return _move(step, refs, facts, major)
     if command == "rollback":
         return _rollback(step, refs, major)
+    if command == "promote":
+        return _promote(step, refs, facts, major, bar)
     return [], STEP_UNREADABLE
 
 
@@ -116,8 +118,8 @@ def _cut(step, refs, facts, major) -> tuple:
 
 
 def _target(name, refs, major) -> tuple:
-    """(the commit of the Release `name`, None), or (None, the code that refuses moving a Channel to it): it must be an
-    existing Release of the Channel's major, whose commit no other Release names."""
+    """(the commit of the Release `name`, None), or (None, the code): an existing Release of the Channel's major, alone
+    on its commit."""
     wanted = current.version(name)
     if not wanted or name not in refs or current.resolve(refs[name], refs) != name:
         return None, NOT_A_RELEASE
@@ -138,6 +140,19 @@ def _move(step, refs, facts, major) -> tuple:
     if gated:
         return [], gated
     return [("move", step["channel"], commit)], None
+
+
+def _promote(step, refs, facts, major, bar) -> tuple:
+    if current.channel(step["channel"])[1] != "stable":
+        return [], promote.ONLY_STABLE_IS_PROMOTED
+    commit, refused = _target(step.get("to"), refs, major)
+    if refused:
+        return [], refused
+    if not promote.readable(bar) or facts.get("commit") != commit:
+        return [], STEP_UNREADABLE
+    if facts.get("on_main") is not True:
+        return [], NOT_ON_MAIN
+    return promote.plan(step, refs, facts, bar, _gated(facts, step["to"]))
 
 
 def next_version(channel, refs) -> str | None:

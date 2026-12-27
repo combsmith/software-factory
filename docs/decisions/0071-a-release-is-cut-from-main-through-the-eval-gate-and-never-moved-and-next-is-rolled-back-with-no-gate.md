@@ -29,7 +29,7 @@ registered and the eval set holds cases.
 |---|---|
 | A Release is cut only from a verified commit of `main`, newer than every Release, of the Channel's major | `tests/test_release.py::test_each_rule_of_a_cut_refuses_with_its_own_code` |
 | `next` moves only through the eval gate, judged for that Release and read before anything is written | `tests/test_release.py::test_a_closed_eval_gate_refuses_every_cut_and_move_and_burns_no_version` |
-| No step writes a Release tag, or moves `stable` | `tests/test_release.py::test_no_step_writes_a_release_tag_and_none_names_anything_but_a_channel`, `tests/test_release.py::test_stable_is_never_moved_until_promotion_is_built` |
+| No step writes a Release tag, or moves `stable` | `tests/test_release.py::test_no_step_writes_a_release_tag_and_none_names_anything_but_a_channel`, `tests/test_release.py::test_stable_moves_only_by_a_promotion_or_a_rollback`, `release/cut.py`, mutant: "stable is cut or moved" |
 | A step moves only a declared Channel, to a commit one Release names alone | `tests/test_release.py::test_only_a_channel_the_ring_file_declares_is_moved`, `tests/test_release.py::test_a_channel_moves_only_to_a_commit_one_release_names_alone` |
 | A rollback passes no gate and moves only back | `tests/test_release.py::test_a_rollback_passes_no_gate_and_never_moves_forward` |
 | A commit's Release is its one Release tag | `tests/test_release.py::test_a_commit_with_no_release_or_two_resolves_to_none` |

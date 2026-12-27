@@ -21,7 +21,7 @@ import unittest
 
 from adapters import effects, github, tags
 from harness import eval as eval_gate
-from release import current, cut, move, notes
+from release import current, cut, move, notes, promote
 from tests import support
 from tools import check_examples, check_release, check_rulesets, walk
 from tools.jsonschema_lite import validate
@@ -41,8 +41,18 @@ CHANNELS = frozenset({NEXT, STABLE})
 TO_A = dict(OPEN, commit=A, release="factory/v0.1.0")
 
 
-def plan(step, refs, facts, channels=CHANNELS):
-    return cut.plan(step, refs, facts, channels)
+# `next`'s evidence for v0.2.0, enough for the bar the ring file asks.
+EVIDENCE = {"release": "factory/v0.2.0", "whole": True, "served": True, "runs": 10, "evals": {"review-change": cut.PASS}}
+PROMOTED = dict(OPEN, commit=B, release="factory/v0.2.0", evidence=EVIDENCE)
+BAR = {"runs": 10, "families": frozenset({"review-change"})}
+
+
+def plan(step, refs, facts, channels=CHANNELS, bar=None):
+    return cut.plan(step, refs, facts, channels, bar)
+
+
+def promoting(to="factory/v0.2.0", channel=STABLE):
+    return {"command": "promote", "channel": channel, "to": to}
 
 
 def cutting(version="factory/v0.3.0", commit=D, channel=NEXT):
@@ -116,11 +126,14 @@ class Cut(unittest.TestCase):
             with self.subTest(rings=odd):
                 self.assertEqual(move.channels(odd), frozenset())
 
-    def test_stable_is_never_moved_until_promotion_is_built(self):
-        for command in ("cut", "move", "rollback"):
+    def test_stable_moves_only_by_a_promotion_or_a_rollback(self):
+        for command in ("cut", "move"):
             with self.subTest(command=command):
                 step = dict(cutting(channel=STABLE), command=command, to="factory/v0.1.0")
-                self.assertEqual(plan(step, dict(REFS, **{STABLE: B}), TO_A), ([], cut.PROMOTION_NOT_BUILT))
+                self.assertEqual(plan(step, dict(REFS, **{STABLE: B}), TO_A), ([], cut.STABLE_ONLY_BY_PROMOTION))
+        back = {"command": "rollback", "channel": STABLE, "to": "factory/v0.1.0"}
+        self.assertEqual(plan(back, dict(REFS, **{STABLE: B}), {}), ([("move", STABLE, A)], None))
+        self.assertEqual(plan(promoting(), REFS, PROMOTED, bar=BAR), ([("move", STABLE, B)], None))
 
     def test_a_step_or_refs_that_cannot_be_read_are_refused(self):
         for step, refs, facts in (("cut", REFS, OPEN), (cutting(), None, OPEN), (cutting(), REFS, None),
@@ -130,7 +143,7 @@ class Cut(unittest.TestCase):
                                   (cutting(), {**REFS, 3: A}, OPEN)):
             with self.subTest(step=step, refs=refs):
                 self.assertEqual(plan(step, refs, facts), ([], cut.STEP_UNREADABLE))
-        self.assertTrue(set(cut.CODES) <= set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (ROOT / "release" / "cut.py")
+        self.assertTrue(set(cut.CODES - promote.CODES) <= set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (ROOT / "release" / "cut.py")
                                                          .read_text())))
 
 
@@ -182,6 +195,100 @@ class Rollback(unittest.TestCase):
         for to in ("", 0, False, []):
             with self.subTest(to=to):
                 self.assertEqual(plan(dict(step, to=to), REFS, {}), ([], cut.NOT_A_RELEASE))
+
+
+class Promote(unittest.TestCase):
+    """`stable` moves forward only to a Release `next` served, through the gate, on the evidence the ring file asks."""
+
+    def test_each_rule_of_a_promotion_refuses_with_its_own_code(self):
+        on_a = dict(REFS, **{STABLE: A})
+        for step, refs, facts, code in (
+                (promoting(channel=NEXT), REFS, PROMOTED, promote.ONLY_STABLE_IS_PROMOTED),
+                (promoting(to="factory/v0.9.0"), REFS, PROMOTED, cut.NOT_A_RELEASE),
+                (promoting(to=None), REFS, PROMOTED, cut.NOT_A_RELEASE),
+                (promoting(), REFS, dict(PROMOTED, commit=A), cut.STEP_UNREADABLE),
+                (promoting(), REFS, dict(PROMOTED, on_main=False), cut.NOT_ON_MAIN),
+                (promoting(), REFS, dict(PROMOTED, verified=False), cut.NOT_VERIFIED),
+                (promoting(), REFS, dict(PROMOTED, gate="case_failed"), cut.EVAL_GATE_CLOSED),
+                (promoting(), REFS, dict(PROMOTED, release="factory/v0.1.0"), cut.EVAL_GATE_CLOSED),
+                (promoting(), REFS, dict(PROMOTED, evidence=dict(EVIDENCE, served=False)), promote.NOT_SERVED_BY_NEXT),
+                (promoting(), REFS, dict(PROMOTED, evidence=dict(EVIDENCE, served="true")), promote.NOT_SERVED_BY_NEXT),
+                (promoting(), REFS, dict(PROMOTED, evidence=dict(EVIDENCE, runs=9)), promote.TOO_FEW_RUNS),
+                (promoting(), REFS, dict(PROMOTED, evidence=dict(EVIDENCE, evals={})), promote.FAMILY_NOT_EVALUATED),
+                (promoting(), REFS, dict(PROMOTED, evidence=dict(EVIDENCE, evals={"review-change": "case_failed"})),
+                 promote.FAMILY_NOT_EVALUATED),
+                (promoting(to="factory/v0.1.0"), on_a, dict(PROMOTED, commit=A, release="factory/v0.1.0",
+                                                            evidence=dict(EVIDENCE, release="factory/v0.1.0")),
+                 promote.NOT_NEWER_THAN_STABLE),
+                (promoting(to="factory/v0.1.0"), dict(REFS, **{STABLE: B}),
+                 dict(PROMOTED, commit=A, release="factory/v0.1.0", evidence=dict(EVIDENCE, release="factory/v0.1.0")),
+                 promote.NOT_NEWER_THAN_STABLE),
+                (promoting(), dict(REFS, **{STABLE: C}), PROMOTED, promote.NOT_NEWER_THAN_STABLE)):
+            with self.subTest(step=step, refs=refs, facts=facts):
+                self.assertEqual(plan(step, refs, facts, bar=BAR), ([], code))
+        self.assertEqual(plan(promoting(), on_a, PROMOTED, bar=BAR), ([("move", STABLE, B)], None))
+        # A family the ring file names beyond the one evaluated closes it too.
+        two = dict(BAR, families=frozenset({"review-change", "fix-change"}))
+        self.assertEqual(plan(promoting(), REFS, PROMOTED, bar=two), ([], promote.FAMILY_NOT_EVALUATED))
+
+    def test_evidence_not_read_whole_or_of_another_release_refuses_the_promotion(self):
+        for evidence in (None, [], dict(EVIDENCE, whole=False), dict(EVIDENCE, whole=None),
+                         dict(EVIDENCE, release="factory/v0.1.0"), dict(EVIDENCE, runs="10"), dict(EVIDENCE, runs=True),
+                         dict(EVIDENCE, runs=None), dict(EVIDENCE, evals=None), dict(EVIDENCE, evals=["review-change"])):
+            with self.subTest(evidence=evidence):
+                self.assertEqual(plan(promoting(), REFS, dict(PROMOTED, evidence=evidence), bar=BAR),
+                                 ([], promote.EVIDENCE_UNREADABLE))
+        for bar in (None, {}, {"runs": 10}, {"families": BAR["families"]}, dict(BAR, families=frozenset()),
+                    dict(BAR, runs=0), dict(BAR, families={"review-change"})):
+            with self.subTest(bar=bar):
+                self.assertEqual(plan(promoting(), REFS, PROMOTED, bar=bar), ([], cut.STEP_UNREADABLE))
+
+    def test_the_bar_is_the_ring_files_runs_and_every_family_it_serves(self):
+        rings = json.loads((ROOT / "release" / "rings.json").read_text())
+        self.assertEqual(promote.bar(rings), {"runs": 10, "families": frozenset({"review-change"})})
+        two = dict(rings, serves=[{"repo": "combsmith/other", "family": "fix-change", "channel": "next"}] + rings["serves"])
+        self.assertEqual(promote.bar(two)["families"], frozenset({"fix-change", "review-change"}))
+        evidence = rings["promotion"]["evidence"]
+        for odd in (None, {}, dict(rings, promotion=None), dict(rings, serves=[]), dict(rings, serves=None),
+                    dict(rings, serves=[{"repo": REPO}]),
+                    dict(rings, promotion=dict(rings["promotion"], to="next")),
+                    dict(rings, promotion=dict(rings["promotion"], **{"from": "stable"})),
+                    dict(rings, promotion=dict(rings["promotion"], evidence=dict(evidence, runs=0))),
+                    dict(rings, promotion=dict(rings["promotion"], evidence=dict(evidence, runs=True))),
+                    dict(rings, promotion=dict(rings["promotion"], evidence=dict(evidence, effects_read_back=False))),
+                    dict(rings, promotion=dict(rings["promotion"],
+                                               evidence=dict(evidence, eval_for_each_changed_intent=False)))):
+            with self.subTest(rings=odd):
+                self.assertIsNone(promote.bar(odd))
+
+    def test_a_run_counts_only_with_an_effect_read_back_and_none_failed(self):
+        def record(*states, release="factory/v0.2.0"):
+            return {"schema": "applied/1", "run": "r_ABCDEF", "release": release, "findings": [],
+                    "effects": [{"id": "e%d" % i, "type": "approve", "state": s, "key": "k", "reason": "ok"}
+                                for i, s in enumerate(states)]}
+        for states, counts in ((("applied",), True), (("already_applied",), True), (("applied", "refused"), True),
+                               (("refused",), False), ((), False), (("applied", "failed"), False),
+                               (("failed",), False), (("applied", "Failed"), False), (("applied", None), False),
+                               (("applied", ["failed"]), False)):
+            with self.subTest(states=states):
+                self.assertIs(promote.counted(record(*states), "factory/v0.2.0"), counts)
+        self.assertFalse(promote.counted(record("applied", release="factory/v0.1.0"), "factory/v0.2.0"))
+        self.assertFalse(promote.counted(dict(record("applied"), schema="result/1"), "factory/v0.2.0"))
+        self.assertFalse(promote.counted(dict(record("applied"), effects=None), "factory/v0.2.0"))
+        self.assertFalse(promote.counted(dict(record("applied"), effects=["applied"]), "factory/v0.2.0"))
+        self.assertFalse(promote.counted(None, "factory/v0.2.0"))
+
+    def test_stable_rolls_back_as_next_does_and_never_from_no_release(self):
+        refs = dict(REFS, **{STABLE: B})
+        self.assertEqual(plan({"command": "rollback", "channel": STABLE}, refs, {}), ([("move", STABLE, A)], None))
+        self.assertEqual(plan({"command": "rollback", "channel": STABLE}, REFS, {}), ([], cut.NO_EARLIER_RELEASE))
+        self.assertEqual(plan({"command": "rollback", "channel": STABLE, "to": "factory/v0.1.0"}, REFS, {}),
+                         ([], cut.NOT_EARLIER))
+
+    def test_every_code_is_written_in_the_rules(self):
+        self.assertTrue(promote.CODES <= cut.CODES)
+        self.assertTrue(set(promote.CODES) <= set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (ROOT / "release" / "promote.py")
+                                                             .read_text())))
 
 
 class Current(unittest.TestCase):

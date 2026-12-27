@@ -273,7 +273,7 @@ remedies. Issue and pull-request numbers are in combsmith/.github-private.
 ### L-47 Promotion counted green runs in a ring with no members
 **Failure.** The gate read run conclusions, the rings were empty, all four channels pointed at one commit, and the gate was overridden by hand on four dates in ten days.
 **Rule.** A candidate with no Runs behind it, each with Effects read back, is refused.
-**Check.** `examples/invalid/rings.promotion-with-no-runs.json`; the gate that reads it waiting on `release/promote.py`
+**Check.** `examples/invalid/rings.promotion-with-no-runs.json`, `tests/test_release.py::Promote.test_each_rule_of_a_promotion_refuses_with_its_own_code`, `tests/test_release.py::Promote.test_a_run_counts_only_with_an_effect_read_back_and_none_failed`; the read of `applied/1` records waits on a later part of “release: promote stable from next's evidence and cut over a Consumer”
 
 ### L-48 Nobody noticed
 **Failure.** "Engine-token liveness monitoring: a 7-day fleet-wide dev-lead outage went unalerted, and pr-review fails open" (issue 1587). The daily failure report appears to have stopped as well; the review could not confirm it.
