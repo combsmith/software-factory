@@ -6,8 +6,8 @@
 NAME, ITEM and PASS are the Run's three inputs, RESULT the folder its Result was downloaded into, OUT a new folder,
 ADVICE the advisory Lenses' Results. The job runs whether `run` and `verify` succeeded or not, so a Run always
 leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is read with a key, minted or written,
-and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with the pr-review App's key,
-`PR_REVIEW_APP_KEY`, it mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
+and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with its Role's App's key, it
+mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
 item read again through that token (`harness/reread.py`), with its diff read again at the head the facts were read at,
 and a mint of the write token its Effects need, and a third to show advice. Each is revoked before the step ends.
@@ -28,8 +28,7 @@ from harness import apply, bundle, read as read_, reread, run as run_, shared, s
 from harness.steps import Stop
 from kernel.issue import WORK_ITEM as ISSUE
 
-APP = "pr-review"
-KEY = "PR_REVIEW_APP_KEY"
+ENVIRONMENT = "factory-apply"     # the one environment the apply job holds keys of (decision 0035)
 REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses read (decision 0224)
 LENS = re.compile(r"[a-z]{1,31}")   # a Lens advice/1 can name: no other has a Result
 LENSES = 8      # the most applied/1 records
@@ -209,7 +208,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     """`(applied/1, outcome/1)` of the Run."""
     name, item, pass_id, found = argv[:4]
     release = steps.release()
-    config = configuration.load(steps.ROOT, release, APP)
+    # Loaded for the home repo alone: the Run's App is its Role's.
+    config = configuration.load(steps.ROOT, release, "controller")
     home = config["controller"]["home"]["repo"]
     parts = read_.asked(name, item, pass_id, home)
     why = needs_met(environ.get("NEEDS"))
@@ -221,7 +221,14 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             failed = [{"lens": lens, "code": "dependency_failed"} for lens in _lenses(harness)]
             done = (dict(done[0], advisory=failed), done[1])
         return done
-    key, now = environ.get(KEY), int(clock())
+    # Only a Role App whose key the apply job holds mints (issue 838).
+    app = config["apps"].get(parts["role"])
+    held_key = app.get("key") if isinstance(app, dict) else None
+    if not isinstance(held_key, dict) or held_key.get("environment") != ENVIRONMENT \
+            or not isinstance(held_key.get("secret"), str):
+        return _ended(parts["run"], release, ("environment", "app_not_in_apply"))
+    config = dict(config, app=app)
+    key, now = environ.get(held_key["secret"]), int(clock())
     utc = lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(clock())))
     try:
         reading, revoke = identity.from_key(config["app"], home,

@@ -455,7 +455,7 @@ class Apply(unittest.TestCase):
         # With the App names as written, not as the pass gives them, the Controller's label does not count.
         written = issues.config(intents=issues.intents(investigate={"role": ROLE["name"], "app": "an-analyst"}),
                                 label_apps={k: v[:-5] for k, v in issues.SERVED["label_apps"].items()})
-        config = dict(configuration.load(ROOT, RELEASE, apply_step.APP), kernel=written)
+        config = dict(configuration.load(ROOT, RELEASE, "pr-review"), kernel=written)
         told = apply_step.asked_of(config, Opening.ISSUE)
         self.assertEqual(told, dict(pass_.issue_config(written), lifecycle=config["lifecycles"]["issue"]))
         given = Opening.issued(issues.INVESTIGATE, kernel=told, label_events=[issues.labelled(issues.TRIAGE, issues.CONTROLLER)])

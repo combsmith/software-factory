@@ -277,6 +277,13 @@ MUTANTS = [
     ("apply's line leaves out the Kernel's reason", 'harness/apply_step.py',
      'if "reasked" in done else ""', 'if False else ""',
      ('tests.test_steps.Apply.test_apply_prints_the_reason_the_kernel_gave_when_it_no_longer_admits_the_run',)),
+    # Issue 838: apply mints through the Run's Role's App, by the key the apply job's environment holds.
+    ("apply mints through an App whose key the apply job does not hold", 'harness/apply_step.py',
+     'held_key.get("environment") != ENVIRONMENT', 'held_key.get("environment") is None',
+     ('tests.test_steps.Apply.test_apply_mints_through_the_app_and_key_of_the_runs_role',)),
+    ("apply mints with the pr-review key whatever the Role", 'harness/apply_step.py',
+     'environ.get(held_key["secret"])', 'environ.get("PR_REVIEW_APP_KEY")',
+     ('tests.test_steps.Apply.test_apply_mints_through_the_app_and_key_of_the_runs_role',)),
     # Issue 2575: only a reviewing Run reads its Role's rubric; any other Run is told none.
     ("apply reads a rubric for every Intent", 'harness/apply_step.py',
      'reviewing = admit is not None and admit["intent"] in run_.REVIEWING', 'reviewing = True',
