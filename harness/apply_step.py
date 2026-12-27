@@ -292,8 +292,11 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             login = config["app"]["name"] + "[bot]"
             allowed = effects.Allowed(transport, *effects.role_permits(admit["item"], head, "factory / " + parts["role"]))
             return effects.role_write(allowed, admit["item"], kind, req, login)
+        # Only a review covers a rubric; a Role with none, as one that opens, is told none (decision 0062, issue 2575).
+        reviewing = admit is not None and admit["intent"] == REVIEWING
         told = {"kernel": asked_of(config, admit["item"] if admit is not None else None),
-                "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"])),
+                "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"]))
+                if reviewing else None,
                 "authority": steps.read_json(steps.ROOT, os.path.join("config", "authority.json")),
                 "advisory": harness["advisory"],
                 "github_run": environ.get("GITHUB_RUN_ID"), "app": config["app"], "needs": config["needs"],
