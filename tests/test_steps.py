@@ -968,7 +968,7 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.go()
         (_, _, config), = calls["job"]
         self.assertEqual((code, config["rubric"]), (0, None), printed)
-        # A Role with no rubric file opens a pull request: its Run still writes its outcome.
+        # A Run of a Role with no rubric file, one that opens, still writes its outcome.
         opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
         with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
             code, printed, ended, calls = self.go()

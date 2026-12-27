@@ -279,6 +279,6 @@ MUTANTS = [
      ('tests.test_steps.Apply.test_apply_prints_the_reason_the_kernel_gave_when_it_no_longer_admits_the_run',)),
     # Issue 2575: only a reviewing Run reads its Role's rubric; any other Run is told none.
     ("apply reads a rubric for every Intent", 'harness/apply_step.py',
-     'reviewing = admit is not None and admit["intent"] == REVIEWING', 'reviewing = True',
+     'reviewing = admit is not None and admit["intent"] in run_.REVIEWING', 'reviewing = True',
      ('tests.test_steps.Apply.test_apply_reads_the_rubric_only_for_a_reviewing_run',)),
 ]
