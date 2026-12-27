@@ -13,7 +13,7 @@ import unittest.mock
 
 from adapters import closed, facts, github, outcome_step
 from controller import days, outcome_job
-from controller.shared import errors
+from controller.shared import Refused, errors
 from tests.support import ROOT
 
 NOW = "2026-12-06T09:00:00Z"
@@ -80,7 +80,8 @@ class OutcomeStep(unittest.TestCase):
         hub = Hub({})
         self.assertEqual(self.run_step(hub, ["2026-12-01", "2026-12-02"])[0], 0)
         self.assertEqual(hub.walked, [("combsmith/software-factory", ["2026-12-01", "2026-12-02"])])
-        for argv in (["2026-12-01"], ["2026-12-01", "2026-12-2"], ["2026-12-01", "x", "2026-12-02"], ["--", "x"]):
+        for argv in (["2026-12-01"], ["2026-12-01", "2026-12-2"], ["2026-12-01", "x", "2026-12-02"], ["--", "x"],
+                     ["2026-12-02", "2026-12-01"]):
             with self.subTest(argv=argv):
                 hub = Hub({})
                 code, printed, written, tokens = self.run_step(hub, argv)
@@ -107,7 +108,8 @@ class OutcomeStep(unittest.TestCase):
                 self.assertEqual((code, printed, written, tokens, hub.walked), (1, said, None, [], []))
 
     def test_a_fault_prints_a_code_and_never_its_text(self):
-        for fault, said in ((RuntimeError(SECRET), "read_failed\n"), (github.Unanswered(SECRET), "")):
+        for fault, said in ((RuntimeError(SECRET), "read_failed\n"), (Refused(SECRET), "handoff_refused\n"),
+                            (github.Unanswered(SECRET), "")):
             with self.subTest(said=said):
                 code, printed, written, _ = self.run_step(Hub({}, broken=fault))
                 self.assertNotIn(SECRET, printed + json.dumps(written))

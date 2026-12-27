@@ -3,9 +3,9 @@
 It reads each due date's `close` lines through `controller/outcome_job.derived`, under the job's own token,
 `GITHUB_TOKEN`, with reads alone, and writes the `outcome-handoff/1` it gives to HANDOFF in the folder it runs in. It
 prints one `DATE code` line for each date skipped, then its own code. Given no dates it reads the TRAILING days ending
-yesterday; given two, each a date as `controller/days.py` names a file. Nothing is written to the view yet: the
-publish step waits on the view App (issue 1686). A date past the walk's bound in its last days fails the step, so a
-person is called (decision 2033)."""
+yesterday; given two, each a date as `controller/days.py` names a file, the first not after the last. Nothing is
+written to the view yet: the publish step waits on the view App (issue 1686). A date past the walk's bound in its last
+days fails the step, so the workflow that runs it calls a person (decision 2033)."""
 from __future__ import annotations
 
 import datetime
@@ -41,7 +41,8 @@ def _dates(argv: list):
     if not argv:
         return ()
     try:
-        return tuple(argv) if len(argv) == 2 and all(days.path(outcome_reads.STAGE, d) for d in argv) else None
+        return tuple(argv) if len(argv) == 2 and all(days.path(outcome_reads.STAGE, d) for d in argv) \
+            and argv[0] <= argv[1] else None
     except Refused:
         return None
 
