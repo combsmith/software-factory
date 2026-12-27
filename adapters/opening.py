@@ -171,6 +171,8 @@ def write(sender, repo, branch, base, commit, title, body, login) -> dict:
 
 
 def _open(sender, repo, branch, base, commit, title, body, login, posted) -> dict:
+    # The path is bound here, as text, so tools/check_authority.py reads this as the opening (issue 2584).
+    pulls = "/repos/%s/pulls" % repo
     answer = _sent(sender, request("GET", _listing(repo, branch)))
     listed = _body(answer, 200)
     if not isinstance(listed, list) or len(listed) >= LISTED or _more(answer) \
@@ -184,7 +186,7 @@ def _open(sender, repo, branch, base, commit, title, body, login, posted) -> dic
         return _back("failed", reason="opened_closed")
     state, made = ("already_applied", mine[0]) if mine else ("applied", None)
     if made is None:
-        answer = _sent(sender, request("POST", _pulls(repo), body={
+        answer = _sent(sender, request("POST", pulls, body={
             "title": title, "body": body, "head": branch, "base": base, "draft": True}))
         made = _body(answer, 201)
         if answer is not None and answer.get("status") == 201:

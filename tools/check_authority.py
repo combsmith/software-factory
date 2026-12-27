@@ -83,10 +83,19 @@ def _own(node):
                     break
 
 
+def _compiler(tree, node) -> bool:
+    """Whether a node is `re.compile`, the pattern compiler, with `re` bound once in the module, by `import re` at its
+    top: it compiles a pattern and rebinds nothing (issue 2584). Any other `compile` is still read as DYNAMIC."""
+    return isinstance(node, ast.Attribute) and node.attr == "compile" and isinstance(node.value, ast.Name) \
+        and node.value.id == "re" and len(_binds(tree, "re")) == 1 and any(
+            isinstance(n, ast.Import) and any(a.name == "re" and a.asname is None for a in n.names) for n in tree.body)
+
+
 def _dynamic(tree) -> bool:
-    """Whether a module names anything in DYNAMIC, as a name, an attribute or an import."""
-    words = (n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else
-             "%s.%s" % (n.name, n.asname) if isinstance(n, ast.alias) else "" for n in ast.walk(tree))
+    """Whether a module names anything in DYNAMIC, as a name, an attribute or an import, but the pattern compiler
+    (`_compiler`)."""
+    words = (n.id if isinstance(n, ast.Name) else "" if _compiler(tree, n) else n.attr if isinstance(n, ast.Attribute)
+             else "%s.%s" % (n.name, n.asname) if isinstance(n, ast.alias) else "" for n in ast.walk(tree))
     return any(set(w.split(".")) & DYNAMIC for w in words)
 
 

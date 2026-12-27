@@ -1642,7 +1642,8 @@ class Authority(unittest.TestCase):
         self.assertEqual(check_authority.opening_problems(config), [])
         named = copy.deepcopy(config)
         named["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead", "app": "combsmith-sf-dev-lead"}
-        self.assertTrue(caught(check_authority.run(config=named), "no adapter sends a write to a repo's pulls"))
+        # The port opens one (issue 2584); the Harness's steps that reach it record no opening yet (issue 838).
+        self.assertTrue(caught(check_authority.run(config=named), "never call harness/apply.py's opened"))
         # Its counter-example is refused, for that alone, where the port does not read the work branch's head, here a
         # read module of another name, and so still where it does, as this repo's port does (issue 1059).
         with mock.patch.object(check_authority, "BRANCHES", "adapters/branches_unbuilt.py"):
@@ -1799,6 +1800,22 @@ class Authority(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 self.assertTrue(caught(check_authority.opening_problems(named, tree(adapter, records), callers),
                                        "no adapter sends a write"))
+        # Only re.compile, re bound once by a top-level `import re`, is read (issue 2584); any other compile is DYNAMIC.
+        compiled = "import re\n\nNUMBER = re.compile('[0-9]+')\n\n"
+        self.assertEqual(check_authority.opening_problems(named, tree(compiled + opens, records), callers), [])
+        for adapter in ("NUMBER = compile('[0-9]+', 'f', 'eval')\n\n" + opens,
+                        "from re import compile\n\nNUMBER = compile('[0-9]+')\n\n" + opens,
+                        "from re import compile as build\n\nNUMBER = build('[0-9]+')\n\n" + opens,
+                        "import ast as re\n\nNUMBER = re.compile('[0-9]+')\n\n" + opens,
+                        "import re as re\n\nNUMBER = re.compile('[0-9]+')\n\n" + opens,
+                        "import re\nimport ast\n\nNUMBER = ast.compile\n\n" + opens,
+                        compiled + "re = print\n\n" + opens,
+                        compiled + opens.replace("(transport, repo)", "(re, repo)"),
+                        "def f():\n    import re\n    return re.compile('[0-9]+')\n\n" + opens):
+            with self.subTest(adapter=adapter):
+                self.assertTrue(caught(check_authority.opening_problems(named, tree(adapter, records), callers),
+                                       "no adapter sends a write"))
+        self.assertEqual(check_authority.openers(), {"adapters.opening:_open"})
         # opened, or the module it is called on, is bound by its one import and by nothing else in the module: not by a
         # parameter, an assignment, a def or a class, a later rebinding, a comprehension's target or a lambda's parameter.
         name, module = "from harness.apply import opened\n\n", "from harness import apply\n\n"
