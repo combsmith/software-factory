@@ -21,5 +21,6 @@ rather than a model call or a traceback.
 |---|---|
 | A reviewing Run whose rubric is missing, of another Role or Intent, of no criteria, or not JSON is never asked, and the run job writes a `failed` Result, `rubric_unreadable` | `tests/test_harness.py::test_a_review_whose_rubric_cannot_be_read_is_never_asked` |
 | An Intent that covers no rubric is told none | `tests/test_harness.py::test_the_cli_is_told_the_roles_instructions_and_rubric_from_the_release_before_the_task` |
+| `apply` reads a rubric only for a reviewing Run; one whose rubric is unreadable writes nothing, so it ends `environment` | `tests/test_steps.py::test_apply_reads_the_rubric_only_for_a_reviewing_run`, `harness/apply_step.py`, mutant: "apply reads a rubric for every Intent" |
 | A manifest of another shape is a problem, never a traceback | `tests/test_tools.py::test_a_manifest_is_named_as_its_file_and_held_to_role_1` |
 | Each of these rules has a mutant that a test kills | `tools/mutants.py` |
