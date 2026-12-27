@@ -16,7 +16,7 @@ import unittest.mock
 from adapters import effects, identity
 from controller import __main__ as pass_main
 from harness import apply, queue_step, read
-from tools import jsonschema_lite
+from tools import check_workflows, jsonschema_lite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPS = json.loads((ROOT / "config" / "apps.json").read_text())
@@ -362,6 +362,14 @@ def effects_minted() -> dict:
     return wanted
 
 
+def job_granted(workflow: str, job: str) -> dict:
+    """The token `workflow`'s `job` is granted, read from the file, each permission as the token's needs name it, and
+    metadata, which every job's token holds."""
+    entries, _ = check_workflows.read((ROOT / ".github" / "workflows" / workflow).read_text())
+    held = {e["key"].replace("-", "_"): e["value"] for e in entries if e["path"] == ["jobs", job, "permissions"]}
+    return dict(held, metadata="read")
+
+
 # Each step that mints a token: its entry; the permissions it mints, from `config/apps.json` as the step mints them; and
 # the reads and writes it makes through another token than the one it mints, each with the token.
 GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings.rulesets",
@@ -395,10 +403,9 @@ STEPS = {
                  lambda: pass_main.wanted({"app": APPS["apps"]["controller"], "needs": APPS["needs"]}), {}),
     "the pass's writes": (("adapters.effects", "main"), effects_minted,
                           {"adapters.effects._dispatch": "the pass job's own token, `WORKFLOW_TOKEN`, with actions: write"}),
-    # The outcome read runs under the job's own token, granted four reads by its workflow, and metadata, which every
-    # job token holds (issue 2004). The view's dated files: no App mints one yet, so they are owed (issue 1686).
-    "the outcome read": (("adapters.outcome_step", "main"),
-                         lambda: dict.fromkeys(("actions", "checks", "contents", "pull_requests", "metadata"), "read"), {}),
+    # The outcome read runs under the job's own token, as its workflow grants it (issue 2004). The view's dated files:
+    # no App mints one yet, so they are owed (issue 1686).
+    "the outcome read": (("adapters.outcome_step", "main"), lambda: job_granted(check_workflows.OUTCOMES, "read"), {}),
     "the view's files": (("controller.publish", "publish"), lambda: {}, {}),
 }
 # The approving act's reads its token lacks, by level (issue 1018): owed, not ruled, as are private Consumers.

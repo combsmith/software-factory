@@ -2,6 +2,7 @@
 
 TARGETS = ("adapters/outcome_step.py",)
 TRAILING = ("tests.test_outcome_step.OutcomeStep.test_with_no_dates_it_reads_the_last_three_days_under_the_jobs_own_token",)
+ENVIRONED = ("tests.test_outcome_step.OutcomeStep.test_with_no_arguments_it_reads_the_dates_its_environment_gives",)
 GIVEN = ("tests.test_outcome_step.OutcomeStep.test_given_two_dates_it_reads_those_and_anything_else_reads_nothing",)
 EXPIRING = ("tests.test_outcome_step.OutcomeStep.test_a_date_past_the_bound_in_its_last_days_fails_the_step_with_its_code",)
 NOTHING = ("tests.test_outcome_step.OutcomeStep.test_with_no_token_or_a_handoff_already_there_nothing_is_read",)
@@ -15,6 +16,10 @@ MUTANTS = [
      '.date() - datetime.timedelta(days=1)\n', '.date()\n', TRAILING),
     ("the Runs are read in another branch", 'adapters/outcome_step.py',
      'controller["home"]["branch"], facts.run_files_of', '"next", facts.run_files_of', TRAILING),
+    ("the dates of the environment are never read", 'adapters/outcome_step.py',
+     '    argv = argv or [environ[name] for name in DATES if environ.get(name)]\n', '', ENVIRONED),
+    ("the dates of the environment win over arguments given", 'adapters/outcome_step.py',
+     'argv = argv or [environ[name]', 'argv = [environ[name]', ENVIRONED),
     ("one date given is read", 'adapters/outcome_step.py',
      'len(argv) == 2 and all(', 'len(argv) in (1, 2) and all(', GIVEN),
     ("a date not as a file is named is read", 'adapters/outcome_step.py',

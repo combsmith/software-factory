@@ -96,7 +96,8 @@ SHIMS = {"run.yml": "e0888dab368e920697894e9064a075af9ef070aaaafccff0da748f07d78
          "approve.yml": "de636e91105e0f1a0b503680cee262c1466205889d239d2482d314bf34496430",
          "queue.yml": "f29c8cac13dcd722ccabcfb7143a821feffcc5efa4d2754dc6a1ec53207c51b1",
          "poller.yml": "7ede2120bbc9f5ad062ad7209b6a0664681540226b0804eeb5a82b665e3edb82",
-         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}
+         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d",
+         "outcomes-daily.yml": "4c15594b8767181d8aa12f4e75ba626a7563e0dd5caf6a7474ac6eb7797036cd"}
 # The daily full mutant run (issue 1583): mutants-daily.yml's shim calls it on a schedule, so that every mutant runs on
 # main's head in full, and the run goes red when one survives. Its one job is held as the required check's mutants job
 # is, by _shards, and it runs on workflow_call alone, so that it starts only when a workflow calls it.
@@ -748,6 +749,49 @@ jobs:
           REPO: ${{ github.repository }}
         timeout-minutes: 2
         run: timeout 60 gh api -X POST "repos/$REPO/actions/workflows/poller.yml/dispatches" -f ref=main || echo "the next pass waits for the backstop"
+"""
+# The daily outcome read (decision 2578), held word for word; only outcomes-daily.yml's shim calls it.
+OUTCOMES, OUTCOMES_SHIM = "outcomes.yml", "outcomes-daily.yml"
+OUTCOMES_FILE = """name: sf-outcomes
+on:
+  workflow_call:
+    inputs:
+      first:
+        required: false
+        type: string
+      last:
+        required: false
+        type: string
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Read the close-stage outcomes of the dates due
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.first }}
+          LAST: ${{ inputs.last }}
+        timeout-minutes: 25
+        run: python3 -m adapters.outcome_step
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: outcome-handoff
+          path: outcome-handoff.json
+          if-no-files-found: ignore
+          retention-days: 90
 """
 # untested.yml, held word for word (issue 2278): its verdict's job checks out the base, downloads the tests'
 # outcomes alone and runs none of the head's code. Held so, its modes' words are spared the install rule.
@@ -1974,6 +2018,14 @@ def untested_problems(text: str) -> list:
     return []
 
 
+def outcomes_problems(text: str) -> list:
+    """What is wrong with outcomes.yml: anything but OUTCOMES_FILE, but for its comments."""
+    if _held(text) != _held(OUTCOMES_FILE):
+        return ["it is not the outcome read, word for word: one job granted four reads and no secret, its step run bare, "
+                "its handoff uploaded under if: always() and kept 90 days"]
+    return []
+
+
 def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
     """What is wrong with one live workflow by its file's name: a shim not held word for word by its hash in SHIMS, a
     workflow that wakes on another's end that is not the poller, or the pass job anywhere but the poller and the pass."""
@@ -2015,6 +2067,10 @@ def shim_problems(name: str, text: str, root: pathlib.Path = ROOT) -> list:
         problems += full_run_problems(text)
     if name != FULL_RUN_SHIM and any(e["key"] == "uses" and e["value"].split("@")[0].endswith("/" + FULL_RUN) for e in entries):
         problems.append("only %s calls the full mutant run, %s, once a day" % (FULL_RUN_SHIM, FULL_RUN))
+    if name == OUTCOMES:
+        problems += outcomes_problems(text)
+    if name != OUTCOMES_SHIM and any(e["key"] == "uses" and e["value"].split("@")[0].endswith("/" + OUTCOMES) for e in entries):
+        problems.append("only %s calls the outcome read, %s, once a day or by a person's dispatch" % (OUTCOMES_SHIM, OUTCOMES))
     for owner, named in KEYED.items():
         if name != owner and named.search(_uncommented(text)):
             problems.append("it names a key or the environment that holds it, which only %s names" % owner)

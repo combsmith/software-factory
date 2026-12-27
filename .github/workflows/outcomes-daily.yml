@@ -1,0 +1,33 @@
+# The daily outcome read's shim, frozen: once a day at 07:17 UTC it calls outcomes.yml at the channel, which reads the
+# close-stage outcomes of the three days ending yesterday under the job's own token (issue 2004, decision 2578). A
+# person may dispatch it with a first and a last date to read those instead. It holds nothing else, as every shim
+# (docs/standards/shims.md), and grants reads alone. It is live only once a Release cut carries outcomes.yml.
+# tools/check_workflows.py holds it word for word by its hash in SHIMS.
+name: sf-outcomes-daily
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      first:
+        required: false
+        type: string
+      last:
+        required: false
+        type: string
+permissions: {}
+jobs:
+  read:
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: sf-outcomes-daily
+      cancel-in-progress: false
+    uses: combsmith/software-factory/.github/workflows/outcomes.yml@factory/v0-next
+    secrets: inherit
+    with:
+      first: ${{ inputs.first }}
+      last: ${{ inputs.last }}

@@ -3,7 +3,8 @@
 It reads each due date's `close` lines through `controller/outcome_job.derived`, under the job's own token,
 `GITHUB_TOKEN`, with reads alone, and writes the `outcome-handoff/1` it gives to HANDOFF in the folder it runs in. It
 prints one `DATE code` line for each date skipped, then its own code. Given no dates it reads the TRAILING days ending
-yesterday; given two, each a date as `controller/days.py` names a file, the first not after the last. Nothing is
+yesterday; given two, each a date as `controller/days.py` names a file, the first not after the last. With no
+arguments, the dates are FIRST and LAST of its environment where set: a workflow's step runs a module bare. Nothing is
 written to the view yet: the publish step waits on the view App (issue 1686). A date skipped for any code but
 `past_bound` or `past_retention` fails the step, so its workflow calls a person (decision 2033)."""
 from __future__ import annotations
@@ -22,6 +23,7 @@ from controller.shared import Refused
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOKEN = "GITHUB_TOKEN"
+DATES = ("FIRST", "LAST")       # a dispatch's dates, which a workflow hands on by the step's env
 HANDOFF = "outcome-handoff.json"
 TRAILING = 3        # the days read when none are given, ending yesterday
 WAITS = (outcome_reads.PAST_BOUND, days.PAST_RETENTION)   # a later walk may read the one; no read mends the other
@@ -65,6 +67,7 @@ def main(argv=None, environ=None, base=None, clock=time.time, sleep=time.sleep, 
     days, 1 otherwise, 2 for unreadable arguments. No fault's text, path or token is printed."""
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
+    argv = argv or [environ[name] for name in DATES if environ.get(name)]
     given = _dates(argv)
     out = pathlib.Path.cwd() if base is None else pathlib.Path(base)
     if given is None:
