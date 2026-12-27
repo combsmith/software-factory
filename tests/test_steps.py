@@ -844,10 +844,13 @@ class Apply(unittest.TestCase):
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
            advice=None, linked=False, linked_folder=False):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": [], "keys": []}
+        real_from_key = identity.from_key
 
         def from_key(app, repo, wanted, key, now, connect):
             calls["minted"].append((app["name"], wanted))
             calls["keys"].append(key)
+            if key is None:     # an absent key is refused by the port itself, before any request
+                return real_from_key(app, repo, wanted, key, now, connect)
             if mint_refuses:
                 raise identity.Refused(mint_refuses)
 
@@ -972,7 +975,7 @@ class Apply(unittest.TestCase):
         # A Run of a Role with no rubric file, one that opens, still writes its outcome.
         opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
         with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
-            code, printed, ended, calls = self.go()
+            code, printed, ended, calls = self.go({"QA_LEAD_APP_KEY": "q"})
         self.assertEqual((code, ended["outcome"]), (0, "superseded"), printed)
         # A review whose rubric cannot be read writes nothing: the outcome step ends it `environment`.
         read_json = apply_step.steps.read_json
@@ -1277,6 +1280,11 @@ class Apply(unittest.TestCase):
         self.assertEqual(([n for n, _ in calls["minted"]], calls["keys"]), (["combsmith-sf-qa-lead"], ["q"]), printed)
         (admit, _, config), = calls["job"]
         self.assertEqual((admit["role"], config["app"]["name"]), ("qa-lead", "combsmith-sf-qa-lead"))
+        # The apply job holds no qa-lead key until issue 838's part 4: such a Run ends `key_unreadable`, unapplied.
+        with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
+            code, printed, ended, calls = self.go(record=record)
+        self.assertEqual((code, ended["outcome"], ended["reason"], calls["keys"], calls["job"]),
+                         (0, "environment", "key_unreadable", [None], []), printed)
         # A Role whose App's key the apply job does not hold, or with no App, mints nothing.
         for role in ("reader", "controller", "nobody"):
             with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: dict(opening, role=role)):
