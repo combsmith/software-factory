@@ -563,11 +563,14 @@ class Evidence(unittest.TestCase):
                          (None, True))
         self.assertEqual(served(deployments_read([])), (None, True))
         self.assertEqual(served(deployments_read([deployed(79, login="someone")])), (None, True))
+        self.assertEqual(served(deployments_read([dict(deployed(), creator={"login": APP, "type": "User"})])),
+                         (None, True))
         for answers in ([deployments_read([], status=404)], [deployments_read({"deployments": []})],
                         [deployments_read([deployed(n) for n in range(1, 101)])],
                         [deployments_read([deployed(sha=A)]), statuses_read([marked()])],
                         [deployments_read([deployed(environment="other")]), statuses_read([marked()])],
-                        [deployments_read([deployed(ident=True)])], [deployments_read([deployed(created="today")])],
+                        [deployments_read([deployed(ident=True)])], [deployments_read([deployed(ident=0)])],
+                        [deployments_read([deployed(created="today")])],
                         [deployments_read([deployed()]), statuses_read([], status=500)],
                         [deployments_read([deployed()]), statuses_read([marked("inactive")] * 100)]):
             with self.subTest(answers=answers):
@@ -586,6 +589,8 @@ class Evidence(unittest.TestCase):
 
         def read(transport, repo, github_id, run, required=False):
             asked.append((github_id, run, required))
+            if applied.get(run) is github.Unanswered:
+                raise github.Unanswered("no answer")
             return applied.get(run, (None, True))
         with mock.patch.object(deployments, "served", return_value=(since, whole)), \
                 mock.patch.object(records, "runs", return_value=listed) as listing, \
@@ -626,14 +631,18 @@ class Evidence(unittest.TestCase):
         good = {"r_AAAAAA": (applied_of("r_AAAAAA", "applied"), True), "r_BBBBBB": (applied_of("r_BBBBBB", "applied"), True)}
         self.assertTrue(self.evidence(runs, good)["whole"])
         for case in ({"complete": False}, {"whole": False}, {"named": None},
-                     {"unidentified": [{"run": "1", "created_at": SINCE, "status": "completed"}]},
+                     {"unidentified": [{"run": "1", "created_at": "2026-12-22T10:00:00Z", "status": "completed"}]},
+                     {"unidentified": [{"run": "1", "created_at": SINCE, "status": "completed"}],
+                      "applied": dict(good, r_AAAAAA=(None, True))},
                      {"ids": {"r_AAAAAA": [1], "r_BBBBBB": [2, 3]}},
-                     {"applied": dict(good, r_BBBBBB=(None, False))}):
+                     {"applied": dict(good, r_BBBBBB=(None, False))}, {"applied": dict(good, r_BBBBBB=github.Unanswered)}):
             with self.subTest(case=case):
                 given = dict({"applied": good}, **case)
                 self.assertFalse(self.evidence(runs, **given)["whole"])
-        self.assertTrue(self.evidence(runs, good, unidentified=[{"run": "1", "created_at": SINCE,
-                                                                 "status": "queued"}])["whole"])
+        # A Run still unnamed counts if it is not yet done, or older than the oldest Run read at the bar.
+        for state, created in (("queued", "2026-12-22T10:00:00Z"), ("completed", SINCE)):
+            self.assertTrue(self.evidence(runs, good, unidentified=[{"run": "1", "created_at": created,
+                                                                     "status": state}])["whole"])
         # Past MOST records short of the bar, the count stands as read and is not whole.
         many = [completed("r_%06d" % n, "2026-12-21T10:%02d:%02dZ" % divmod(n, 60), "failure") for n in range(101)]
         found = self.evidence(many, {}, bar={"runs": 2, "families": frozenset({"review-change"})})

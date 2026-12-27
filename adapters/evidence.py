@@ -7,11 +7,13 @@
   read stops at the bar; past `MOST` records short of it, it is not whole.
 - `evals`: the gate's word, `facts["gate"]`, for the family whose Intent the judged set names.
 
-It is whole only if every list and record was: a Run of two GitHub runs, or completed and unnamed, is not (0061).
+It is whole only if every list and record was: a Run of two GitHub runs, or completed and unnamed short of the
+bar's oldest Run, is not (0061).
 """
 from __future__ import annotations
 
 from adapters import artifacts, candidate, deployments, records
+from adapters.github import Unanswered
 from release import promote
 
 MOST = 100      # the `applied/1` records one step reads
@@ -26,26 +28,34 @@ def read(transport, repo: str, branch: str, workflows: list, dispatcher: tuple, 
     if since is None:
         return found
     listed = records.runs(transport, repo, branch, workflows, dispatcher, floor=since, outcomes=False)
-    whole = whole and listed["complete"] is True \
-        and not any(u.get("status") == "completed" for u in listed["unidentified"])
+    whole = whole and listed["complete"] is True
     done = sorted((r for r in listed["runs"] if r["status"] == "completed"), key=lambda r: r["started_at"],
                   reverse=True)
-    kept, read = [], 0
+    kept, taken, reached = [], 0, None
     for run in done:
         if promote.runs(kept, release) >= bar["runs"]:
             break
+        reached = run["started_at"]
         ids = listed["github_ids"].get(run["run"], [])
         if len(ids) != 1:
             whole = False
             continue
-        if read >= MOST:
+        if taken >= MOST:
             whole = False
             break
-        read += 1
-        record, ok = artifacts.applied(transport, repo, ids[0], run["run"], required=run["conclusion"] == "success")
+        taken += 1
+        try:
+            record, ok = artifacts.applied(transport, repo, ids[0], run["run"],
+                                           required=run["conclusion"] == "success")
+        except Unanswered:
+            record, ok = None, False
         whole = whole and ok
         if isinstance(record, dict):
             kept.append(record)
+    # At the bar, a Run still unnamed counts only if it is no older than the oldest Run read.
+    floor = reached if promote.runs(kept, release) >= bar["runs"] else None
+    whole = whole and not any(u.get("status") == "completed" and (floor is None or str(u.get("created_at")) >= floor)
+                              for u in listed["unidentified"])
     named = candidate.intent(transport, repo, commit)
     found.update(whole=whole and named is not None, runs=promote.runs(kept, release),
                  evals={family: facts.get("gate") for family in bar["families"] if family == named})
