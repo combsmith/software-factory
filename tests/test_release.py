@@ -278,6 +278,18 @@ class Promote(unittest.TestCase):
         self.assertFalse(promote.counted(dict(record("applied"), effects=["applied"]), "factory/v0.2.0"))
         self.assertFalse(promote.counted(None, "factory/v0.2.0"))
 
+    def test_each_run_counts_once_by_its_run_id(self):
+        def record(run, *states):
+            return {"schema": "applied/1", "run": run, "release": "factory/v0.2.0", "findings": [],
+                    "effects": [{"id": "e%d" % i, "type": "approve", "state": s, "key": "k", "reason": "ok"}
+                                for i, s in enumerate(states)]}
+        one, other = record("r_ABCDEF", "applied"), record("r_GHIJKL", "already_applied")
+        self.assertEqual(promote.runs([one, copy.deepcopy(one), other], "factory/v0.2.0"), 2)
+        self.assertEqual(promote.runs([one, record("r_ABCDEF", "failed")], "factory/v0.2.0"), 1)
+        self.assertEqual(promote.runs([record("r_MNOPQR", "refused"), dict(one, run=None)], "factory/v0.2.0"), 0)
+        self.assertEqual(promote.runs([one, other], "factory/v0.1.0"), 0)
+        self.assertEqual(promote.runs([], "factory/v0.2.0"), 0)
+
     def test_stable_rolls_back_as_next_does_and_never_from_no_release(self):
         refs = dict(REFS, **{STABLE: B})
         self.assertEqual(plan({"command": "rollback", "channel": STABLE}, refs, {}), ([("move", STABLE, A)], None))

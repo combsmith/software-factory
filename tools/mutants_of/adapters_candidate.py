@@ -174,4 +174,8 @@ MUTANTS = [
      '            "verified": verified(transport, repo, commit),\n', '            "verified": True,\n', ('tests.test_release_step.Step.test_a_commit_github_does_not_answer_as_verified_and_on_main_is_refused_and_nothing_is_written',)),
     ('a commit main does not hold is said on main to the plan', 'adapters/candidate.py',
      '"on_main": on_main(transport, repo, commit, branch),\n', '"on_main": True,\n', ('tests.test_release_step.Step.test_a_commit_github_does_not_answer_as_verified_and_on_main_is_refused_and_nothing_is_written',)),
+    # The Intent of the set the gate judges (issue 2573, part 2).
+    ('a set not read names the review Intent', 'adapters/candidate.py',
+     'if judged is not None else None',
+     'if judged is not None else "review-change"', ('tests.test_release_step.Evidence.test_the_intent_is_the_one_the_set_the_gate_judges_names',)),
 ]

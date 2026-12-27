@@ -24,4 +24,23 @@ MUTANTS = [
     # The review round of #397: the home's repo and branch are read as text, and an id of True is no id.
     ('a Deployment of id True is recorded', 'adapters/deployments.py',
      'if type(ident) is not int or ident < 1 or', 'if not isinstance(ident, int) or ident < 1 or', ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
+    # What next served, for a promotion (issue 2573, part 2).
+    ('a Deployment another account made serves', 'adapters/deployments.py',
+     '    ours = [d for d in made if _by(d, creator)]',
+     '    ours = made', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('a success another account marked serves', 'adapters/deployments.py',
+     'status.get("state") == "success" and _by(status, creator)',
+     'status.get("state") == "success"', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('a status that is no success serves', 'adapters/deployments.py',
+     'status.get("state") == "success" and',
+     'status.get("state") != "inactive" and', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('a full page of Deployments is read whole', 'adapters/deployments.py',
+     ' or len(found) >= MOST',
+     '', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('a Deployment of another commit serves', 'adapters/deployments.py',
+     ' and d.get("sha") == commit',
+     '', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('the latest Deployment is the floor', 'adapters/deployments.py',
+     'sorted(ours, key=lambda d: d["created_at"])',
+     'sorted(ours, key=lambda d: d["created_at"], reverse=True)', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
 ]

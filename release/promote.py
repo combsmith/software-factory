@@ -5,7 +5,7 @@ alone on its commit, of the Channel's major, on `main`. `plan(step, refs, facts,
 `([("move", stable, commit)], None)` or `([], code)`. `gated` is the code that closes the eval gate for the Release,
 or None. `bar` is `bar(rings)`, what `release/rings.json` asks. `facts["evidence"]` is what was read of the Release
 on `next`, as counts and codes alone: `release`, the Release it is of; `whole`, whether every record was read whole;
-`served`, whether `next` has a success Deployment of its commit; `runs`, the Runs `counted` counts; and `evals`,
+`served`, whether `next` has a success Deployment of its commit; `runs`, the Runs `runs` counts; and `evals`,
 each family's eval word for it.
 """
 from __future__ import annotations
@@ -67,6 +67,11 @@ def counted(record, release) -> bool:
     if not all(isinstance(state, str) and state in STATES for state in states):
         return False
     return any(state in READ_BACK for state in states) and "failed" not in states
+
+
+def runs(records, release) -> int:
+    """The Runs behind `release` among `records`, each Run once by its run id, however many of its records are read."""
+    return len({record["run"] for record in records if counted(record, release) and isinstance(record.get("run"), str)})
 
 
 def _evidence(value, release) -> bool:
