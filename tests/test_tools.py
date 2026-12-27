@@ -5690,7 +5690,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(len(said(second)), 4, "two commits, each authored and committed by someone else")
         (local / "config" / "hooks.json").write_text("{}")
         self.assertTrue(caught(said(second), "cannot be read"))
-        (local / "config" / "hooks.json").write_text(json.dumps({"maintainer": {"name": ada[0], "email": ada[1]},
+        (local / "config" / "hooks.json").write_text(json.dumps({"maintainer": {"login": "ada", "name": ada[0], "email": ada[1]},
                                                                  "openers": [{"login": "ada", "id": 1, "is": "the Maintainer"}]}))
         event = local.parent / "event.json"
         event.write_text(json.dumps({"pull_request": {"number": 7, "user": {"login": "ada", "id": 1},
@@ -5703,9 +5703,53 @@ class Workflows(unittest.TestCase):
                                                                "GITHUB_EVENT_PATH": str(event)}, local), 1)
         # What it says is what it holds: that the commits name the Maintainer, never that they are theirs (decision
         # 0087), and the committer only where GitHub did not commit it.
-        self.assertIn("names the Maintainer as its author, and as its committer where GitHub did not commit it",
+        self.assertIn("names whom its opener holds it to, the Maintainer or a listed App's bot, as its author",
                       printed.getvalue())
         self.assertNotIn("is the Maintainer's", printed.getvalue())
+        # Record 2586 (issue 2397): the opener fixes whom every commit names. A listed App's own are its bot's as author
+        # and GitHub's as committer, as trial P-116 recorded; the queue's head is its bot's by its author alone.
+        app = {"login": "sf-qa[bot]", "id": 5, "type": "Bot"}
+        bot = (app["login"], "5+sf-qa[bot]@users.noreply.github.com")
+        (local / "config" / "hooks.json").write_text(json.dumps({"maintainer": {"login": "ada", "name": ada[0], "email": ada[1]},
+            "openers": [{"login": "ada", "id": 1, "is": "the Maintainer"}, {"login": app["login"], "id": 5, "is": "the App"},
+                        {"login": "cy", "id": 6, "is": "a person"}, {"login": "dot[bot]", "id": 7, "is": "a user"}]}))
+
+        def by(head, user, event="pull_request"):
+            return commits_are_the_maintainers.problems(local, {"BASE_SHA": base, "HEAD_SHA": head, "EVENT": event}, user=user)
+        run(origin, "reset", "-q", "--hard", base)
+        mine = commit(origin, "the App's", author=bot, committer=github)
+        self.assertEqual(by(mine, app), [])
+        self.assertEqual(by(mine, app, "merge_group"), [])
+        # Its commits on the Maintainer's pull request, or on one an account not listed opened, refuse, and a Maintainer's
+        # commit on the App's refuses: a pull request carries one identity's commits.
+        for user in (None, {"login": "ada", "id": 1}, dict(app, id=9), dict(app, id=5.0), dict(app, id=True)):
+            self.assertTrue(caught(by(mine, user), "%s is authored by sf-qa[bot]" % mine[:7]), user)
+        # An App not on the list is held to the Maintainer, its own bot's commits too.
+        eve = {"login": "eve[bot]", "id": 8, "type": "Bot"}
+        evil = commit(origin, "eve's", author=(eve["login"], "8+eve[bot]@users.noreply.github.com"), committer=github)
+        self.assertTrue(caught(by(evil, eve), "names the Maintainer, Ada"))
+        run(origin, "reset", "-q", "--hard", mine)
+        mixed = commit(origin, "the Maintainer's")
+        self.assertTrue(caught(by(mixed, app), "%s is authored by Ada" % mixed[:7]))
+        self.assertTrue(caught(by(mixed, app, "merge_group"), "names its opener, sf-qa[bot], sf-qa[bot] <5+"))
+        run(origin, "reset", "-q", "--hard", base)
+        # The bot as its own committer, another App's bot, or its email under another id, refuses.
+        for author, committer in ((bot, bot), (("dot[bot]", "7+dot[bot]@users.noreply.github.com"), github),
+                                  ((bot[0], "6+sf-qa[bot]@users.noreply.github.com"), github)):
+            odd = commit(origin, "odd", author=author, committer=committer)
+            self.assertTrue(by(odd, app), (author, committer))
+            run(origin, "reset", "-q", "--hard", base)
+        # A listed account that is neither the Maintainer nor an App is held to no one: a person, or a Bot by type alone or
+        # by login alone.
+        for user in ({"login": "cy", "id": 6}, {"login": "cy", "id": 6, "type": "Bot"}, {"login": "dot[bot]", "id": 7, "type": "User"}):
+            self.assertTrue(caught(by(mine, user), "only the Maintainer's commits or a listed App's own"), user)
+        # The job holds the commits by the opener it read.
+        event.write_text(json.dumps({"pull_request": {"number": 7, "user": app, "head": {"repo": {"full_name": "o/r"}},
+                                                      "base": {"repo": {"full_name": "o/r"}}}}))
+        run(origin, "reset", "-q", "--hard", mine)
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(pr_title, "check", return_value=[]):
+            self.assertEqual(commits_are_the_maintainers.main({"BASE_SHA": base, "HEAD_SHA": mine, "EVENT": "pull_request",
+                                                               "GITHUB_EVENT_PATH": str(event)}, local), 0)
 
     def test_a_pull_request_is_opened_from_this_repo_by_an_account_the_configuration_allows(self):
         # Issue 409: GitHub writes the opener and the head repository into the event's payload, and the committer writes
@@ -5990,7 +6034,7 @@ class Workflows(unittest.TestCase):
 
         code, printed = ended([], ours)
         self.assertEqual(code, 0)
-        self.assertIn("names the Maintainer", printed)
+        self.assertIn("names whom its opener holds it to", printed)
         self.assertIn("opened from o/r by ada, the Maintainer", printed)
         code, printed = ended(["a commit names another"], ours)
         self.assertEqual(code, 1)
@@ -5999,7 +6043,7 @@ class Workflows(unittest.TestCase):
         code, printed = ended([], {"pull_request": dict(ours["pull_request"], user={"login": "bob", "id": 9})})
         self.assertEqual(code, 1)
         self.assertIn("opened by bob", printed)
-        self.assertNotIn("names the Maintainer as", printed)
+        self.assertNotIn("names whom", printed)
         # And a decision record numbered otherwise than by the pull request refuses, beside the rest (decision 1121).
         code, printed = ended([], ours, records=["a record is numbered otherwise"])
         self.assertEqual(code, 1)
@@ -6008,7 +6052,7 @@ class Workflows(unittest.TestCase):
         code, printed = ended([], ours, ["title_no_area: planted"])
         self.assertEqual(code, 1)
         self.assertIn("title_no_area: planted", printed)
-        self.assertNotIn("names the Maintainer as", printed)
+        self.assertNotIn("names whom", printed)
         # A merge group's opener is read through the transport main is handed, and refuses or says the same.
         queue = {"merge_group": {"head_ref": "refs/heads/gh-readonly-queue/main/pr-44-" + "a" * 40, "base_ref": "refs/heads/main"},
                  "repository": {"full_name": "o/r"}}

@@ -1,13 +1,13 @@
-"""Every commit a pull request carries names the Maintainer as its author and committer, checked outside the shell.
+"""Every commit a pull request carries names the Maintainer, or the listed App that opened it, checked outside the shell.
 
 The `commits` job of the required check runs this from a checkout of the base, never the head, as `verify` runs
 `needs_passed.py`: a change cannot make its own verdict pass. It fetches the head from origin, the repo itself, and
 reads each commit between BASE_SHA and HEAD_SHA. Each one's author and committer must be the identity
-`config/hooks.json` names as the Maintainer; no identity is written here. The commits GitHub makes are told by their
-place, never by the name they carry: on a merge group (EVENT merge_group) the head, which the queue made, is read for
+`config/hooks.json` names as the Maintainer, or a listed App's bot and GitHub (record 2586). The queue's commits are told by
+their place: on a merge group (EVENT merge_group) the head, which the queue made, is read for
 its author alone, since GitHub commits it. Anything else refuses: another identity, a range that holds no commit, or a
-commit list the check cannot read. The session hook `tools/hooks/identity.py` guards against the same mistake before a
-commit is made, and reads words; this reads what git recorded. What git recorded is what the commit's maker wrote: a
+commit list the check cannot read. The session hook `tools/hooks/identity.py` guards the same mistake before a commit;
+this reads what git recorded. What git recorded is what the commit's maker wrote: a
 name written to forge the Maintainer's passes here, and is left to the Maintainer's review (decision 0087).
 
 So it reads too what GitHub wrote and the committer did not: the event's payload, at GITHUB_EVENT_PATH, where the runner
@@ -39,6 +39,7 @@ FORMAT = "%H%x00%an%x00%ae%x00%cn%x00%ce"
 QUEUED = re.compile(r"refs/heads/gh-readonly-queue/([^/]+)/pr-([1-9][0-9]*)-[0-9a-f]{40}")
 RECORDS = "docs/decisions/"
 RECORD = re.compile(r"docs/decisions/([0-9]{4,})-[^/]*\.md")
+GITHUB = ("GitHub", "noreply@github.com")
 
 
 def git(root: pathlib.Path, *args: str) -> str:
@@ -71,26 +72,41 @@ def commits(root: pathlib.Path, base: str, head: str, run=git) -> list:
     return found
 
 
-def problems(root: pathlib.Path, environ, run=git) -> list:
-    """Why the commits BASE_SHA..HEAD_SHA do not all name the Maintainer: nothing where every one does."""
+def held(root: pathlib.Path, user, who: tuple) -> tuple:
+    """(whom, author, committer) each commit names, by the opener (record 2586): the Maintainer, where either the
+    Maintainer or a refused opener opened it; a listed App's bot and GitHub; for others, None."""
+    listed = isinstance(user, dict) and type(user.get("id")) is int and (user.get("login"), user["id"]) in openers(root)
+    if not listed or user["login"] == json.loads((root / "config" / "hooks.json").read_text())["maintainer"]["login"]:
+        return "the Maintainer", who, who
+    if user.get("type") == "Bot" and user["login"].endswith("[bot]"):
+        return "its opener, " + user["login"], (user["login"], "%d+%s@users.noreply.github.com" % (user["id"], user["login"])), GITHUB
+    return None, None, None
+
+
+def problems(root: pathlib.Path, environ, run=git, user=None) -> list:
+    """Why the commits BASE_SHA..HEAD_SHA do not all name whom their opener holds them to: nothing where they do."""
     base, head, event = (environ.get(name) for name in ("BASE_SHA", "HEAD_SHA", "EVENT"))
     if not base or not head or event not in ("pull_request", "merge_group"):
         return ["BASE_SHA, HEAD_SHA and EVENT (pull_request or merge_group) must be set from the event"]
     try:
         who, read = maintainer(root), commits(root, base, head, run)
+        whom, author, committer = held(root, user, who)
     except (OSError, ValueError, KeyError, TypeError) as err:
         return ["the commits cannot be read: %s" % err]
     if not read:
         return ["no commit lies between %s and %s; a pull request carries at least one" % (base[:7], head[:7])]
+    if whom is None:
+        return ["the pull request is opened by %s, and only the Maintainer's commits or a listed App's own are held"
+                % user["login"]]
     found = []
     for sha, author_name, author_email, committer_name, committer_email in read:
         made_by_github = event == "merge_group" and sha == read[-1][0]     # the queue's own commit: its head
-        if (author_name, author_email) != who:
-            found.append("%s is authored by %s <%s>, and every commit here names the Maintainer, %s <%s>"
-                         % (sha[:7], author_name, author_email, *who))
-        if (committer_name, committer_email) != who and not made_by_github:
-            found.append("%s is committed by %s <%s>, and every commit here names the Maintainer, %s <%s>"
-                         % (sha[:7], committer_name, committer_email, *who))
+        if (author_name, author_email) != author:
+            found.append("%s is authored by %s <%s>, and every commit here names %s, %s <%s>"
+                         % (sha[:7], author_name, author_email, whom, *author))
+        if (committer_name, committer_email) != committer and not made_by_github:
+            found.append("%s is committed by %s <%s>, and every commit here names %s, %s <%s>"
+                         % (sha[:7], committer_name, committer_email, whom, *committer))
     return found
 
 
@@ -172,18 +188,19 @@ def queued(payload: dict, environ, transport=None) -> tuple:
 
 
 def opener(root: pathlib.Path, environ, transport=None) -> tuple:
-    """(why the event's pull request may not stand on who opened it and from where, what was read where it may): the
+    """(why the event's pull request may not stand on who opened it and from where, what was read where it may, the
+    opener or None): the
     first is empty where it may, and the second then says what it holds. A pull request's own event carries both values;
     a merge group's carries neither, so they are read from GitHub, by the base's tool and its list (decision 0102)."""
     event = environ.get("EVENT")
     if event not in ("pull_request", "merge_group"):
-        return ["EVENT (pull_request or merge_group) must be set from the event"], ""
+        return ["EVENT (pull_request or merge_group) must be set from the event"], "", None
     try:
         payload = json.loads(pathlib.Path(environ["GITHUB_EVENT_PATH"]).read_text())
         if event == "merge_group":
             pull, why = queued(payload, environ, transport)
             if why:
-                return [why], ""
+                return [why], "", None
         else:
             pull = payload["pull_request"]
         user, head, base = pull["user"], pull["head"]["repo"], pull["base"]["repo"]
@@ -191,14 +208,14 @@ def opener(root: pathlib.Path, environ, transport=None) -> tuple:
         allowed = openers(root)
         what = allowed.get((login, user["id"])) if type(user["id"]) is int else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
-        return ["the pull request's opener cannot be read: %r" % err], ""
+        return ["the pull request's opener cannot be read: %r" % err], "", None
     found = []
     if what is None:
         found.append("the pull request is opened by %s (id %s), and only these may open one: %s"
                      % (login, user["id"], "; ".join("%s, %s" % (who[0], is_) for who, is_ in sorted(allowed.items()))))
     if not own or head_repo != own:
         found.append("the pull request is opened from %s, and only from this repo, %s" % (head_repo, own))
-    return found, "the pull request is opened from %s by %s, %s" % (own, login, what)
+    return found, "the pull request is opened from %s by %s, %s" % (own, login, what), user
 
 
 def opener_problems(root: pathlib.Path, environ, transport=None) -> list:
@@ -207,14 +224,15 @@ def opener_problems(root: pathlib.Path, environ, transport=None) -> list:
 
 
 def main(environ=os.environ, root: pathlib.Path = ROOT, transport=None) -> int:
-    opened, said = opener(root, environ, transport)
-    found = problems(root, environ) + opened + record_problems(root, environ)
+    opened, said, user = opener(root, environ, transport)
+    found = problems(root, environ, user=user) + opened + record_problems(root, environ)
     found += pr_title.check(environ, transport)
     for problem in found:
         print(problem)
     if not found:
-        print("every commit from %s to %s names the Maintainer as its author, and as its committer where GitHub did not "
-              "commit it" % (environ["BASE_SHA"][:7], environ["HEAD_SHA"][:7]))
+        print("every commit from %s to %s names whom its opener holds it to, the Maintainer or a listed App's bot, as its "
+              "author, and as its committer, or GitHub for the bot, where the queue did not commit it"
+              % (environ["BASE_SHA"][:7], environ["HEAD_SHA"][:7]))
         print(said)
     return 1 if found else 0
 
