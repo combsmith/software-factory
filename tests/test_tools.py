@@ -7508,7 +7508,8 @@ class Workflows(unittest.TestCase):
                         or workflows._lines(text) == workflows._lines(workflows.SHIM))
         self.assertIsNone(workflows.refusal_at(files, listed, "main", home))
         self.assertEqual([p[len(".github/workflows/"):] for p in passed],
-                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
+                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "outcomes-daily.yml", "outcomes.yml",
+                          "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
                           "release.yml", "run-jobs.yml", "run.yml"])
 
         def checks_out_an_item(text):
