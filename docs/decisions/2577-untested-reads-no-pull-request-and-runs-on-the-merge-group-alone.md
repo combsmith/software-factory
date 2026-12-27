@@ -1,6 +1,6 @@
 # 2577. Untested reads no pull request and runs on the merge group alone
 
-Status: accepted. 2026-12-27, the Solution Architect, under the sprint reset of 2026-12-26; issue 2277. Amends decision 0166's "reads every pull request" and the events of its row `Where it runs`.
+Status: accepted. 2026-12-27, the Solution Architect, under the sprint reset of 2026-12-26; issue 2277. Amends 0166's "reads every pull request" and its row `Where it runs`, and 2490's rows `The shares` and `adapters/azure.py` 481.
 
 ## Decision
 
@@ -10,11 +10,15 @@ Kept: the file, its word-for-word hold and its two jobs (decision 2405), the too
 
 The switch (0166) stays open and is the Maintainer's. The route back is one protected edit: `pull_request:` put back in the workflow and in `UNTESTED_FILE` together.
 
+2490's `The shares` row gains CI's share: 15 of 86 pull requests since e08925c01, and 6 of 27 since 2490. Its row for `adapters/azure.py` 481 rests on a desk replay run without `MUTATING`. CI runs each edit's tests with it, where the mutant-texts check cannot fail (issue 2485), so that replay says nothing of CI's ERROR there.
+
+The budget work of issue 2277 is unfinished, and it comes before the route back.
+
 Limits: two jobs still start on each merge group and decline. Their time was not measured.
 
 ## Why
 
-The head's tests job holds a runner for up to 36 minutes on every pull request, and the sprint is short of runners. Its month's numbers are in: after two fixes, 13 of 165 pull requests still ended over budget or in ERROR (issue 2277). `workflow_dispatch` alone was rejected: a workflow on a dispatch is held as a shim, and sparing this one would widen a security rule's exemption.
+The head's tests job holds a runner for up to 36 minutes on every pull request, and the sprint is short of runners. Its numbers are in: after two fixes, a desk replay of week 4 left 13 of 165 pull requests over budget or in ERROR. On CI it was 15 of 86 since e08925c01, and 6 of 27 since 2490 (issue 2277). `workflow_dispatch` alone was rejected: a workflow on a dispatch is held as a shim, and sparing this one would widen a security rule's exemption.
 
 ## Boundaries
 
