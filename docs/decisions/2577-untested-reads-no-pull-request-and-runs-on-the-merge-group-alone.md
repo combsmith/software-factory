@@ -1,4 +1,4 @@
-# 9999. Untested reads no pull request and runs on the merge group alone
+# 2577. Untested reads no pull request and runs on the merge group alone
 
 Status: accepted. 2026-12-27, the Solution Architect, under the sprint reset of 2026-12-26; issue 2277. Amends decision 0166's "reads every pull request" and the events of its row `Where it runs`.
 
