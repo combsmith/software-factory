@@ -895,7 +895,11 @@ class Engine(unittest.TestCase):
             self.assertEqual((vc[0]["env"][engine.API_KEY_NAME], vc[1]["env"][engine.CREDENTIAL_NAME]), (API_KEY, TOKEN))
             solo = Scripted([first, ok])
             r_solo = engined(solo, job_env=api_only)
-            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())), ("failed", "engine_failed", 1))
+            # With no fallback, the key's own 429 is the provider's limit (issue 2561); any other refusal is a failure.
+            said = json.loads(first.stdout) if first.stdout.startswith("{") else {}
+            limited = type(said.get("api_error_status")) is int and said["api_error_status"] == 429
+            self.assertEqual((r_solo["status"], r_solo["reason"], len(solo.asked())),
+                             ("failed", "engine_rate_limited" if limited else "engine_failed", 1), first.stdout)
 
         for blank in (Done("", 0), Done("not json", 0)):
             cli = Scripted([blank, ok])
