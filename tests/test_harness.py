@@ -843,6 +843,44 @@ class Engine(unittest.TestCase):
             r = engined(cli, job_env=job_env)
             self.assertEqual((r["status"], r["reason"], cli.calls), ("failed", "credential_missing", []), job_env)
 
+    def test_a_credential_is_checked_by_a_fixed_ask_with_no_tool(self):  # issue 2574
+        both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
+
+        class Answers:
+            def __init__(self, *outcomes):
+                self.outcomes, self.calls = list(outcomes), []
+
+            def __call__(self, args, env, timeout, **given):
+                self.calls.append({"args": list(args), "env": dict(env), "timeout": timeout})
+                out = self.outcomes.pop(0)
+                if isinstance(out, BaseException):
+                    raise out
+                return out
+        ok, ended = Done(answer(), 0), Done(answer(is_error=True, subtype="error_max_budget_usd"), 1)
+        refused = Done(answer(is_error=True, subtype="success"), 1)
+        for job_env, outcomes, want, used in (
+                (JOB, [ok], True, [engine.CREDENTIAL_NAME]),
+                (both, [ok], True, [engine.API_KEY_NAME]),
+                (both, [ended], True, [engine.API_KEY_NAME]),
+                (both, [refused, ok], True, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
+                (both, [Done("", 0), ok], True, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
+                (JOB, [OSError("no cli")], False, [engine.CREDENTIAL_NAME]),
+                (both, [OSError("no cli"), ok], False, [engine.API_KEY_NAME]),
+                (both, [subprocess.TimeoutExpired("claude", 80), ok], False, [engine.API_KEY_NAME]),
+                (both, [refused, Done(answer(), 1)], False, [engine.API_KEY_NAME, engine.CREDENTIAL_NAME]),
+                ({k: v for k, v in JOB.items() if k != engine.CREDENTIAL_NAME}, [], False, [])):
+            cli = Answers(*outcomes)
+            self.assertEqual(engine.answers("/opt/claude", job_env, HARNESS, cli), want, outcomes)
+            self.assertEqual([[n for n in engine.CREDENTIALS if n in c["env"]] for c in cli.calls], [[n] for n in used])
+            for c in cli.calls:
+                # The fixed ask alone, at the pinned model, under the scrub, with no tool and no Task.
+                self.assertEqual(c["args"], engine.check_argv("/opt/claude", MODEL), outcomes)
+                self.assertEqual((c["env"][engine.SCRUB], c["timeout"]), ("1", engine.CHECK_SECONDS))
+                self.assertTrue(engine.no_tool(c["args"]))
+                self.assertNotIn(engine.TASK, c["args"][2])
+        self.assertEqual(engine.check_argv("/opt/claude", MODEL)[:9], ["/opt/claude", "-p", engine.CHECK, "--model", MODEL,
+                                                                        "--max-turns", "1", "--max-budget-usd", "1"])
+
     def test_api_key_fallback(self):
         both = dict(JOB, ANTHROPIC_API_KEY=API_KEY)
         api_only = {k: v for k, v in both.items() if k != engine.CREDENTIAL_NAME}

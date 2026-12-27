@@ -526,20 +526,57 @@ def replace(folder: steps.Folder, name: str, document: dict) -> None:
     os.replace(beside, name, src_dir_fd=folder.fd, dst_dir_fd=folder.fd)
 
 
+def held_task(base, task_folder: str) -> tuple:
+    """`(folder, run)`: the task folder, its files read through no link (issue 1590), and the Run's name."""
+    folder = steps.inside(base, task_folder)
+    try:
+        folder = steps.Folder(folder, os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))  # NOSONAR confined by steps.inside, opened O_NOFOLLOW
+        run = bytes_in(folder, "run", 64)
+        if len(run) > 64:
+            raise ValueError("a longer one is no Run's name")
+        return folder, run.decode("utf-8").strip()
+    except (OSError, ValueError):
+        raise steps.Stop("file_unreadable") from None
+
+
+def reviewed(entry, facts: dict) -> bool:
+    return entry is not None and entry["decision"]["admit"]["intent"] == REVIEWING and facts.get("class") != "dependency"
+
+
+def barred_of(entry: dict, attempt: int):
+    # The yes grants the first attempt alone (the Solution Architect, 2026-11-28).
+    return "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
+
+
+def off_of(entry: dict, record: dict, names: list) -> set:
+    # Those the entry's `advisory_off` names; all where it names none readable, or the variable was unread (issue 2504).
+    told_off, whole = entry.get("advisory_off"), record.get("advisory_off")
+    named = isinstance(told_off, list) and all(type(n) is str for n in told_off)
+    return set(names) if not named or (isinstance(whole, dict) and "code" in whole) else set(told_off)
+
+
+def would_ask(task_folder: str, env: dict, base=None, root: pathlib.Path = ROOT) -> bool:
+    """Whether this step's own predicate may ask a reader, before any key is read; False where a file is unreadable
+    (issue 2574)."""
+    try:
+        folder, run = held_task(pathlib.Path.cwd() if base is None else base, task_folder)
+        record, facts, attempt = json_in(folder, "record.json"), json_in(folder, "facts.json"), unasked.attempt_of(env)
+        entry = task.decision_of(record, run)
+        if attempt is None or not reviewed(entry, facts) or barred_of(entry, attempt) is not None:
+            return False
+        config = json.loads((root / "config" / "harness.json").read_text())
+        names = [name for name in config["advisory"] if name in config.get("readers", {})]
+        return bool(set(names) - off_of(entry, record, names))
+    except Exception:       # NOSONAR a Run whose files cannot be read is one no reader is asked on
+        return False
+
+
 def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=None, transport=azure.Live,
         clock=time.monotonic, sleep=time.sleep, noise=os.urandom, apart=together) -> list:
     """Ask each reader and write its Result into OUT. Returns `(lens, digest)` for each written."""
     until = clock() + WHOLE
     base = pathlib.Path.cwd() if base is None else base
-    folder = steps.inside(base, task_folder)
-    try:    # the task folder held, and each of its files read through no link (issue 1590)
-        folder = steps.Folder(folder, os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))  # NOSONAR confined by steps.inside, opened O_NOFOLLOW
-        run = bytes_in(folder, "run", 64)
-        if len(run) > 64:
-            raise ValueError("a longer one is no Run's name")
-        run = run.decode("utf-8").strip()
-    except (OSError, ValueError):
-        raise steps.Stop("file_unreadable") from None
+    folder, run = held_task(base, task_folder)
     record = json_in(folder, "record.json")     # the grant from the folder the diff is read from
     release, attempt = record["release"], unasked.attempt_of(env)
     if attempt is None:
@@ -565,7 +602,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
     def ask() -> None:
         facts = json_in(folder, "facts.json")
         entry = task.decision_of(record, run)
-        if entry is None or entry["decision"]["admit"]["intent"] != REVIEWING or facts.get("class") == "dependency":
+        if not reviewed(entry, facts):
             return      # no reader is asked, and the cost file says so
         config = json.loads((root / "config" / "harness.json").read_text())
         readers = config.get("readers", {})
@@ -588,12 +625,7 @@ def job(task_folder: str, out: str, env: dict, root: pathlib.Path = ROOT, base=N
                 return None
 
         # The yes grants the Run's first attempt alone (the Solution Architect, 2026-11-28).
-        barred = "rerun" if attempt > 1 else None if entry.get("advisory_ask") is True else "budget"
-        # A reader the entry's `advisory_off` names is `switched_off`, before anything is sent; an entry naming none that
-        # can be read, or a record whose variable could not be read, switches every reader off (issue 2504).
-        told_off, whole = entry.get("advisory_off"), record.get("advisory_off")
-        named = isinstance(told_off, list) and all(type(n) is str for n in told_off)
-        off = set(names) if not named or (isinstance(whole, dict) and "code" in whole) else set(told_off)
+        barred, off = barred_of(entry, attempt), off_of(entry, record, names)
 
         def bar(lens: str):
             return barred if barred is not None else "switched_off" if lens in off else None

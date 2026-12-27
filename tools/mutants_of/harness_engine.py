@@ -1,6 +1,6 @@
 """The mutants of `harness/engine.py`: tools/mutants.py runs them."""
 
-TARGETS = ("harness/engine.py",)
+TARGETS = ("harness/engine.py", "harness/credential.py")
 MUTANTS = [
     # Decision 0138: the review reads the pull request's head, with the read tools alone, held to it by --restricted.
     ('an option written with = widens the reads', 'harness/engine.py',
@@ -506,4 +506,28 @@ MUTANTS = [
      'else failed(task, "result_invalid", usage, said)', 'else failed(task, "result_invalid", usage)', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
     ("the CLI is handed the provider's status", 'harness/engine.py',
      'FILLED = ("release", "usage", "shown", "api_error_status")', 'FILLED = ("release", "usage", "shown")', ('tests.test_harness.Engine.test_a_failed_calls_result_names_the_providers_status',)),
+    # Issue 2574: the credential is checked before the advisory readers, by a fixed ask with no tool.
+    ("the credential check stops at a refused API key", 'harness/engine.py',
+     '        if not _credential_unusable(done, _answer(done.stdout)):\n            return True\n    return False',
+     '        return not _credential_unusable(done, _answer(done.stdout))\n    return False', ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential check takes any answer as one", 'harness/engine.py',
+     '        if not _credential_unusable(done, _answer(done.stdout)):\n            return True',
+     '        if True:\n            return True', ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential check fails where a call cannot be started", 'harness/engine.py',
+     '        except (subprocess.SubprocessError, OSError, ValueError):\n            return False',
+     '        except (subprocess.SubprocessError, ValueError):\n            return False', ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential check falls back past a call that cannot be made", 'harness/engine.py',
+     '        except (subprocess.SubprocessError, OSError, ValueError):\n            return False',
+     '        except (subprocess.SubprocessError, OSError, ValueError):\n            continue', ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential check is given a tool", 'harness/engine.py',
+     '            + OPTIONS + ["--tools", ""])', '            + OPTIONS)', ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential check is given both credentials", 'harness/engine.py',
+     'env=environment(job_env, name), timeout=CHECK_SECONDS)',
+     'env=dict(environment(job_env, name), **{n: job_env[n] for n in credentials(job_env)}), timeout=CHECK_SECONDS)',
+     ('tests.test_harness.Engine.test_a_credential_is_checked_by_a_fixed_ask_with_no_tool',)),
+    ("the credential step asks where no reader would be", 'harness/credential.py',
+     '    if not advise.would_ask((argv or ["task"])[0], env, base, root):', '    if False:', ('tests.test_advise.Credential.test_the_step_fails_only_where_no_credential_answers',)),
+    ("the credential step passes where no credential answers", 'harness/credential.py',
+     '    print("harness.credential: no_credential_answered", file=sys.stderr)\n    return 1',
+     '    print("harness.credential: no_credential_answered", file=sys.stderr)\n    return 0', ('tests.test_advise.Credential.test_the_step_fails_only_where_no_credential_answers',)),
 ]

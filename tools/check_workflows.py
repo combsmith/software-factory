@@ -358,7 +358,7 @@ permissions: {}
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 68
     environment: factory-run
     permissions:
       contents: read
@@ -409,6 +409,13 @@ jobs:
           READER_APP_KEY: ${{ secrets.READER_APP_KEY }}
         timeout-minutes: 6
         run: python3 -m harness.read
+      - name: Check that a model credential answers, before the advisory readers are paid
+        env:
+          CLAUDE_CLI: /usr/local/bin/claude
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        timeout-minutes: 3
+        run: python3 -m harness.credential
       - name: Ask the advisory readers, which exits 0 whatever a reader does
         id: advise
         env:
@@ -1013,8 +1020,8 @@ EVAL_INPUTS = {"release": [("required", "true"), ("type", "string")],
                "set": [("default", "pr-review"), ("required", "false"), ("type", "string")]}
 # The model's credentials, organisation secrets no branch policy narrows (decision 0053): named in eval.yml's run step
 # and in the Run's jobs' workflow, run-jobs.yml, and in no other workflow; run.yml, a shim, names no secret. Within
-# run-jobs.yml, that only its run step names it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
-# write" (issue 194), its PR 3.
+# run-jobs.yml, that its run and credential steps alone name it is that workflow's own check, "Harness: run and apply for the review Intent, and the model holds no credential that can
+# write" (issue 194).
 MODEL_SECRET = re.compile(r"CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY", re.I)
 MODEL_WORKFLOWS = {EVAL_WORKFLOW, "run-jobs.yml"}
 # The CLI's environment scrub, which the Engine alone sets beside --tools "" (decision 0050): a workflow can pass the CLI
