@@ -1,4 +1,4 @@
-# 9999. Stable moves forward only on Runs next served and every family's eval
+# 2590. Stable moves forward only on Runs next served and every family's eval
 
 Status: accepted. 2026-12-27, the Solution Architect; issue 2573. Extends decisions 0006 and 0076; decision 0150's gate stands.
 
