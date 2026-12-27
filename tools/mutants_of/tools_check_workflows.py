@@ -799,6 +799,9 @@ MUTANTS = [
      'r"|ADVISORY_BEDROCK_KEY|ADVISORY_GOOGLE_KEY", re.I)', 'r"|ADVISORY_BEDROCK_KEY|ADVISORY_GOOGLE_KEY")',
      ('tests.test_tools.Workflows.test_a_key_and_its_environment_are_named_by_their_one_file',)),
     # Issue 934: the advisory key is named by run-jobs.yml alone, in the advise step alone.
+    ("the qa-lead key may be named by any workflow", 'tools/check_workflows.py',
+     'READER_APP_KEY|QA_LEAD_APP_KEY"\n', 'READER_APP_KEY"\n',
+     ('tests.test_tools.Workflows.test_a_key_and_its_environment_are_named_by_their_one_file',)),
     ("the advisory key may be named by any workflow", 'tools/check_workflows.py',
      '|PR_REVIEW_APP_KEY|ADVISORY_AZURE_KEY"\n', '|PR_REVIEW_APP_KEY"\n',
      ('tests.test_tools.Workflows.test_a_key_and_its_environment_are_named_by_their_one_file',)),

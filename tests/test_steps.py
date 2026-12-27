@@ -843,10 +843,11 @@ class Apply(unittest.TestCase):
 
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
            advice=None, linked=False, linked_folder=False):
-        calls = {"minted": [], "revoked": 0, "job": [], "granted": []}
+        calls = {"minted": [], "revoked": 0, "job": [], "granted": [], "keys": []}
 
         def from_key(app, repo, wanted, key, now, connect):
             calls["minted"].append((app["name"], wanted))
+            calls["keys"].append(key)
             if mint_refuses:
                 raise identity.Refused(mint_refuses)
 
@@ -865,7 +866,7 @@ class Apply(unittest.TestCase):
             if record is github.Unanswered:
                 raise github.Unanswered("no answer")
             return copy.deepcopy(record)
-        env = {"RELEASE": RELEASE, "NEEDS": NEEDS, apply_step.KEY: "k", "RUN_DIGEST": "sha256:" + "0" * 64,
+        env = {"RELEASE": RELEASE, "NEEDS": NEEDS, "PR_REVIEW_APP_KEY": "k", "RUN_DIGEST": "sha256:" + "0" * 64,
                "GITHUB_RUN_ID": "4242"}
         if isinstance(advice, dict):
             env["ADVICE_DIGESTS"] = json.dumps({n[len("handed."):]: d for n, d in advice.items() if n.startswith("handed.")})
@@ -1234,6 +1235,21 @@ class Apply(unittest.TestCase):
                          (0, "applied, outcome superseded, reasked mergeable_unreadable\n", "mergeable_unreadable"))
         code, printed, _, calls = self.go()
         self.assertEqual((printed, "reasked" in calls["applied"]), ("applied, outcome none\n", False))
+
+    def test_apply_mints_through_the_app_and_key_of_the_runs_role(self):  # issue 838, decision 0035
+        both = {"PR_REVIEW_APP_KEY": "k", "QA_LEAD_APP_KEY": "q"}
+        code, printed, ended, calls = self.go(both)
+        self.assertEqual(([n for n, _ in calls["minted"]], calls["keys"]), (["combsmith-sf-pr-review"], ["k"]), printed)
+        opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
+        with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
+            code, printed, ended, calls = self.go(both)
+        self.assertEqual(([n for n, _ in calls["minted"]], calls["keys"]), (["combsmith-sf-qa-lead"], ["q"]), printed)
+        # A Role whose App's key the apply job does not hold, or with no App, mints nothing.
+        for role in ("reader", "controller", "nobody"):
+            with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: dict(opening, role=role)):
+                code, printed, ended, calls = self.go(both)
+            self.assertEqual((code, ended["outcome"], ended["reason"], calls["minted"]),
+                             (0, "environment", "app_not_in_apply", []), role)
 
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()
