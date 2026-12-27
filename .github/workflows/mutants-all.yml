@@ -1,5 +1,5 @@
 # Every mutant, on main, once a day: mutants-daily.yml calls this file at the Release's channel on its schedule (issue 1583).
-# Its job is verify.yml's mutants job, word for word: fifty-six shards, each told its place and the count by
+# Its job is verify.yml's mutants job, word for word: one hundred and twelve shards, each told its place and the count by
 # the matrix itself, each running every mutant of its share in full, since the event is a schedule, never a pull request.
 # A mutant that survives fails its shard, and the run goes red on main. It names no secret and is granted no write.
 # tools/check_workflows.py holds its shape (FULL_RUN, full_run_problems), and its test holds it to verify.yml's job.
@@ -73,6 +73,62 @@ jobs:
           - 53
           - 54
           - 55
+          - 56
+          - 57
+          - 58
+          - 59
+          - 60
+          - 61
+          - 62
+          - 63
+          - 64
+          - 65
+          - 66
+          - 67
+          - 68
+          - 69
+          - 70
+          - 71
+          - 72
+          - 73
+          - 74
+          - 75
+          - 76
+          - 77
+          - 78
+          - 79
+          - 80
+          - 81
+          - 82
+          - 83
+          - 84
+          - 85
+          - 86
+          - 87
+          - 88
+          - 89
+          - 90
+          - 91
+          - 92
+          - 93
+          - 94
+          - 95
+          - 96
+          - 97
+          - 98
+          - 99
+          - 100
+          - 101
+          - 102
+          - 103
+          - 104
+          - 105
+          - 106
+          - 107
+          - 108
+          - 109
+          - 110
+          - 111
     env:
       MUTANTS_SHARD: ${{ strategy.job-index }}
       MUTANTS_SHARDS: ${{ strategy.job-total }}
