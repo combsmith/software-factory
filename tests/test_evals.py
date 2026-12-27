@@ -2465,7 +2465,9 @@ class EvalJob(unittest.TestCase):
         # A 4xx is met again if asked again, a rate limit's 429 among them: not asked again.
         for status in (429, 401, 499, 600):
             result, review, calls, slept = asked(vendor(status), good)
-            self.assertEqual((result["reason"], review.retried, calls, slept), ("engine_failed", {}, 1, []), status)
+            # The rate limit is the Engine's own code, the provider's capacity (issue 2561).
+            reason = "engine_rate_limited" if status == 429 else "engine_failed"
+            self.assertEqual((result["reason"], review.retried, calls, slept), (reason, {}, 1, []), status)
         # Nor a model that ran out, nor an error the CLI says is not the API's.
         ran_out = live.answer(is_error=True, subtype="error_max_turns", structured_output=None, modelUsage={}), 1
         other = live.answer(is_error=True, api_error_status=529, terminal_reason="aborted", structured_output=None, modelUsage={}), 1
@@ -2562,6 +2564,9 @@ class EvalJob(unittest.TestCase):
             self.assertEqual((result["status"], review.retried, calls), ("completed", {case["id"]: 1}, 4))
             result, review, calls, slept = asked(vendor(401), vendor(503))
             self.assertEqual((result["reason"], review.retried, calls, review.seen["api_error_status"]), ("engine_failed", {}, 2, 401))
+            result, review, calls, slept = asked(vendor(429), vendor(503))
+            self.assertEqual((result["reason"], review.retried, calls, review.seen["api_error_status"]),
+                             ("engine_rate_limited", {}, 2, 429))
             # A call the CLI says succeeded with no answer to hold did not succeed either, as the Engine's `no_answer`:
             # its word is kept, never a later call's error, and the case is not the vendor's.
             result, review, calls, slept = asked((live.answer(structured_output=None), 0), vendor(503))

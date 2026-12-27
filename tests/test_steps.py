@@ -958,6 +958,34 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.go(advice=files("astra", astra))
         self.assertNotIn("advisory", calls["applied"])
 
+    def test_apply_reads_the_rubric_only_for_a_reviewing_run(self):  # issue 2575, decision 0062
+        rubric = json.loads((ROOT / "config" / "rubric-pr-review.json").read_text())
+        code, printed, ended, calls = self.go()
+        (_, _, config), = calls["job"]
+        self.assertEqual((code, config["rubric"]), (0, rubric), printed)
+        admitted = apply_step.apply.admitted
+        with unittest.mock.patch.object(apply_step.apply, "admitted",
+                                        lambda *a: dict(admitted(*a), intent="adjudicate-findings")):
+            code, printed, ended, calls = self.go()
+        (_, _, config), = calls["job"]
+        self.assertEqual((code, config["rubric"]), (0, None), printed)
+        # A Run of a Role with no rubric file, one that opens, still writes its outcome.
+        opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
+        with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
+            code, printed, ended, calls = self.go()
+        self.assertEqual((code, ended["outcome"]), (0, "superseded"), printed)
+        # A review whose rubric cannot be read writes nothing: the outcome step ends it `environment`.
+        read_json = apply_step.steps.read_json
+
+        def unreadable(root, path):
+            if path.endswith("rubric-pr-review.json"):
+                raise apply_step.Stop("file_unreadable")
+            return read_json(root, path)
+        with unittest.mock.patch.object(apply_step.steps, "read_json", unreadable):
+            code, printed, ended, calls = self.go()
+        self.assertEqual((code, printed.strip(), ended, calls["job"], calls["revoked"]),
+                         (1, "file_unreadable", None, [], 1))
+
     def test_apply_lets_a_review_handed_the_reads_adopt_only_the_findings_of_each_result_held(self):  # issue 1931
         astra, kimi = advice_of("astra"), advice_of("kimi")
         both = dict(files("astra", astra), **files("kimi", kimi))

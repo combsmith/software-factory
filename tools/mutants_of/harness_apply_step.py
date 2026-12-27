@@ -284,4 +284,8 @@ MUTANTS = [
     ("apply mints with the pr-review key whatever the Role", 'harness/apply_step.py',
      'environ.get(held_key["secret"])', 'environ.get("PR_REVIEW_APP_KEY")',
      ('tests.test_steps.Apply.test_apply_mints_through_the_app_and_key_of_the_runs_role',)),
+    # Issue 2575: only a reviewing Run reads its Role's rubric; any other Run is told none.
+    ("apply reads a rubric for every Intent", 'harness/apply_step.py',
+     'reviewing = admit is not None and admit["intent"] in run_.REVIEWING', 'reviewing = True',
+     ('tests.test_steps.Apply.test_apply_reads_the_rubric_only_for_a_reviewing_run',)),
 ]

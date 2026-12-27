@@ -50,6 +50,10 @@ MUTANTS = [
     ("the eval fetch reads no case's head", 'harness/eval/__init__.py',
      '        if data is not None and heads is not None:\n            code = head_of(data, heads_place(env, workspace), entry["id"], heads)\n',
      '', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),
+    # Issue 2561: a rate-limited Result is the Engine's fault, never the reviewer's.
+    ("a rate limit is the reviewer's fault", 'harness/eval/__init__.py',
+     '"engine_failed", "engine_rate_limited",\n', '"engine_failed",\n',
+     ('tests.test_evals.EvalJob.test_a_fault_of_the_engine_or_the_factory_is_not_the_reviewers',)),
     ("a head not read is the reviewer's fault", 'harness/eval/__init__.py',
      '"rubric_unreadable", "no_answer", "head_unreadable", "vendor_unavailable")',
      '"rubric_unreadable", "no_answer", "vendor_unavailable")', ('tests.test_evals.EvalJob.test_each_cases_head_is_read_with_no_credential_and_one_not_read_closes_the_gate',)),

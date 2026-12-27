@@ -41,7 +41,7 @@ VERSION_READS = 2 * 30
 RETRIES = 2
 RETRY_WAIT = 30
 # The reasons the Engine fails a Result for by its call alone: one that erred, timed out, or gave no answer to hold.
-CALL_FAILED = ("engine_failed", "engine_timeout", "no_answer")
+CALL_FAILED = ("engine_failed", "engine_rate_limited", "engine_timeout", "no_answer")
 # What the Engine asks the CLI for one Result: its version, and where it goes on to its call, the call and its version
 # again (V and C). Anything more was asked for more Results than one, whether each made its call or failed before it.
 ONE_ASK = ("V", "VCV")

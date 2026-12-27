@@ -1532,6 +1532,12 @@ class Job(unittest.TestCase):
         self.assertEqual(re.findall(r"(?m)^ *needs:.*$", re.sub(r"(?m)^#.*\n", "", text)), ["    needs: head-tests"])
         self.assertNotIn("untested", (WORKFLOWS / "verify.yml").read_text())
 
+    def test_it_reads_no_pull_request_and_runs_on_the_merge_group_alone(self):  # issue 2277: runners for the sprint
+        text = (WORKFLOWS / "untested.yml").read_text()
+        self.assertIn("on:\n  merge_group:\npermissions:", text)
+        self.assertNotIn("pull_request:", re.sub(r"(?m)^#.*\n", "", text))
+        self.assertTrue(check_workflows.untested_problems(text.replace("on:\n", "on:\n  pull_request:\n")))
+
     def test_the_verdicts_job_runs_none_of_the_heads_code(self):  # issue 2278: record 2392's Limits waited on this
         self.assertEqual(check_workflows.untested_problems((WORKFLOWS / "untested.yml").read_text()), [])
         self.assertTrue(untested_verdict.ARTIFACT.fullmatch("untested-outcomes-tests"))

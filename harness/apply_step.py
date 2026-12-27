@@ -24,7 +24,7 @@ from adapters import advice as advice_, effects, identity, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
 from controller import configuration, pass_
-from harness import apply, bundle, read as read_, reread, shared, steps, task
+from harness import apply, bundle, read as read_, reread, run as run_, shared, steps, task
 from harness.steps import Stop
 from kernel.issue import WORK_ITEM as ISSUE
 
@@ -299,8 +299,11 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             login = config["app"]["name"] + "[bot]"
             allowed = effects.Allowed(transport, *effects.role_permits(admit["item"], head, "factory / " + parts["role"]))
             return effects.role_write(allowed, admit["item"], kind, req, login)
+        # Only an Intent the run job tells a rubric covers one; any other Run is told none (decision 0062, issue 2575).
+        reviewing = admit is not None and admit["intent"] in run_.REVIEWING
         told = {"kernel": asked_of(config, admit["item"] if admit is not None else None),
-                "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"])),
+                "rubric": steps.read_json(steps.ROOT, os.path.join("config", "rubric-%s.json" % parts["role"]))
+                if reviewing else None,
                 "authority": steps.read_json(steps.ROOT, os.path.join("config", "authority.json")),
                 "advisory": harness["advisory"],
                 "github_run": environ.get("GITHUB_RUN_ID"), "app": config["app"], "needs": config["needs"],
