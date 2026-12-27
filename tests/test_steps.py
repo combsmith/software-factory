@@ -1269,9 +1269,14 @@ class Apply(unittest.TestCase):
         code, printed, ended, calls = self.go(both)
         self.assertEqual(([n for n, _ in calls["minted"]], calls["keys"]), (["combsmith-sf-pr-review"], ["k"]), printed)
         opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
+        record = copy.deepcopy(RECORD)      # a pass that admitted this Run as qa-lead's, so that it applies
+        entry, = [e for e in record["pull_requests"] if e["run"] == RUN]
+        entry["decision"]["admit"].update(role="qa-lead", intent="open-pull-request")
         with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
-            code, printed, ended, calls = self.go(both)
+            code, printed, ended, calls = self.go(both, record=record)
         self.assertEqual(([n for n, _ in calls["minted"]], calls["keys"]), (["combsmith-sf-qa-lead"], ["q"]), printed)
+        (admit, _, config), = calls["job"]
+        self.assertEqual((admit["role"], config["app"]["name"]), ("qa-lead", "combsmith-sf-qa-lead"))
         # A Role whose App's key the apply job does not hold, or with no App, mints nothing.
         for role in ("reader", "controller", "nobody"):
             with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: dict(opening, role=role)):
