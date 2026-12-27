@@ -57,4 +57,8 @@ MUTANTS = [
     ('a bar of no family is read', 'release/promote.py',
      '        and bool(value["families"])',
      '        and True', ('tests.test_release.Promote.test_evidence_not_read_whole_or_of_another_release_refuses_the_promotion',)),
+    # Each Run counted once, by its run id (issue 2573, part 2).
+    ('a Run counts once for each of its records', 'release/promote.py',
+     '    return len({record["run"] for record in records if counted(record, release) and isinstance(record.get("run"), str)})',
+     '    return len([record["run"] for record in records if counted(record, release) and isinstance(record.get("run"), str)])', ('tests.test_release.Promote.test_each_run_counts_once_by_its_run_id',)),
 ]

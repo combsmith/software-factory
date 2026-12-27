@@ -217,15 +217,31 @@ def pooled_gate(transport, repo: str, commit: str, release: str, found: tuple) -
     return eval_gate.pooled_verdict(documents, found[0], found[1], commit, release)
 
 
-def gate(transport, repo: str, commit: str, release: str) -> str:
-    """The eval gate's word on `commit` for `release`: `pass`, or the code that keeps it closed. A gate set CONFIG names
-    is judged by every dispatch on the commit, `pooled_gate`; until one is named, SET is judged by its newest successful
-    dispatch, so that there a run may still be the best of several (issue 613)."""
+def _judged(transport, repo: str, commit: str):
+    """`(name, manifest)` of the set the gate judges at `commit`: the gate set CONFIG names, or SET as "" where it names
+    none. None where either cannot be read."""
     name = _named(transport, repo, commit)
     found = None if name is None else _manifest(transport, repo, commit, "evals/%s/cases.json" % name if name else SET)
     # The set named is a gate set's, and the one read where none is named is not.
     if found is None or eval_gate.gate_set(found[0]) != bool(name):
+        return None
+    return name, found
+
+
+def intent(transport, repo: str, commit: str):
+    """The Intent of the set the gate judges at `commit`, as its manifest names it, or None (issue 2573)."""
+    judged = _judged(transport, repo, commit)
+    return judged[1][0].get("intent") if judged is not None else None
+
+
+def gate(transport, repo: str, commit: str, release: str) -> str:
+    """The eval gate's word on `commit` for `release`: `pass`, or the code that keeps it closed. A gate set CONFIG names
+    is judged by every dispatch on the commit, `pooled_gate`; until one is named, SET is judged by its newest successful
+    dispatch, so that there a run may still be the best of several (issue 613)."""
+    judged = _judged(transport, repo, commit)
+    if judged is None:
         return "eval_set_unreadable"
+    name, found = judged
     if name:
         return pooled_gate(transport, repo, commit, release, found)
     ident = _run(transport, repo, commit)

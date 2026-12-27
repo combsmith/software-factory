@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "rings/1: the Factory's two Channels, which repo and Intent family each serves, and the evidence a Release must have from next before it may reach stable (design section 9.4, FR-50, decision 0010). A data file: its path is its identity and the commit its Release. The gate that reads the evidence, release/promote.py, is slice 3's.",
+ "title": "rings/1: the Factory's two Channels, which repo and Intent family each serves, and the evidence a Release must have from next before it may reach stable (design section 9.4, FR-50, decision 0010). A data file: its path is its identity and the commit its Release. release/promote.py holds stable to that evidence.",
  "type": "object",
  "additionalProperties": false,
  "required": [

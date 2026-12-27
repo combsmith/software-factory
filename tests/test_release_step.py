@@ -13,8 +13,9 @@ import json
 import pathlib
 import unittest
 import zipfile
+from unittest import mock
 
-from adapters import candidate, deployments, github, tags
+from adapters import artifacts, candidate, deployments, evidence, github, records, tags
 from harness import eval as eval_gate
 from release import cut, move
 
@@ -512,6 +513,131 @@ class Writes(unittest.TestCase):
                         [made, dict(status, response=dict(status["response"], status=200))]):
             with self.subTest(answers=len(answers)):
                 self.assertIsNone(deployments.record(github.Replay(answers), REPO, D, VERSION))
+
+
+APP = "combsmith-sf-release[bot]"
+SINCE = "2026-12-20T10:00:00Z"
+
+
+def deployed(ident=77, sha=D, environment="factory-next", login=APP, created=SINCE):
+    return {"id": ident, "sha": sha, "environment": environment, "created_at": created,
+            "creator": {"login": login, "type": "Bot"}}
+
+
+def deployments_read(found, status=200):
+    return ex("GET", "/repos/%s/deployments?sha=%s&environment=factory-next&per_page=100" % (REPO, D), status, found)
+
+
+def statuses_read(found, ident=77, status=200):
+    return ex("GET", "/repos/%s/deployments/%d/statuses?per_page=100" % (REPO, ident), status, found)
+
+
+def marked(state="success", login=APP):
+    return {"state": state, "creator": {"login": login, "type": "Bot"}}
+
+
+def applied_of(run, *states, release=VERSION):
+    return {"schema": "applied/1", "run": run, "release": release, "findings": [],
+            "effects": [{"id": "e%d" % i, "type": "approve", "state": s, "key": "k", "reason": "ok"}
+                        for i, s in enumerate(states)]}
+
+
+def completed(run, started, conclusion="success"):
+    return {"run": run, "status": "completed", "conclusion": conclusion, "started_at": started}
+
+
+class Evidence(unittest.TestCase):
+    """What `next` shows of a Release before `stable` may move to it (issue 2573)."""
+
+    def test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit(self):
+        def served(*answers):
+            return deployments.served(github.Replay(list(answers)), REPO, D, "factory-next", APP)
+        self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked("inactive"), marked()])),
+                         (SINCE, True))
+        # The first Deployment marked success is the floor; one another account made is passed over.
+        later = deployed(78, created="2026-12-21T10:00:00Z")
+        self.assertEqual(served(deployments_read([later, deployed(), deployed(79, login="someone")]),
+                                statuses_read([marked()]), ), (SINCE, True))
+        self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked("failure")])), (None, True))
+        self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked(login="someone")])),
+                         (None, True))
+        self.assertEqual(served(deployments_read([])), (None, True))
+        self.assertEqual(served(deployments_read([deployed(79, login="someone")])), (None, True))
+        for answers in ([deployments_read([], status=404)], [deployments_read({"deployments": []})],
+                        [deployments_read([deployed(n) for n in range(1, 101)])],
+                        [deployments_read([deployed(sha=A)]), statuses_read([marked()])],
+                        [deployments_read([deployed(environment="other")]), statuses_read([marked()])],
+                        [deployments_read([deployed(ident=True)])], [deployments_read([deployed(created="today")])],
+                        [deployments_read([deployed()]), statuses_read([], status=500)],
+                        [deployments_read([deployed()]), statuses_read([marked("inactive")] * 100)]):
+            with self.subTest(answers=answers):
+                self.assertEqual(deployments.served(github.Replay(answers), REPO, D, "factory-next", APP),
+                                 (None, False))
+
+    def test_the_intent_is_the_one_the_set_the_gate_judges_names(self):
+        self.assertEqual(candidate.intent(github.Replay([config(), manifest()]), REPO, D), "review-change")
+        self.assertIsNone(candidate.intent(github.Replay([config(), manifest(status=404)]), REPO, D))
+
+    def evidence(self, runs, applied, ids=None, complete=True, unidentified=(), since=SINCE, whole=True,
+                 named="review-change", bar=None):
+        listed = {"runs": runs, "unidentified": list(unidentified), "complete": complete,
+                  "github_ids": ids if ids is not None else {r["run"]: [n + 1] for n, r in enumerate(runs)}}
+        asked = []
+
+        def read(transport, repo, github_id, run, required=False):
+            asked.append((github_id, run, required))
+            return applied.get(run, (None, True))
+        with mock.patch.object(deployments, "served", return_value=(since, whole)), \
+                mock.patch.object(records, "runs", return_value=listed) as listing, \
+                mock.patch.object(artifacts, "applied", side_effect=read), \
+                mock.patch.object(candidate, "intent", return_value=named):
+            found = evidence.read(None, REPO, "main", ["run.yml"], (41898282, "Bot"), APP,
+                                  {"commit": D, "gate": "pass"}, VERSION,
+                                  bar or {"runs": 2, "families": frozenset({"review-change", "fix-change"})})
+        self.listing, self.asked = listing, asked
+        return found
+
+    def test_each_completed_run_of_the_release_counts_once_newest_first_up_to_the_bar(self):
+        runs = [completed("r_AAAAAA", "2026-12-21T10:00:00Z"), completed("r_BBBBBB", "2026-12-23T10:00:00Z"),
+                completed("r_CCCCCC", "2026-12-22T10:00:00Z", "failure"),
+                {"run": "r_DDDDDD", "status": "in_progress", "conclusion": None, "started_at": "2026-12-24T10:00:00Z"}]
+        applied = {"r_AAAAAA": (applied_of("r_AAAAAA", "applied"), True),
+                   "r_BBBBBB": (applied_of("r_BBBBBB", "applied", "failed"), True),
+                   "r_CCCCCC": (applied_of("r_CCCCCC", "already_applied"), True)}
+        found = self.evidence(runs, applied)
+        self.assertEqual(found, {"release": VERSION, "served": True, "whole": True, "runs": 2,
+                                 "evals": {"review-change": "pass"}})
+        self.assertEqual(self.asked, [(2, "r_BBBBBB", True), (3, "r_CCCCCC", False), (1, "r_AAAAAA", True)])
+        self.assertEqual(self.listing.call_args.kwargs, {"floor": SINCE, "outcomes": False})
+        # At the bar, no older Run is read.
+        found = self.evidence(runs, dict(applied, r_BBBBBB=(applied_of("r_BBBBBB", "applied"), True)))
+        self.assertEqual((found["runs"], [run for _, run, _ in self.asked]), (2, ["r_BBBBBB", "r_CCCCCC"]))
+        # Another Release's record, one past retention, and none, count nothing.
+        found = self.evidence(runs, {"r_AAAAAA": (applied_of("r_AAAAAA", "applied", release="factory/v0.2.0"), True),
+                                     "r_BBBBBB": (artifacts.EXPIRED, True)})
+        self.assertEqual((found["runs"], found["whole"]), (0, True))
+        # A Release next never served reads no Run.
+        found = self.evidence(runs, applied, since=None)
+        self.assertEqual((found["served"], found["whole"], found["runs"], self.asked), (False, True, 0, []))
+        self.assertEqual(self.evidence(runs, applied, named="fix-change")["evals"], {"fix-change": "pass"})
+
+    def test_evidence_not_read_whole_says_so(self):
+        runs = [completed("r_AAAAAA", "2026-12-21T10:00:00Z"), completed("r_BBBBBB", "2026-12-23T10:00:00Z")]
+        good = {"r_AAAAAA": (applied_of("r_AAAAAA", "applied"), True), "r_BBBBBB": (applied_of("r_BBBBBB", "applied"), True)}
+        self.assertTrue(self.evidence(runs, good)["whole"])
+        for case in ({"complete": False}, {"whole": False}, {"named": None},
+                     {"unidentified": [{"run": "1", "created_at": SINCE, "status": "completed"}]},
+                     {"ids": {"r_AAAAAA": [1], "r_BBBBBB": [2, 3]}},
+                     {"applied": dict(good, r_BBBBBB=(None, False))}):
+            with self.subTest(case=case):
+                given = dict({"applied": good}, **case)
+                self.assertFalse(self.evidence(runs, **given)["whole"])
+        self.assertTrue(self.evidence(runs, good, unidentified=[{"run": "1", "created_at": SINCE,
+                                                                 "status": "queued"}])["whole"])
+        # Past MOST records short of the bar, the count stands as read and is not whole.
+        many = [completed("r_%06d" % n, "2026-12-21T10:%02d:%02dZ" % divmod(n, 60), "failure") for n in range(101)]
+        found = self.evidence(many, {}, bar={"runs": 2, "families": frozenset({"review-change"})})
+        self.assertEqual((found["whole"], len(self.asked)), (False, evidence.MOST))
 
 
 def cut_reads(document=None, version=VERSION):
