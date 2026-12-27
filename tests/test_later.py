@@ -80,9 +80,10 @@ class Fake:
             if repo != REPO:
                 return self.timelines[(repo, number)]
             return self.timelines.get(number, {"status": 200, "body": [], "headers": {}})
-        login = re.fullmatch(r"/repos/%s/collaborators/(\w+)/permission" % REPO, path).group(1)
+        repo, login = re.fullmatch(r"/repos/([^/]+/[^/]+)/collaborators/(\w+)/permission", path).groups()
         user = {"maint": MAINTAINER, "triager": TRIAGER}[login]
-        return {"status": 200, "headers": {}, "body": {"permission": self.permissions[login],
+        held = self.permissions[login if repo == REPO else (repo, login)]     # another repo's only as a test gave it
+        return {"status": 200, "headers": {}, "body": {"permission": held,
                                                        "user": {"id": user["id"], "type": "User"}}}
 
     def merge(self, number: int, at: str, parent: str, *files, diff=None) -> dict:
@@ -337,8 +338,26 @@ class Later(unittest.TestCase):
         late = ("unlabeled", LATEST, MAINTAINER, "bug", None)
         other = ("unlabeled", LATEST, MAINTAINER, "wontfix", None)
         self.assertEqual(self.fixing(BUG, events=(put, other))["defect"], True)
-        for events in ((put, off), (), (late, put)):
+        for events in ((put, off), ()):
             self.assertEqual(self.fixing(BUG, events=events)["defect"], None)
+        with self.assertRaises(Unanswered):
+            self.fixing(BUG, events=(late, put))
+
+    def test_a_timeline_with_a_label_out_of_order_is_asked_again(self):  # issue 2515
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.closes(11, BUG)
+        early, late = ("labeled", AT, MAINTAINER, "bug", None), ("labeled", LATEST, MAINTAINER, "bug", None)
+        off = ("unlabeled", LATER, MAINTAINER, "bug", None)
+        for events in ((off, early, late), (PUT, ("labeled", LATEST, MAINTAINER, "wontfix", None),
+                                            ("unlabeled", LATER, MAINTAINER, "wontfix", None))):
+            self.fake.labelled(20, *events)
+            with self.assertRaises(Unanswered):
+                self.read(after, held=held)
+        self.fake.labelled(20, PUT, off)     # in order, though the label does not stand: held
+        self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
+        self.fake.asked = []
+        self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
+        self.assertNotIn("/timeline", self.asked())
 
     def test_a_persons_label_is_told_after_a_fix_left_untold(self):  # issue 2480
         after = self.chain((11, LATER, FIXING), (12, LATEST, text("a.md", (2, 2, ["-B", "+b"]))))
@@ -432,12 +451,15 @@ class Later(unittest.TestCase):
     def test_references_or_a_timeline_not_read_whole_are_asked_again(self):  # issue 2477
         held, after = {}, self.chain((11, LATER, FIXING))
         self.fake.labelled(20, PUT)
-        bad = {"item": ["no object"], "name": [{"event": "labeled", "label": {}}],
-               "time": [{"event": "unlabeled", "label": {"name": "wontfix"}, "created_at": "soon"}],
-               "actor": [{"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": {}}],
-               "app": [{"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": MAINTAINER,
-                        "performed_via_github_app": "an app"}]}
-        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "name", "time", "actor", "app"):
+        readable = {"event": "labeled", "label": {"name": "wontfix"}, "created_at": LATER, "actor": MAINTAINER,
+                    "performed_via_github_app": None}     # each case below breaks this event in one field alone
+        bad = {"item": ["no object"], "kind": [dict(readable, event=None)], "number": [dict(readable, event=7)], "name": [dict(readable, label={})],
+               "time": [dict(readable, created_at="soon")], "actor": [dict(readable, actor={})],
+               "login": [dict(readable, actor=dict(MAINTAINER, login="maint[bot]"))],
+               "app": [dict(readable, performed_via_github_app="an app")]}
+        self.assertEqual(later._labels([readable]), [(LATER, readable)])
+        for unread in ("refs", "limited", "shape", "node", "timelines", "item", "kind", "number", "name", "time",
+                       "actor", "login", "app"):
             if unread in ("refs", "limited", "shape"):
                 self.fake.refs[11] = {"status": 502, "headers": {}, "body": {}} if unread == "refs" else \
                     {"status": 200, "headers": {}, "body": {"errors": [{"type": "RATE_LIMITED"}]} if unread == "limited"
@@ -476,10 +498,13 @@ class Later(unittest.TestCase):
         self.read(self.chain((11, LATER, FIXING)), held=held)     # this repo's references and issue 20, held
         self.fake.closes(11, (20, LATER, other, ["bug"]), repo=other)
         self.fake.labelled(20, PUT, repo=other)
+        self.fake.permissions[(other, "maint")] = "triage"     # the labeller writes here, not there
         self.fake.asked = []
-        later._defect(self.fake, other, 11, "bug", AT, self.accounts, held)
+        theirs = timeline.Accounts(self.fake, other, (9, "User"), {})
+        self.assertEqual(later._defect(self.fake, other, 11, "bug", AT, theirs, held), (None, False))
         self.assertIn("/graphql", self.asked())
         self.assertIn("/repos/%s/issues/20/timeline" % other, self.asked())
+        self.assertIn("/repos/%s/collaborators/maint/permission" % other, self.asked())
 
     def test_references_at_odds_with_their_count_are_asked_again(self):  # issue 2506
         held, after = {}, self.chain((11, LATER, FIXING))
@@ -491,6 +516,15 @@ class Later(unittest.TestCase):
             self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], None)
         self.fake.closes(11, BUG)
         self.assertEqual(self.entry(self.read(after, held=held), 11)["defect"], True)
+
+    def test_a_last_page_past_the_bound_is_asked_again(self):  # issue 2515
+        held, after = {}, self.chain((11, LATER, FIXING))
+        self.fake.labelled(20, PUT)
+        self.fake.closes(11, BUG, *[(n, LATER, REPO, []) for n in range(21, 21 + later.REFS)])     # one past a page
+        self.read(after, held=held)
+        self.fake.asked = []
+        self.read(after, held=held)
+        self.assertIn("/graphql", self.asked())
 
     def test_a_cut_page_of_references_is_held(self):  # issue 2506
         held, after = {}, self.chain((11, LATER, FIXING))

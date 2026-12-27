@@ -70,6 +70,13 @@ def _object(item, what: str) -> dict:
     return item
 
 
+def _kind(event: dict) -> dict:
+    """An event whose kind can be read: one with none could be a label's, so it is refused, never passed over."""
+    if not isinstance(event.get("event"), str) or not event["event"]:
+        raise Unanswered("an event of the timeline names no kind")
+    return event
+
+
 class Accounts:
     """Who an actor is, read once a login for one snapshot: its kind, its name and whether it can write.
 
@@ -295,8 +302,8 @@ def label_events(timeline: list, accounts: Accounts) -> list:
     made with a person's token is the App's: it ends no Hold, hands-off or admission of a person's (L-02, issue 368)."""
     found = []
     for event in timeline:
-        event = _object(event, "the timeline")
-        if event.get("event") not in LABELS:
+        event = _kind(_object(event, "the timeline"))
+        if event["event"] not in LABELS:
             continue
         name = (event.get("label") or {}).get("name") if isinstance(event.get("label"), dict) else None
         if not isinstance(name, str) or not name:
