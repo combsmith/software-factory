@@ -14578,6 +14578,10 @@ class QueueMerge(unittest.TestCase):
         again = P121[:3] + [queue_event("reopened"), queue_event("closed")]
         self.assertEqual(self.read(again)[0], [("queue", "enqueue"), ("queue", "reopen"), ("queue", "close")])
 
+    def test_a_close_by_another_identity_after_the_queues_merge_is_its_write(self):
+        from tests.test_reconcile import CONTROLLER
+        self.assertIn(("controller", "close"), self.read([P121[0], P121[1], queue_event("closed", CONTROLLER)])[0])
+
     def test_a_merge_the_queue_made_is_still_read_for_an_override(self):
         from adapters import seen
         from controller import reconcile
