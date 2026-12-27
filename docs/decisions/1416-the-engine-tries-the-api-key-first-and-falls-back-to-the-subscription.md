@@ -1,6 +1,6 @@
 # 1416. The Engine tries the API key first and falls back to the subscription
 
-Status: accepted. Replaces `docs/decisions/0033-the-factorys-model-credential-is-for-now-the-maintainers-own-subscription-and-a-trial-of-a-vendors-cli-records-no-repo.md`. Taken on 2026-11-30 for issue 1415.
+Status: replaced by `docs/decisions/2566-the-engine-falls-back-to-the-subscription-whenever-its-api-key-fails.md`.
 
 ## Decision
 

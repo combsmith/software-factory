@@ -54,10 +54,6 @@ MODEL_ENDED = ("error_max_budget_usd", "error_max_structured_output_retries", "e
 API_KEY_NAME = "ANTHROPIC_API_KEY"
 CREDENTIAL_NAME = "CLAUDE_CODE_OAUTH_TOKEN"     # the subscription fallback when no API key is usable (issue 287)
 CREDENTIALS = (API_KEY_NAME, CREDENTIAL_NAME)
-# How the CLI or the vendor says the API key itself was refused or out of credit (linear, no backtracking).
-UNUSABLE_KEY = re.compile(
-    r"credit balance (?:is )?too low|insufficient (?:credit|funds)|invalid (?:x-)?api[ -]?key|"
-    r"incorrect api key|authentication_error", re.I)
 SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"
 # Every name the CLI is given, and its value where it is fixed. Nothing else of the job's environment reaches it.
 # The CLI neither updates itself nor offers to, with either name it reads (decision 0147).
@@ -345,15 +341,11 @@ def version(cli: str, env: dict, call) -> str:
 
 
 def _credential_unusable(done, said) -> bool:
-    """Whether a failed API-key call says the key itself was refused or out of credit, never that the model ended."""
-    erred = isinstance(said, dict) and said.get("is_error") is not False
-    if (done.returncode == 0 and not erred) or (
-            isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED):
-        return False
-    if isinstance(said, dict) and said.get("is_error") is True and said.get("api_error_status") in (401, "401"):
-        return True
-    texts = (said.get("result") if isinstance(said, dict) else done.stdout, getattr(done, "stderr", None))
-    return any(isinstance(t, str) and UNUSABLE_KEY.search(t) is not None for t in texts)
+    """Whether an API-key call failed other than by the model ending: any refusal, limit, bill, outage or unknown
+    text falls back to the subscription, which is the Engine's working credential when the key is refused."""
+    healthy = done.returncode == 0 and isinstance(said, dict) and said.get("is_error") is False
+    return not (healthy or (
+            isinstance(said, dict) and said.get("is_error") is True and said.get("subtype") in MODEL_ENDED))
 
 
 def _with_limits(args: list, turns: int, budget) -> list:
