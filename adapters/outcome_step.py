@@ -4,8 +4,8 @@ It reads each due date's `close` lines through `controller/outcome_job.derived`,
 `GITHUB_TOKEN`, with reads alone, and writes the `outcome-handoff/1` it gives to HANDOFF in the folder it runs in. It
 prints one `DATE code` line for each date skipped, then its own code. Given no dates it reads the TRAILING days ending
 yesterday; given two, each a date as `controller/days.py` names a file, the first not after the last. Nothing is
-written to the view yet: the publish step waits on the view App (issue 1686). A date past the walk's bound in its last
-days fails the step, so the workflow that runs it calls a person (decision 2033)."""
+written to the view yet: the publish step waits on the view App (issue 1686). A date skipped for any code but
+`past_bound` or `past_retention` fails the step, so its workflow calls a person (decision 2033)."""
 from __future__ import annotations
 
 import datetime
@@ -24,6 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TOKEN = "GITHUB_TOKEN"
 HANDOFF = "outcome-handoff.json"
 TRAILING = 3        # the days read when none are given, ending yesterday
+WAITS = (outcome_reads.PAST_BOUND, days.PAST_RETENTION)   # a later walk may read the one; no read mends the other
 
 
 def _utc(clock) -> str:
@@ -60,8 +61,8 @@ def read(transport, config: dict, now: str, first: str, last: str, sleep) -> dic
 
 
 def main(argv=None, environ=None, base=None, clock=time.time, sleep=time.sleep, connect=Live, root=ROOT) -> int:
-    """The step: 0 when it wrote the handoff and no date is past the bound in its last days, 1 otherwise, 2 for
-    arguments it cannot read. No fault's text, path or token is printed."""
+    """The step: 0 when it wrote the handoff and no date was skipped for a fault or is past the bound in its last
+    days, 1 otherwise, 2 for unreadable arguments. No fault's text, path or token is printed."""
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
     given = _dates(argv)
@@ -89,7 +90,7 @@ def main(argv=None, environ=None, base=None, clock=time.time, sleep=time.sleep, 
     else:
         lines = outcome_job.told(document, {}, [])
         print("\n".join(lines + ["read"]))
-        return 1 if any(skip["code"] == outcome_job.EXPIRING for skip in document["skipped"]) else 0
+        return 1 if any(skip["code"] not in WAITS for skip in document["skipped"]) else 0
     print(code)
     return 1
 

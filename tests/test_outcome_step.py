@@ -77,7 +77,7 @@ class OutcomeStep(unittest.TestCase):
         self.assertEqual(outcome_step.trailing("2027-01-01T00:30:00Z"), ("2026-12-29", "2026-12-31"))
 
     def test_given_two_dates_it_reads_those_and_anything_else_reads_nothing(self):
-        hub = Hub({})
+        hub = Hub({"2026-12-01": [], "2026-12-02": []})
         self.assertEqual(self.run_step(hub, ["2026-12-01", "2026-12-02"])[0], 0)
         self.assertEqual(hub.walked, [("combsmith/software-factory", ["2026-12-01", "2026-12-02"])])
         for argv in (["2026-12-01"], ["2026-12-01", "2026-12-2"], ["2026-12-01", "x", "2026-12-02"], ["--", "x"],
@@ -98,6 +98,15 @@ class OutcomeStep(unittest.TestCase):
         code, printed, _, _ = self.run_step(Hub({"2026-12-01": closed.PAST_BOUND}), ["2026-12-01", "2026-12-01"])
         self.assertEqual((code, printed), (0, "2026-12-01 past_bound\nread\n"))
 
+    def test_a_date_skipped_for_a_fault_fails_the_step_and_the_handoff_is_written(self):
+        code, printed, written, _ = self.run_step(Hub({}, broken=github.Answered(403, SECRET)))
+        self.assertEqual((code, printed), (1, "".join("2026-12-0%d token_refused\n" % d for d in (3, 4, 5)) + "read\n"))
+        self.assertEqual(errors(written, "outcome-handoff"), [])
+        with self.subTest(date="past the horizon"):
+            first = "2026-09-01"
+            code, printed, _, _ = self.run_step(Hub({}), [first, first])
+            self.assertEqual((code, printed), (0, "%s past_retention\nread\n" % first))
+
     def test_with_no_token_or_a_handoff_already_there_nothing_is_read(self):
         for environ, there, said in (({}, False, "token_unreadable\n"),
                                      ({outcome_step.TOKEN: ""}, False, "token_unreadable\n"),
@@ -116,7 +125,7 @@ class OutcomeStep(unittest.TestCase):
                 if said:
                     self.assertEqual((code, printed, written), (1, said, None))
                 else:       # GitHub's fault is the read's code for each date, and the handoff is written
-                    self.assertEqual(code, 0)
+                    self.assertEqual(code, 1)
                     self.assertEqual(printed, "".join("2026-12-0%d unanswered\n" % d for d in (3, 4, 5)) + "read\n")
 
 
