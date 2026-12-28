@@ -1,0 +1,187 @@
+{
+  "schema": "trial/1",
+  "trial": "P-121",
+  "question": "In the canary, combsmith/software-factory-canary, what actor, by `login`, `id` and `type`, does the REST timeline, `GET /repos/{repo}/issues/{n}/timeline?per_page=100` as `adapters/seen.py` reads it, name on each `added_to_merge_queue`, `removed_from_merge_queue`, `merged` and `closed` event of pull request 70, which the queue App enqueued and the queue merged, pull request 72, which the queue App enqueued and dequeued, and pull request 117, which the Maintainer enqueued and the queue took out when its base moved (P-66; issue 381)?",
+  "pass": "Stated on 2026-12-27 before this trial's reads, from decisions 1966 and 1996, but not blind: `trials/P-2.port.json` already holds 70's timeline, issue 381's comment of 2026-10-29 tells 72's enqueue and dequeue, and `trials/P-66.queued.json` tells 117's removal. These reads confirm those answers whole, by the REST path `adapters/seen.py` reads. Through the Maintainer's login, with reads alone, each pull request's timeline is read once. Pass if every `added_to_merge_queue` on 70 and 72 names `combsmith-sf-queue[bot]`, id 349593770, type `Bot`; the `removed_from_merge_queue` on 72 names that same account; and each `removed_from_merge_queue` the queue made itself, on 70 after its merge and on 117, names an account that is none of the Factory's, so that reconciliation leaves it out. Fail if any of these names another account, or if an event is missing or not whole. Recorded, deciding nothing: the actors of `merged` and `closed` on 70 and 117, which tell whether reconciliation must credit a merge and its close to the queue account (issue 381). Not asked: an enqueue or dequeue the queue App made with `expectedHeadOid` through the Factory's own queue step, which no Run has made yet. Nothing in the canary is written, so nothing is undone. **Passed** on 2026-12-27 (`trials/P-121.json`), through the Maintainer's login, one page of each timeline, each read whole. On 70 and 72, `added_to_merge_queue` names `combsmith-sf-queue[bot]`, 349593770, `Bot`; on 72 its `removed_from_merge_queue` names it too. The queue's own removals, on 70 and 117, name `github-merge-queue[bot]`, 118344674, `Bot`, which is none of the Factory's. Recorded: on 70, `merged` and `closed` both name `combsmith-sf-queue[bot]`, the account that enqueued it, and the queue's removal follows them in the same second, 2026-10-29T02:34:42Z; on 72 and 117 the Maintainer's login closed each by hand. So, on this one merge and on pull request 100 of `trials/P-2.port.json`, where a person enqueued and the merge and close name that person, GitHub names the enqueuer on the merge and the close. Recorded, deciding nothing here: `adapters/seen.py` reads both as writes and `controller/reconcile.py` matches neither to the queue account, so naming `accounts.queue` as built would alert on each merge the queue App's enqueue lands (issue 381). Limits: pull requests of October and November, before the queue step existed; one merge, one dequeue and one ejection. No rule in `sim/grounding.py` names this trial: `the_timeline_shows_each_act` asks of approvals and labels too, which are P-41's, so P-121 alone cannot ground it.",
+  "repo": "combsmith/software-factory-canary",
+  "ran_at": "2026-12-27T18:17:59Z",
+  "exchanges": [
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/issues/70/timeline?per_page=100 (gh api): the REST timeline of 70, where the queue App enqueued it and the queue merged it; client time 2026-12-27T18:17:59Z; of the answer's 19 events, one page, each `added_to_merge_queue`, `removed_from_merge_queue`, `merged`, `closed` event is kept, with its id, actor's login, id and type, time and commit; the other 15 are left out",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sun, 27 Dec 2026 18:18:00 GMT"
+        },
+        "body": [
+          {
+            "event": "added_to_merge_queue",
+            "id": 34541059979,
+            "actor": {
+              "login": "combsmith-sf-queue[bot]",
+              "id": 349593770,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T02:24:59Z",
+            "commit_id": null
+          },
+          {
+            "event": "merged",
+            "id": 34541596890,
+            "actor": {
+              "login": "combsmith-sf-queue[bot]",
+              "id": 349593770,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T02:34:42Z",
+            "commit_id": "0dd7a02205b5a3a74a3bbee46897eb9d665a82e4"
+          },
+          {
+            "event": "closed",
+            "id": 34541596985,
+            "actor": {
+              "login": "combsmith-sf-queue[bot]",
+              "id": 349593770,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T02:34:42Z",
+            "commit_id": null
+          },
+          {
+            "event": "removed_from_merge_queue",
+            "id": 34541597227,
+            "actor": {
+              "login": "github-merge-queue[bot]",
+              "id": 118344674,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T02:34:42Z",
+            "commit_id": null
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/issues/72/timeline?per_page=100 (gh api): the REST timeline of 72, where the queue App enqueued and dequeued it; client time 2026-12-27T18:18:00Z; of the answer's 13 events, one page, each `added_to_merge_queue`, `removed_from_merge_queue`, `merged`, `closed` event is kept, with its id, actor's login, id and type, time and commit; the other 10 are left out",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sun, 27 Dec 2026 18:18:01 GMT"
+        },
+        "body": [
+          {
+            "event": "added_to_merge_queue",
+            "id": 34581541777,
+            "actor": {
+              "login": "combsmith-sf-queue[bot]",
+              "id": 349593770,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T12:07:01Z",
+            "commit_id": null
+          },
+          {
+            "event": "removed_from_merge_queue",
+            "id": 34581549385,
+            "actor": {
+              "login": "combsmith-sf-queue[bot]",
+              "id": 349593770,
+              "type": "Bot"
+            },
+            "created_at": "2026-10-29T12:07:05Z",
+            "commit_id": null
+          },
+          {
+            "event": "closed",
+            "id": 34581605236,
+            "actor": {
+              "login": "don-petry",
+              "id": 36422719,
+              "type": "User"
+            },
+            "created_at": "2026-10-29T12:07:40Z",
+            "commit_id": null
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "as": {
+          "kind": "person",
+          "name": "don-petry"
+        },
+        "via": "rest",
+        "call": "GET /repos/combsmith/software-factory-canary/issues/117/timeline?per_page=100 (gh api): the REST timeline of 117, where the Maintainer enqueued it and the queue took it out when its base moved (P-66's D); client time 2026-12-27T18:18:01Z; of the answer's 18 events, one page, each `added_to_merge_queue`, `removed_from_merge_queue`, `merged`, `closed` event is kept, with its id, actor's login, id and type, time and commit; the other 15 are left out",
+        "headers": {},
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "date": "Sun, 27 Dec 2026 18:18:01 GMT"
+        },
+        "body": [
+          {
+            "event": "added_to_merge_queue",
+            "id": 36029544395,
+            "actor": {
+              "login": "don-petry",
+              "id": 36422719,
+              "type": "User"
+            },
+            "created_at": "2026-11-13T12:56:18Z",
+            "commit_id": null
+          },
+          {
+            "event": "removed_from_merge_queue",
+            "id": 36029968776,
+            "actor": {
+              "login": "github-merge-queue[bot]",
+              "id": 118344674,
+              "type": "Bot"
+            },
+            "created_at": "2026-11-13T13:01:16Z",
+            "commit_id": null
+          },
+          {
+            "event": "closed",
+            "id": 36032067046,
+            "actor": {
+              "login": "don-petry",
+              "id": 36422719,
+              "type": "User"
+            },
+            "created_at": "2026-11-13T13:24:48Z",
+            "commit_id": null
+          }
+        ]
+      }
+    }
+  ],
+  "removed": [
+    "exchanges[0].request.headers.authorization",
+    "exchanges[1].request.headers.authorization",
+    "exchanges[2].request.headers.authorization",
+    "exchanges[*].response.headers: the headers tools/redact_trial.py took out of each answer; of the rest, only date is kept here"
+  ],
+  "verdict": "pass"
+}
