@@ -30,7 +30,7 @@ def issue_facts(**over) -> dict:
 
 
 class Read(unittest.TestCase):
-    def read(self, record=RECORD, made=None, told=None, fail=None, listed=None):
+    def read(self, record=RECORD, made=None, told=None, fail=None, listed=None, call=None):
         """`work.issue` through stand-ins, and what each was asked: `fail` names the one that raises, and what."""
         asked = {}
         listed = tc.listed([]) if listed is None else listed
@@ -49,7 +49,7 @@ class Read(unittest.TestCase):
                                          (work.issues_, "default_head", BASE), (work.records, "runs", listed),
                                          (work.pause_, "read", {"org": None, "repos": {HOME: None}})):
                 stack.enter_context(unittest.mock.patch.object(target, name, standin(name, answer)))
-            got = work.issue("t", config(), 838, support.NOW, lambda: support.NOW, record=record)
+            got = (call or work.issue)("t", config(), 838, support.NOW, lambda: support.NOW, record=record)
         return got, asked
 
     def test_the_issue_is_read_again_as_the_pass_reads_it(self):
@@ -77,6 +77,14 @@ class Read(unittest.TestCase):
         # With no pass record, the spans have none before, and the Kernel defers on them.
         self.assertIsNone(self.read(record=None)[1]["told"][0][1]["earlier"])
         self.assertIsNone(self.read(record=dict(RECORD, schema="act/1"))[1]["told"][0][1]["earlier"])
+
+    def test_the_readers_step_reads_the_facts_alone(self):  # issue 838
+        # The reader's step takes the facts, as `issue` reads them, and reads no Pause: its App is granted none.
+        got, asked = self.read(call=work.facts_of)
+        self.assertEqual(got, (issue_facts(), tc.listed([]), BRANCH))
+        self.assertNotIn("read", asked)
+        self.assertEqual(asked["told"][0][1]["earlier"], [RECORD])
+        self.assertEqual(self.read(told=(issue_facts(branch_head=None), "t", None), call=work.facts_of)[0][2], None)
 
     def test_no_branch_told_tells_no_work(self):
         self.assertIsNone(self.read(told=(issue_facts(branch_head=None), "t", None))[0][3])

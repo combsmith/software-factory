@@ -74,6 +74,12 @@ def own(transport, repo: str, number: int) -> dict:
     return body
 
 
+def content_id(title: str, body) -> str:
+    """The content id of an issue's title and body, a body of None as empty: the one hash its facts and its text are
+    held to."""
+    return "sha256:" + hashlib.sha256(raw(json.dumps([title, body or ""], ensure_ascii=False))).hexdigest()
+
+
 class Tracking(Exception):
     """The issue is the Controller's own tracking issue, which is no Work item: it is read no further (issue 931)."""
 
@@ -309,7 +315,7 @@ def told(transport, repo: str, number: int, accounts: timeline.Accounts, clock=f
         "type_events": edited["type_events"],
         "label_names": _names(_field(issue, "labels"), "name"),
         "assignees": _names(_field(issue, "assignees"), "login"),
-        "content_id": "sha256:" + hashlib.sha256(raw(json.dumps([title, body or ""], ensure_ascii=False))).hexdigest(),
+        "content_id": content_id(title, body),
         "content_changed_at": content_changed_at(created, edited["last_edited_at"], events),
         "label_events": labels,
         "linked": closing,

@@ -18,7 +18,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from adapters import effects, github, identity, passes, records
+from adapters import effects, github, identity, issues, passes, records
 from controller import writes as writes_
 from harness import apply_step, approve_step, outcome, read, reread, run, shared, steps, verify
 from tests import support
@@ -61,6 +61,25 @@ def ran(step, *given):
 
 ISSUE_TEXT = {"id": "issue:7", "by": {"kind": "human", "name": "don-petry", "can_write": True}, "body": "What it asks."}
 LENS = {"kind": "lens", "name": "pr-review", "can_write": False}
+# The contract writer's opening on issue 7, admitted at the default branch's head where no branch stands (issue 838).
+ASKED = issues.content_id("An opening", "What it asks.")
+BASE_HEAD = "b45e0f1d2c3a49586777a6b5c4d3e2f1a0b9c8d7"
+OPENED = dict(json.loads((ROOT / "examples" / "issue-facts.json").read_text()), content_id=ASKED,
+              item={"repo": HOME, "type": "issue", "number": 7})
+
+
+def an_opening(role="qa-lead", intent="open-pull-request", **admit) -> tuple:
+    """A pass record that admitted the opening Run on issue 7, beside RECORD's, and its run-name."""
+    record = copy.deepcopy(RECORD)
+    decision = dict(json.loads((ROOT / "examples" / "issue-decision.the-first-opening-run.json").read_text()),
+                    item=dict(OPENED["item"]))
+    decision["admit"] = dict(decision["admit"], role=role, intent=intent, content_id=ASKED, **admit)
+    if decision["admit"]["branch_head"] is not None:
+        del decision["admit"]["base_head"]      # an opening at a branch that stands is given no base head
+    record["issues"].append({"facts": copy.deepcopy(OPENED), "decision": decision, "run": "r_000007A"})
+    assert not shared.errors(record, "pass"), shared.errors(record, "pass")
+    return record, "sf %s#7 %s %s %s r_000007A" % (HOME, intent, role, ASKED)
+
 
 class Shared(unittest.TestCase):
     def test_a_steps_files_are_new_and_its_own(self):
@@ -297,7 +316,8 @@ class Reader(unittest.TestCase):
     """The reader's step, its ports stood in for: what it reads, what it holds them to, and its token."""
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
-           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None):
+           refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None,
+           opened=OPENED, asked=ASKED):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -359,6 +379,14 @@ class Reader(unittest.TestCase):
         def read_opened(transport, repo, runs, role):
             calls["opened_role"].append(role)
             return made
+
+        def issue_facts(transport, config, number, now, clock, record):
+            calls.setdefault("issue_facts", []).append((transport, number, now == clock(), record))
+            return copy.deepcopy(opened), tc.listed([]), "factory-work/issue-7-1"
+
+        def issue_text(transport, repo, number, who):
+            calls.setdefault("issue_text", []).append((transport, repo, number, isinstance(who, read.timeline.Accounts)))
+            return [ISSUE_TEXT], asked
         with tempfile.TemporaryDirectory() as d, \
                 unittest.mock.patch.object(identity, "from_key", from_key), \
                 unittest.mock.patch.object(passes, "find", lambda *a: copy.deepcopy(record)), \
@@ -379,6 +407,8 @@ class Reader(unittest.TestCase):
                 unittest.mock.patch.object(read.head_, "fetch", fetched), \
                 unittest.mock.patch.object(read.head_, "tree", tree_read), \
                 contextlib.ExitStack() as more:
+            more.enter_context(unittest.mock.patch.object(read.work, "facts_of", issue_facts))
+            more.enter_context(unittest.mock.patch.object(read.texts, "issue", issue_text))
             if raising is not None:
                 module, name, error = raising
 
@@ -444,6 +474,60 @@ class Reader(unittest.TestCase):
             pathlib.Path(d, "task", "run").write_text("../../x\n")
             with self.assertRaises(run.task.Refused):
                 run.from_folder("task", "result", d)
+
+    def test_the_reader_reads_the_contract_writers_opening(self):  # issue 838
+        record, name = an_opening()
+        argv = [name, "%s#7" % HOME, record["pass"], "task"]
+        code, printed, files, kept, calls = self.go(record=record, argv=argv)
+        self.assertEqual((code, files), (0, sorted(read.FILES + ("head",))), printed)
+        # The issue's facts as the pass reads them, with the record that admitted the Run as the one before, and its
+        # body the one text, read of the home repo with the accounts the reader types.
+        self.assertEqual(calls["issue_facts"], [("the reader's transport", 7, True, record)])
+        self.assertEqual(calls["issue_text"], [("the reader's transport", HOME, 7, True)])
+        self.assertEqual((json.loads(kept["facts.json"]), json.loads(kept["texts.json"])), (OPENED, [ISSUE_TEXT]))
+        # No diff, no Finding, and the pull request's reads none of them.
+        self.assertEqual((kept["diff"], json.loads(kept["findings.json"]), calls["pulls"], calls["listed"]),
+                         (b"", [], [], []))
+        self.assertEqual((json.loads(kept["role.json"])["name"], kept["run"]), ("qa-lead", b"r_000007A\n"))
+        # A push lands on the commit the Run was admitted for, the default branch's head here: it is the head given.
+        self.assertEqual((calls["tarballs"], calls["trees"], calls["head"]),
+                         ([("the reader's transport", HOME, BASE_HEAD)], [("the reader's transport", HOME, BASE_HEAD)],
+                          ["README.md"]))
+        self.assertEqual(calls["revoked"], 1)
+        # An opening at a commit an earlier Run pushed pushes nothing (decision 0238): it reads no commit, and has none.
+        record, name = an_opening(branch_head="d" * 40)
+        code, printed, files, kept, calls = self.go(record=record, argv=[name, "%s#7" % HOME, record["pass"], "task"])
+        self.assertEqual((code, files, calls["tarballs"], calls["trees"]), (0, sorted(read.FILES), [], []), printed)
+        self.assertEqual(printed, "read 7 files for run r_000007A\n")
+        # The texts the Task is built from are the folder's: no head is listed where none was written.
+        self.assertEqual(json.loads(kept["texts.json"]), [ISSUE_TEXT])
+
+    def test_an_opening_read_short_or_moved_builds_no_task(self):  # issue 838
+        record, name = an_opening()
+        argv = [name, "%s#7" % HOME, record["pass"], "task"]
+        # The facts and the text must be the content the Decision admitted, both.
+        for over in ({"opened": dict(OPENED, content_id="sha256:" + "0" * 64)}, {"asked": "sha256:" + "0" * 64}):
+            code, printed, files, _, calls = self.go(record=record, argv=argv, **over)
+            self.assertEqual((code, printed, files, calls["revoked"]), (1, "content_moved\n", [], 1), over)
+        # An issue that moved while it was read stops as an issue's; a read not answered by the stage that named it.
+        def staged(stage):
+            err = github.Unanswered("what GitHub said")
+            err.stage = stage
+            return err
+        for raising, want in (((read.work, "facts_of", read.facts_.Moved("moved")), "issue_moved"),
+                              ((read.texts, "issue", read.facts_.Moved("moved")), "issue_moved"),
+                              ((read.work, "facts_of", staged("issue_facts")), "issue_facts_unreadable"),
+                              ((read.texts, "issue", github.Unanswered("no")), "issue_text_unreadable"),
+                              ((read.head_, "fetch", read.head_.Refused("no")), "head_unreadable")):
+            code, printed, files, _, calls = self.go(record=record, argv=argv, raising=raising)
+            self.assertEqual((code, printed, files, calls["revoked"]), (1, want + "\n", [], 1), raising)
+
+    def test_an_issues_run_is_read_for_the_contract_writers_opening_alone(self):  # issue 838
+        for role, intent in (("dev-lead", "open-pull-request"), ("qa-lead", "investigate-issue"),
+                             ("dev-lead", "investigate-issue")):
+            name = "sf %s#7 %s %s %s r_000007A" % (HOME, intent, role, ASKED)
+            code, printed, files, _, calls = self.go(argv=[name, "%s#7" % HOME, PASS, "task"])
+            self.assertEqual((code, printed, files, calls["minted"]), (1, "issue_not_built\n", None, []), (role, intent))
 
     def test_the_reader_hands_a_review_its_lenss_open_findings_and_what_it_said(self):  # issue 856
         # A review rules on a Finding only if it is shown it. The reader lists each open thread of the Run's own Lens

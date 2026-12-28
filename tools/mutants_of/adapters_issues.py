@@ -390,4 +390,8 @@ MUTANTS = [
      ("tests.test_adapters.Branches.test_the_issues_port_tells_the_branch_whose_head_it_read",)),
     ("pushes are asked where no branch stands", 'adapters/issues.py',
      '    if branch_head is not None:\n        shas, pushed_whole', '    if True:\n        shas, pushed_whole', ("tests.test_adapters.Branches.test_a_work_branch_head_the_factory_never_pushed_is_not_its_own",)),
+    # Issue 838: an issue's facts and its text are held to one hash, of its title and its body, none as empty.
+    ("an issue with no body hashes as another with an empty one does not", 'adapters/issues.py',
+     'json.dumps([title, body or ""], ensure_ascii=False)', 'json.dumps([title, body], ensure_ascii=False)',
+     ("tests.test_adapters.Texts.test_an_issues_run_is_given_its_issues_body_and_the_content_it_hashes",)),
 ]
