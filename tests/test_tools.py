@@ -24318,10 +24318,10 @@ class Copies(unittest.TestCase):
             raise AttributeError(name)
 
     def copied(self, libc, platform="darwin"):
-        """(what the copy holds, how cloner copied it) for a file of mode 751 and an old mtime."""
+        """(what the copy holds, how cloner copied it) for a file of mode 750 and an old mtime."""
         src = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "s.py"
         src.write_text("source\n")
-        os.chmod(str(src), 0o751)
+        os.chmod(str(src), 0o750)
         os.utime(str(src), (1000000, 2000000))
         copy = mutants.cloner(platform, libc)
         dst = src.with_name("d.py")
@@ -24350,18 +24350,18 @@ class Copies(unittest.TestCase):
                 self.assertEqual(copy is shutil.copy2, case == "no clonefile")
                 dst = pathlib.Path(libc.calls[0][1].decode()) if libc.calls else None
                 if dst is not None:
-                    self.assertEqual((oct(dst.stat().st_mode & 0o777), dst.stat().st_mtime), ("0o751", 2000000))
+                    self.assertEqual((oct(dst.stat().st_mode & 0o777), dst.stat().st_mtime), ("0o750", 2000000))
 
     @unittest.skipUnless(sys.platform == "darwin", "clonefile is macOS's")
     def test_a_clone_holds_the_file_and_a_write_to_it_leaves_the_file_alone(self):
         src = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "s.py"
         src.write_text("source\n")
-        os.chmod(str(src), 0o751)
+        os.chmod(str(src), 0o750)
         os.utime(str(src), (1000000, 2000000))
         self.assertIsNot(mutants.CLONE, shutil.copy2)
         dst = pathlib.Path(mutants.CLONE(str(src), str(src.with_name("d.py"))))
         self.assertEqual((dst.read_text(), oct(dst.stat().st_mode & 0o777), dst.stat().st_mtime),
-                         ("source\n", "0o751", 2000000))
+                         ("source\n", "0o750", 2000000))
         dst.write_text("changed\n")
         self.assertEqual(src.read_text(), "source\n")
 
