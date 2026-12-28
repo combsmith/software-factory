@@ -8,9 +8,8 @@ description: Cut a Release of the Factory, factory/vX.Y.Z, from main and move th
 A Release is a lightweight tag `factory/vMAJOR.MINOR.PATCH` on a commit of `main`, and it never moves once made: a
 ruleset with no bypass holds it. A Channel, `factory/v0-next` or `factory/v0-stable`, is a tag that moves. `next`
 serves this repo (`release/rings.json`); `stable` moves only by a promotion on `next`'s evidence, or a rollback of
-its own (decision 2590). Read all of this
-before the first step. The rules are `release/cut.py`'s, and the rulings are those of "Release: cut an immutable tag, move
-next, and roll back in one action".
+its own (decision 2590). Read all of this before the first step. The rules are `release/cut.py`'s, and the rulings
+are those of "Release: cut an immutable tag, move next, and roll back in one action".
 
 ## Who does what
 
@@ -85,9 +84,9 @@ gh workflow run release.yml -R combsmith/software-factory -f command=rollback -f
 ```
 
 A promotion moves `stable` to a Release `next` already serves, on the evidence of decision 2590: the eval gate
-for that Release, at least the ring file's count of its Runs, and every family's eval. Short of any, it is refused with
-that rule's code and writes nothing. It records its Deployment on `factory-stable`, whose deployment branches and
-the `v0-stable` tag ruleset are the Maintainer's to set before the first one:
+for that Release, at least the ring file's count of its Runs, and every family's eval. Short of any, it is refused
+with that rule's code and writes nothing. It records its Deployment on `factory-stable`, whose deployment branches
+and the `v0-stable` tag ruleset are the Maintainer's to set before the first one:
 
 ```bash
 gh workflow run release.yml -R combsmith/software-factory -f command=promote -f to=factory/v0.X.Y
@@ -109,8 +108,8 @@ concluded, and dispatch it again if the schedule's took its place.
 ## Read back
 
 Read the run's conclusion, the Deployment it recorded on `factory-next`, or on `factory-stable` for a step of
-`stable`, and the tags again. The step is done when the tag and the Channel name the commit the plan named. A rollback is timed from the dispatch to its read-back, against
-FR-49's 15 minutes.
+`stable`, and the tags again. The step is done when the tag and the Channel name the commit the plan named. A
+rollback is timed from the dispatch to its read-back, against FR-49's 15 minutes.
 
 Right after a cut's read-back, the session opens the cut's fixture by pull request, in the form of
 `release/fixtures/cut.v0-1-19.json`: the reads made once the run has ended, `next`'s Deployments read as a page of 4,
