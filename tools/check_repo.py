@@ -55,8 +55,8 @@ STDLIB = STDLIB | {"unicodedata"}
 STDLIB = STDLIB | {"tokenize", "keyword"}
 # symtable and builtins: tools/mutants.py reads which names a mutated target leaves unbound, without compiling it.
 STDLIB = STDLIB | {"symtable", "builtins"}
-# ctypes: tools/mutants.py clones each file of a copy of the tree with libc's clonefile on macOS (issue 2636). It can
-# call any C function, so it is refused anywhere else.
+# ctypes: tools/mutants.py clones a tree copy's files with libc's clonefile on macOS (issue 2636). It calls any C
+# function, so its import is refused elsewhere; importlib still reaches it, and review is the guard.
 STDLIB = STDLIB | {"ctypes"}
 CTYPES_FILE = pathlib.PurePosixPath("tools/mutants.py")
 # The network. Only a transport reaches it, so a request to GitHub is made in one file a review can read whole;
