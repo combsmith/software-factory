@@ -687,18 +687,24 @@ def _expected(found: dict, place: pathlib.Path):
             return None
         said = case.get("expected") if isinstance(case, dict) else None
         kind = kind_of(said.get("verdict")) if isinstance(said, dict) else None
-        if kind is None:
+        # An opening's verdict counts in a set of openings alone, and a review's in a review's (issue 2535).
+        if kind is None or (said["verdict"] in OPENINGS) != (found.get("intent") == "open-pull-request"):
             return None
         expected[entry["id"]] = said
     return expected
 
 
+OPENINGS = ("contract", "refused")   # the verdicts an opening's case may expect (schemas/eval-case.schema.json)
+
+
 def kind_of(verdict):
-    """The kind a case counts under, by the verdict it expects, or None where that is none a case may give. A criterion
-    set aside for a Finding that stands, `not_applicable`, is a fault the review must keep held: the recall side, so it
-    counts as `finding` (decision 0228). It expects no Finding, so no floor and no blocking rule reads it."""
+    """The kind a case counts under, by the verdict it expects, or None for any other. A criterion set aside for a
+    standing Finding, `not_applicable`, and an opening's contract count on the recall side, `finding`; an opening's
+    refusal is `met` (decision 0228, issue 2535). None expects a Finding, so no floored criterion or blocking rule reads it."""
     if not isinstance(verdict, str):
         return None
+    if verdict in OPENINGS:
+        return "finding" if verdict == "contract" else "met"
     return verdict if verdict in KINDS else "finding" if verdict == eval_result.ASIDE else None
 
 

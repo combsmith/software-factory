@@ -1579,6 +1579,121 @@ class EvalJob(unittest.TestCase):
         least_is = (ROOT / "harness" / "eval" / "__init__.py").read_text()
         self.assertEqual(len(re.findall(r"^KIND_LEAST = 20$", least_is, re.M)), 1)
 
+    def openings(self) -> dict:
+        """Four synthetic opening cases, two that expect a contract and two a refusal, made from examples/ (issue 2535)."""
+        example = load("examples/eval-case.an-opening.json")
+        base = dict(example, facts=dict(example["facts"], branch_head=None, branch_pushed=None))
+        made = [dict(copy.deepcopy(base), id="poc-contract-%d" % i) for i in range(2)] + \
+            [dict(copy.deepcopy(base), id="poc-refused-%d" % i, expected={"verdict": "refused", "reason": "issue_asks_nothing"})
+             for i in range(2)]
+        known = eval_result.schemas()
+        for case in made:
+            self.assertEqual(validate(case, known["eval-case"], schemas=known), [], case["id"])
+        return {c["id"]: (json.dumps(c, indent=2) + "\n").encode() for c in made}
+
+    def opening_set(self, cases: dict) -> dict:
+        """The manifest of `cases` as qa-lead's development set of openings, its cases fetched into the scratch."""
+        from harness import eval as job
+        self.clean()
+        self.set(cases, name="qa-lead")
+        manifest = dict(json.loads(self.path().read_text()), role="qa-lead", intent="open-pull-request")
+        self.path().write_text(json.dumps(manifest, indent=2) + "\n")
+        self.assertEqual(self.step(job.plan), "planned 4 cases")
+        from adapters import github
+        from tests.test_adapters import home_file
+        answered = [home_file(i, d, "qa-lead/%s.json" % i) for i, d in cases.items()]
+        for one in answered:
+            one["request"]["call"] = one["request"]["call"].replace("/pr-review/", "/qa-lead/")
+        self.assertEqual(self.step(the_fetch(), github.Replay(answered)), "fetched 4 of 4 cases")
+        return job.manifest(self.root, "qa-lead")[0]
+
+    def test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met(self):  # issue 2535, decision 0228
+        # A contract the Run must push counts on the recall side; a refusal, the precision side. A gate set of openings is split, scored and reported, each schema holding; a development one is short.
+        from harness import eval as job
+        self.assertEqual([job.kind_of(v) for v in ("contract", "refused", "Contract", "refusal")],
+                         ["finding", "met", None, None])
+        cases, place, known = self.openings(), self.temp / "heldout", eval_result.schemas()
+        refused = json.loads(cases["poc-refused-0"])
+        said = dict(example_result(), status="refused", reason="issue_asks_nothing", findings=[], effects={})
+        wrong = dict(said, status="completed", reason=None)
+        self.assertEqual(eval_result.score(refused, said, known)["verdict"], "pass")
+        self.assertEqual(eval_result.score(refused, wrong, known)["reasons"], ["refusal_differs"])
+        assessed = {"poc-contract-0": ("pass", []), "poc-contract-1": ("fail", ["tests_short"]),
+                    "poc-refused-0": ("pass", []), "poc-refused-1": ("fail", ["refusal_differs"])}
+        with mock.patch.object(job, "BLOCKING_LEAST", 1):
+            # A gate set of openings asks its preflight of the review Intent's set, so it stops at its plan, failing
+            # closed; its counts are read here from a manifest held apart, over the same cases fetched.
+            self.set(cases, name="qa-lead-gate", gate=True, natural=list(cases)[:1])
+            self.path().write_text(json.dumps(dict(json.loads(self.path().read_text()), role="qa-lead",
+                                                   intent="open-pull-request", kind_least=2)))
+            self.assertEqual(self.step(job.plan), "eval_set_unreadable")
+            gate = json.loads(self.path().read_text())
+            self.path().unlink()
+            found = dict(self.opening_set(cases), **{k: gate[k] for k in ("gate",) + job.OWN}, cases=gate["cases"])
+            self.assertEqual(job.kinds_of(found, place), {"poc-contract-0": "finding", "poc-contract-1": "finding",
+                                                          "poc-refused-0": "met", "poc-refused-1": "met"})
+            self.assertIs(job.split_ok(found, place), True)
+            self.assertIs(job.split_ok(dict(found, kind_least=3), place), False)
+            kept = {"release": "factory/v0.1.0", "commit": "a" * 40, "set": {"count": 4, "sha256": "0" * 64}, "preflight": []}
+            ledger = job.ledger_of(kept, found, assessed, {}, set(), {})
+            counted = job.aggregate(kept, found, assessed, place, {}, json.dumps(ledger).encode())
+            counted["ledger"]["sealed_sha256"] = "f" * 64     # as `seal` writes it
+            self.assertEqual({k: (v["cases"], v["passed"]) for k, v in counted["kinds"].items()},
+                             {"finding": (2, 1), "met": (2, 1)})
+            self.assertEqual((counted["split_ok"], counted["blocking_pass"]), (True, True))
+            unread = dict(assessed, **{"poc-contract-1": ("unreadable", ["contract_not_pushed"])})
+            self.assertEqual(job.faults_of(unread), [{"code": "contract_not_pushed", "count": 1}])
+            for document, schema in ((ledger, "eval-ledger"), (counted, "eval-aggregate"),
+                                     (dict(counted, faults=job.faults_of(unread)), "eval-aggregate")):
+                self.assertEqual(validate(document, known[schema], schemas=known), [], schema)
+            # The same cases as a development set are read, scored and reported, and short of a blocking case, as
+            # nothing an opening expects is a Finding: such a set fails closed until a ruling lets it count.
+            found = self.opening_set(cases)
+            self.assertEqual(sorted(job.kinds_of(found, place).values()), ["finding", "finding", "met", "met"])
+            self.assertIs(job.split_ok(found, place), False)
+            with mock.patch.object(job, "BLOCKING_LEAST", 0):
+                self.assertIs(job.split_ok(found, place), True)
+            # Filed in a review's set, an opening's case is of no kind there, so that set stops short.
+            self.assertIsNone(job.kinds_of(dict(found, intent="review-change"), place))
+            self.assertIsNone(job.split_ok(dict(found, intent="review-change"), place))
+            written = job.report(kept, found, assessed, False, job.kinds_pass(found, place, assessed),
+                                 job.blocking_pass(found, place, assessed))
+            self.assertEqual(validate(written, known["eval-report"], schemas=known), [])
+            for code in eval_result.DRAFTED:
+                one = dict(written, cases=written["cases"][:1] + [dict(written["cases"][1], reasons=[code])] + written["cases"][2:])
+                self.assertEqual(validate(one, known["eval-report"], schemas=known), [], code)
+
+    def test_a_review_sets_kinds_counts_and_report_are_as_before_openings_were_counted(self):  # issue 2535
+        # Every verdict a review's case may expect is read as it was before an opening's were: the same kinds, split,
+        # counts and report, a case set aside for a standing Finding among them.
+        from harness import eval as job
+        one = json.loads(next(iter(self.cases.values())))
+        met = dict(copy.deepcopy(one), id="poc-met", expected={"verdict": "met", "criterion": one["expected"]["criterion"],
+                                                               "finding": None})
+        aside = dict(met, id="poc-aside", expected=dict(met["expected"], verdict="not_applicable", reason="finding_stands"))
+        cases = dict(self.cases, **{c["id"]: (json.dumps(c, indent=2) + "\n").encode() for c in (met, aside)})
+        before = lambda verdict: (None if not isinstance(verdict, str) else verdict if verdict in job.KINDS
+                                  else "finding" if verdict == eval_result.ASIDE else None)
+        assessed = {i: ("pass", []) if n % 2 else ("fail", ["finding_not_raised"]) for n, i in enumerate(cases)}
+        kept = {"release": "factory/v0.1.0", "commit": "a" * 40, "set": {"count": len(cases), "sha256": "0" * 64}, "preflight": []}
+        for gate in (False, True):
+            self.clean()
+            self.set(cases, gate=gate, natural=list(cases)[:1])
+            self.step(job.plan)
+            self.step(the_fetch(), self.home(cases, gate=gate))
+            found, place = job.manifest(self.root, self.env["EVAL_SET"])[0], self.temp / "heldout"
+
+            def read():
+                return (job.kinds_of(found, place), job.split_ok(found, place), job.kinds_pass(found, place, assessed),
+                        job.report(kept, found, assessed, job.split_ok(found, place), job.kinds_pass(found, place, assessed),
+                                   job.blocking_pass(found, place, assessed)),
+                        dict(job.aggregate(kept, found, assessed, place, {}, b""), engine=None) if gate else None)
+            now = read()
+            with mock.patch.object(job, "kind_of", before):
+                self.assertEqual(now, read(), gate)
+            self.assertEqual(sorted(now[0].values()), ["finding", "finding", "finding", "met"], gate)
+            self.assertIsNone(job.kinds_of(dict(found, intent="open-pull-request"), place), "a review's case in a set of openings")
+
     def test_a_case_not_read_whole_or_failed_fails_the_run_with_its_report_uploaded(self):
         from harness import eval as job
         result = example_result()
@@ -1882,7 +1997,7 @@ class EvalJob(unittest.TestCase):
             self.assertEqual(read(10, 3, others=(("unreadable", [code]),)), "pass", code)
             self.assertEqual(read(10, 2, others=(("unreadable", [code]),)), "case_failed", code)
         # And so does the reviewer's own: a miss, and an answer the Harness could not read, which a CLI with no answer gives too.
-        for code in ("finding_not_raised", "result_not_completed", "criterion_not_met"):
+        for code in ("finding_not_raised", "result_not_completed", "criterion_not_met") + eval_result.DRAFTED:
             self.assertEqual(read(10, 9, others=(("fail", [code]),)), "pass", code)
         # The surplus bound's is told on a development set and fails no case (issue 582): the job writes the case passed,
         # with its code; a report that fails a case on it alone, or passes one beside another code, is not the job's.
@@ -1897,7 +2012,7 @@ class EvalJob(unittest.TestCase):
         for code in job.ENGINE_FAULTS:
             self.assertEqual(read(10, 9, others=(("unreadable", [code]),)), "engine_fault", code)
         # No code is left out of telling the two apart: each of the report's is a Fault, the reviewer's or a case's own.
-        scorer = set(eval_result.MISSES) | set(eval_result.WENT) | set(eval_result.SURPLUS) | set(eval_result.RULINGS) | {
+        scorer = set(eval_result.MISSES) | set(eval_result.WENT) | set(eval_result.SURPLUS) | set(eval_result.RULINGS) | set(eval_result.DRAFTED) | {
             "result_not_completed", "coverage_disagrees", "finding_raised_wrongly", "criterion_not_met", "finding_not_in_hunk"}
         self.assertEqual(job.eval_result_codes(), scorer | own | set(job.RUN_FAULTS) | set(job.ENGINE_FAULTS))
         self.assertEqual(own & (set(job.RUN_FAULTS) | set(job.ENGINE_FAULTS)), set())
@@ -2989,7 +3104,8 @@ class EvalJob(unittest.TestCase):
         from harness import eval as job
         source = (ROOT / "tools" / "eval_result.py").read_text()
         given = set(re.findall(r'"reasons": \["([a-z_]+)"\]|reasons\.append\("([a-z_]+)"\)', source))
-        codes = {code for pair in given for code in pair if code} | set(eval_result.MISSES) | set(eval_result.WENT)
+        codes = {code for pair in given for code in pair if code} | set(eval_result.MISSES) | set(eval_result.WENT) \
+            | set(eval_result.DRAFTED)
         self.assertGreater(len(codes), 10)
         self.assertEqual(codes - job.eval_result_codes() - {"file", "file_outside"}, set())
         self.assertNotIn("case_failed", job.eval_result_codes())
