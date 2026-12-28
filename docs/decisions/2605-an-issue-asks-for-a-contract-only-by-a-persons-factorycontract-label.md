@@ -1,4 +1,4 @@
-# 9999. An issue asks for a contract only by a person's `factory:contract` label
+# 2605. An issue asks for a contract only by a person's `factory:contract` label
 
 Status: accepted. 2026-12-28, the Solution Architect, on the Maintainer's handover of 2026-12-26 ('Make contracts opt-in: gate mandatory contract-first workflow on factory:contract'); issue 2570. Amends decision 0047's rows 'When an issue asks for a contract' and 'Slice 1'.
 

@@ -192,7 +192,7 @@ MUTANTS = [
      '    return found, issue, whole, False\n', '    return found, issue, whole, True\n', ('tests.test_adapters.Acceptance.test_closing_references_that_name_another_issue_than_the_bound_one_say_so',)),
     ('the acceptance read leaves out another issue named', 'adapters/acceptance.py',
      '    return None, whole and not ended, cut, named\n', '    return None, whole and not ended, cut, False\n', ('tests.test_adapters.Acceptance.test_closing_references_that_name_another_issue_than_the_bound_one_say_so',)),
-    # Issue 2570, decision 9999: only a person's standing label asks, and no Intent asks on its own.
+    # Issue 2570, decision 2605: only a person's standing label asks, and no Intent asks on its own.
     ("the label GitHub lists asks, whoever placed it", 'adapters/acceptance.py',
      '    return standing is True, whole and (standing is not None) == listed, cut\n',
      '    return listed, whole, cut\n',

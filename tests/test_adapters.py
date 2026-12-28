@@ -4735,7 +4735,7 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(self.read(pull={"number": 26, "base": base}), (None, False), base)
 
     def test_every_intent_a_lifecycle_runs_is_ruled_on_whether_it_asks_for_a_contract(self):
-        # Decision 9999: no Intent asks on its own, `implement` among them. Every Intent a Lifecycle runs is named here:
+        # Decision 2605: no Intent asks on its own, `implement` among them. Every Intent a Lifecycle runs is named here:
         # a new one fails here until it is ruled whether it asks, and the port reads it if it does.
         from kernel import issue
         self.assertEqual(set(issue.INTENTS) | {issue.IMPLEMENT} | set(records.ON_PULL_REQUEST),
@@ -4744,7 +4744,7 @@ class Acceptance(unittest.TestCase):
                           "enqueue-merge", "dequeue-merge"})
 
     def test_no_intent_asks_for_a_contract_on_its_own(self):  # issue 2570
-        # Decision 9999: the draft opened for an unlabelled issue, which the implementing Run works on, reads null and
+        # Decision 2605: the draft opened for an unlabelled issue, which the implementing Run works on, reads null and
         # whole, as does a person's pull request closing it, though labels named for 0047's asking Intents stand.
         named = [label_event("labeled", label=intent) for intent in ("fix", terms.IMPLEMENT)]
         self.assertEqual(self.opened(closing_answer("o/r", 26, []), issue_answer("o/r", 36),
