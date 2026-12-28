@@ -14,6 +14,16 @@ OWNERS = ("tests.test_readiness.CodeOwners.test_a_code_owners_file_not_read_whol
 RULE = ("tests.test_readiness.ReviewRule.test_the_review_rules_parameters_are_read_as_github_gives_them",)
 RULE_READ = ("tests.test_readiness.ReviewRule.test_a_review_rule_not_read_whole_or_given_twice_is_unread",)
 CHECKS = ("tests.test_readiness.RequiredChecks.test_each_required_check_and_scanning_tool_is_named",)
+REFUSED = ("tests.test_readiness.Read.test_one_read_refused_leaves_only_its_own_facts_unread",)
+SWITCH = ("tests.test_readiness.Scanning.test_a_scanning_status_not_shown_as_a_switch_is_unread",)
+SHOWN = ("tests.test_readiness.Scanning.test_secret_scanning_and_push_protection_are_each_read_as_the_repo_shows_them",)
+FORK = ("tests.test_readiness.ForkApproval.test_the_fork_approval_policy_is_read_and_any_other_answer_is_unread",)
+OWN_LIST = ("tests.test_readiness.Environments."
+            "test_an_environments_own_branches_are_read_only_where_its_policy_lists_them",)
+QUOTED = ("tests.test_readiness.Environments.test_an_environments_name_is_quoted_whole_in_its_path",)
+WHOLE = ("tests.test_readiness.Environments.test_environments_not_read_whole_are_unread",)
+APPS = ("tests.test_readiness.Apps.test_apps_not_read_whole_are_unread",)
+INSTALLED = ("tests.test_readiness.Apps.test_each_installed_apps_slug_and_permissions_are_read",)
 MUTANTS = [
     # Issue 401: a Consumer repo's facts, each read or None, never guessed.
     ("a 404 of any message is an absent file", 'adapters/readiness.py',
@@ -74,4 +84,63 @@ MUTANTS = [
      '    if not settings._askable(repo):\n        return facts\n', '', ASKED),
     ("the files are read at the default branch by name", 'adapters/readiness.py',
      '    branch, sha = head\n', '    branch, sha = head\n    sha = branch\n', HEAD),
+    # Issue 401, part 3b: scanning, fork approval, environments and Apps, each whole or None.
+    ("any scanning status is read", 'adapters/readiness.py',
+     '    return tuple(word if type(word) is str and word in SWITCHES else None for word in found)\n',
+     '    return tuple(word if type(word) is str else None for word in found)\n', SWITCH),
+    ("a scanning read refused is read", 'adapters/readiness.py',
+     '    if answer["status"] != 200 or type(shown) is not dict:\n        return None, None\n',
+     '    if type(shown) is not dict:\n        return None, None\n', SWITCH),
+    ("push protection is read from secret scanning", 'adapters/readiness.py',
+     'SCANNING = ("secret_scanning", "secret_scanning_push_protection")\n',
+     'SCANNING = ("secret_scanning", "secret_scanning")\n', SHOWN),
+    ("any fork approval word is read", 'adapters/readiness.py',
+     '                                             "approval_policy", FORK_POLICIES)\n',
+     '                                             "approval_policy", ("never",) + FORK_POLICIES)\n', FORK),
+    ("a full page of a list is read", 'adapters/readiness.py',
+     ' or len(listed) >= settings.PAGE or settings._more(answer):\n', ' or settings._more(answer):\n', WHOLE),
+    ("a list whose count disagrees is read", 'adapters/readiness.py',
+     '    if type(count) is not int or count != len(listed) or', '    if type(count) is not int or', WHOLE),
+    ("a list with a next page is read", 'adapters/readiness.py',
+     ' or len(listed) >= settings.PAGE or settings._more(answer):\n', ' or len(listed) >= settings.PAGE:\n', WHOLE),
+    ("a list refused is read", 'adapters/readiness.py',
+     '    listed = body.get(key) if answer["status"] == 200 and type(body) is dict else None\n',
+     '    listed = body.get(key) if type(body) is dict else None\n', WHOLE),
+    ("an environment's slash is kept in its path", 'adapters/readiness.py',
+     'urllib.parse.quote(name, safe="")', 'urllib.parse.quote(name)', QUOTED),
+    ("a name no path carries stops the read", 'adapters/readiness.py',
+     '    except (Unanswered, UnicodeError):     # a name no path can carry is unread\n',
+     '    except Unanswered:\n', QUOTED),
+    ("a branch policy without its type is read", 'adapters/readiness.py',
+     '    return found if all(type(word) is str for one in found for word in one) else None\n',
+     '    return found\n', WHOLE),
+    ("every environment's branches are read", 'adapters/readiness.py',
+     '        branches = _branches(transport, repo, name) if own else []\n',
+     '        branches = _branches(transport, repo, name)\n', OWN_LIST),
+    ("an environment's branches unread are none", 'adapters/readiness.py',
+     '        if branches is None:\n            return None\n        found[name]',
+     '        branches = branches or []\n        found[name]', WHOLE),
+    ("a refused environments read empties the list", 'adapters/readiness.py',
+     '                         "environments")\n    except Unanswered:\n        return None\n    if listed is None:\n'
+     '        return None\n', '                         "environments")\n    except Unanswered:\n        return None\n'
+     '    if listed is None:\n        return {}\n', REFUSED),
+    ("an environment named twice is read once", 'adapters/readiness.py',
+     ' or not name or name in found or ', ' or not name or ', WHOLE),
+    ("an environment without its bypass is read", 'adapters/readiness.py',
+     ' or name in found or type(bypass) is not bool \\\n', ' or name in found \\\n', WHOLE),
+    ("an environment's absent policy is any branch", 'adapters/readiness.py',
+     'one.get("deployment_branch_policy", 0)', 'one.get("deployment_branch_policy")', WHOLE),
+    ("an environment of any policy is read", 'adapters/readiness.py',
+     '                or not (policy is None or type(policy) is dict):\n', '                or False:\n', WHOLE),
+    ("an App's levels are not held to words", 'adapters/readiness.py',
+     '               and all(type(key) is str and type(level) is str for key, level in app["permissions"].items())\n',
+     '\n', APPS),
+    ("an App without its slug is read", 'adapters/readiness.py',
+     '    if not all(type(app.get("slug")) is str and type(app.get("permissions")) is dict\n',
+     '    if not all(type(app.get("permissions")) is dict\n', APPS),
+    ("an App's permissions are dropped", 'adapters/readiness.py',
+     '    return [dict(app, permissions=dict(app["permissions"])) for app in found]\n',
+     '    return [dict(app, permissions={}) for app in found]\n', READY),
+    ("the Apps of the repo's own name are asked", 'adapters/readiness.py',
+     '% (repo.split("/")[0], settings.PAGE))), "installations")', '% (repo, settings.PAGE))), "installations")', INSTALLED),
 ]

@@ -111,6 +111,11 @@ RAW = {
     "adapters.closed.compared": {"contents": R},
     "adapters.later._references": {"pull_requests": R, "issues": R},   # a later merge's closing issues (issue 1675)
     "adapters.readiness._file": {"contents": R},       # a Consumer repo's file at its default branch's head (issue 401)
+    # GitHub lists the repo's read under Metadata, but shows security_and_analysis only to an admin's view: the field's
+    # visibility, not the endpoint, sets the grant, so Administration is asked too (issue 401).
+    "adapters.readiness.scanning": {"metadata": R, "administration": R},
+    "adapters.readiness.environments": {"actions": R}, "adapters.readiness._branches": {"actions": R},
+    "adapters.readiness.apps": {"organization_administration": R},   # the organisation's installations
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -201,7 +206,8 @@ SITES = {
     "adapters.settings._field": 1, "adapters.settings.rules_listed": 1, "adapters.settings._body": 1,
     "adapters.settings.workflow_runs": 1, "adapters.settings.protected_checks": 1, "adapters.settings.pattern_checks": 1,
     "adapters.settings.rulesets": 1,
-    "adapters.readiness._file": 1,
+    "adapters.readiness._file": 1, "adapters.readiness.scanning": 1, "adapters.readiness.environments": 1,
+    "adapters.readiness._branches": 1, "adapters.readiness.apps": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
