@@ -1,4 +1,4 @@
-# 9000. A field's visibility sets the grant a Consumer repo's read asks
+# 2633. A field's visibility sets the grant a Consumer repo's read asks
 
 Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 3b. Extends decisions 2629 and 2622: it reads four settings 2629's Limits left unread.
 
