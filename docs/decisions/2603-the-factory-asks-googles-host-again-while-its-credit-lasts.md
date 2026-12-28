@@ -1,4 +1,4 @@
-# 9999. The Factory asks Google's host again while its credit lasts
+# 2603. The Factory asks Google's host again while its credit lasts
 
 Status: accepted. Replaces `docs/decisions/2500-the-factory-stops-asking-googles-host-to-save-its-credit.md`. 2026-12-28, the Maintainer; issue 2602. Decision 2293's configuration, at the effort pull request 2364 tuned, and decision 2322's Worst case row stand again. Extends decision 2512.
 

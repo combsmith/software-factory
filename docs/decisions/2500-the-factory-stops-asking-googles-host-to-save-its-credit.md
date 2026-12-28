@@ -1,6 +1,6 @@
 # 2500. The Factory stops asking Google's host to save its credit
 
-Status: replaced by `docs/decisions/9999-the-factory-asks-googles-host-again-while-its-credit-lasts.md`.
+Status: replaced by `docs/decisions/2603-the-factory-asks-googles-host-again-while-its-credit-lasts.md`.
 
 ## Decision
 
