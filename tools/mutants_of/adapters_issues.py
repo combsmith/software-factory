@@ -384,6 +384,10 @@ MUTANTS = [
     ("the port asks of no branch whose head it read", 'adapters/issues.py',
      'applied.landed(transport, repo, runs, role, number, branch)', 'applied.landed(transport, repo, runs, role, number, None)',
      HM_ISSUES),
+    # Issue 838: the port tells the branch whose head it read, for an opening's work (decision 1208).
+    ("the port tells a branch whose head it did not read", 'adapters/issues.py',
+     'return found, title, branch if branch_whole else None', 'return found, title, branch',
+     ("tests.test_adapters.Branches.test_the_issues_port_tells_the_branch_whose_head_it_read",)),
     ("pushes are asked where no branch stands", 'adapters/issues.py',
      '    if branch_head is not None:\n        shas, pushed_whole', '    if True:\n        shas, pushed_whole', ("tests.test_adapters.Branches.test_a_work_branch_head_the_factory_never_pushed_is_not_its_own",)),
 ]

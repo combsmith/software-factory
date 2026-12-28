@@ -9080,6 +9080,28 @@ class Branches(unittest.TestCase):
             self.assertEqual((facts_["branch_head"], facts_["complete"]["branch"], facts_["branch_pushed"]), told, head)
             self.assertEqual(asked, [(True, "o/r", True, role, 41, mine)] if found is not None else [], head)
 
+    def test_the_issues_port_tells_the_branch_whose_head_it_read(self):  # decision 1208, issue 838
+        # An opening's work pushes to the branch the port read, never one named again: told only with its facts.
+        mine, runs = "factory-work/issue-41-2", {"complete": True, "unidentified": [], "runs": [], "github_ids": {}}
+        for head, found, branch in (((self.SHA, True, mine), ({self.SHA}, True), mine),
+                                    ((self.SHA, True, mine), (set(), True), mine),
+                                    ((self.SHA, True, mine), ({self.SHA}, False), None),
+                                    ((None, True, mine), None, mine), ((None, False, None), None, None)):
+            router = Router(github.Replay(issue_read()), {"don-petry": "admin", "stranger": "read"})
+            accounts = timeline.Accounts(router, "o/r", MACHINE, {}, factory={CONTROLLER_APP[1:]})
+            with mock.patch.object(issues.branches, "work_head", lambda *a: head), \
+                    mock.patch.object(issues.applied, "landed", lambda *a: found):
+                facts_, title, named = issues.told(router, "o/r", 41, accounts, lambda: Issues.NOW, identities=IDENTITIES,
+                                                   earlier=[], opener=self.OPENER, runs=runs, role="qa-lead")
+            self.assertEqual((named, facts_["complete"]["branch"]), (branch, branch is not None), head)
+            # The pass's read is the same facts and title, with no branch.
+            router = Router(github.Replay(issue_read()), {"don-petry": "admin", "stranger": "read"})
+            accounts = timeline.Accounts(router, "o/r", MACHINE, {}, factory={CONTROLLER_APP[1:]})
+            with mock.patch.object(issues.branches, "work_head", lambda *a: head), \
+                    mock.patch.object(issues.applied, "landed", lambda *a: found):
+                self.assertEqual(issues.read(router, "o/r", 41, accounts, lambda: Issues.NOW, identities=IDENTITIES,
+                                             earlier=[], opener=self.OPENER, runs=runs, role="qa-lead"), (facts_, title))
+
 
 class Issues(unittest.TestCase):
     NOW = "2026-10-11T12:00:00Z"
