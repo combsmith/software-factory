@@ -55,7 +55,7 @@ PAGED = re.compile(r"(?:[?&]|(?:-[fF]|--(?:raw-)?field)\s+)(?:per_)?page=")
 LINK_REMOVED = "the link header of the read of next's Deployments"
 # What `removed` says of it, of whichever Channel's Deployments the read was.
 LINK_SAID = re.compile(r"the link header of the read of ([a-z]+)'s Deployments")
-PURE = ("release/cut.py", "release/current.py", "release/promote.py")
+PURE = ("release/cut.py", "release/current.py", "release/promote.py", "release/cutover.py")
 # What the rules may import: the future's annotations, and each other, never the CLI that reads files.
 ALLOWED_IMPORTS = {"__future__"} | {"release." + pathlib.PurePath(rel).stem for rel in PURE}
 POINTS = "release/decision-points.json"

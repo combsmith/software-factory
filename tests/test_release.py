@@ -21,7 +21,7 @@ import unittest
 
 from adapters import effects, github, tags
 from harness import eval as eval_gate
-from release import current, cut, move, notes, promote
+from release import current, cut, cutover, move, notes, promote
 from tests import support
 from tools import check_examples, check_release, check_rulesets, walk
 from tools.jsonschema_lite import validate
@@ -301,6 +301,90 @@ class Promote(unittest.TestCase):
         self.assertTrue(promote.CODES <= cut.CODES)
         self.assertTrue(set(promote.CODES) <= set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", (ROOT / "release" / "promote.py")
                                                              .read_text())))
+
+
+# A Consumer's family cut over to `stable`, its eval set there and the proof of concept's line paused.
+CUTTING = {"command": "cutover", "repo": "combsmith/other", "family": "review-change", "channel": "stable"}
+READY = {"eval_set": True, "paused": True}
+
+
+class Cutover(unittest.TestCase):
+    """Cutover is pause, then repoint; a rollback takes the row out (decision 0010, section 9.6)."""
+
+    def rings(self):
+        return json.loads((ROOT / "release" / "rings.json").read_text())
+
+    def test_a_cutover_adds_one_row_on_stable_and_a_rollback_takes_it_out(self):
+        rings = self.rings()
+        given = copy.deepcopy(rings)
+        serves, code = cutover.plan(CUTTING, rings, READY)
+        self.assertIsNone(code)
+        self.assertEqual(serves, rings["serves"] + [{"repo": "combsmith/other", "family": "review-change",
+                                                     "channel": "stable"}])
+        self.assertEqual(rings, given)
+        # Exactly one line serves each repo and family, as the check of the ring file reads it.
+        self.assertEqual(check_release.ring_problems(dict(rings, serves=serves)), [])
+        for repo in ("combsmith/other", "Combsmith/Other"):
+            with self.subTest(repo=repo):
+                back = dict(CUTTING, command="rollback", repo=repo)
+                self.assertEqual(cutover.plan(back, dict(rings, serves=serves), {}), (rings["serves"], None))
+        # A rollback asks no fact, so it reads none.
+        self.assertEqual(cutover.plan(dict(CUTTING, command="rollback"), dict(rings, serves=serves), None),
+                         (rings["serves"], None))
+        self.assertEqual(cutover.plan(dict(CUTTING, repo="Comb-Smith9/other.repo_x", family="fix-change"), rings, READY)[1],
+                         None)
+
+    def test_each_rule_refuses_with_its_own_code(self):
+        rings = self.rings()
+        on_stable = dict(rings, serves=rings["serves"] + [dict(CUTTING)])
+        home = dict(CUTTING, repo=REPO)
+        for step, given, facts, code in (
+                (dict(CUTTING, channel="next"), rings, READY, cutover.ONLY_STABLE_IS_CUT_OVER),
+                (dict(CUTTING, channel="Stable"), rings, READY, cutover.ONLY_STABLE_IS_CUT_OVER),
+                (CUTTING, dict(rings, channels={"next": rings["channels"]["next"]}), READY,
+                 cutover.ONLY_STABLE_IS_CUT_OVER),
+                (dict(CUTTING, command="rollback", channel="next"), on_stable, {}, cutover.ONLY_STABLE_IS_CUT_OVER),
+                (home, rings, READY, cutover.ALREADY_SERVED),
+                (dict(home, repo=REPO.upper()), rings, READY, cutover.ALREADY_SERVED),
+                (CUTTING, on_stable, READY, cutover.ALREADY_SERVED),
+                (CUTTING, rings, dict(READY, eval_set=False), cutover.NO_EVAL_SET),
+                (CUTTING, rings, dict(READY, eval_set="true"), cutover.NO_EVAL_SET),
+                (CUTTING, rings, {"paused": True}, cutover.NO_EVAL_SET),
+                (CUTTING, rings, dict(READY, paused=False), cutover.NOT_PAUSED),
+                (CUTTING, rings, dict(READY, paused=1), cutover.NOT_PAUSED),
+                (CUTTING, rings, {"eval_set": True}, cutover.NOT_PAUSED),
+                (dict(CUTTING, command="rollback"), rings, {}, cutover.NOT_CUT_OVER),
+                (dict(CUTTING, command="rollback", family="fix-change"), on_stable, {}, cutover.NOT_CUT_OVER),
+                # The Factory's own repo, on `next`, is no Consumer cut over, and a rollback leaves it.
+                (dict(home, command="rollback"), rings, {}, cutover.NOT_CUT_OVER)):
+            with self.subTest(step=step, facts=facts):
+                self.assertEqual(cutover.plan(step, given, facts), (None, code))
+
+    def test_a_cutover_that_cannot_be_read_is_refused(self):
+        rings = self.rings()
+        for step, given, facts in (
+                (CUTTING, None, READY), (CUTTING, dict(rings, serves=None), READY),
+                (CUTTING, dict(rings, channels=None), READY),
+                (CUTTING, dict(rings, serves=["x"]), READY),
+                (CUTTING, dict(rings, serves=[{"repo": REPO, "family": "review-change"}]), READY),
+                (CUTTING, dict(rings, serves=[{"repo": REPO, "family": "", "channel": "next"}]), READY),
+                (None, rings, READY), (dict(CUTTING, command="move"), rings, READY),
+                (dict(CUTTING, repo=None), rings, READY), (dict(CUTTING, family=""), rings, READY),
+                (dict(CUTTING, channel=None), rings, READY), (CUTTING, rings, None),
+                # The repo and family as the ring file's schema spells them, in ASCII alone.
+                (dict(CUTTING, family="Review-Change"), rings, READY), (dict(CUTTING, family="review-"), rings, READY),
+                (dict(CUTTING, family="r"), rings, READY), (dict(CUTTING, family="review-Change"), rings, READY), (dict(CUTTING, repo="combsmith/other "), rings, READY),
+                (dict(CUTTING, repo=" combsmith/other"), rings, READY), (dict(CUTTING, repo="combsmith"), rings, READY),
+                (dict(CUTTING, repo="combsmith/"), rings, READY), (dict(CUTTING, repo="/other"), rings, READY),
+                (dict(CUTTING, repo="a/b/c"), rings, READY), (dict(CUTTING, repo="combsmith/other\u200b"), rings, READY),
+                (dict(CUTTING, command="rollback", repo="combsmith/\u212aother"), rings, {}),
+                (dict(CUTTING, repo="comb.smith/other"), rings, READY)):
+            with self.subTest(step=step, rings=given, facts=facts):
+                self.assertEqual(cutover.plan(step, given, facts), (None, cutover.CUTOVER_UNREADABLE))
+
+    def test_every_code_is_written_in_the_rules(self):
+        self.assertTrue(set(cutover.CODES) <= set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b",
+                                                             (ROOT / "release" / "cutover.py").read_text())))
 
 
 class Current(unittest.TestCase):
@@ -1438,6 +1522,15 @@ class Rings(unittest.TestCase):
                     (root / rel).write_text((ROOT / rel).read_text())
                 (root / "release" / "cut.py").write_text(planted)
                 self.assertEqual(len(check_release.run(root)), found)
+        # The cutover's rules are held as the cut's are.
+        self.assertIn("release/cutover.py", check_release.PURE)
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            for rel in (check_release.RINGS, check_release.POINTS, check_release.HOOKS) + check_release.PURE:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text((ROOT / rel).read_text())
+            (root / "release" / "cutover.py").write_text("import os\n")
+            self.assertEqual(len(check_release.run(root)), 1)
 
 
 class Points(unittest.TestCase):

@@ -238,4 +238,9 @@ MUTANTS = [
     ("a rule not UTF-8 ends the check", 'tools/check_release.py',
      '    except (SyntaxError, ValueError) as err:     # a text', '    except SyntaxError as err:     # a text',
      ('tests.test_release.Points.test_a_rule_too_deep_for_ast_parse_cannot_be_read',)),
+    # Issue 2573: the cutover's rules are held pure as the cut's are.
+    ("the cutover's rules are held to nothing", 'tools/check_release.py',
+     'PURE = ("release/cut.py", "release/current.py", "release/promote.py", "release/cutover.py")',
+     'PURE = ("release/cut.py", "release/current.py", "release/promote.py")',
+     ('tests.test_release.Rings.test_the_release_rules_import_nothing_but_each_other',)),
 ]
