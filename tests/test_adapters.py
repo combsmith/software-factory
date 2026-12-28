@@ -4234,6 +4234,9 @@ class Texts(unittest.TestCase):
         said, content = own(found)
         self.assertEqual(([(t["id"], t["body"], t["by"]["name"]) for t in said], content),
                          ([("issue:7", "First.", "don-petry")], issues.content_id(title, "First.")))
+        # Its text is of who opened the issue, not the Maintainer's whoever did.
+        said = own(self.issue(7, "First.", user={"login": "reader", "id": 9, "type": "User"}))[0]
+        self.assertEqual([(t["by"]["name"], t["by"]["can_write"]) for t in said], [("reader", False)])
         # The one hash the issues port holds its facts to: the title's and the body's, none as empty.
         self.assertEqual(issues.content_id(title, None), issues.content_id(title, ""))
         self.assertNotEqual(issues.content_id(title, "First."), issues.content_id(title + "!", "First."))
