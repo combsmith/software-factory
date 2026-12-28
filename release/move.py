@@ -5,12 +5,12 @@
 
 `plan`: READS, on standard input, is one JSON object: `step`, the step asked (`release/cut.py`'s), `refs`, the refs
 `adapters/tags.py` read, and `facts`, the facts of the commit asked about. It opens no path it is given (SonarCloud's
-S2083 and S8707), as `tools/redact_trial.py` opens none. It prints `{"writes": [...]}` and exits 0, or
-`{"refused": code}` and exits 1, and writes nothing. Reads that cannot be read are refused, `step_unreadable`.
+S2083 and S8707). It prints `{"writes": [...]}` and exits 0, or `{"refused": code}` and exits 1, and writes nothing.
+Reads that cannot be read are refused, `step_unreadable`.
 
 The step, with no argument, is the release job's one step after the token's mint and the checkout. It is given its
-inputs by its environment: `RELEASE_COMMAND` (`cut`, `move`, `rollback` or `promote`), `RELEASE_VERSION` and
-`RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s major), `RELEASE_TO` for
+inputs by its environment: `RELEASE_COMMAND` (`cut`, `move`, `rollback`, `promote` or `rollback-stable`),
+`RELEASE_VERSION` and `RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s major), `RELEASE_TO` for
 the rest, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads the `factory/` tags, and, but
 for a rollback, the commit's facts (`adapters/candidate.py`), and for a promotion `next`'s evidence
 (`adapters/evidence.py`); plans; sends each write and
@@ -23,7 +23,7 @@ fact and passes no gate, so it works while the Factory is broken. It prints what
 or 1 with the code that stopped it. Nothing here reads a file at any tag. Where `RELEASE_EXCHANGES` names a folder, it
 keeps each exchange in it as `release/exchanges.py` says, whatever stopped the step, and prints none of it (issue 531).
 
-A promotion moves `stable`, any other step `next`, of the Channels `release/rings.json` declares.
+A promotion and a `rollback-stable` move `stable`, any other step `next`, of the Channels `release/rings.json` declares.
 """
 from __future__ import annotations
 
@@ -37,7 +37,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RINGS = ROOT / "release" / "rings.json"
 CONTROLLER = ROOT / "config" / "controller.json"
 USAGE = "usage: python3 -m release.move plan < READS, or python3 -m release.move"
-COMMANDS = ("cut", "move", "rollback", "promote")
+COMMANDS = ("cut", "move", "rollback", "promote", "rollback-stable")
+ON_STABLE = ("promote", "rollback-stable")
 READ = object()       # read the Release's own file
 
 
@@ -91,6 +92,7 @@ def asked(environ: dict, channel) -> dict:
     if command == "cut":
         return {"command": "cut", "channel": channel, "version": environ.get("RELEASE_VERSION"),
                 "commit": environ.get("RELEASE_CUT_COMMIT")}
+    command = "rollback" if command == "rollback-stable" else command
     return {"command": command, "channel": channel, "to": environ.get("RELEASE_TO") or None}
 
 
@@ -113,7 +115,8 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
     rings = _json(RINGS) if rings is READ else rings
     controller = _json(CONTROLLER) if controller is READ else controller
     promoting = environ.get("RELEASE_COMMAND") == "promote"
-    repo, channel = home(controller), next_channel(rings, "stable" if promoting else "next")
+    on = "stable" if environ.get("RELEASE_COMMAND") in ON_STABLE else "next"
+    repo, channel = home(controller), next_channel(rings, on)
     token = environ.get("RELEASE_TOKEN")
     done = {"writes": [], "deployments": []}
     # A home that is no object names no repo (`_home`), and one that names no branch names none: the step stops here,

@@ -9,6 +9,8 @@ on:
           - cut
           - move
           - rollback
+          - promote
+          - rollback-stable
       version:
         required: false
         type: string

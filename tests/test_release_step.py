@@ -871,6 +871,28 @@ class Step(unittest.TestCase):
         self.assertEqual((done, code, replay._left), ({"writes": [["move", NEXT, A]], "deployments": [78]}, None, []))
         self.assertEqual(len(self.asked), len(answers), "a rollback asks nothing of the commit it moves to")
 
+    def test_a_rollback_of_stable_reads_no_fact_and_moves_stable_back_alone(self):  # issue 2573
+        # With no `to`, the Channel goes to the greatest Release below the one it is on: rollback-stable moves
+        # stable alone, recorded to factory-stable, and a bare rollback asked of the same tags moves next alone.
+        refs = dict(REFS, **{VERSION: D, NEXT: D, STABLE: D})
+        for command, channel, environment in (("rollback-stable", STABLE, "factory-stable"),
+                                              ("rollback", NEXT, "factory-next")):
+            answers = [refs_read(refs), refs_read(refs),
+                       ex("PATCH", "/repos/%s/git/refs/tags/%s" % (REPO, channel), 200,
+                          {"ref": "refs/tags/" + channel, "object": {"sha": B}}, sent={"sha": B, "force": True}),
+                       refs_read(dict(refs, **{channel: B})),
+                       ex("POST", "/repos/%s/deployments" % REPO, 201, {"id": 81, "sha": B, "environment": environment},
+                          sent={"ref": B, "task": "deploy", "auto_merge": False, "required_contexts": [],
+                                "environment": environment, "description": "factory/v0.2.0",
+                                "transient_environment": False, "production_environment": False}),
+                       ex("POST", "/repos/%s/deployments/81/statuses" % REPO, 201, {"state": "success"},
+                          sent={"state": "success", "environment": environment})]
+            with self.subTest(command=command), mock.patch.object(evidence, "read") as reading:
+                done, code, _, replay = self.run_step({"RELEASE_COMMAND": command, "RELEASE_TOKEN": "t"}, answers)
+                self.assertEqual((done, code, replay._left, reading.called),
+                                 ({"writes": [["move", channel, B]], "deployments": [81]}, None, [], False))
+                self.assertEqual(len(self.asked), len(answers), "a rollback asks nothing of the commit it moves to")
+
     def test_a_move_forward_reads_the_facts_of_the_release_it_moves_to(self):
         # Forward to an existing Release, through the gate judged for that Release at its commit (ruling 9′'s step 5).
         env = {"RELEASE_COMMAND": "move", "RELEASE_TO": "factory/v0.2.0", "RELEASE_TOKEN": "t"}

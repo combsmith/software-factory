@@ -1228,4 +1228,7 @@ MUTANTS = [
     # Issue 2574: the credential step is held word for word.
     ("the held run job lets the credential step fail open", 'tools/check_workflows.py',
      '        run: python3 -m harness.credential\n', '        run: python3 -m harness.credential || true\n', ('tests.test_tools.Workflows.test_the_runs_jobs_keep_each_key_apart_and_always_leave_the_outcome',)),
+    # Issue 2573, part 4: the release dispatch offers a rollback of stable beside the bare rollback of next.
+    ("the release dispatch's pin offers no rollback of stable", 'tools/check_workflows.py',
+     '          - promote\n          - rollback-stable\n      version:', '          - promote\n      version:', ('tests.test_release_workflow.Shape.test_the_live_file_is_the_shape_and_keeps_every_other_rule',)),
 ]

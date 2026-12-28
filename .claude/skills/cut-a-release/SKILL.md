@@ -1,13 +1,14 @@
 ---
 name: cut-a-release
-description: Cut a Release of the Factory, factory/vX.Y.Z, from main and move the next Channel to it, or roll next back to an earlier Release, through the release workflow and its eval gate. Use when a story or the Maintainer asks for a Release, a move of next, or a rollback, to read why a cut was refused, or when a change must merge that the Factory cannot or may not approve.
+description: Cut a Release of the Factory, factory/vX.Y.Z, from main and move the next Channel to it, roll next back to an earlier Release, or promote a Release to stable and roll stable back, through the release workflow and its eval gate. Use when a story or the Maintainer asks for a Release, a move of next, a promotion, or a rollback, to read why a cut was refused, or when a change must merge that the Factory cannot or may not approve.
 ---
 
 # Cut a Release
 
 A Release is a lightweight tag `factory/vMAJOR.MINOR.PATCH` on a commit of `main`, and it never moves once made: a
 ruleset with no bypass holds it. A Channel, `factory/v0-next` or `factory/v0-stable`, is a tag that moves. `next`
-serves this repo (`release/rings.json`); `stable` serves nothing until slice 3 builds promotion. Read all of this
+serves this repo (`release/rings.json`); `stable` moves only by a promotion on `next`'s evidence, or a rollback of
+its own (decision 2590). Read all of this
 before the first step. The rules are `release/cut.py`'s, and the rulings are those of "Release: cut an immutable tag, move
 next, and roll back in one action".
 
@@ -43,7 +44,7 @@ next, and roll back in one action".
   dispatch on a new commit (decision 0170, the preflight).
 - **The release key's environment.** Only `factory-release`'s deployment branches keep the App's key from another ref's copy
   of a workflow, and nothing in the repo can hold them. Have the Maintainer run `sh tools/environments_drift.sh` at a terminal, and stop if it says anything but `no drift`.
-- **Which step.** A cut, a move forward to an existing Release, or a rollback.
+- **Which step.** A cut, a move forward to an existing Release, a rollback, a promotion, or a rollback of `stable`.
 
 ## The plan, in this session
 
@@ -83,6 +84,23 @@ gh workflow run release.yml -R combsmith/software-factory -f command=rollback
 gh workflow run release.yml -R combsmith/software-factory -f command=rollback -f to=factory/v0.X.Y
 ```
 
+A promotion moves `stable` to a Release `next` already serves, on the evidence of decision 2590: the eval gate
+for that Release, at least the ring file's count of its Runs, and every family's eval. Short of any, it is refused with
+that rule's code and writes nothing. It records its Deployment on `factory-stable`, whose deployment branches and
+the `v0-stable` tag ruleset are the Maintainer's to set before the first one:
+
+```bash
+gh workflow run release.yml -R combsmith/software-factory -f command=promote -f to=factory/v0.X.Y
+```
+
+A rollback of `stable` is the rollback above, of `stable` alone: no gate, back only, by default one Release. A bare
+`rollback` always stays on `next`:
+
+```bash
+gh workflow run release.yml -R combsmith/software-factory -f command=rollback-stable
+gh workflow run release.yml -R combsmith/software-factory -f command=rollback-stable -f to=factory/v0.X.Y
+```
+
 Runs already made, those still waiting too, finish on the Release GitHub resolved for them (decision 0123). If that
 Release is writing harm, set the Pause first.
 Release runs go one at a time, and GitHub replaces a run still waiting with a newer one: read that the rollback's run
@@ -90,8 +108,8 @@ concluded, and dispatch it again if the schedule's took its place.
 
 ## Read back
 
-Read the run's conclusion, the Deployment it recorded on `factory-next`, and the tags again. The step is done when
-the tag and `next` name the commit the plan named. A rollback is timed from the dispatch to its read-back, against
+Read the run's conclusion, the Deployment it recorded on `factory-next`, or on `factory-stable` for a step of
+`stable`, and the tags again. The step is done when the tag and the Channel name the commit the plan named. A rollback is timed from the dispatch to its read-back, against
 FR-49's 15 minutes.
 
 Right after a cut's read-back, the session opens the cut's fixture by pull request, in the form of
