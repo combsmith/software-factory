@@ -369,25 +369,20 @@ def effects_minted() -> dict:
 # the reads and writes it makes through another token than the one it mints, each with the token.
 GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings.rulesets",
          "adapters.settings.protected_checks", "adapters.settings.pattern_checks", "adapters.settings._body")
+EFFECTS = dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
+                         "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
+                         "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
+                        "each Effect's own token, minted from that Effect's need (harness/apply.py)")
 STEPS = {
     "the reader": (("harness.read", "step"),
                    lambda: read.wanted({"app": APPS["apps"]["reader"], "needs": APPS["needs"]}), {}),
+    # One step mints by its Run's item: a pull request's reads through pr-review's App, an issue's through qa-lead's.
+    # Only an issue's opening is given `work`, so only it reaches the push's grant (issue 838).
     "apply's read again": (("harness.apply_step", "written"),
                            lambda: identity.granted(APPS["apps"]["pr-review"], APPS["needs"], apply.READS, "read"),
-                           dict(dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
-                                               "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",
-                                               "adapters.push.make_blob", "adapters.push.make_tree", "adapters.push.make_commit"),
-                                              "each Effect's own token, minted from that Effect's need (harness/apply.py)"),
-                                **dict.fromkeys(GRANT, "none: this step gives `job` no `work`, so it is refused, "
-                                                       "`work_not_given`, before a push or an opening reads"))),
-    # An issue's apply, entered where it is built today: the pass record, the issue's facts, the Runs, the Pause,
-    # `job`'s push and opening, and their grant.
-    "an issue's apply": ((("harness.apply", "job"), ("adapters.passes", "find"), ("adapters.issues", "read"),
-                          ("adapters.records", "runs"), ("adapters.pause", "read"), ("harness.push_loop", "granted")),
-                         lambda: role_minted("qa-lead", apply.ISSUE_READS),
-                         dict.fromkeys(("adapters.opening._open", "adapters.opening.close", "adapters.push.make_blob",
-                                        "adapters.push.make_tree", "adapters.push.make_commit"),
-                                       "each Effect's own token, minted from that Effect's need (harness/apply.py)")),
+                           dict(EFFECTS, **dict.fromkeys(GRANT, "an issue's opening alone: read through qa-lead's App, "
+                                                               "the entry below"))),
+    "an issue's apply": (("harness.apply_step", "written"), lambda: role_minted("qa-lead", apply.ISSUE_READS), EFFECTS),
     "the queue App's act": (("harness.queue_step", "written"),
                             lambda: dict(identity.granted(APPS["apps"]["queue"], APPS["needs"], queue_step.READS, "read"),
                                          **identity.granted(APPS["apps"]["queue"], APPS["needs"], queue_step.NEEDS, "write")),
@@ -469,13 +464,13 @@ class TokenNeeds(unittest.TestCase):
         if "the view's files" in OWED:
             self.assertNotIn("combsmith-sf-view", [app.get("name") for app in APPS["apps"].values()])
 
-    def test_applys_read_again_gives_the_job_no_work(self):
-        # With no `work`, a push or an opening is refused before the grant is read.
+    def test_applys_read_again_gives_the_job_its_work(self):
+        # `job` is given the `work` an opening's push and draft read the grant through (issue 838).
         tree = ast.parse((ROOT / "harness" / "apply_step.py").read_text())
         calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and dotted_name(node.func) == ["apply", "job"]]
         self.assertEqual(len(calls), 1)
         self.assertEqual(([type(arg) for arg in calls[0].args if isinstance(arg, ast.Starred)], len(calls[0].args),
-                          [keyword.arg for keyword in calls[0].keywords]), ([], 8, ["held"]))
+                          [keyword.arg for keyword in calls[0].keywords]), ([], 8, ["held", "work"]))
 
     def test_an_issues_apply_granted_its_reads_holds_every_read_it_reaches(self):
         # The grant the Maintainer gives qa-lead's App is apply.ISSUE_READS: each read the walk reaches is held by it,

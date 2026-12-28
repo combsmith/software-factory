@@ -2,6 +2,7 @@
 
 TARGETS = ("harness/apply_step.py",)
 ASKED = ('tests.test_apply.Apply.test_an_issues_run_is_asked_again_with_the_kernel_the_pass_asked',)
+OPENS = 'tests.test_steps.Apply.test_an_openings_push_goes_through_its_roles_own_app_on_the_branch_its_issue_told'
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("apply hands its read again no pass record", 'harness/apply_step.py',
@@ -119,8 +120,8 @@ MUTANTS = [
      '        elif False:', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     # #196 PR 2b-2: each step's workflow form.
     ('a pull request that moved under apply is the environment', 'harness/apply_step.py',
-     '                done = _ended(parts["run"], release, ("superseded", "head_moved"))',
-     '                done = _ended(parts["run"], release, ("environment", "facts_unreadable"))',
+     '("superseded", "issue_moved" if opening else "head_moved")',
+     '("environment", "facts_unreadable")',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     # #196 PR 2b-2: the Release a step runs as, read from its checkout's one Release tag.
     ('apply runs as a Release it did not read', 'harness/apply_step.py',
@@ -129,8 +130,8 @@ MUTANTS = [
     # Issue 139, its push wired (the Factory Builder's rulings of 2026-11-10): a push is held to the base's list of
     # protected paths and model Lens inputs, read from its own bundle, before anything is minted.
     ('the step gives apply no hold on a push', 'harness/apply_step.py',
-     '                done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding)\n',
-     '                done = apply.job(admit, result, read, write, mint, role, told, utc())\n', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
+     'utc(), held=holding, work=given)\n',
+     'utc(), work=given)\n', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     ("a push's base is read at any head", 'harness/apply_step.py',
      '    if str(first["head"]["sha"]) != head:\n        raise Moved("the pull request moved between its facts and its base")\n',
      '', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
@@ -288,4 +289,35 @@ MUTANTS = [
     ("apply reads a rubric for every Intent", 'harness/apply_step.py',
      'reviewing = admit is not None and admit["intent"] in run_.REVIEWING', 'reviewing = True',
      ('tests.test_steps.Apply.test_apply_reads_the_rubric_only_for_a_reviewing_run',)),
+    # Issue 838: an opening's apply reads its issue again through qa-lead's own App, and gives `job` its work.
+    ("an opening's read token is a pull request's reads", 'harness/apply_step.py',
+     'apply.ISSUE_READS if opening else apply.READS', 'apply.READS', (OPENS,)),
+    ("an opening is read again as a pull request", 'harness/apply_step.py',
+     '            if opening:\n                facts, runs, context, told_', '            if False:\n                facts, runs, context, told_',
+     (OPENS,)),
+    ("an opening is read again at no commit admitted", 'harness/apply_step.py',
+     '(facts, work.admitted_at(admit), runs, context, lambda: b"")', '(facts, None, runs, context, lambda: b"")', (OPENS,)),
+    ("an opening's issue is read again for each ask", 'harness/apply_step.py',
+     '            if "item" in held:\n                return held["item"]\n', '', (OPENS,)),
+    ("an opening is given no work", 'harness/apply_step.py',
+     'given = work.work(held["told"], admit, role, config, reading)', 'given = None', (OPENS,)),
+    ("an opening's work reads through no token", 'harness/apply_step.py',
+     'given = work.work(held["told"], admit, role, config, reading)', 'given = work.work(held["told"], admit, role, config, None)',
+     (OPENS,)),
+    ("an opening's work fetches from no folder", 'harness/apply_step.py',
+     'given if given is None else dict(given, fetch=fetch)', 'given', (OPENS,)),
+    ("an opening's push is held at no commit", 'harness/apply_step.py',
+     'bundle.held(asked, work.admitted_at(admit), reading, home, fetch)', 'bundle.held(asked, None, reading, home, fetch)',
+     (OPENS,)),
+    ("an opening's push is held with no fetch", 'harness/apply_step.py',
+     'bundle.held(asked, work.admitted_at(admit), reading, home, fetch)', 'bundle.held(asked, work.admitted_at(admit), reading, home)',
+     (OPENS,)),
+    ("an opening with no Result reads its issue", 'harness/apply_step.py',
+     'if opening and result is not None:', 'if opening:', ('tests.test_steps.Apply.test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told',)),
+    ("a pull request's Run is given work", 'harness/apply_step.py',
+     'if opening and result is not None:', 'if result is not None:',
+     ('tests.test_steps.Apply.test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told',)),
+    ("an issue that moved is a head that moved", 'harness/apply_step.py',
+     '"issue_moved" if opening else "head_moved"', '"head_moved"',
+     ('tests.test_steps.Apply.test_an_opening_whose_issue_moved_or_went_unread_is_told_apart',)),
 ]
