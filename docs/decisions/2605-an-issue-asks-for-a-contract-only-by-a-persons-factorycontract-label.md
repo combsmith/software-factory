@@ -15,6 +15,8 @@ A contract is opt-in. `adapters/acceptance.py` already reads the label alone, an
 
 Limits:
 - The contract read is still unbuilt, so a pull request whose issue a person labelled still defers.
+- The port takes no Intent, so none can ask. The Intent test names the Intents `kernel/issue.py` and `adapters/records.py` list, and `implement` by hand: one the Kernel admits outside them passes unruled, as `implement` did.
+- Any person with write access may end the ask by removing the label, as 0047 reads it.
 
 ## Why
 
@@ -25,6 +27,6 @@ Under 0047's Intent half, every routine issue would wait on `qa-lead`'s contract
 | Boundary | Check |
 |---|---|
 | Only a person's standing label asks; one an App placed asks nothing | `tests/test_adapters.py::Acceptance.test_an_issue_asks_for_a_contract_only_by_a_persons_label`, `adapters/acceptance.py`; mutant: "the label GitHub lists asks, whoever placed it" |
-| An unlabelled issue, its draft worked by `implement`, reads `acceptance` null and whole | `tests/test_adapters.py::Acceptance.test_no_intent_asks_for_a_contract_on_its_own`, `adapters/acceptance.py`; mutant: "the implementing Intent asks on its own" |
+| An unlabelled issue, though labels named `fix` or `implement` stand on it, reads `acceptance` null and whole | `tests/test_adapters.py::Acceptance.test_no_intent_asks_for_a_contract_on_its_own`, `adapters/acceptance.py`; mutant: "a label named for an Intent asks" |
 | Every Intent a Lifecycle runs, `implement` among them, is named, so a new one fails until it is ruled | `tests/test_adapters.py::Acceptance.test_every_intent_a_lifecycle_runs_is_ruled_on_whether_it_asks_for_a_contract`, `adapters/records.py`; mutant: "a dequeue's Run is read as no pull request's" |
 | `qa-lead`'s one Intent pushes and opens the draft | `tests/test_tools.py::Authority.test_qa_lead_pushes_and_opens_a_pull_request_and_raises_nothing`, `roles/qa-lead.json`; mutant: "qa-lead's opening Intent pushes no commit" |

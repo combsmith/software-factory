@@ -195,10 +195,10 @@ MUTANTS = [
     # Issue 2570, decision 2605: only a person's standing label asks, and no Intent asks on its own.
     ("the label GitHub lists asks, whoever placed it", 'adapters/acceptance.py',
      '    return standing is True, whole and (standing is not None) == listed, cut\n',
-     '    return listed, whole, cut\n',
+     '    return listed, whole and (standing is not None) == listed, cut\n',
      ('tests.test_adapters.Acceptance.test_an_issue_asks_for_a_contract_only_by_a_persons_label',)),
-    ("the implementing Intent asks on its own", 'adapters/acceptance.py',
-     '    return standing is True, whole and',
-     '    return standing is True or terms.IMPLEMENT in ("fix", "implement"), whole and',
+    ("a label named for an Intent asks", 'adapters/acceptance.py',
+     '        if label["name"] != terms.LABEL_CONTRACT:\n',
+     '        if label["name"] not in (terms.LABEL_CONTRACT, "fix", terms.IMPLEMENT):\n',
      ('tests.test_adapters.Acceptance.test_no_intent_asks_for_a_contract_on_its_own',)),
 ]
