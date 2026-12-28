@@ -9,8 +9,9 @@ leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is r
 and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with its Role's App's key, it
 mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
-item read again through that token (`harness/reread.py`), with its diff read again at the head the facts were read at,
-and a mint of the write token its Effects need, and a third to show advice. Each is revoked before the step ends.
+item read again through that token (`harness/reread.py`, an opening's `harness/work.py`), its diff at the head the
+facts were read at, and a mint of the write token its Effects need, and a third to show advice. Each is revoked
+before the step ends.
 OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from adapters import advice as advice_, effects, identity, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
 from controller import configuration, pass_
-from harness import apply, bundle, read as read_, reread, run as run_, shared, steps, task
+from harness import apply, bundle, read as read_, reread, run as run_, shared, steps, task, work
 from harness.steps import Stop
 from kernel.issue import WORK_ITEM as ISSUE
 
@@ -212,6 +213,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     config = configuration.load(steps.ROOT, release, "controller")
     home = config["controller"]["home"]["repo"]
     parts = read_.asked(name, item, pass_id, home)
+    # The one issue's Run `read_.asked` passes is an opening (issue 838).
+    opening = parts["item"]["type"] == ISSUE
     why = needs_met(environ.get("NEEDS"))
     if why is not None:
         done = _ended(parts["run"], release, why)
@@ -232,7 +235,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     utc = lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(clock())))
     try:
         reading, revoke = identity.from_key(config["app"], home,
-                                            identity.granted(config["app"], config["needs"], apply.READS, "read"),
+                                            identity.granted(config["app"], config["needs"],
+                                                             apply.ISSUE_READS if opening else apply.READS, "read"),
                                             key, now, connect)
     except identity.Refused as err:
         return _ended(parts["run"], release, ("environment", str(err)))
@@ -268,8 +272,17 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
         fits = data is not None and len(data) <= shared.RESULT_LARGEST
         result = apply.taken(data, environ.get("RUN_DIGEST")) if fits else None
         held = {}
+        fetch = bundle.fetched_from(base, found)
 
         def read():
+            if "item" in held:
+                return held["item"]
+            if opening:
+                facts, runs, context, told_ = work.issue(reading, config, parts["item"]["number"], utc(), utc,
+                                                         record=record)
+                # No diff; a push lands on the commit admitted (decision 0226).
+                held["told"], held["item"] = told_, (facts, work.admitted_at(admit), runs, context, lambda: b"")
+                return held["item"]
             facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
             # The diff is read when `apply` asks, once every check that needs no diff let the Result through (decision
             # 0146).
@@ -281,9 +294,12 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             return identity.from_key(config["app"], home, wanted, key, int(clock()), connect)
 
         def holding(asked):
-            # A push is held to the base's list, read through the read token, before anything is minted (issue 139).
-            base = base_at(reading, home, parts["item"]["number"], held["item"][1])
-            return bundle.held(asked, base, reading, home)
+            # A push is held to the base's list, read through the read token, before anything is minted (issue 139); an
+            # opening's at the commit admitted, its bundle from its own folder (decision 2533).
+            if opening:
+                return bundle.held(asked, work.admitted_at(admit), reading, home, fetch)
+            at = base_at(reading, home, parts["item"]["number"], held["item"][1])
+            return bundle.held(asked, at, reading, home)
 
         harness = steps.read_json(steps.ROOT, os.path.join("config", "harness.json"))
         # Each Lens's Result is held once, before the Result is checked: a review handed the reads may adopt one of
@@ -312,10 +328,16 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 "max_diff_characters": config["kernel"]["limits"]["max_diff_characters"]}
         if admit is not None:
             try:
-                done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding)
+                given = None
+                if opening and result is not None:
+                    # The branch its issue's one read told (issue 838).
+                    read()
+                    given = work.work(held["told"], admit, role, config, reading)
+                    given = given if given is None else dict(given, fetch=fetch)
+                done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding, work=given)
             except Moved:
-                # The pull request changed while it was read again: a change under the Run, never the environment's.
-                done = _ended(parts["run"], release, ("superseded", "head_moved"))
+                # The item changed while it was read again: a change under the Run, never the environment's.
+                done = _ended(parts["run"], release, ("superseded", "issue_moved" if opening else "head_moved"))
             except Unanswered as err:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
             if shown is not None:

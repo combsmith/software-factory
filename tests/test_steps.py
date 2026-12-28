@@ -926,8 +926,8 @@ class Apply(unittest.TestCase):
         self.addCleanup(pinned.stop)
 
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
-           advice=None, linked=False, linked_folder=False):
-        calls = {"minted": [], "revoked": 0, "job": [], "granted": [], "keys": []}
+           advice=None, linked=False, linked_folder=False, run_name=NAME, item=ITEM):
+        calls = {"minted": [], "revoked": 0, "job": [], "granted": [], "keys": [], "work": []}
         real_from_key = identity.from_key
 
         def from_key(app, repo, wanted, key, now, connect):
@@ -944,8 +944,9 @@ class Apply(unittest.TestCase):
             # Each mint its own transport, the first the reads': a write through the wrong token is seen.
             return "the read transport" if len(calls["minted"]) == 1 else "minted %d" % len(calls["minted"]), revoke
 
-        def recorded(admit, result, read_, write, mint, role, config, now, held=None):
+        def recorded(admit, result, read_, write, mint, role, config, now, held=None, work=None):
             calls["job"].append((admit, result, config))
+            calls["work"].append(work)
             if a_job:
                 return a_job(admit, result, read_, write, mint, role, config, now, held)
             return job(admit) if job else apply_step._ended(admit["run"], admit["release"], (None, None))
@@ -984,7 +985,7 @@ class Apply(unittest.TestCase):
                     else:
                         pathlib.Path(d, "advice", name).write_bytes(data)
             folders = ["result", "applied"] + ["advice"] * (advice is not None)
-            code, printed = ran(apply_step.step, [NAME, ITEM, PASS] + folders,
+            code, printed = ran(apply_step.step, [run_name, item, PASS] + folders,
                                 {k: v for k, v in env.items() if v is not None}, d)
             folder = pathlib.Path(d, "applied")
             ended = json.loads((folder / "outcome.json").read_text()) if (folder / "outcome.json").is_file() else None
@@ -1376,24 +1377,76 @@ class Apply(unittest.TestCase):
             self.assertEqual((code, ended["outcome"], ended["reason"], calls["minted"]),
                              (0, "environment", "app_not_in_apply", []), role)
 
-    @pending
-    def test_an_openings_push_goes_through_its_roles_own_app_on_the_branch_its_issue_told(self):  # decision 0219
-        # Not built: `apply_step` gives `job` no `work` yet (issue 838, `harness/work.py`), so no opening pushes.
-        given = []
-        opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
-        record = copy.deepcopy(RECORD)
-        entry, = [e for e in record["pull_requests"] if e["run"] == RUN]
-        entry["decision"]["admit"].update(role="qa-lead", intent="open-pull-request")
+    def opened(self, told=None, raised=None, result=True, a_job=None):
+        """The contract writer's opening on issue 7 applied, its issue's read again told `told` or raising `raised`, and
+        what it was read with."""
+        record, name = an_opening()
+        data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
+        asked = []
 
-        def a_job(admit, result, read_, write, mint, role, config, now, held=None, work=None):
-            given.append(work)
+        def issue(transport, config, number, now, clock, record=None):
+            asked.append((transport, number, record))
+            if raised is not None:
+                raise raised
+            return copy.deepcopy(OPENED), [], {"paused": None}, told
+        environ = {"QA_LEAD_APP_KEY": "q", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
+        with unittest.mock.patch.object(apply_step.work, "issue", issue):
+            code, printed, ended, calls = self.go(environ, record=record, run_name=name, item=HOME + "#7",
+                                                  result=data if result else None, a_job=a_job)
+        return code, printed, ended, dict(calls, issue=asked, record=record)
+
+    def test_an_openings_push_goes_through_its_roles_own_app_on_the_branch_its_issue_told(self):  # decision 0219
+        # The opening's issue is read again once, through its own App's token of the issue's reads, and `job` is given
+        # the branch that read told, the commit admitted, and the Run's own folder to fetch its bundle from.
+        told = {"branch": "factory-work/issue-7-1", "branch_head": None, "runs": {"runs": []}}
+        seen = []
+
+        def holding(effects, base, transport, repo, fetch=None):
+            try:    # the Run's result folder, here one that holds no bundle, never no folder at all
+                fetch(shared.BUNDLE_ARTIFACT, "sha256:" + "0" * 64)
+            except (apply_step.bundle.NotHandedOver, apply_step.bundle.Unfetched) as err:
+                seen.append((base, transport, repo, fetch, type(err)))
+            return None
+
+        def a_job(admit, result, read_, write, mint, role, config, now, held=None):
+            seen.append(read_())
+            seen.append(held({"push_commits": ["e9"]}))
             return apply_step._ended(admit["run"], admit["release"], (None, None))
-        with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
-            code, printed, ended, calls = self.go({"QA_LEAD_APP_KEY": "q"}, record=record, a_job=a_job)
-        work, = given
-        self.assertEqual((work["login"], {n for n, _ in calls["minted"]}),
-                         ("combsmith-sf-qa-lead[bot]", {"combsmith-sf-qa-lead"}), printed)
-        self.assertTrue(apply_step.apply._given(work, opening["item"]), work)
+        with unittest.mock.patch.object(apply_step.bundle, "held", holding):
+            code, printed, ended, calls = self.opened(told, a_job=a_job)
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
+        self.assertEqual(([n for n, _ in calls["minted"]], calls["granted"]),
+                         (["combsmith-sf-qa-lead"], [(apply_step.apply.ISSUE_READS, "read")]))
+        self.assertEqual(calls["issue"], [("the read transport", 7, calls["record"])])
+        work, = calls["work"]
+        self.assertEqual((work["login"], work["reader"], work["branch"], work["branch_head"], work["runs"]),
+                         ("combsmith-sf-qa-lead[bot]", "the read transport", told["branch"], None, told["runs"]))
+        self.assertTrue(apply_step.apply._given(dict(work, reader=Recording({})), OPENED["item"]), work)
+        # Its push and its hold fetch the bundle from the Run's own result folder.
+        self.assertIs(work["fetch"], seen[1][3])
+        # No diff, and the head is the commit the Run was admitted for, where its push lands and is held to the list.
+        facts, head, runs, context, diff = seen[0]
+        self.assertEqual((facts["content_id"], head, diff()), (ASKED, BASE_HEAD, b""))
+        self.assertEqual((seen[1][:3], seen[1][4], seen[2]),
+                         ((BASE_HEAD, "the read transport", HOME), apply_step.bundle.NotHandedOver, None))
+
+    def test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told(self):  # issue 838
+        # No Result: the issue is not read before `job`, which refuses the Run unread.
+        code, printed, ended, calls = self.opened(result=False)
+        self.assertEqual((code, calls["issue"], calls["work"]), (0, [], [None]), printed)
+        # No branch told: no work, so `job` refuses a push or an opening, `work_not_given`.
+        code, printed, ended, calls = self.opened(None)
+        self.assertEqual((code, len(calls["issue"]), calls["work"]), (0, 1, [None]), printed)
+        # A pull request's Run is read with the pull request's reads, and given no work.
+        data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
+        code, printed, ended, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}, result=data)
+        self.assertEqual((calls["granted"], calls["work"]), ([(apply_step.apply.READS, "read")], [None]), printed)
+
+    def test_an_opening_whose_issue_moved_or_went_unread_is_told_apart(self):  # issue 838
+        for raised, want in ((reread.facts_.Moved("moved"), ("superseded", "issue_moved")),
+                             (github.Unanswered("no answer"), ("environment", "facts_unreadable"))):
+            code, printed, ended, calls = self.opened(raised=raised)
+            self.assertEqual((code, ended["outcome"], ended["reason"], calls["job"]), (0,) + want + ([],), printed)
 
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()

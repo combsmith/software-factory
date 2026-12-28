@@ -5,7 +5,7 @@ the Runs on it, held to the pass record that admitted the Run (`harness/reread.h
 the branch they tell, the Pause, and the context with no records before. That record is the one before for the
 closing references' spans; with none, they are unread and the Kernel defers. `admitted_at` is the commit a push lands
 on, from the admission, never from this read (decision 0226). `work` names the branch the one read told (decision
-1208). `harness/read.py` calls `facts_of`; `harness/apply_step.py` wires the rest later."""
+1208). `harness/read.py` calls `facts_of`; `harness/apply_step.py` the rest."""
 from __future__ import annotations
 
 from adapters import facts as facts_, issues as issues_, pause as pause_, records
