@@ -1310,6 +1310,7 @@ class Apply(unittest.TestCase):
         work, = given
         self.assertEqual((work["login"], {n for n, _ in calls["minted"]}),
                          ("combsmith-sf-qa-lead[bot]", {"combsmith-sf-qa-lead"}), printed)
+        self.assertTrue(apply_step.apply._given(work, opening["item"]), work)
 
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()

@@ -8,9 +8,9 @@ on, from the admission, never from this read (decision 0226). `work` names the b
 1208). Nothing calls this yet: `harness/apply_step.py` wires it in a later part of issue 838."""
 from __future__ import annotations
 
-from adapters import facts as facts_, issues as issues_, pause as pause_, records, timeline
+from adapters import facts as facts_, issues as issues_, pause as pause_, records
 from adapters.github import Unanswered
-from controller import pass_, reads as reads_
+from controller import __main__ as entry, pass_, reads as reads_
 from guards import contracted
 from harness import apply, reread, shared
 
@@ -45,10 +45,12 @@ def issue(transport, config: dict, number: int, now: str, clock, record=None) ->
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
                               began={}, on={"repo": home, "type": "issue", "number": number}, **reread.held(record),
                               floor=bottom)
-    identities, approver, lenses, factory = facts_.accounts_of(controller)
-    who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     own_app = controller["accounts"]["controller"]
     with shared.staged("issue_facts"):
+        # The pass's own account reader, its reserved names and Role Apps among it (issue 901).
+        identities, who, refused = entry.reader(transport, config)
+        if refused:
+            raise Unanswered("an App the issues name is the queue's or a Lens's")
         try:
             facts, _, named = issues_.told(
                 transport, home, number, who, clock, identities=identities, earlier=[record] if valid else None,
@@ -85,6 +87,8 @@ def work(told, admit: dict, role: dict, config: dict, reader):
     """`job`'s `work` for the contract writer's own opening: `reader`, the branch and head `told` gives, the Role's
     App's login, the Runs as listed, and no contract judged. None for anything else, which `job` refuses."""
     if not isinstance(told, dict) or "pull_request" in admit or role.get("name") != contracted.ROLE:
+        return None
+    if admit.get("role") != role["name"] or (admit.get("item") or {}).get("type") != "issue":
         return None
     name = config["app"].get("name") if isinstance(config.get("app"), dict) else None
     if not (isinstance(name, str) and name):

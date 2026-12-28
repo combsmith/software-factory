@@ -28,6 +28,12 @@ MUTANTS = [
     ("the record's unnamed Runs are not held to the floor", 'harness/work.py',
      '        seen = record["context"].get("unidentified_runs") if valid else None\n',
      '        seen = [] if valid else None\n', FLOOR),
+    # Issue 901: the issue is read with the pass's own account reader, and refused where it is.
+    ("the issue is read with an account reader not the pass's", 'harness/work.py',
+     '        identities, who, refused = entry.reader(transport, config)\n',
+     '        identities, who, refused = entry.reader(transport, config)\n'
+     '        who = type(who)(transport, home, who.approver, who.lenses, who.factory, who.queue)\n', READ),
+    ("an issue the pass's reader refuses is read", 'harness/work.py', '        if refused:\n', '        if False:\n', STAGES),
     # Decision 0187: each read that fails is named by its stage.
     ("the tracking issue is told as the item's own fault", 'harness/work.py',
      '        except issues_.Tracking:\n', '        except ValueError:\n', STAGES),
@@ -54,6 +60,10 @@ MUTANTS = [
      ' or "pull_request" in admit or ', ' or ', REFUSED),
     ("another Role's opening is given work", 'harness/work.py',
      ' or role.get("name") != contracted.ROLE:', ':', REFUSED),
+    ("an opening admitted for another Role is given work", 'harness/work.py',
+     'if admit.get("role") != role["name"] or ', 'if ', REFUSED),
+    ("an opening on no issue is given work", 'harness/work.py',
+     ' or (admit.get("item") or {}).get("type") != "issue":', ':', REFUSED),
     ("an App with no name is given a login", 'harness/work.py',
      '    if not (isinstance(name, str) and name):\n        return None\n', '', REFUSED),
     ("an opening's work names no branch", 'harness/work.py', '"branch": told["branch"],', '"branch": None,', GIVEN),

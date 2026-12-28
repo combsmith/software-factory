@@ -62,6 +62,11 @@ class Read(unittest.TestCase):
         self.assertEqual((kwargs["kept"], kwargs["engines"]), tuple(work.reread.held(RECORD).values()))
         (a, k), = asked["told"]
         self.assertEqual(a[:3], ("t", HOME, 838))
+        # Its accounts are the pass's own reader's: the reserved names and the Role Apps (issue 901).
+        identities, who, _ = work.entry.reader("t", config())
+        self.assertEqual((k["identities"], a[3].apps, a[3].reserved, a[3].roles, a[3].factory),
+                         (identities, who.apps, who.reserved, who.roles, who.factory))
+        self.assertTrue(who.roles and who.apps)
         conf = config()
         own = conf["controller"]["accounts"]["controller"]
         self.assertEqual((k["earlier"], k["base_head"], k["runs"], k["role"], k["opener"], k["controller"]),
@@ -102,6 +107,11 @@ class Read(unittest.TestCase):
         with self.assertRaises(github.Unanswered) as raised:
             self.read(fail=("told", work.issues_.Tracking("tracking")))
         self.assertEqual(raised.exception.stage, "issue_facts")
+        # An App the issues name that is the queue's or a Lens's refuses the issue, as it does the pass's.
+        with unittest.mock.patch.object(work.entry, "reader", lambda t, c: ({}, None, True)):
+            with self.assertRaises(github.Unanswered) as raised:
+                self.read()
+        self.assertEqual(raised.exception.stage, "issue_facts")
         # A run list not read is the run list's.
         with self.assertRaises(github.Unanswered) as raised:
             self.read(listed={"runs": "x"})
@@ -129,6 +139,10 @@ class Work(unittest.TestCase):
         for told, admit, role, conf in ((None, OPENING, "qa-lead", config()),
                                         (self.TOLD, dict(OPENING, pull_request=9), "qa-lead", config()),
                                         (self.TOLD, OPENING, "dev-lead", config()),
+                                        (self.TOLD, dict(OPENING, role="dev-lead"), "dev-lead", config()),
+                                        (self.TOLD, dict(OPENING, role="dev-lead"), "qa-lead", config()),
+                                        (self.TOLD, dict(OPENING, item=dict(ISSUE, type="pull_request")), "qa-lead",
+                                         config()),
                                         (self.TOLD, OPENING, "qa-lead", dict(config(), app={"name": ""})),
                                         (self.TOLD, OPENING, "qa-lead", dict(config(), app=None))):
             self.assertIsNone(work.work(told, admit, {"name": role}, conf, READER), (told, admit, role))
