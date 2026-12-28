@@ -6664,7 +6664,7 @@ class Workflows(unittest.TestCase):
             self.assertTrue(caught(check_workflows.full_run_problems(changed), said), (why, said))
             self.assertTrue(caught(check_workflows.shim_problems(check_workflows.FULL_RUN, changed), said), (why, said))
         self.assertEqual(check_workflows.shim_problems("other.yml", broken["a second job"][0]), [])
-        # Only the daily shim calls it, so no other workflow spends its 112 shards.
+        # Only the daily shim calls it, so no other workflow spends its 168 shards.
         caller = shim.replace("name: sf-mutants-daily", "name: other")
         self.assertTrue(caught(check_workflows.shim_problems("other.yml", caller), "only mutants-daily.yml calls the full"))
         local = "    uses: ./.github/workflows/mutants-all.yml\n"
@@ -19082,27 +19082,27 @@ class Mutants(unittest.TestCase):
 
     def test_every_mutant_is_in_exactly_one_shard(self):
         # CI runs the mutants in shards, one job each. A mutant in no shard is a rule nobody checks; one in two is run
-        # twice. Each is told apart by its name, so no name is used twice. The counts run to twelve, then
-        # sixteen, forty, fifty-six and 112 (issue 1314).
+        # twice. Each is told apart by its name, so no name is used twice. Counts run to twelve, then
+        # sixteen, forty, fifty-six, 112 and 168 (issue 1314).
         names = [mutant[0] for mutant in mutants.MUTANTS]
         self.assertEqual(len(names), len(set(names)))
         heaviest = max(map(mutants.weight, mutants.MUTANTS))
         place = {mutant[0]: at for at, mutant in enumerate(mutants.MUTANTS)}
-        for count in list(range(1, 13)) + [16, 40, 56, 112]:
+        for count in list(range(1, 13)) + [16, 40, 56, 112, 168]:
             dealt = mutants.deal(mutants.MUTANTS, count)
             self.assertEqual(len(dealt), count)
             shards = [[mutant[0] for mutant in held] for held in dealt]
             placed = [name for held in shards for name in held]
             self.assertEqual(sorted(placed), sorted(names), count)
-            # Each shard holds its share of the time, so a leg added takes work from every other (Astra), and the
+            # Each shard holds its share of the time, so a leg added takes work from every other, and the
             # heaviest outweighs the lightest by no more than the heaviest mutant (issue 1314).
             loads = [sum(map(mutants.weight, held)) for held in dealt]
             self.assertLessEqual(max(loads) - min(loads), heaviest, count)
             # A shard keeps the mutants' own order.
             for held in shards:
                 self.assertEqual(held, sorted(held, key=place.get), count)
-        # Each leg CI runs reads its own shard of the deal (Astra).
-        for count in (7, 56, 112):
+        # Each leg CI runs reads its own shard of the deal.
+        for count in (7, 56, 112, 168):
             dealt = mutants.deal(mutants.MUTANTS, count)
             self.assertEqual([mutants.shard(mutants.MUTANTS, index, count) for index in range(count)], dealt, count)
 
