@@ -99,7 +99,7 @@ RAW = {
     "adapters.opening._open": {"pull_requests": W}, "adapters.opening.close": {"pull_requests": W},
     "adapters.view.create": {"contents": W},
     # Decision 0239's grant, by GitHub's "Permissions required for GitHub Apps": both settings under Administration alone.
-    "adapters.settings._field": {"administration": R}, "adapters.settings.branch_rules": {"metadata": R},
+    "adapters.settings._field": {"administration": R}, "adapters.settings.rules_listed": {"metadata": R},
     "adapters.settings.rulesets": {"metadata": R},                    # the repo's rulesets, its organisation's among them
     "adapters.settings.protected_checks": {"administration": R}, "adapters.settings.pattern_checks": {"administration": R},
     "adapters.settings._body": {"checks": R, "statuses": R, "deployments": R},
@@ -110,8 +110,7 @@ RAW = {
     "adapters.closed.override": {"actions": R}, "adapters.closed.places": {"pull_requests": R},
     "adapters.closed.compared": {"contents": R},
     "adapters.later._references": {"pull_requests": R, "issues": R},   # a later merge's closing issues (issue 1675)
-    # A Consumer repo's files at its default branch's head, and its branch's review rule (issue 401).
-    "adapters.readiness._file": {"contents": R}, "adapters.readiness.review_rule": {"metadata": R},
+    "adapters.readiness._file": {"contents": R},       # a Consumer repo's file at its default branch's head (issue 401)
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -199,10 +198,10 @@ SITES = {
     "adapters.push.read_tree": 1, "adapters.rules.workflows_at": 1, "adapters.base.beyond": 1,
     "adapters.base.on_default": 1, "adapters.base.stands_at": 1, "adapters.opening._open": 3, "adapters.opening.close": 3,
     "adapters.view.create": 1,
-    "adapters.settings._field": 1, "adapters.settings.branch_rules": 1, "adapters.settings._body": 1,
+    "adapters.settings._field": 1, "adapters.settings.rules_listed": 1, "adapters.settings._body": 1,
     "adapters.settings.workflow_runs": 1, "adapters.settings.protected_checks": 1, "adapters.settings.pattern_checks": 1,
     "adapters.settings.rulesets": 1,
-    "adapters.readiness._file": 1, "adapters.readiness.review_rule": 1,
+    "adapters.readiness._file": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
@@ -370,7 +369,7 @@ def effects_minted() -> dict:
 
 # Each step that mints a token: its entry; the permissions it mints, from `config/apps.json` as the step mints them; and
 # the reads and writes it makes through another token than the one it mints, each with the token.
-GRANT = ("adapters.settings._field", "adapters.settings.branch_rules", "adapters.settings.rulesets",
+GRANT = ("adapters.settings._field", "adapters.settings.rules_listed", "adapters.settings.rulesets",
          "adapters.settings.protected_checks", "adapters.settings.pattern_checks", "adapters.settings._body")
 EFFECTS = dict.fromkeys(("adapters.effects._check", "adapters.effects._comment", "adapters.effects._review",
                          "adapters.effects._threads", "adapters.opening._open", "adapters.opening.close",

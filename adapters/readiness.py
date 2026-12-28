@@ -5,7 +5,7 @@ decisions 0092 and 0224), read with its caller's token. The first of them (issue
 Every file is read at the default branch's head. A file is absent only on GitHub's own 404 for it; a script is present
 as one file. The code owners are the first file of `CODE_OWNERS` found, none where there is none. Limits: classic
 branch protection is not read, nor a rule's bypass; a branch with two review rules is unread, as is a code owners file
-with an escape in it."""
+with an escape, a `#` past a line's start, or a space other than a space or a tab."""
 from __future__ import annotations
 
 import base64
@@ -64,16 +64,20 @@ def scripts(transport, repo: str, sha: str, paths) -> dict:
 
 
 def _owners(text: str):
-    """Each line of a code owners file, `[pattern, [owner, ...]]`, its comment cut; None if a line escapes."""
+    """Each line of a code owners file, `[pattern, [owner, ...]]`; None where a line holds what is not read."""
     lines = []
-    for line in text.splitlines():
-        # An escaped space or `#` changes where a pattern ends, which is not read.
-        if "\\" in line:
+    for line in text.split("\n"):
+        line = line[:-1] if line.endswith("\r") else line
+        # GitHub breaks fields on spaces and tabs alone, so another space or a control is not read, nor an escape.
+        if "\\" in line or any(c not in " \t" and (c.isspace() or ord(c) < 0x20) for c in line):
             return None
-        words = line.split()
-        cut = next((at for at, word in enumerate(words) if word.startswith("#")), len(words))
-        if cut:
-            lines.append([words[0], words[1:cut]])
+        words = [word for word in re.split(r"[ \t]+", line.strip(" \t")) if word]
+        if not words or words[0].startswith("#"):
+            continue
+        # Whether GitHub ends a line at a `#` past its start is not known, so such a line is not read.
+        if "#" in line:
+            return None
+        lines.append([words[0], words[1:]])
     return lines
 
 
@@ -88,29 +92,18 @@ def code_owners(transport, repo: str, sha: str):
     return []
 
 
-def review_rule(transport, repo: str, branch: str):
-    """The parameters of the one `pull_request` rule active on `branch`, `{}` for none; or None."""
-    try:
-        answer = transport.send(request("GET", "/repos/%s/rules/branches/%s?per_page=%d"
-                                        % (repo, settings._escaped(branch), settings.PAGE)))
-    except Unanswered:
-        return None
-    body = answer["body"]
-    if answer["status"] != 200 or type(body) is not list or len(body) >= settings.PAGE or settings._more(answer) \
-            or not all(type(rule) is dict for rule in body):
-        return None
-    found = [rule.get("parameters") for rule in body if type(rule.get("type")) is str and rule["type"] == REVIEW]
-    if len(found) > 1 or not all(type(one) is dict and all(type(key) is str for key in one) for one in found):
-        return None
-    return dict(found[0]) if found else {}
-
-
-def required_checks(transport, repo: str, branch: str):
-    """The names of the status checks and code scanning tools the rules on `branch` require, in GitHub's order; or None."""
-    rules, _ = settings.branch_rules(transport, repo, branch)
-    if rules is None:
-        return None
-    return [context for _, checks, _, _ in rules for context, _ in checks] + [tool for *_, tools in rules for tool in tools]
+def rules(transport, repo: str, branch: str) -> tuple:
+    """`(review_rule, required_checks)` from one read of `branch`'s rules: its one `pull_request` rule's parameters,
+    `{}` for none, and the status checks and scanning tools it requires, in order. Each is None where unread."""
+    body, _ = settings.rules_listed(transport, repo, branch)
+    listed, _ = settings.rules_of(body) if body is not None else (None, None)
+    if listed is None:
+        return None, None
+    found = [rule.get("parameters") for rule in body if rule["type"] == REVIEW]
+    review = None if len(found) > 1 or not all(type(one) is dict and all(type(key) is str for key in one)
+                                                for one in found) else dict(found[0]) if found else {}
+    return review, [context for _, checks, _, _ in listed for context, _ in checks] \
+        + [tool for *_, tools in listed for tool in tools]
 
 
 def read(transport, entry: dict) -> dict:
@@ -128,7 +121,5 @@ def read(transport, entry: dict) -> dict:
     facts["default_branch"] = branch
     facts["scripts"] = scripts(transport, repo, sha, (verify.get("setup"), verify.get("test")))
     facts["code_owners"] = code_owners(transport, repo, sha)
-    if settings._named(branch):
-        facts["review_rule"] = review_rule(transport, repo, branch)
-        facts["required_checks"] = required_checks(transport, repo, branch)
+    facts["review_rule"], facts["required_checks"] = rules(transport, repo, branch)
     return facts

@@ -16,7 +16,7 @@ OWNER, ADVISORY, OWN = "@combsmith/org-leads", ["factory/advisory/astra"], ["com
 SETUP, TEST = ENTRY["verify"]["setup"], ENTRY["verify"]["test"]
 RULES = "/repos/%s/rules/branches/main?per_page=100" % REPO
 TOKEN = "/repos/%s/actions/permissions/workflow" % REPO
-OWNERS = "# The machine user owns every path.\n*  @combsmith/org-leads  # all of it\n\ndocs/ @combsmith/org-leads\n"
+OWNERS = "# The machine user owns every path.\n*  @combsmith/org-leads\t\r\n\ndocs/ @combsmith/org-leads\n"
 REVIEW = dict(consumers.REVIEW_RULE, required_reviewers=[], allowed_merge_methods=["squash"])
 # The facts of the parts still to come, as a ready repo has them.
 LATER = {"reviewers": {name: True for name in ENTRY["reviewers"]}, "fork_approval": "first_time_contributors",
@@ -159,7 +159,7 @@ class CodeOwners(unittest.TestCase):
                          ["machine_user_not_code_owner"])
 
     def test_a_pattern_without_an_owner_is_read_as_owned_by_none(self):
-        self.assertEqual(read(github_owners=a_file(".github/CODEOWNERS", "* @a\nsrc/  # none\n"))["code_owners"],
+        self.assertEqual(read(github_owners=a_file(".github/CODEOWNERS", "* @a\nsrc/ \n"))["code_owners"],
                          [["*", ["@a"]], ["src/", []]])
 
     def test_a_code_owners_file_not_read_whole_is_unread_never_the_next(self):
@@ -167,7 +167,10 @@ class CodeOwners(unittest.TestCase):
         for answer in ((500, {}), (200, dict(whole, size=whole["size"] + 1)), (200, dict(whole, encoding="none")),
                        (200, dict(whole, content="not base64!")), (200, dict(whole, content=None)),
                        (200, dict(whole, size="1")), a_file(".github/CODEOWNERS", "a\\ b @a\n"),
-                       (200, dict(whole, content=base64.b64encode(b"\xff").decode(), size=1))):
+                       (200, dict(whole, content=base64.b64encode(b"\xff").decode(), size=1)),
+                       a_file(".github/CODEOWNERS", "#x\x85* @combsmith/org-leads\n"),
+                       a_file(".github/CODEOWNERS", "*\u3000@combsmith/org-leads\n"),
+                       a_file(".github/CODEOWNERS", "* @combsmith/org-leads # all of it\n")):
             self.assertIsNone(read(github_owners=answer, CODEOWNERS=a_file("CODEOWNERS", OWNERS))["code_owners"],
                               answer)
 
