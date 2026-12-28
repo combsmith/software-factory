@@ -3,6 +3,7 @@
 TARGETS = ("controller/consumers.py",)
 EACH = ("tests.test_consumers.Ready.test_each_setting_missing_is_named_by_its_own_code",)
 UNREAD = ("tests.test_consumers.Unread.test_a_fact_absent_or_of_another_shape_is_named_unread_and_never_ready",)
+TABLE = ("tests.test_consumers.Table.test_the_table_holds_each_repo_by_name_with_its_ring_and_sorted_codes",)
 MUTANTS = [
     # Design section 3.12: the readiness check names what each Consumer repo is missing, and an unread fact is missing.
     ('a script not on the default branch is ready', 'controller/consumers.py',
@@ -75,4 +76,31 @@ MUTANTS = [
     ('a repo without CodeRabbit is held to its file', 'controller/consumers.py',
      '    if not installed:\n        return []\n',
      '', ("tests.test_consumers.Ready.test_a_repo_without_coderabbit_needs_no_file_of_it",)),
+    # Design section 8.4: the view's table holds each repo once by name, its ring and its codes sorted, each once.
+    ('the table keeps the order its repos were given', 'controller/consumers.py',
+     '            "consumers": sorted(rows, key=lambda row: row["repo"].casefold())}\n',
+     '            "consumers": rows}\n', TABLE),
+    ('the table orders its repos by case', 'controller/consumers.py',
+     '            "consumers": sorted(rows, key=lambda row: row["repo"].casefold())}\n',
+     '            "consumers": sorted(rows, key=lambda row: row["repo"])}\n', TABLE),
+    ('the table keeps a repo\'s codes as given', 'controller/consumers.py',
+     '"missing": sorted(set(codes))}',
+     '"missing": list(codes)}', TABLE),
+    ('the table keeps a code given twice', 'controller/consumers.py',
+     '"missing": sorted(set(codes))}',
+     '"missing": sorted(codes)}', TABLE),
+    ('the table drops the ring', 'controller/consumers.py',
+     '"ring": entry["ring"], ',
+     '"ring": "next", ', TABLE),
+    ('the comparison has a code the table cannot carry', 'controller/consumers.py',
+     '    "coderabbit_approves_on_resolve", "coderabbit_config_unread",\n',
+     '    "coderabbit_approves_on_resolve", "coderabbit_config_unread", "ready",\n',
+     ("tests.test_consumers.Table.test_the_tables_codes_are_the_comparisons_codes",)),
+    ('the table takes a repo given twice', 'controller/consumers.py',
+     '    if len(set(names)) != len(names):\n        raise ValueError("a Consumer repo is given twice")\n',
+     '', ("tests.test_consumers.Table.test_a_repo_given_twice_in_any_case_is_refused",)),
+    ('the table tells a repo given twice by its case', 'controller/consumers.py',
+     '    names = [row["repo"].casefold() for row in rows]\n',
+     '    names = [row["repo"] for row in rows]\n',
+     ("tests.test_consumers.Table.test_a_repo_given_twice_in_any_case_is_refused",)),
 ]

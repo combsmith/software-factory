@@ -35,7 +35,7 @@ COVERAGE_AGAINST = ("config/rubric-pr-review.json", "examples/finding.json", "ex
 ENVELOPE = {"task": ("document", "run"), "result": ("document", "run"), "applied": ("document", "run"),
             "outcome": ("document", "run"), "verdict": ("document", "run"), "advice": ("document", "run"), "advice-cost": ("document", "run"), "pass": ("document", "pass"), "writes": ("document", "pass"),
             "written": ("document", "pass"), "view-meta": ("document", "pass"),
-            "view-items": ("document", "pass"), "health": ("document", "pass"),
+            "view-items": ("document", "pass"), "view-consumers": ("document", "pass"), "health": ("document", "pass"),
             "eval-report": ("document", "commit"), "eval-aggregate": ("document", "commit"), "eval-ledger": ("document", "commit"),
             "facts": "record", "issue-facts": "record", "seen": "record", "decision": "record", "issue-decision": "record", "finding": "record",
             "advice-answer": "record", "finding-outcome": "record", "outcome-handoff": "record", "scorecard": "record",
@@ -53,7 +53,7 @@ RELEASE = "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
 # untrusted is marked for whatever reads the feed, and only view-item has it. A reference out of this set reaches only
 # a record RECORDS names, held by that kind's own rules, so the existing records are not swept.
 CODES_ONLY = ("task", "result", "effect", "disposition", "run-name", "coverage", "run-record",
-              "scorecard", "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "health", "role", "feed", "outcome-handoff",
+              "scorecard", "pass", "writes", "written", "applied", "outcome", "view-meta", "view-items", "view-item", "view-consumers", "health", "role", "feed", "outcome-handoff",
               "untested-outcomes",
               "eval-set", "eval-report", "eval-aggregate", "eval-ledger", "rings", "advice", "advice-cost", "finding-outcome")
 # The references out of CODES_ONLY into a record, each by the kind that makes it and the record whole, as they stand: the

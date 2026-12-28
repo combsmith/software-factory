@@ -1,0 +1,20 @@
+{
+  "schema": "view-consumers/1",
+  "pass": "p_01JA7P",
+  "release": "factory/v0.3.1",
+  "consumers": [
+    {
+      "repo": "combsmith/alpha",
+      "ring": "canary",
+      "missing": []
+    },
+    {
+      "repo": "combsmith/beta",
+      "ring": "stable",
+      "missing": [
+        "coderabbit_approves_on_resolve",
+        "secret_scanning_unread"
+      ]
+    }
+  ]
+}
