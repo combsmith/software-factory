@@ -17,8 +17,8 @@ ALTERED = "push_test_altered"  # a file the admitted tree holds under tests/, ch
 
 
 def _shadows(path, tree) -> bool:
-    """Whether a new `path` may be imported in place of a module `tree` holds under `tests/`: a package of its name,
-    which Python's finder takes first, or a file of its name and another suffix."""
+    """Whether a new `path` may be imported in place of a module `tree` holds under `tests/`: any file in a folder of
+    its name, maybe a package Python takes first, or a file of its name and another suffix."""
     return any(path.startswith(held[:-len(".py")] + "/") or path.startswith(held[:-len(".py")] + ".")
                for held in tree if held.endswith(".py") and held.startswith(contracted.TESTS + "/"))
 

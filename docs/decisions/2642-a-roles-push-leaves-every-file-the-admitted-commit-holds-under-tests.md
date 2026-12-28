@@ -4,11 +4,11 @@ Status: accepted. 2026-12-28, the Solution Architect; FR-14, issue 838. Extends 
 
 ## Decision
 
-A push that changes, removes or renames a file the admitted commit holds under `tests/` is refused, `push_test_altered`. Any depth and any name count: a helper or a fixture a test reads is part of that test. So is a new file Python may import in place of a module there: a package of its name, or a file of its name and another suffix. Any other new file under `tests/`, and a copy read from one, are let through. `guards/kept.py` holds it, on `guards/push.py`'s `existing`.
+A push that changes, removes or renames a file the admitted commit holds under `tests/` is refused, `push_test_altered`. Any depth and any name count: a helper or a fixture a test reads is part of that test. So is a new file Python may import in place of a module there: any file in a folder of its name, or a file of its name and another suffix. Any other new file under `tests/`, and a copy read from one, are let through. `guards/kept.py` holds it, on `guards/push.py`'s `existing`.
 
 `push_test_altered` is the Role's, counted as its attempt, as `push_protected` is: an issue's text can steer a push, so it must not Hold. Changes or a tree in no shape keep `existing`'s codes, a person's.
 
-Limits: no step of the Harness calls the guard yet; the call is a later hand pull request in `harness/push.py`, which names the Roles asked. FR-14's exception for a cited justification is not built. Another new file that changes what an existing test does is not held, such as a new `tests/__init__.py`. `examples/`, `evals/`, `trials/`, `schemas/` and `tools/mutants_of/` are not tests here. A Consumer's tests wait on its manifest. FR-14's other two clauses are held elsewhere: the branch write never by force, and the draft's own checks (decision 0219).
+Limits: no step of the Harness calls the guard yet; the call is a later hand pull request in `harness/push.py`, which names the Roles asked. FR-14's exception for a cited justification is not built. Another new file that changes what an existing test does is not held. `examples/`, `evals/`, `trials/`, `schemas/` and `tools/mutants_of/` are not tests here. A Consumer's tests wait on its manifest. FR-14's other two clauses are held elsewhere: the branch write never by force, and the draft's own checks (decision 0219).
 
 ## Why
 
