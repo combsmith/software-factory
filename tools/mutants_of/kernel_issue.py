@@ -24,6 +24,8 @@ CLOSE_TIME_TESTS = ("tests.test_issue.Done.test_a_close_or_a_reopening_without_i
 ISSUE_DONE = '            done = [r for r in since_writer(mine, facts) if r["status"] == "completed"]\n'
 ISSUE_CEILINGS = "            held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, limits)\n"
 F849_BROKEN = ("tests.test_issue.Unreadable.test_a_chain_of_spans_the_records_broke_defers_on_its_own_code_and_calls_a_person",)
+# I-29 at the implementing admission: the contract a person approved, unchanged at the draft's head.
+I29 = ("tests.test_issue.Outcomes.test_no_implementing_run_is_admitted_on_a_contract_no_person_approved",)
 TARGETS = ('kernel/issue.py',)
 MUTANTS = [
     # The module's own sets: the lists an issue is read in full by, the reasons and States that call a person or
@@ -47,6 +49,9 @@ MUTANTS = [
     # Who each reason and State calls: one mutant to an entry.
     ("an issue's human_hold calls nobody", ISSUE_PY, '    "human_hold",\n', "", ISSUE_TESTS),
     ("an issue's linked_twice calls nobody", ISSUE_PY, '    "linked_twice",\n', "", ISSUE_TESTS),
+    # I-29: a contract no person approved, or one changed since, holds the issue for a person.
+    ("an issue's contract_not_approved calls nobody", ISSUE_PY, '    "contract_not_approved",\n', "", I29),
+    ("an issue's contract_changed calls nobody", ISSUE_PY, '    "contract_changed",\n', "", I29),
     ("an issue's acceptance_lapsed calls nobody", ISSUE_PY, '    "acceptance_lapsed",\n', "", ISSUE_TESTS),
     ("an issue's attempts_exhausted calls nobody", ISSUE_PY, '    "attempts_exhausted",\n', "", ISSUE_TESTS),
     ("an issue's run_ceiling calls nobody", ISSUE_PY, '    "run_ceiling",\n', "", ISSUE_TESTS),
@@ -1425,14 +1430,48 @@ MUTANTS = [
     ("an implementing Run defers on the next opening's branch", ISSUE_PY,
      '    if not draft_head(draft, facts["item"]["number"]):\n', '    if not readable_head(facts):\n', WORK_TOLD),
     ("an implementing Run is admitted with the draft's head unread", ISSUE_PY,
-     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})',
-     '    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"].get("sha") if isinstance(draft.get("head"), dict) else None})',
+     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})',
+     '    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"].get("sha") if isinstance(draft.get("head"), dict) else None})',
      WORK_TOLD),
     ("a draft's head not told holds the implementing Run", ISSUE_PY,
      '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n',
      '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.HOLD)\n', WORK_TOLD),
     ("the implementing Run carries no head", ISSUE_PY, ', "branch_head": draft["head"]["sha"]})', '})',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
+    # I-29: no implementing Run without the contract a person approved, unchanged at the draft's head.
+    ('a contract no person approved admits an implementing Run', ISSUE_PY,
+     '    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n',
+     '', I29),
+    ('a contract changed since its approval admits an implementing Run', ISSUE_PY,
+     '    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n',
+     '', I29),
+    ("a contract's state in no known word admits an implementing Run", ISSUE_PY,
+     '    if draft.get("contract") not in CONTRACTS:\n',
+     '    if draft.get("contract") is None:\n', I29),
+    ("a contract's unreadable state holds the issue", ISSUE_PY,
+     '"draft_contract_unreadable", evidence, t.DEFER)',
+     '"draft_contract_unreadable", evidence, t.HOLD)', I29),
+    ('a contract no person approved defers the issue', ISSUE_PY,
+     '"contract_not_approved", evidence, t.HOLD)',
+     '"contract_not_approved", evidence, t.DEFER)', I29),
+    ("a contract's Hold leaves the issue's State", ISSUE_PY,
+     '_decision(facts, t.HELD, "contract_changed"',
+     '_decision(facts, state, "contract_changed"', I29),
+    ('a contract changed since its approval defers the issue', ISSUE_PY,
+     '"contract_changed", evidence, t.HOLD)',
+     '"contract_changed", evidence, t.DEFER)', I29),
+    ("a contract not approved leaves the issue's State", ISSUE_PY,
+     '_decision(facts, t.HELD, "contract_not_approved"',
+     '_decision(facts, state, "contract_not_approved"', I29),
+    ('an approved contract defers its rounds', ISSUE_PY,
+     'CONTRACTS = ("approved", "none", ',
+     'CONTRACTS = ("none", ', I29),
+    ('an issue asking for no contract defers its rounds', ISSUE_PY,
+     'CONTRACTS = ("approved", "none", "not_approved", "changed")',
+     'CONTRACTS = ("approved", "not_approved", "changed")', I29),
+    ("the contract is read before the draft's head", ISSUE_PY,
+     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n',
+     '    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n', I29),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     ("an implementing Run that ended person is read after the rounds' brake", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n'

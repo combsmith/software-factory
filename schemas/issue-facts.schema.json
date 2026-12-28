@@ -243,6 +243,16 @@
               null
             ]
           },
+          "contract": {
+            "description": "How the acceptance contract stands at its head (I-29): approved where a person's approval at a commit still stands and the head's contract is the one approved, changed where it differs, not_approved where no person's approval stands, none where the issue asks for no contract; null where it could not be read. Read only where an implementing Run would be admitted, which defers without it",
+            "enum": [
+              "approved",
+              "none",
+              "not_approved",
+              "changed",
+              null
+            ]
+          },
           "opened_at": {
             "description": "When it opened. A linked one's opening moves the issue, as its close does",
             "type": "string",

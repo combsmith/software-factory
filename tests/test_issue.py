@@ -108,8 +108,10 @@ DRAFT_HEAD = {"sha": "5c1e2d3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d", "ref": "factory
 
 
 def agents(**over) -> dict:
-    """The Factory's own pull request: its author's App opened it, its head's required checks pending, its head read."""
-    return pr(**dict({"by": AUTHOR_APP, "cls": "agent", "checks": "pending", "head": dict(DRAFT_HEAD)}, **over))
+    """The Factory's own pull request: its author's App opened it, its head's required checks pending, its head read,
+    and its issue asking for no acceptance contract."""
+    return pr(**dict({"by": AUTHOR_APP, "cls": "agent", "checks": "pending", "head": dict(DRAFT_HEAD), "contract": "none"},
+                     **over))
 
 
 def strangers(admitted=False, **over) -> dict:
@@ -2069,13 +2071,47 @@ class Outcomes(unittest.TestCase):
         d = decide(failing, broken, cfg=cfg)
         self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["m0", "m1"]))
 
+    def test_no_implementing_run_is_admitted_on_a_contract_no_person_approved(self):  # I-29
+        # The Factory's failing draft admits a round only on the contract a person approved, unchanged at its head, or
+        # where its issue asks for none. One no person approved, or changed since, holds the issue for a person.
+        named = dict(config(), author_role="dev-lead")
+        failing = lambda contract: facts(linked=[agents(draft=True, checks="failing", contract=contract)])
+        flying = run(intent=issue.IMPLEMENT, status="in_progress", role="dev-lead", name="m1", minute=7)
+        for contract in ("approved", "none"):
+            self.assertEqual(what(decide(failing(contract), cfg=named)), ("admit", "linked_draft", issue.IMPLEMENT), contract)
+        for contract, hold in (("not_approved", "contract_not_approved"), ("changed", "contract_changed")):
+            d = decide(failing(contract), cfg=named)
+            self.assertEqual((d["state"], what(d), d["attention"], d["evidence"]),
+                             ("held", ("hold", hold, None), "needs_you", ["11"]), contract)
+            # With a Run in flight too: the Hold is the Run wanted's own.
+            d = decide(failing(contract), [flying], cfg=named)
+            self.assertEqual((d["state"], what(d)[:2]), ("held", ("hold", hold)), contract)
+        # A state missing, null or in no known word defers, never a Run; behind a Run in flight, the issue is working.
+        bare = {k: v for k, v in agents(draft=True, checks="failing").items() if k != "contract"}
+        for unread in ({}, {"contract": None}, {"contract": "approved by a person"}):
+            unreadable = facts(linked=[dict(bare, **unread)])
+            self.assertEqual(what(decide(unreadable, cfg=named)), ("defer", "draft_contract_unreadable", None), unread)
+            d = decide(unreadable, [flying], cfg=named)
+            self.assertEqual((what(d), d["attention"]), (("nothing", "linked_draft", None), "working"), unread)
+        # It is read only where a round would be admitted: checks pending or passing, no author Role, a person's draft.
+        unread = facts(linked=[dict(bare, checks="pending")])
+        self.assertEqual(what(decide(unread, cfg=named)), ("nothing", "linked_draft", None))
+        for f, cfg in ((facts(linked=[bare]), dict(named, author_role=None)),
+                       (facts(linked=[dict(bare, **{"class": "maintainer"})]), named)):
+            self.assertEqual(what(decide(f, cfg=cfg)), ("nothing", "linked_draft", None))
+        # After the rounds' brake and the draft's head: the rounds spent, or a head not told, are read first.
+        rounds = [run(intent=issue.IMPLEMENT, role="dev-lead", name="m%d" % n, minute=7 + n)
+                  for n in range(LIMITS["max_implementing_rounds"])]
+        self.assertEqual(what(decide(failing("not_approved"), rounds, cfg=named))[:2], ("hold", "attempts_exhausted"))
+        headless = facts(linked=[dict(bare, head=None, contract="not_approved")])
+        self.assertEqual(what(decide(headless, cfg=named)), ("defer", "branch_unreadable", None))
+
     def test_no_author_role_is_named_while_the_implementing_rule_is_owed_its_reads(self):  # issue 825, decision 0217
-        # The implementing rule is dormant until the author Role is named, and four things are owed before it is: the
-        # facts port's read of a draft's checks, the records port's reading of an implementing Run as the issue's, the
-        # draft's head in the admission, and the draft held to the issue it was opened for (decision 0217). Naming it is
-        # a change to this test, made with them.
+        # Dormant until the author Role is named, with five reads owed first: the draft's checks, an implementing Run
+        # read as the issue's, the draft's head, the draft held to its issue (decision 0217), and its contract word
+        # (decision 2632). Naming it is a change to this test, made with them.
         named = json.loads((ROOT / "config" / "defaults.json").read_text())["author_role"]
-        self.assertIsNone(named, "decision 0217's four reads are owed before the author Role is named")
+        self.assertIsNone(named, "decisions 0217 and 2632: five reads are owed before the author Role is named")
 
     def test_in_review_and_with_a_linked_draft_nothing_is_admitted_whatever_the_intents(self):
         for f, reason in ((facts(linked=[pr()]), "linked_ready"), (facts(linked=[agents(draft=True)]), "linked_draft")):
