@@ -229,6 +229,13 @@ MUTANTS = [
     ('a case set aside for a standing Finding is of no kind', 'harness/eval/__init__.py',
      ' else "finding" if verdict == eval_result.ASIDE else None',
      ' else None', ('tests.test_evals.EvalJob.test_a_set_short_of_a_kind_fails_the_run_and_closes_the_gate_saying_no_count',)),
+    # Issue 2535, decision 0228: an opening's contract is counted on the recall side, its refusal on the precision side.
+    ("an opening's contract counts among the clean ones", 'harness/eval/__init__.py',
+     'return "finding" if verdict == "contract" else "met"', 'return "met" if verdict == "contract" else "met"', ('tests.test_evals.EvalJob.test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met',)),
+    ("an opening's refusal counts among those that expect a Finding", 'harness/eval/__init__.py',
+     'return "finding" if verdict == "contract" else "met"', 'return "finding" if verdict == "contract" else "finding"', ('tests.test_evals.EvalJob.test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met',)),
+    ("an opening's case is of no kind", 'harness/eval/__init__.py',
+     '    if verdict in ("contract", "refused"):\n', '    if verdict in ():\n', ('tests.test_evals.EvalJob.test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met',)),
     ('the floor guard leaves a case set aside out of the rest', 'harness/eval/__init__.py',
      'if kind_of(s["verdict"]) == "finding"]) - sum(',
      'if s["verdict"] == "finding"]) - sum(', ('tests.test_evals.EvalJob.test_a_gate_set_holds_a_floor_per_criterion_read_from_each_cases_expected_criterion',)),

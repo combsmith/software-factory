@@ -37,7 +37,7 @@ MUTANTS = [
      '                "finding_not_in_hunk",\n', '', ('tests.test_evals.EvalJob.test_the_gate_holds_each_kinds_bar_and_a_fault_still_closes_it',)),
     # Decision 0111: the scorer's codes are the report's and the log's.
     ("a code the scorer gives is no code of the report", 'schemas/eval-report.schema.json',
-     '"criterion_unknown"\n', '"criterion_missing"\n', ("tests.test_evals.EvalJob.test_every_code_the_scorer_gives_is_one_the_report_may_carry",)),
+     '"criterion_unknown",\n', '"criterion_missing",\n', ("tests.test_evals.EvalJob.test_every_code_the_scorer_gives_is_one_the_report_may_carry",)),
     ("a case may still say case_failed", 'schemas/eval-report.schema.json',
      '"answer_off_rubric",\n', '"answer_off_rubric",\n                "case_failed",\n', ("tests.test_evals.EvalJob.test_every_code_the_scorer_gives_is_one_the_report_may_carry",)),
     # Issue 365: a set short of a kind fails the run and closes the gate, and no count of a kind is written.
@@ -80,4 +80,7 @@ MUTANTS = [
     # the ledger hold the retries to RETRIES and a gate set's report its total.
     ('a case is reported asked again more often than it may be', 'schemas/eval-report.schema.json',
      '            "minimum": 1,\n            "maximum": 2\n', '            "minimum": 1,\n            "maximum": 3\n', ('tests.test_evals.EvalJob.test_a_transient_fault_is_reported_apart_and_a_retried_case_is_marked',)),
+    # Issue 2535: an opening's codes are the report's, the gate set's and the ledger's, as the scorer gives them.
+    ("an opening's refusal by another code is no code of the report", 'schemas/eval-report.schema.json',
+     '"contract_invented",\n                "refusal_differs"\n', '"contract_invented"\n', ('tests.test_evals.EvalJob.test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met',)),
 ]

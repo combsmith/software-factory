@@ -153,7 +153,15 @@
                 "criterion_not_met",
                 "answer_disagrees_with_verdict",
                 "location_unreadable",
-                "criterion_unknown"
+                "criterion_unknown",
+                "contract_not_pushed",
+                "draft_missing",
+                "contract_not_the_issues",
+                "contract_unprotected",
+                "kind_unreported",
+                "tests_short",
+                "contract_invented",
+                "refusal_differs"
               ]
             }
           },

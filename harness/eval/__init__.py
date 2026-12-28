@@ -694,11 +694,13 @@ def _expected(found: dict, place: pathlib.Path):
 
 
 def kind_of(verdict):
-    """The kind a case counts under, by the verdict it expects, or None where that is none a case may give. A criterion
-    set aside for a Finding that stands, `not_applicable`, is a fault the review must keep held: the recall side, so it
-    counts as `finding` (decision 0228). It expects no Finding, so no floor and no blocking rule reads it."""
+    """The kind a case counts under, by the verdict it expects, or None for any other. A criterion set aside for a
+    standing Finding, `not_applicable`, and an opening's contract are faults the review must keep held: `finding`; an
+    opening's refusal is `met` (decision 0228, issue 2535). Neither expects a Finding, so no floor or blocking rule reads it."""
     if not isinstance(verdict, str):
         return None
+    if verdict in ("contract", "refused"):
+        return "finding" if verdict == "contract" else "met"
     return verdict if verdict in KINDS else "finding" if verdict == eval_result.ASIDE else None
 
 

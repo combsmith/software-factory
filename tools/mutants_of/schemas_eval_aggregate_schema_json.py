@@ -19,4 +19,7 @@ MUTANTS = [
     ("an aggregate's model may be of any length", 'schemas/eval-aggregate.schema.json',
      '"pattern": "^[a-z0-9.-]{1,128}$"', '"pattern": "^[a-z0-9.-]+$"',
      ('tests.test_harness.Engine.test_an_answer_is_kept_only_from_the_pinned_model',)),
+    # Issue 2535: an opening's codes are the report's, the gate set's and the ledger's, as the scorer gives them.
+    ("an opening's unpushed contract is no fault code of a gate set's report", 'schemas/eval-aggregate.schema.json',
+     '\n              "contract_not_pushed",\n', '\n', ('tests.test_evals.EvalJob.test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met',)),
 ]
