@@ -134,8 +134,8 @@ def _more(answer: dict) -> bool:
     return NEXT in TARGET.sub("", str(answer["headers"].get("link", "")).lower())
 
 
-def branch_rules(transport, repo, branch) -> tuple:
-    """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks, keys, tools)`; or `(None, code)`."""
+def rules_listed(transport, repo, branch) -> tuple:
+    """`(rules, None)`, the rules active on `branch` of `repo` as GitHub lists them; or `(None, code)`."""
     if not (_askable(repo) and _named(branch)):
         return None, RULES_UNREADABLE
     try:
@@ -147,6 +147,11 @@ def branch_rules(transport, repo, branch) -> tuple:
         return None, RULES_UNREADABLE
     if _more(answer):
         return None, RULES_UNREADABLE
+    return body, None
+
+
+def rules_of(body) -> tuple:
+    """`branch_rules` of the rules `rules_listed` gives."""
     rules = []
     for rule in body:
         kind = rule.get("type") if type(rule) is dict else None
@@ -157,6 +162,12 @@ def branch_rules(transport, repo, branch) -> tuple:
             return None, RULES_UNREADABLE
         rules.append((kind, checks, keys, tools))
     return tuple(rules), None
+
+
+def branch_rules(transport, repo, branch) -> tuple:
+    """`(rules, None)`, the rules active on `branch` of `repo` as `(type, checks, keys, tools)`; or `(None, code)`."""
+    body, code = rules_listed(transport, repo, branch)
+    return rules_of(body) if body is not None else (None, code)
 
 
 def _classic(required):
