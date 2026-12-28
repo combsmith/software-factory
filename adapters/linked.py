@@ -31,7 +31,7 @@ a pull request whose keyword an edit took out still cross-references it, as its 
 """
 from __future__ import annotations
 
-from adapters import draft_checks, facts, issues, keyword_spans, pull, timeline
+from adapters import draft_checks, draft_contract, facts, issues, keyword_spans, pull, timeline
 from adapters.github import Unanswered, request
 
 PAGE = 25            # references read at most; more is not the whole list
@@ -199,11 +199,11 @@ def _when(value):
 
 
 def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, join: dict, spans: dict,
-          kernel=None) -> tuple:
+          kernel=None, issue=None) -> tuple:
     """`(the pull request as issue-facts/1 lists it, whether its timeline was whole, whether it was cut at its bound)`,
-    from `read`, `join` and `spans`, each pull request's keyword spans as the pass records give them. Where the issue
-    rule would act on it, with the Kernel's configuration `kernel` naming an author Role, the Factory's open draft
-    carries its head's `checks` too (`adapters/draft_checks.py`, decision 0217), and its own `head` (issue 1059)."""
+    from `read`, `join` and `spans`, each pull request's keyword spans as the pass records give them. Where `kernel`
+    names an author Role, the Factory's open draft carries its `checks` (decision 0217) and `head` (issue 1059); where
+    they fail, its `contract` for issue `issue` (decision 2632)."""
     number = read["number"]
     own, _ = pull.own(read, identities)
     # Bounded as the issue's own is: past the bound not whole, and the issue's facts say a timeline was cut, so it
@@ -220,8 +220,13 @@ def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, 
             "draft_events": drafts(events), "link_events": join["links"].get(number, []),
             "keyword": number in join["refs"], "keyword_spans": spans.get(number, []), "close_events": closes(events, accounts)}
     if draft_checks.asked(kernel, own):
-        made["checks"] = draft_checks.read(transport, read, kernel)
+        nodes = {}
+        made["checks"] = draft_checks.read(transport, read, kernel, nodes)
         made["head"] = draft_checks.head(read)
+        # Only failing checks admit a round, so only then is the contract read (decision 2632).
+        if made["checks"] == "failing":
+            made["contract"] = draft_contract.read(transport, read, issue, made["head"], events, whole, accounts, own,
+                                                   kernel, nodes)
     return made, whole, cut
 
 
@@ -266,7 +271,7 @@ def listing(transport, repo: str, number: int, updated_at: str, began: str, iden
             whole = whole and candidate not in present and candidate not in spans \
                 and not linked_now(join["links"].get(candidate, []))
             continue
-        made, read_whole, bounded = entry(transport, got, identities, accounts, join, spans, kernel)
+        made, read_whole, bounded = entry(transport, got, identities, accounts, join, spans, kernel, number)
         found.append((made, got.get("merge_commit_sha")))
         whole, cut = whole and read_whole, cut or bounded
     # A commit closer of the present life is a listed pull request's merge: its close, unless one of this life is earlier.

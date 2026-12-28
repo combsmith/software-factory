@@ -22,7 +22,7 @@ import urllib.parse
 import zipfile
 from unittest import mock
 
-from adapters import acceptance, applied, artifacts, base, branches, checks, closed, contract, daily, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
+from adapters import acceptance, applied, artifacts, base, branches, checks, closed, contract, daily, draft_checks, draft_contract, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
     opening, passes, pull, push, records, pause, rules, texts, threads, timeline
 from controller import shared
 from guards import patch
@@ -11341,6 +11341,9 @@ class DraftChecks(unittest.TestCase):
         mine = {"head": {"ref": "work"}}
         with mock.patch.object(draft_checks.checks, "read", port(True)):
             self.assertEqual(draft_checks.read(None, mine, kernel), "failing")
+            kept = {}
+            self.assertEqual(draft_checks.read(None, mine, kernel, kept), "failing")
+            self.assertEqual(len(kept["check_runs"][0]), len(failed))
         with mock.patch.object(draft_checks.checks, "read", port(False)):
             self.assertIsNone(draft_checks.read(None, mine, kernel))
 
@@ -11468,7 +11471,7 @@ class DraftChecks(unittest.TestCase):
         # named, or another's draft, none is read and none carried.
         asked = []
 
-        def read(transport, got, kernel):
+        def read(transport, got, kernel, nodes):
             asked.append((got["number"], got["head"]["sha"]))
             self.assertIs(kernel, given)
             return "failing"
@@ -11514,7 +11517,7 @@ class DraftChecks(unittest.TestCase):
         exchanges = [linked_read(ref(5, 6)), pull_read(5, user=CONTROLLER_APP, draft=True), pull_timeline(5),
                      pull_read(6, draft=True), pull_timeline(6)]
         exchanges[1]["response"]["body"]["head"]["ref"] = work
-        with mock.patch.object(draft_checks, "read", lambda transport, got, kernel: "failing"):
+        with mock.patch.object(draft_checks, "read", lambda transport, got, kernel, nodes: "failing"):
             for ours, want in ((work, {"sha": "a" * 40, "ref": work}), ("work", None)):
                 exchanges[1]["response"]["body"]["head"]["ref"] = ours
                 transport = Router(github.Replay(copy.deepcopy(exchanges)), {"don-petry": "admin"})
@@ -11522,6 +11525,133 @@ class DraftChecks(unittest.TestCase):
                                        {}, given)[0]
                 self.assertEqual([(p.get("checks"), p.get("head", "none")) for p in found],
                                  [("failing", want), (None, "none")], ours)
+
+class DraftContract(unittest.TestCase):
+    """A linked draft the Factory opened carries how its acceptance contract stands at its head, in the Kernel's own
+    words, where the issue rule would admit a round on it (decision 2632 and the record this change adds)."""
+
+    WORK = "factory-work/issue-41-1"
+
+    @staticmethod
+    def kernel():
+        from tests.support import CONFIG
+        return dict(CONFIG, author_role="dev-lead")
+
+    @staticmethod
+    def drafted(**over):
+        """The draft's facts as `draft_contract.word` reads them: the example's, its contract approved by a-colleague."""
+        f = json.loads((ROOT / "examples" / "facts.json").read_text())
+        f["reviews"].append(dict(f["reviews"][1], state="approved", commit=f["acceptance"]["approved"]["commit"]))
+        f.update(complete={"acceptance": True, "reviews": True})
+        f.update(over)
+        return f
+
+    def test_the_drafts_contract_is_told_in_the_kernels_own_words(self):  # 2632's mapping
+        kernel, f = self.kernel(), self.drafted()
+        approved = f["acceptance"]["approved"]
+        self.assertEqual(draft_contract.word(f, kernel), "approved")
+        self.assertEqual(draft_contract.word(self.drafted(acceptance=None), kernel), "none")
+        unstood = dict(f["acceptance"], approved=dict(approved, commit="9e9e9e9"))
+        self.assertEqual(draft_contract.word(self.drafted(acceptance=unstood), kernel), "not_approved")
+        nobody = dict(f["acceptance"], approved=None, head=None)
+        self.assertEqual(draft_contract.word(self.drafted(acceptance=nobody), kernel), "not_approved")
+        moved = dict(f["acceptance"], head="sha256:" + "ab" * 32)
+        self.assertEqual(draft_contract.word(self.drafted(acceptance=moved), kernel), "changed")
+        # Every other reading defers: a contract unreadable, reporters unreadable, a criterion no Lens may report.
+        self.assertIsNone(draft_contract.word(self.drafted(acceptance={"approved": approved}), kernel))
+        self.assertIsNone(draft_contract.word(f, dict(kernel, acceptance_reporters=None)))
+        self.assertIsNone(draft_contract.word(f, dict(kernel, acceptance_reporters={})))
+
+    def test_a_contract_read_short_or_beside_reviews_unread_is_unread(self):
+        kernel = self.kernel()
+        for over in ({"complete": {"acceptance": False, "reviews": True}},
+                     {"complete": {"acceptance": True, "reviews": False}}, {"complete": {"acceptance": True}},
+                     {"last_reopened_at": "yesterday"}):
+            self.assertIsNone(draft_contract.word(self.drafted(**over), kernel), over)
+            self.assertIsNone(draft_contract.word(self.drafted(acceptance=None, **over), kernel), over)
+        bad = self.drafted()
+        bad["reviews"][0]["submitted_at"] = None
+        self.assertIsNone(draft_contract.word(bad, kernel))
+
+    def reading(self, asks=(True, True, False), reviewed=None, diffed=True, found=None, head=None, fails=None):
+        """`draft_contract.read` of the draft on issue 41, each port it calls answering as given; with what each was asked."""
+        f, asked = self.drafted(), []
+        reviewed = (f["reviews"], True, False) if reviewed is None else reviewed
+        found = (f["acceptance"], True) if found is None else found
+        head = {"sha": "a" * 40, "ref": self.WORK} if head is None else head
+
+        def port(name, answer):
+            def call(*args):
+                asked.append((name,) + args[1:])
+                if name == fails:
+                    raise github.Unanswered(name)
+                return answer
+            return call
+        pull = {"number": 5, "head": dict(head, repo={"id": 1}), "base": {"repo": {"id": 1, "full_name": "o/r"}}}
+        nodes = {"check_runs": (["run"], True)}
+        with mock.patch.object(acceptance, "labelled", port("labelled", True)), \
+                mock.patch.object(acceptance, "asks", port("asks", asks)), \
+                mock.patch.object(draft_contract.pulls, "base", port("base", {"head": "b" * 40})), \
+                mock.patch.object(timeline, "reviews", port("reviews", reviewed)), \
+                mock.patch.object(draft_contract.pulls, "diff", port("diff", {"content_id": f["content_id"],
+                                                                              "complete": diffed})), \
+                mock.patch.object(contract, "read", port("contract", found)):
+            own = {"class": "agent", "author": CONTROLLER_APP[0]}
+            return draft_contract.read(None, pull, 41, head, [], True, "accounts", own, self.kernel(), nodes), asked
+
+    def test_the_contract_read_is_the_issues_own_at_the_drafts_head(self):
+        f = self.drafted()
+        word, asked = self.reading()
+        self.assertEqual(word, "approved")
+        self.assertEqual(asked, [("labelled", "o/r", 41), ("asks", "o/r", 41, True, "accounts"), ("base", asked[2][1]),
+                                 ("reviews", asked[3][1], [], "accounts", "b" * 40, None, True),
+                                 ("diff", asked[4][1], "b" * 40),
+                                 ("contract", "o/r", 41, f["reviews"], "a" * 40, (["run"], True, f["content_id"]))])
+        # An issue that asks for no contract reads none and needs no diff; its reviews must still be read.
+        word, asked = self.reading(asks=(False, True, False))
+        self.assertEqual((word, [a[0] for a in asked]), ("none", ["labelled", "asks", "base", "reviews"]))
+        self.assertIsNone(self.reading(asks=(False, True, False), reviewed=(f["reviews"], False, False))[0])
+
+    def test_a_draft_of_another_issue_or_a_read_not_whole_tells_no_contract(self):
+        f = self.drafted()
+        # A draft on another issue's work branch, or a head not told, reads nothing.
+        for head in ({"sha": "a" * 40, "ref": "factory-work/issue-42-1"}, {"sha": "a" * 7, "ref": self.WORK}):
+            self.assertEqual(self.reading(head=head), (None, []), head)
+        self.assertEqual(self.reading(head={})[0], None)
+        # Each read not whole, or cut at its bound, stops there and tells nothing.
+        for over, last in (({"asks": (True, False, False)}, "asks"), ({"asks": (True, True, True)}, "asks"),
+                           ({"asks": (False, True, True)}, "asks"),
+                           ({"reviewed": (f["reviews"], False, False)}, "reviews"),
+                           ({"reviewed": (f["reviews"], True, True)}, "reviews"), ({"diffed": False}, "diff"),
+                           ({"found": (None, False)}, "contract")):
+            word, asked = self.reading(**over)
+            self.assertEqual((word, asked[-1][0]), (None, last), over)
+        for name in ("labelled", "asks", "base", "reviews", "diff", "contract"):
+            word, asked = self.reading(fails=name)
+            self.assertEqual((word, asked[-1][0]), (None, name))
+
+    def test_only_a_failing_drafts_contract_is_read(self):
+        given, asked = self.kernel(), []
+
+        def checks_read(transport, got, kernel, nodes):
+            nodes["check_runs"] = (["run"], True)
+            return verdict
+
+        def contract_read(transport, got, issue, head, events, whole, accounts, own, kernel, nodes):
+            asked.append((got["number"], issue, head, whole, own["class"], nodes))
+            self.assertIs(kernel, given)
+            return "approved"
+        exchanges = [linked_read(ref(5, 6)), pull_read(5, user=CONTROLLER_APP, draft=True), pull_timeline(5),
+                     pull_read(6, draft=True), pull_timeline(6)]
+        exchanges[1]["response"]["body"]["head"]["ref"] = self.WORK
+        with mock.patch.object(draft_checks, "read", checks_read), mock.patch.object(draft_contract, "read", contract_read):
+            for verdict, want in (("failing", "approved"), ("pending", "none"), (None, "none")):
+                transport = Router(github.Replay(copy.deepcopy(exchanges)), {"don-petry": "admin"})
+                found = linked.listing(transport, "o/r", 41, UPDATED, CREATED, IDENTITIES, Linked().accounts(transport),
+                                       {}, given)[0]
+                self.assertEqual([p.get("contract", "none") for p in found], [want, "none"], verdict)
+        self.assertEqual(asked, [(5, 41, {"sha": "a" * 40, "ref": self.WORK}, True, "agent",
+                                  {"check_runs": (["run"], True)})])
 
 PUSHED = json.loads((ROOT / "trials" / "P-71.json").read_text())["repo"]       # P-71's repo, and its work branch
 WORK = "factory-work/issue-9971-1"
