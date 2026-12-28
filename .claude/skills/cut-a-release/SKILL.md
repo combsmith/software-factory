@@ -85,8 +85,8 @@ gh workflow run release.yml -R combsmith/software-factory -f command=rollback -f
 
 A promotion moves `stable` to a Release `next` already serves, on the evidence of decision 2590: the eval gate
 for that Release, at least the ring file's count of its Runs, and every family's eval. Short of any, it is refused
-with that rule's code and writes nothing. It records its Deployment on `factory-stable`, whose deployment branches
-and the `v0-stable` tag ruleset are the Maintainer's to set before the first one:
+with that rule's code and writes nothing. It records its Deployment on `factory-stable`. That environment and the
+`v0-stable` tag ruleset are the Maintainer's to set up before the first one:
 
 ```bash
 gh workflow run release.yml -R combsmith/software-factory -f command=promote -f to=factory/v0.X.Y

@@ -10,10 +10,10 @@ Reads that cannot be read are refused, `step_unreadable`.
 
 The step, with no argument, is the release job's one step after the token's mint and the checkout. It is given its
 inputs by its environment: `RELEASE_COMMAND` (`cut`, `move`, `rollback`, `promote` or `rollback-stable`),
-`RELEASE_VERSION` and `RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s major), `RELEASE_TO` for
-the rest, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads the `factory/` tags, and, but
-for a rollback, the commit's facts (`adapters/candidate.py`), and for a promotion `next`'s evidence
-(`adapters/evidence.py`); plans; sends each write and
+`RELEASE_VERSION` and `RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s
+major), `RELEASE_TO` for the rest, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads
+the `factory/` tags, and, but for a rollback, the commit's facts (`adapters/candidate.py`), and for a promotion
+`next`'s evidence (`adapters/evidence.py`); plans; sends each write and
 reads the tags again after it, once more if need be, stopping at the first not read back on its commit as the one
 Release planned. Just before it moves a Channel it reads the tags once more, and stops, `channel_moved`, where the
 Channel is no longer where the plan read it: a step run beside it, or a person, moved it, and the plan was made of
