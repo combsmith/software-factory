@@ -1,14 +1,13 @@
 """Whether the issues a pull request closes ask for an acceptance contract, and the contract where one is asked
 (design sections 3.13 and 4.8; decision 0047, the Maintainer's rule of 2026-10-21).
 
-An issue asks for a contract only when its item's Intent is one that asks, `fix` or `implement`, or when a person adds
-the `factory:contract` label to it. No Lifecycle runs an Intent that asks yet, so in slice 1 only the label asks. The
-label is read as the Kernel reads a control label (`kernel/derive.py`'s `standing_labels`): it binds from when it is
-added until a person removes it, so what a person placed only a person ends (L-17), and anyone else placing it again
-changes nothing; a removal in the same second is read the way that asks. It asks only when a person, an account with
-write access and no App acting for it, placed it (decision 0005). The issue's labels as GitHub lists them must agree
-with its timeline: a label the timeline does not account for, renamed into the name or placed out of sight, is not read
-whole.
+An issue asks for a contract only when a person adds the `factory:contract` label to it; no Intent asks on its own,
+`implement` among them (decision 2605, which amends 0047). The label is read as the Kernel reads a control label
+(`kernel/derive.py`'s `standing_labels`): it binds from when it is added until a person removes it, so what a person
+placed only a person ends (L-17), and anyone else placing it again changes nothing; a removal in the same second is read
+the way that asks. It asks only when a person, an account with write access and no App acting for it, placed it
+(decision 0005). The issue's labels as GitHub lists them must agree with its timeline: a label the timeline does not
+account for, renamed into the name or placed out of sight, is not read whole.
 
 A pull request to a base other than the repo's default branch carries no closing reference at all (P-33), so whether
 its issue asks cannot be read: it is not whole. The closing references are read in one GraphQL read, `totalCount` and
