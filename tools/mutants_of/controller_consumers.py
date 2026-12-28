@@ -96,4 +96,8 @@ MUTANTS = [
     ('the table takes a repo given twice', 'controller/consumers.py',
      '    if len(set(names)) != len(names):\n        raise ValueError("a Consumer repo is given twice")\n',
      '', ("tests.test_consumers.Table.test_a_repo_given_twice_in_any_case_is_refused",)),
+    ('the table tells a repo given twice by its case', 'controller/consumers.py',
+     '    names = [row["repo"].casefold() for row in rows]\n',
+     '    names = [row["repo"] for row in rows]\n',
+     ("tests.test_consumers.Table.test_a_repo_given_twice_in_any_case_is_refused",)),
 ]
