@@ -1,6 +1,9 @@
 """The mutants of `harness/read.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/read.py",)
+OPENING = ('tests.test_steps.Reader.test_the_reader_reads_the_contract_writers_opening',)
+OPENING_SHORT = ('tests.test_steps.Reader.test_an_opening_read_short_or_moved_builds_no_task',)
+OPENING_ALONE = ('tests.test_steps.Reader.test_an_issues_run_is_read_for_the_contract_writers_opening_alone',)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("the Run's read reads no Role's opening Runs", 'harness/read.py',
@@ -145,7 +148,7 @@ MUTANTS = [
      '    # The head first', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
     # Pull request 688, the dry run: a read GitHub did not answer is named by a code of the Harness's own.
     ("a pull request that moved is read as one not answered", "harness/read.py",
-     '    except facts_.Moved:\n        raise Stop("pull_moved") from None\n', '', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
+     '    except facts_.Moved:\n        raise Stop(moved) from None\n', '', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
     ("the reader reads the issue texts unnamed", "harness/read.py",
      '    with reading("issue_texts"):\n        issues = texts.issues(', '    if True:\n        issues = texts.issues(', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
     ("the reader names a read no stage named by no code", "harness/read.py",
@@ -164,8 +167,41 @@ MUTANTS = [
      ' if n.startswith("read:")]',
      ']', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
     ("an issue's Run is read as a pull request's", 'harness/read.py',
-     '    if parts["item"]["type"] != "pull_request":\n        raise Stop("issue_not_built")\n',
-     '', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
+     '        raise Stop("issue_not_built")     #', '        pass     #', ('tests.test_steps.Reader.test_the_reader_fails_closed',)),
+    # Issue 838: an issue's Run is read for the contract writer's opening alone, and as its issue's.
+    ("another Role's opening is read", 'harness/read.py',
+     '("issue", task.OPENING, contracted.ROLE)', '("issue", task.OPENING, parts["role"])', OPENING_ALONE),
+    ("another issue Intent is read", 'harness/read.py',
+     '("issue", task.OPENING, contracted.ROLE)', '("issue", parts["intent"], contracted.ROLE)', OPENING_ALONE),
+    ("an opening is read as a pull request's", 'harness/read.py',
+     '    if parts["item"]["type"] == "issue":\n        return opening(', '    if False:\n        return opening(', OPENING),
+    ("an opening's facts are read with no record before", 'harness/read.py',
+     'work.facts_of(transport, config, number, clock(), clock, record)', 'work.facts_of(transport, config, number, clock(), clock)',
+     OPENING),
+    ("an opening that moved is read as one not answered", 'harness/read.py',
+     '    with reading(None, "issue_moved"):', '    with reading(None):', OPENING_SHORT),
+    ("an opening's read is named a stage its reads did not name", 'harness/read.py',
+     '    with reading(None, "issue_moved"):', '    with reading("issue", "issue_moved"):', OPENING_SHORT),
+    ("an opening's text is read unnamed", 'harness/read.py',
+     '    with reading("issue_text", "issue_moved"):', '    with reading(None, "issue_moved"):', OPENING_SHORT),
+    ("an opening's facts are not held to the content admitted", 'harness/read.py',
+     'if not facts["content_id"] == content == admit["content_id"]:', 'if not content == admit["content_id"]:',
+     OPENING_SHORT),
+    ("an opening's text is not held to the content admitted", 'harness/read.py',
+     'if not facts["content_id"] == content == admit["content_id"]:', 'if not facts["content_id"] == admit["content_id"]:',
+     OPENING_SHORT),
+    ("an opening is given no text", 'harness/read.py', '"texts.json": said,', '"texts.json": [],', OPENING),
+    ("an opening that pushes is given no head", 'harness/read.py',
+     'and task.PUSH in task.permitted(admit, i) for i', 'and False for i', OPENING),
+    ("an opening that pushes nothing is given a head", 'harness/read.py',
+     'and task.PUSH in task.permitted(admit, i) for i', 'for i', OPENING),
+    ("an opening's head is not the commit admitted", 'harness/read.py',
+     '        sha = work.admitted_at(admit)', '        sha = "0" * 40', OPENING),
+    ("a Task with no head is unpacked one", 'harness/read.py',
+     '    if found["head"] is not None:\n        sha, tarred', '    if True:\n        sha, tarred', OPENING),
+    ("an opening's head that cannot be read is the step's fault", 'harness/read.py',
+     '        except head_.Refused:\n            raise Stop("head_unreadable") from None\n    return {"record.json"',
+     '        except ValueError:\n            raise Stop("head_unreadable") from None\n    return {"record.json"', OPENING_SHORT),
     # Issue 295: a pull request the Factory opens is bound to its issue by its branch, never its body.
     ('the reader tells no snapshot the opener', 'harness/read.py',
      'with_head=True,\n                                         opener=opener, recorded',
@@ -218,8 +254,8 @@ MUTANTS = [
      '        head_.held("head", tree, dir_fd=folder.fd)',
      '        head_.held(os.path.join(folder, "head"), tree)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
     ('the reader removes a refused head by its folder\'s path', 'harness/read.py',
-     '    except (head_.Refused, OSError):\n        head_.remove("head", folder.fd)',
-     '    except (head_.Refused, OSError):\n        head_.remove(os.path.join(folder, "head"), None)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
+     '        except (head_.Refused, OSError):\n            head_.remove("head", folder.fd)',
+     '        except (head_.Refused, OSError):\n            head_.remove(os.path.join(folder, "head"), None)', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),
     ('a head stopped by another error is left for a run to take', 'harness/read.py',
      '        head_.remove("head", folder.fd)     # whatever else',
      '        pass     # whatever else', ('tests.test_steps.Reader.test_a_readers_folder_swapped_for_a_link_moves_no_part_of_the_head',)),

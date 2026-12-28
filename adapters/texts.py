@@ -24,7 +24,7 @@ from __future__ import annotations
 import datetime
 import re
 
-from adapters import acceptance, threads as threads_, timeline
+from adapters import acceptance, issues as issues_, threads as threads_, timeline
 from adapters.github import Unanswered, request
 
 THREADS = 50      # the most threads one call reads the texts of: a longer list raises, and none of it is read
@@ -87,6 +87,19 @@ def issues(transport, pull: dict, accounts, opener=None, opened=None) -> list:
             raise Unanswered("an issue's body cannot be read")
         found.append({"id": "issue:%d" % number, "by": accounts.actor(issue.get("user")), "body": body})
     return found
+
+
+def issue(transport, repo: str, number: int, accounts) -> tuple:
+    """`(texts, content_id)` of an issue's Run's own issue: its body as the one text, by who opened it, none where it has
+    no body, and the content id of that one answer's title and body (issue 838)."""
+    found = issues_.own(transport, repo, number)
+    if "title" not in found or "body" not in found:
+        raise Unanswered("the issue's content cannot be read")
+    title, body = found["title"], found["body"]
+    if not isinstance(title, str) or not isinstance(body, (str, type(None))):
+        raise Unanswered("the issue's content cannot be read")
+    said = [{"id": "issue:%d" % number, "by": accounts.actor(found.get("user")), "body": body}] if body else []
+    return said, issues_.content_id(title, body)
 
 
 class NotOwn(Unanswered):

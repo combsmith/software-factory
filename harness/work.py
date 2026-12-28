@@ -5,7 +5,7 @@ the Runs on it, held to the pass record that admitted the Run (`harness/reread.h
 the branch they tell, the Pause, and the context with no records before. That record is the one before for the
 closing references' spans; with none, they are unread and the Kernel defers. `admitted_at` is the commit a push lands
 on, from the admission, never from this read (decision 0226). `work` names the branch the one read told (decision
-1208). Nothing calls this yet: `harness/apply_step.py` wires it in a later part of issue 838."""
+1208). `harness/read.py` calls `facts_of`; `harness/apply_step.py` wires the rest later."""
 from __future__ import annotations
 
 from adapters import facts as facts_, issues as issues_, pause as pause_, records
@@ -32,10 +32,9 @@ def floor(transport, home: str, number: int, now: str, record):
                                                          for u in seen])
 
 
-def issue(transport, config: dict, number: int, now: str, clock, record=None) -> tuple:
-    """`(facts, runs, context, told)` of issue `number` of the home repo, read through `transport` with
-    `controller/configuration.load`'s `config`. `told` is that one read's `{branch, branch_head, runs}`, or None where
-    no branch was told. A failed read raises, named by its stage."""
+def facts_of(transport, config: dict, number: int, now: str, clock, record=None) -> tuple:
+    """`(facts, listed, branch)`: `issue`'s read of the issues port's facts, the run list they were read with, and the
+    branch they tell, or None, with no Pause. A failed read raises, named by its stage."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
     valid = isinstance(record, dict) and not shared.errors(record, "pass")
@@ -61,10 +60,19 @@ def issue(transport, config: dict, number: int, now: str, clock, record=None) ->
         except issues_.Tracking:
             # The Controller's tracking issue is no Work item: a read not answered, the Factory's, never the item's.
             raise Unanswered("the issue is the Controller's tracking issue") from None
+    return facts, listed, named
+
+
+def issue(transport, config: dict, number: int, now: str, clock, record=None) -> tuple:
+    """`(facts, runs, context, told)` of issue `number` of the home repo, read through `transport` with
+    `controller/configuration.load`'s `config`. `told` is that one read's `{branch, branch_head, runs}`, or None where
+    no branch was told. A failed read raises, named by its stage."""
+    home = config["controller"]["home"]["repo"]
+    facts, listed, named = facts_of(transport, config, number, now, clock, record)
     with shared.staged("pause"):
         paused = pause_.read(transport, home.split("/")[0], [home])
     with shared.staged("context"):
-        rules = reads_.configured(controller)
+        rules = reads_.configured(config["controller"])
         listed_, _, runs, _, _, _, context = pass_.context_of(listed, paused, [home], rules, now)
     if not listed_:
         with shared.staged("run_records"):

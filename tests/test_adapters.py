@@ -4222,6 +4222,35 @@ class Texts(unittest.TestCase):
         with self.assertRaises(github.Unanswered):
             self.read(closing_answer("o/r", 26, [7]), answered)
 
+    def test_an_issues_run_is_given_its_issues_body_and_the_content_it_hashes(self):  # issue 838
+        title = "An issue"
+
+        def own(found, titled=True):
+            if titled:
+                found["response"]["body"]["title"] = title
+            router = Router(github.Replay([found]), {"don-petry": "admin", "reader": "read"})
+            return texts.issue(router, "o/r", 7, timeline.Accounts(router, "o/r", MACHINE, {}))
+        found = self.issue(7, "First.")
+        said, content = own(found)
+        self.assertEqual(([(t["id"], t["body"], t["by"]["name"]) for t in said], content),
+                         ([("issue:7", "First.", "don-petry")], issues.content_id(title, "First.")))
+        # Its text is of who opened the issue, not the Maintainer's whoever did.
+        said = own(self.issue(7, "First.", user={"login": "reader", "id": 9, "type": "User"}))[0]
+        self.assertEqual([(t["by"]["name"], t["by"]["can_write"]) for t in said], [("reader", False)])
+        # The one hash the issues port holds its facts to: the title's and the body's, none as empty.
+        self.assertEqual(issues.content_id(title, None), issues.content_id(title, ""))
+        self.assertNotEqual(issues.content_id(title, "First."), issues.content_id(title + "!", "First."))
+        # An issue with no body has no text, and is still the content its title and none hash to.
+        self.assertEqual(own(self.issue(7, None)), ([], issues.content_id(title, None)))
+        # A body left out is never read as none.
+        self.assertNotIn("body", self.issue(7, ...)["response"]["body"])
+        for why, found in (("no body read", self.issue(7, ...)), ("a body of no text", self.issue(7, 3)),
+                           ("no one opened it", self.bare(7)), ("a pull request", self.issue(7, pull=True))):
+            with self.subTest(why), self.assertRaises(github.Unanswered):
+                own(found)
+        with self.assertRaises(github.Unanswered):
+            own(self.issue(7), titled=False)
+
 
 def thread_text(ident: str, body="It reads the head before the push.", opened=None, number: int = 26, repo: str = "o/r",
                 **change) -> dict:

@@ -8,6 +8,8 @@ ADMITTED = ("tests.test_work.Work.test_the_push_lands_on_the_admitted_commit",)
 GIVEN = ("tests.test_work.Work.test_an_opening_is_given_the_branch_its_one_read_told",)
 REFUSED = ("tests.test_work.Work.test_anything_but_the_contract_writers_opening_is_given_no_work",)
 
+FACTS = ("tests.test_work.Read.test_the_readers_step_reads_the_facts_alone",)
+
 TARGETS = ("harness/work.py",)
 MUTANTS = [
     # Issue 838: the issue is read again as the pass read it, through the Run's own credential (decision 0064).
@@ -69,4 +71,7 @@ MUTANTS = [
     ("an opening's work names no branch", 'harness/work.py', '"branch": told["branch"],', '"branch": None,', GIVEN),
     ("an opening is told a contract judged", 'harness/work.py', '"judged": None,', '"judged": [],', GIVEN),
     ("the login is the App's name alone", 'harness/work.py', 'name + "[bot]"', 'name', GIVEN),
+    # Issue 838: the reader's step takes the facts alone, and the branch they tell.
+    ("the facts alone tell no branch", 'harness/work.py', '    return facts, listed, named\n', '    return facts, listed, None\n',
+     FACTS),
 ]

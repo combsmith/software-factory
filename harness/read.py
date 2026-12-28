@@ -27,9 +27,8 @@ them, marked by the Runs read: its open threads that gate. Each is the Task's te
 the ids are the Task's Findings, so that the review rules on each (issue 856). One whose words are not the Lens's own,
 an edited comment among them, is listed and given no text: `run` then asks nothing and ends as the item's own,
 `findings_not_shown`, and the thread gates on. A read GitHub did not answer stops the step, `finding_texts_unreadable`.
-Not read yet, by the stories that hold them: any other thread's text; the Finding records a Decision names
-(`harness/apply.py` writes them, and `adapters/applied.py` reads them for the threads alone); an issue's Run, whose
-reads are the issue Lifecycle's."""
+Of issue Runs, `opening` reads one. Not read yet, by the stories that hold them: any other thread's text; the
+Finding records a Decision names (`harness/apply.py` writes them, `adapters/applied.py` reads them for threads alone)."""
 from __future__ import annotations
 
 import contextlib
@@ -42,7 +41,8 @@ import time
 from adapters import applied, facts as facts_, identity, passes, pull, records, tags, texts, timeline
 from adapters.github import Live, Unanswered
 from controller import configuration
-from harness import apply, approve, head as head_, reread, shared, steps, task
+from guards import contracted
+from harness import apply, approve, head as head_, reread, shared, steps, task, work
 from harness.steps import Stop
 from kernel import derive, terms as t
 from release import current, cut
@@ -54,14 +54,14 @@ FILES = ("record.json", "run", "facts.json", "diff", "texts.json", "role.json", 
 
 
 @contextlib.contextmanager
-def reading(read: str):
-    """A read GitHub did not answer stops the step by its code, `shared.unread`'s for the stage `read`; a pull request
-    that moved while it was read stops `pull_moved`."""
+def reading(read, moved: str = "pull_moved"):
+    """A read GitHub did not answer stops the step by its code, `shared.unread`'s for the stage `read`, or its reads'
+    own where None; an item that moved while it was read stops `moved`."""
     try:
-        with shared.staged(read):
+        with shared.staged(read) if read else contextlib.nullcontext():
             yield
     except facts_.Moved:
-        raise Stop("pull_moved") from None
+        raise Stop(moved) from None
     except Unanswered as err:
         raise Stop(shared.unread(err)) from None
 
@@ -100,8 +100,9 @@ def asked(name: str, item: str, pass_id: str, home: str) -> dict:
         raise Stop("item_not_the_run_names")
     if parts["item"]["repo"] != home:
         raise Stop("item_not_home")
-    if parts["item"]["type"] != "pull_request":
-        raise Stop("issue_not_built")
+    if parts["item"]["type"] != "pull_request" and (parts["item"]["type"], parts["intent"], parts["role"]) != \
+            ("issue", task.OPENING, contracted.ROLE):
+        raise Stop("issue_not_built")     # an issue's Run of another Role or Intent
     if not isinstance(pass_id, str) or not passes.PASS_ID.fullmatch(pass_id):
         raise Stop("pass_unreadable")
     return parts
@@ -157,6 +158,8 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
+    if parts["item"]["type"] == "issue":
+        return opening(transport, config, parts, record, admit, who, clock)
     # Its creation less a Run's life, or now less `BEHIND` if earlier, is the floor of the run list's read, none where it
     # is unread (issue 1742, decision 1813); the head is read after.
     with reading("pull"):
@@ -224,6 +227,28 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
             "head": (head, tarred, tree)}
 
 
+def opening(transport, config: dict, parts: dict, record: dict, admit: dict, who, clock) -> dict:
+    """Each file the step writes for the contract writer's opening: the issue's facts as the pass reads them, its body,
+    no diff or Finding, and where it may push, the commit admitted (decision 0226), all of the content admitted."""
+    home, number = config["controller"]["home"]["repo"], parts["item"]["number"]
+    with reading(None, "issue_moved"):
+        facts = work.facts_of(transport, config, number, clock(), clock, record)[0]
+    with reading("issue_text", "issue_moved"):
+        said, content = texts.issue(transport, home, number, who)
+    if not facts["content_id"] == content == admit["content_id"]:
+        raise Stop("content_moved")
+    role = steps.read_json(steps.ROOT, os.path.join("roles", "%s.json" % admit["role"]))
+    found = None
+    if any(i.get("name") == admit["intent"] and task.PUSH in task.permitted(admit, i) for i in role["intents"]):
+        sha = work.admitted_at(admit)
+        try:
+            found = (sha, head_.fetch(transport, home, sha), head_.tree(transport, home, sha))
+        except head_.Refused:
+            raise Stop("head_unreadable") from None
+    return {"record.json": record, "run": (parts["run"] + "\n").encode(), "facts.json": facts, "diff": b"",
+            "texts.json": said, "role.json": role, "findings.json": [], "head": found}
+
+
 def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
     argv = steps.given(argv, environ, steps.INPUTS, ("task",))
     if len(argv) != 4:
@@ -255,19 +280,21 @@ def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
     if revoke() is not True:
         raise Stop("token_not_revoked")
     # The head first, so that a head not unpacked whole, or not its commit's, leaves nothing a run could take for a Task.
-    sha, tarred, tree = found["head"]
-    try:
-        head_.unpack(tarred, sha, "head", dir_fd=folder.fd)
-        head_.held("head", tree, dir_fd=folder.fd)
-    except (head_.Refused, OSError):
-        head_.remove("head", folder.fd)
-        raise Stop("head_unreadable") from None
-    except BaseException:
-        head_.remove("head", folder.fd)     # whatever else stopped the head, no part of it is left for a run
-        raise
+    # An opening that pushes nothing reads no commit, and is given none.
+    if found["head"] is not None:
+        sha, tarred, tree = found["head"]
+        try:
+            head_.unpack(tarred, sha, "head", dir_fd=folder.fd)
+            head_.held("head", tree, dir_fd=folder.fd)
+        except (head_.Refused, OSError):
+            head_.remove("head", folder.fd)
+            raise Stop("head_unreadable") from None
+        except BaseException:
+            head_.remove("head", folder.fd)     # whatever else stopped the head, no part of it is left for a run
+            raise
     for name_ in FILES:
         steps.write(folder, name_, found[name_])
-    return "read %d files and the head for run %s" % (len(FILES), parts["run"])
+    return "read %d files%s for run %s" % (len(FILES), "" if found["head"] is None else " and the head", parts["run"])
 
 
 if __name__ == "__main__":

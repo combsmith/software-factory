@@ -1,6 +1,7 @@
 """The mutants of `adapters/texts.py`: tools/mutants.py runs them."""
 
 TARGETS = ("adapters/texts.py",)
+OWN = ("tests.test_adapters.Texts.test_an_issues_run_is_given_its_issues_body_and_the_content_it_hashes",)
 MUTANTS = [
     # Issue 856: what a Lens said on its own review thread is read as a text, held to that thread and that Lens.
     ("another's first comment is a read that failed", 'adapters/texts.py',
@@ -154,4 +155,17 @@ MUTANTS = [
      ("tests.test_adapters.Texts.test_what_cannot_be_read_whole_builds_no_task",)),
     ("the writer is not read from the issue", 'adapters/texts.py', 'accounts.actor(issue.get("user"))', '{"kind": "human", "name": "don-petry", "can_write": True}',
      ("tests.test_adapters.Texts.test_a_task_is_given_the_body_of_each_issue_the_change_serves",)),
+    # Issue 838: an issue's Run is given its own issue's body, and the content its title and body hash to.
+    ("an issue's Run takes a title left out", 'adapters/texts.py',
+     '    if "title" not in found or "body" not in found:', '    if "body" not in found:', OWN),
+    ("an issue's Run reads a body left out as none", 'adapters/texts.py',
+     '    if "title" not in found or "body" not in found:', '    if "title" not in found:', OWN),
+    ("an issue's Run takes a body of no text", 'adapters/texts.py',
+     '    if not isinstance(title, str) or not isinstance(body, (str, type(None))):', '    if not isinstance(title, str):', OWN),
+    ("an issue's Run is given a text for no body", 'adapters/texts.py',
+     '"body": body}] if body else []', '"body": body}]', OWN),
+    ("an issue's text is not read of who opened it", 'adapters/texts.py',
+     '"by": accounts.actor(found.get("user")), "body": body}]', '"by": {"kind": "human", "name": "don-petry", "can_write": True}, "body": body}]', OWN),
+    ("an issue's Run is told the content of its body alone", 'adapters/texts.py',
+     '    return said, issues_.content_id(title, body)', '    return said, issues_.content_id("", body)', OWN),
 ]
