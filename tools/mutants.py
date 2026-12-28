@@ -514,13 +514,13 @@ def cloner(platform: str = sys.platform, library=None):
     except (OSError, AttributeError, ValueError):
         return shutil.copy2
 
-    def cloned(src, dst, *, follow_symlinks=True):
+    def cloned(src, dst):
         try:
             if clonefile(os.fsencode(src), os.fsencode(dst), 0) == 0:
                 return dst
         except (OSError, AttributeError, ValueError):
             pass
-        return shutil.copy2(src, dst, follow_symlinks=follow_symlinks)
+        return shutil.copy2(src, dst)
     return cloned
 
 

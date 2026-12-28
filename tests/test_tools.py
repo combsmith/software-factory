@@ -24279,12 +24279,25 @@ class Copies(unittest.TestCase):
 
     def test_the_runner_and_the_tests_copy_the_tree_by_cloning(self):  # issue 2636
         root, given = tree({"k.py": "rule\n"}), []
-        clone = lambda src, dst, **_: given.append(src) or shutil.copy2(src, dst)
-        with mock.patch.object(mutants, "CLONE", clone), \
+        cloning = lambda src, dst: given.append(src) or shutil.copy2(src, dst)
+        with mock.patch.object(mutants, "CLONE", cloning), \
                 mutants.Trees(root, tempfile.mkdtemp(dir=SCRATCH.name)).lent() as work:
             self.assertEqual((work / "k.py").read_text(), "rule\n")
         self.assertEqual(given, [str(root / "k.py")])
         self.assertEqual(mutants.CLONE is shutil.copy2, sys.platform != "darwin")
+        with mock.patch.object(mutants, "CLONE", cloning):
+            clone_of_repo = clone({})
+        self.assertIn(str(ROOT / "tools/walk.py"), given)
+        self.assertTrue((clone_of_repo / "tools/walk.py").is_file())
+
+    def test_only_the_runner_may_import_ctypes(self):
+        root = clone({"adapters/x.py": "import ctypes\n", "tools/y.py": "from ctypes import CDLL\n",
+                      "harness/z.py": "import ctypes.util\n"})
+        problems = check_repo.run(root)
+        for words in ("adapters/x.py:1 imports ctypes, which only tools/mutants.py may",
+                      "tools/y.py:1 imports ctypes, which only", "harness/z.py:1 imports ctypes.util, which only"):
+            self.assertTrue(caught(problems, words), words)
+        self.assertFalse([p for p in problems if "ctypes" in p and p.startswith("tools/mutants.py")])
 
     class Libc:
         """libc as cloner asks it: clonefile answers `answer`, or raises it, having written `wrote` to the copy."""
