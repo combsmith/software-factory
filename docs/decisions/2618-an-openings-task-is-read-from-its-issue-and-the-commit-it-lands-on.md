@@ -1,6 +1,6 @@
-# 9999. An opening's Task is read from its issue and the commit it lands on
+# 2618. An opening's Task is read from its issue and the commit it lands on
 
-Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 838's issue Run, part three; issue 838, pull request 9999. Extends decisions 0064, 0110, 0226 and 2615.
+Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 838's issue Run, part three; issue 838, pull request 2618. Extends decisions 0064, 0110, 0226 and 2615.
 
 ## Decision
 
