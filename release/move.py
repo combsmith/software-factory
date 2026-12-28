@@ -64,8 +64,7 @@ def next_channel(rings, name="next"):
 
 
 def release_account(controller):
-    """The release App's account, `(id, "Bot")`, from the Controller's `accounts.release`, or None where it names none.
-    `controller/1` names none yet: the account, and its schema, are the Maintainer's to add (issue 2573)."""
+    """The release App's account, `(id, "Bot")`, from the Controller's `accounts.release`, or None where it names none."""
     found = controller.get("accounts") if isinstance(controller, dict) else None
     found = found.get("release") if isinstance(found, dict) else None
     if not isinstance(found, dict) or type(found.get("id")) is not int or found["id"] < 1 \

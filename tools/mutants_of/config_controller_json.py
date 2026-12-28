@@ -12,4 +12,8 @@ MUTANTS = [
     ("the configuration names another account the Maintainer", 'config/controller.json',
      '    "maintainer": {\n      "login": "don-petry",\n      "id": 36422719\n', '    "maintainer": {\n      "login": "don-petry",\n      "id": 36422718\n',
      ('tests.test_release_workflow.Shape.test_the_live_file_is_the_shape_and_keeps_every_other_rule',)),
+    # Issue 2573: the release account is the one the Deployments of trial P-30 name.
+    ("the release account is named by another id", 'config/controller.json',
+     '"login": "combsmith-sf-release[bot]",\n      "id": 349046324,', '"login": "combsmith-sf-release[bot]",\n      "id": 349046325,',
+     ('tests.test_release_step.Step.test_the_release_accounts_id_is_the_one_its_deployments_name',)),
 ]

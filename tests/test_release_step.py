@@ -18,6 +18,7 @@ from unittest import mock
 from adapters import artifacts, candidate, deployments, evidence, github, records, tags
 from harness import eval as eval_gate
 from release import cut, move, promote
+from tools.jsonschema_lite import validate
 
 REPO = "combsmith/software-factory"
 A, B, D = ("a" * 40, "b" * 40, "d" * 40)
@@ -708,6 +709,14 @@ def accounted(account):
     return controller
 
 
+def _creators(value):
+    """Every Deployment's creator in a fixture, at any depth."""
+    if isinstance(value, dict):
+        own = [value["creator"]] if "statuses_url" in value and isinstance(value.get("creator"), dict) else []
+        return own + [c for v in value.values() for c in _creators(v)]
+    return [c for v in value for c in _creators(v)] if isinstance(value, list) else []
+
+
 class Failing:
     def send(self, req):
         raise RecursionError("what GitHub answered")
@@ -904,7 +913,6 @@ class Step(unittest.TestCase):
             answers = answers[:1 + len(facts_reads(D))] + [refs_read(recheck)]
         shown = {"release": VERSION, "served": True, "whole": True, "runs": 10,
                  "evals": {"review-change": "pass"}} if shown is None else shown
-        given.setdefault("controller", accounted({"login": APP, "id": ACCOUNT[0], "type": "Bot"}))
         with mock.patch.object(evidence, "read", return_value=shown) as reading:
             found = self.run_step(env, answers, **given)
         self.reading = reading
@@ -948,14 +956,35 @@ class Step(unittest.TestCase):
         del rings["channels"]["stable"]
         self.assertEqual(self.run_step({"RELEASE_COMMAND": "promote", "RELEASE_TO": VERSION, "RELEASE_TOKEN": "t"},
                                        [], rings=rings)[1:3], (cut.STEP_UNREADABLE, []))
-        # The Controller's own file names no release account yet: that is the Maintainer's to add.
-        for controller in (json.loads(move.CONTROLLER.read_text()), accounted(None),
+        for controller in (accounted(None),
                            accounted({"login": APP, "id": ACCOUNT[0], "type": "User"}),
                            accounted({"login": APP, "id": True, "type": "Bot"}),
                            accounted({"login": APP, "id": 0, "type": "Bot"})):
             with self.subTest(controller=controller["accounts"].get("release", "none")):
                 done, code, _, _ = self.promote(controller=controller)
                 self.assertEqual((done["writes"], code, self.reading.called), ([], promote.EVIDENCE_UNREADABLE, False))
+
+    def test_the_release_accounts_id_is_the_one_its_deployments_name(self):  # trial P-30
+        found = json.loads((ROOT / "trials" / "P-30.json").read_text())
+        creators = {(c["login"], c["id"], c["type"]) for c in _creators(found)}
+        account = json.loads(move.CONTROLLER.read_text())["accounts"]["release"]
+        self.assertEqual(creators, {(account["login"], account["id"], account["type"])})
+
+    def test_the_release_account_is_a_bot_by_an_id_from_1_and_its_bots_login(self):  # issue 2573
+        schema = json.loads((ROOT / "schemas" / "controller.schema.json").read_text())
+        self.assertEqual([validate(accounted(None), schema), validate(json.loads(move.CONTROLLER.read_text()), schema)],
+                         [[], []])
+        account = {"login": APP, "id": ACCOUNT[0], "type": "Bot"}
+        for wrong in ({"type": "User"}, {"id": 0}, {"id": True}, {"id": "349046324"}, {"login": "combsmith-sf-release"},
+                      {"login": None}, {"name": APP}):
+            with self.subTest(wrong=wrong):
+                self.assertNotEqual(validate(accounted(dict(account, **wrong)), schema), [])
+        for missing in ("id", "type", "login"):
+            with self.subTest(missing=missing):
+                self.assertNotEqual(validate(accounted({k: v for k, v in account.items() if k != missing}), schema), [])
+        controller = accounted(None)
+        del controller["accounts"]["release"]
+        self.assertNotEqual(validate(controller, schema), [])
 
     def test_a_step_that_cannot_be_read_asks_nothing(self):
         for env, code in (({"RELEASE_COMMAND": "delete", "RELEASE_TOKEN": "t"}, cut.STEP_UNREADABLE),

@@ -12,6 +12,11 @@
       "type": "Bot"
     },
     "queue": null,
+    "release": {
+      "login": "combsmith-sf-release[bot]",
+      "id": 349046324,
+      "type": "Bot"
+    },
     "maintainer": {
       "login": "don-petry",
       "id": 36422719
