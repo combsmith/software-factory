@@ -64,10 +64,12 @@ def next_channel(rings, name="next"):
 
 
 def release_account(controller):
-    """The release App's account, `(id, "Bot")`, as `controller/1` holds it, or None where it holds none."""
+    """The release App's account, `(id, "Bot")`, from the Controller's `accounts.release`, or None where it names none.
+    `controller/1` names none yet: the account, and its schema, are the Maintainer's to add (issue 2573)."""
     found = controller.get("accounts") if isinstance(controller, dict) else None
     found = found.get("release") if isinstance(found, dict) else None
-    if not isinstance(found, dict) or type(found.get("id")) is not int or found.get("type") != "Bot":
+    if not isinstance(found, dict) or type(found.get("id")) is not int or found["id"] < 1 \
+            or found.get("type") != "Bot":
         return None
     return found["id"], "Bot"
 
@@ -139,8 +141,8 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
         facts = candidate.facts(transport, repo, commit, name, branch(controller))
     bar = promote.bar(rings) if promoting else None
     account = release_account(controller)
-    if bar is not None and account is not None:
-        # One gate read: the evidence takes each family's word from the facts' own.
+    if bar is not None and account is not None and cut.sha(facts.get("commit")):
+        # Nothing is asked of a commit that is not one. One gate read: the evidence takes each family's word from the facts' own.
         facts["evidence"] = evidence.read(transport, repo, branch(controller), [controller["workflows"]["run"]],
                                           facts_.dispatcher_of(controller), account,
                                           deployments.ENVIRONMENTS[rings["promotion"]["from"]], facts, step["to"], bar)

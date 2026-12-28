@@ -924,6 +924,17 @@ class Step(unittest.TestCase):
                 self.assertEqual((done["writes"], code), ([], said))
         self.assertNotIn("POST /repos/%s/deployments" % REPO, self.asked)
 
+    def test_only_a_promotion_of_a_release_reads_the_evidence(self):
+        # A cut, a move and a rollback read none, though the Controller names the release account.
+        controller = accounted({"login": APP, "id": ACCOUNT[0], "type": "Bot"})
+        env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "t"}
+        with mock.patch.object(evidence, "read") as reading:
+            done, code, _, replay = self.run_step(env, cut_reads(), controller=controller)
+        self.assertEqual((code, replay._left, reading.called), (None, [], False))
+        # A promotion to no Release asks nothing of its commit.
+        done, code, _, _ = self.promote(refs=dict(REFS, **{NEXT: D}))
+        self.assertEqual((done["writes"], code, self.reading.called), ([], cut.NOT_A_RELEASE, False))
+
     def test_a_promotion_with_no_stable_or_no_release_account_moves_nothing(self):
         rings = json.loads(move.RINGS.read_text())
         del rings["channels"]["stable"]
@@ -932,7 +943,8 @@ class Step(unittest.TestCase):
         # The Controller's own file names no release account yet: that is the Maintainer's to add.
         for controller in (json.loads(move.CONTROLLER.read_text()), accounted(None),
                            accounted({"login": APP, "id": ACCOUNT[0], "type": "User"}),
-                           accounted({"login": APP, "id": True, "type": "Bot"})):
+                           accounted({"login": APP, "id": True, "type": "Bot"}),
+                           accounted({"login": APP, "id": 0, "type": "Bot"})):
             with self.subTest(controller=controller["accounts"].get("release", "none")):
                 done, code, _, _ = self.promote(controller=controller)
                 self.assertEqual((done["writes"], code, self.reading.called), ([], promote.EVIDENCE_UNREADABLE, False))
