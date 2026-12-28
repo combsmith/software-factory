@@ -14516,5 +14516,114 @@ class ClosedWalk(unittest.TestCase):
         self.assertEqual((len(listed.asked), len(diffs)), (31, 3))
 
 
+# The accounts trial P-121 read on the canary's pull request 70 (issue 381): the queue App's, and the queue's own.
+QUEUE_APP = {"login": "combsmith-sf-queue[bot]", "id": 349593770, "type": "Bot"}
+MERGE_QUEUE = {"login": "github-merge-queue[bot]", "id": 118344674, "type": "Bot"}
+QUEUED_AT, MERGED_AT = "2026-10-29T02:24:59Z", "2026-10-29T02:34:42Z"
+
+
+QUEUE_IDS = iter(range(34541596890, 34541597890))     # each event its own id
+
+
+def queue_event(name, actor=QUEUE_APP, at=MERGED_AT) -> dict:
+    return {"event": name, "id": next(QUEUE_IDS), "actor": actor, "created_at": at, "commit_id": None}
+
+
+# Pull request 70's timeline as P-121 read it: the merge, the close and the queue's removal all in one second.
+P121 = [queue_event("added_to_merge_queue", at=QUEUED_AT), queue_event("merged"), queue_event("closed"),
+        queue_event("removed_from_merge_queue", MERGE_QUEUE)]
+
+
+class QueueMerge(unittest.TestCase):
+    """A merge the queue makes after the queue App's own enqueue, and its close, as `adapters/seen.py` reads them."""
+
+    @staticmethod
+    def told(queue=True) -> dict:
+        from adapters import seen
+        from tests.test_reconcile import KNOWN
+        return seen.identities(dict(KNOWN, queue=dict(QUEUE_APP)) if queue else KNOWN)[0]
+
+    def read(self, events, since=None, queue=True) -> tuple:
+        from adapters import seen
+        from tests.test_reconcile import APPS, ISSUE, ITEM, SINCE, GitHub, kept
+        since = since or SINCE
+        github = GitHub({("GET", ISSUE + "/comments?since=%s&per_page=100" % since): []})
+        writes, merged, whole = seen.read(github, ITEM, kept(events=list(events)), self.told(queue), APPS, since)
+        return [(w["by"], w["kind"]) for w in writes], [m["at"] for m in merged], whole
+
+    def test_a_merge_and_its_close_by_the_queue_app_after_its_own_enqueue_are_no_writes_as_P_121_recorded(self):
+        self.assertEqual(self.read(P121), ([("queue", "enqueue")], [MERGED_AT], True))
+        # The timeline's list order tells which came first, never the time: the queue's removal listed before the
+        # merge, in the same second, ends the enqueue, so the merge and its close are the queue App's writes.
+        removed_first = [P121[0], P121[3], P121[1], P121[2]]
+        self.assertEqual(self.read(removed_first)[0], [("queue", "enqueue"), ("queue", "merge"), ("queue", "close")])
+
+    def test_a_merge_by_the_queue_app_with_a_removal_since_its_enqueue_or_no_enqueue_is_its_write(self):
+        from tests.test_reconcile import PERSON
+        ejected = [P121[0], queue_event("removed_from_merge_queue", MERGE_QUEUE, QUEUED_AT), P121[1], P121[2]]
+        dequeued = [P121[0], queue_event("removed_from_merge_queue", at=QUEUED_AT), P121[1], P121[2]]
+        a_persons = [queue_event("added_to_merge_queue", PERSON, QUEUED_AT), P121[1], P121[2]]
+        for events in (ejected, P121[1:3], a_persons):
+            self.assertEqual([w for w in self.read(events)[0] if w[1] in ("merge", "close")],
+                             [("queue", "merge"), ("queue", "close")], events)
+        self.assertEqual(self.read(dequeued)[0], [("queue", "enqueue"), ("queue", "dequeue"), ("queue", "merge"),
+                                                  ("queue", "close")])
+        # A merge by another identity after the queue App's enqueue is that identity's write.
+        from tests.test_reconcile import CONTROLLER
+        self.assertEqual(self.read([P121[0], queue_event("merged", CONTROLLER)])[0],
+                         [("queue", "enqueue"), ("controller", "merge")])
+        # An enqueue again after a removal stands.
+        self.assertEqual(self.read([P121[0]] + dequeued[1:2] + P121)[0],
+                         [("queue", "enqueue"), ("queue", "dequeue"), ("queue", "enqueue")])
+
+    def test_a_close_by_the_queue_app_with_no_merge_before_it_is_its_write(self):
+        self.assertEqual(self.read([P121[0], P121[2]])[0], [("queue", "enqueue"), ("queue", "close")])
+        # A merge left out covers the first close after it alone: a close after a reopening is the queue App's write.
+        again = P121[:3] + [queue_event("reopened"), queue_event("closed")]
+        self.assertEqual(self.read(again)[0], [("queue", "enqueue"), ("queue", "reopen"), ("queue", "close")])
+
+    def test_a_close_by_another_identity_after_the_queues_merge_is_its_write(self):
+        from tests.test_reconcile import CONTROLLER
+        self.assertIn(("controller", "close"), self.read([P121[0], P121[1], queue_event("closed", CONTROLLER)])[0])
+
+    def test_a_merge_the_queue_made_is_still_read_for_an_override(self):
+        from adapters import seen
+        from controller import reconcile
+        from tests.test_reconcile import ITEM, KNOWN, ROOT
+        self.assertEqual(self.read(P121)[1], [MERGED_AT])
+        # A pass that read the pull request as verifying, before the queue merged it: the merge is an Override.
+        before = json.loads((ROOT / "examples" / "pass.json").read_text())
+        before["pull_requests"][0]["facts"]["item"] = dict(ITEM)
+        before["pull_requests"][0]["decision"]["state"] = "verifying"
+        before["now"] = QUEUED_AT
+        found = seen.seen([self.parts(P121)], "2026-10-29T00:00:00Z")
+        checked = reconcile.reconcile(found, {"applied": [], "written": [], "whole": True, "items": {}, "at": {}}, [],
+                                      [before], dict(KNOWN, queue=dict(QUEUE_APP)))
+        self.assertEqual(checked["override"], [{"item": ITEM}])
+
+    def parts(self, events) -> tuple:
+        from adapters import seen
+        from tests.test_reconcile import APPS, ITEM, SINCE, GitHub, kept
+        return seen.read(GitHub(), ITEM, kept(events=list(events)), self.told(), APPS, SINCE)
+
+    def test_an_enqueue_before_the_window_on_a_page_read_still_stands(self):
+        # The enqueue is older than the window, on a page read: it is no write here, and its merge is none either.
+        self.assertEqual(self.read(P121, since="2026-10-29T02:30:00Z"), ([], [MERGED_AT], True))
+
+    def test_an_enqueue_on_a_first_page_left_unread_gives_its_merge_no_credit(self):
+        from adapters import seen
+        from tests.test_reconcile import APPS, ISSUE, ITEM, LEFT_ANSWERS, Pages
+        since, early = "2026-10-29T02:30:00Z", "2026-10-29T02:26:00Z"
+        # A pull request that left is read from its timeline's end back past the window: the first page is not joined.
+        pages = [[P121[0]], [queue_event("mentioned", at=early)], [queue_event("mentioned", at=early)] + P121[1:]]
+        github = Pages({ISSUE + "/timeline?per_page=100": pages},
+                       {**LEFT_ANSWERS, ("GET", ISSUE + "/comments?since=%s&per_page=100" % since): []})
+        writes = seen.read(github, ITEM, seen.LEFT, self.told(), APPS, since)[0]
+        self.assertIn(("queue", "merge"), [(w["by"], w["kind"]) for w in writes])
+
+    def test_with_no_queue_account_the_queue_apps_events_are_no_writes(self):
+        self.assertEqual(self.read(P121, queue=False), ([], [MERGED_AT], True))
+
+
 if __name__ == "__main__":
     unittest.main()

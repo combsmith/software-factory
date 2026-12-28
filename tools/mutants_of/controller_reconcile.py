@@ -653,4 +653,8 @@ MUTANTS = [
     ('an advisory key is matched whatever its code', 'controller/reconcile.py',
      'if a["code"] in KEYED and ',
      'if ', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
+    # Issue 381: the seen port leaves out the queue's merge and close; any it hands on is the queue App's write.
+    ("the queue App's merge matches its enqueue", 'controller/reconcile.py',
+     '"dequeue": (APPLIED, "dequeue")},', '"dequeue": (APPLIED, "dequeue"), "merge": (APPLIED, "enqueue")},',
+     ('tests.test_reconcile.Matching.test_a_merge_or_a_close_by_the_queue_app_that_is_seen_is_unmatched',)),
 ]

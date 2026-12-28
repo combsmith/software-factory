@@ -325,6 +325,27 @@ def _object(value) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _queued(events: list, identities: dict) -> set:
+    """The places in `events` of each merge by the queue App after its own enqueue, with no enqueue or dequeue by
+    anyone between, and of the first close after it, where that is the App's too (issue 381)."""
+    # GitHub names the enqueuer on the queue's merge and close (trials/P-121.json). List order tells which came first,
+    # never the times: P-121's merge, close and the queue's removal share one second.
+    out, last, merge = set(), None, False
+    # Every event read counts: an enqueue before the window, on a page read, among them.
+    for place, e in enumerate(map(_object, events)):
+        name, queue = e.get("event"), _who(e.get("actor"), identities) == "queue"
+        if name in ("added_to_merge_queue", "removed_from_merge_queue"):
+            last = (name, queue)
+        elif name == "merged" and queue and last == ("added_to_merge_queue", True):
+            out.add(place)
+            merge = True
+        elif name == "closed" and merge:
+            if queue:
+                out.add(place)
+            merge = False
+    return out
+
+
 def _threads(transport, item: dict) -> tuple:
     """A pull request's review threads as GitHub gives each node, and whether they were read whole: one page."""
     owner, name = item["repo"].split("/")
@@ -521,7 +542,8 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     # A conversion locks the issue by its organization: the platform's part of it, no write (trials/P-84.json).
     converted = item["type"] == "issue" and any(_object(e).get("event") == "converted_to_discussion"
                                                 for e in parts["events"])
-    for e in map(_object, parts["events"]):
+    queued = _queued(parts["events"], identities)
+    for place, e in enumerate(map(_object, parts["events"])):
         name = e.get("event")
         if not isinstance(name, str):
             whole = False
@@ -545,7 +567,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
         if kind == "merge" and at:
             merged.append({"item": dict(item), "at": at})
         by = _who(e.get("actor"), identities)
-        if by is not None:
+        if by is not None and place not in queued:
             add(by, kind, _key(name) if kind == "other" else None, at or None)
     for t in map(_object, parts["threads"]):
         if t.get("isResolved") is not True:

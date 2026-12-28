@@ -233,6 +233,13 @@ class Matching(unittest.TestCase):
             found = with_queue(once, recorded(), running)
             self.assertEqual((found["unmatched"], found["short"]), ([], True))
 
+    def test_a_merge_or_a_close_by_the_queue_app_that_is_seen_is_unmatched(self):  # issue 381
+        # The seen port leaves out the queue's merge after the queue App's enqueue, and its close: any it hands on is
+        # matched to nothing, its enqueue's credit least of all.
+        done = applied(("enqueue", "PR_node", "applied"))
+        for kind in ("merge", "close"):
+            self.assertEqual(kinds(with_queue(seen(wrote("queue", kind)), recorded([done]))), [("queue", kind)], kind)
+
     def test_a_write_no_identity_may_make_alarms_whatever_was_recorded(self):  # decision 0005
         # The machine user only approves: a push, a review that is not an approval, a comment or a resolution alarms,
         # and so does a Role's act on the timeline, or a resolution GitHub names a Role for.
