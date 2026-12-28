@@ -17,11 +17,11 @@ from unittest import mock
 
 from adapters import artifacts, candidate, deployments, evidence, github, records, tags
 from harness import eval as eval_gate
-from release import cut, move
+from release import cut, move, promote
 
 REPO = "combsmith/software-factory"
 A, B, D = ("a" * 40, "b" * 40, "d" * 40)
-NEXT, VERSION = "factory/v0-next", "factory/v0.3.0"
+NEXT, STABLE, VERSION = "factory/v0-next", "factory/v0-stable", "factory/v0.3.0"
 REFS = {"factory/v0.1.0": A, "factory/v0.2.0": B, NEXT: B}
 STORE = "https://productionresultssa7.blob.core.windows.net/actions-results/0a1b/eval-report.zip?sig=redacted"
 SET = {"schema": "eval-set/1", "role": "pr-review", "intent": "review-change", "count": 1,
@@ -453,10 +453,18 @@ class Writes(unittest.TestCase):
         self.assertTrue(tags.write(github.Replay([ex("POST", "/repos/%s/git/refs" % REPO, 201, moved,
                                                      sent={"ref": "refs/tags/" + NEXT, "sha": D})]),
                                    REPO, ("move", NEXT, D), {}))
+        # stable is created and moved as next is; which step may move it is release/cut.py's.
+        stable = {"ref": "refs/tags/" + STABLE, "object": {"sha": D, "type": "commit"}}
+        self.assertTrue(tags.write(github.Replay([ex("POST", "/repos/%s/git/refs" % REPO, 201, stable,
+                                                     sent={"ref": "refs/tags/" + STABLE, "sha": D})]),
+                                   REPO, ("move", STABLE, D), REFS))
+        self.assertTrue(tags.write(github.Replay([ex("PATCH", "/repos/%s/git/refs/tags/%s" % (REPO, STABLE), 200, stable,
+                                                     sent={"sha": D, "force": True})]),
+                                   REPO, ("move", STABLE, D), dict(REFS, **{STABLE: A})))
         # Nothing is sent for a Release that exists, a Release moved, a Channel created as a Release, or a name of
         # neither; and an answer not of the ref and commit asked is no write.
         for planned, refs in ((("create", "factory/v0.1.0", D), REFS), (("move", "factory/v0.1.0", D), REFS),
-                              (("move", "factory/v0-stable", D), REFS), (("move", "factory/v0-stable", D), {}),
+                              (("create", STABLE, D), {}), (("move", "factory/v0-later", D), {}),
                               (("create", NEXT, D), {}), (("create", "factory/x", D), {}), (("delete", NEXT, D), REFS),
                               (("move", NEXT, "main"), REFS), (("move", NEXT), REFS), (("move", NEXT, D), None)):
             with self.subTest(planned=planned):
@@ -693,13 +701,20 @@ def cut_reads(document=None, version=VERSION):
                   sent={"state": "success", "environment": "factory-next"})])
 
 
+def accounted(account):
+    """The Controller's own file, with `account` as its release account."""
+    controller = json.loads(move.CONTROLLER.read_text())
+    controller["accounts"]["release"] = account
+    return controller
+
+
 class Failing:
     def send(self, req):
         raise RecursionError("what GitHub answered")
 
 
 class Step(unittest.TestCase):
-    def run_step(self, environ, answers):
+    def run_step(self, environ, answers, **given):
         replay, tokens = github.Replay(answers), []
         self.asked = []
         asked = self.asked
@@ -714,7 +729,7 @@ class Step(unittest.TestCase):
         def connect(token):
             tokens.append(token)
             return Kept()
-        done, code = move.run(environ, connect)
+        done, code = move.run(environ, connect, **given)
         return done, code, tokens, replay
 
     def test_a_cut_creates_the_release_moves_next_reads_each_back_and_records_the_deployment(self):
@@ -868,6 +883,59 @@ class Step(unittest.TestCase):
         shut = [refs_read(refs)] + facts_reads(B, report(commit=B, release=VERSION))
         done, code, _, _ = self.run_step(env, shut)
         self.assertEqual((done["writes"], code), ([], cut.EVAL_GATE_CLOSED))
+
+    def promote(self, shown=None, refs=None, **given):
+        """A promotion of VERSION, on D, with `shown` the evidence the port would read of it."""
+        env = {"RELEASE_COMMAND": "promote", "RELEASE_TO": VERSION, "RELEASE_TOKEN": "t"}
+        refs = dict(REFS, **{VERSION: D, NEXT: D}) if refs is None else refs
+        moved = dict(refs, **{STABLE: D})
+        answers = ([refs_read(refs)] + facts_reads(D) + [
+            refs_read(refs), ex("POST", "/repos/%s/git/refs" % REPO, 201, {"ref": "refs/tags/" + STABLE, "object": {"sha": D}},
+                                sent={"ref": "refs/tags/" + STABLE, "sha": D}),
+            refs_read(moved),
+            ex("POST", "/repos/%s/deployments" % REPO, 201, {"id": 80, "sha": D, "environment": "factory-stable"},
+               sent={"ref": D, "task": "deploy", "auto_merge": False, "required_contexts": [],
+                     "environment": "factory-stable", "description": VERSION, "transient_environment": False,
+                     "production_environment": False}),
+            ex("POST", "/repos/%s/deployments/80/statuses" % REPO, 201, {"state": "success"},
+               sent={"state": "success", "environment": "factory-stable"})])
+        shown = {"release": VERSION, "served": True, "whole": True, "runs": 10,
+                 "evals": {"review-change": "pass"}} if shown is None else shown
+        given.setdefault("controller", accounted({"login": APP, "id": ACCOUNT[0], "type": "Bot"}))
+        with mock.patch.object(evidence, "read", return_value=shown) as reading:
+            found = self.run_step(env, answers, **given)
+        self.reading = reading
+        return found
+
+    def test_a_promotion_moves_stable_on_nexts_evidence_and_records_its_deployment_there(self):  # issue 2573
+        done, code, _, replay = self.promote()
+        self.assertEqual((done, code, replay._left), ({"writes": [["move", STABLE, D]], "deployments": [80]}, None, []))
+        # The evidence is read once, of next's Deployments by the release App and of the run file's Runs.
+        args = self.reading.call_args.args
+        self.assertEqual(args[1:7] + args[8:], (REPO, "main", ["run.yml"], (41898282, "Bot"), (349046324, "Bot"),
+                                                "factory-next", VERSION,
+                                                {"runs": 10, "families": frozenset({"review-change"})}))
+        self.assertEqual((args[7]["commit"], args[7]["gate"], args[7]["release"]), (D, "pass", VERSION))
+        # Short of the bar, or not read whole, it moves nothing.
+        for shown, said in (({"runs": 9}, "too_few_runs"), ({"whole": False}, "evidence_unreadable")):
+            with self.subTest(said=said):
+                done, code, _, _ = self.promote(dict({"release": VERSION, "served": True, "whole": True, "runs": 10,
+                                                      "evals": {"review-change": "pass"}}, **shown))
+                self.assertEqual((done["writes"], code), ([], said))
+        self.assertNotIn("POST /repos/%s/deployments" % REPO, self.asked)
+
+    def test_a_promotion_with_no_stable_or_no_release_account_moves_nothing(self):
+        rings = json.loads(move.RINGS.read_text())
+        del rings["channels"]["stable"]
+        self.assertEqual(self.run_step({"RELEASE_COMMAND": "promote", "RELEASE_TO": VERSION, "RELEASE_TOKEN": "t"},
+                                       [], rings=rings)[1:3], (cut.STEP_UNREADABLE, []))
+        # The Controller's own file names no release account yet: that is the Maintainer's to add.
+        for controller in (json.loads(move.CONTROLLER.read_text()), accounted(None),
+                           accounted({"login": APP, "id": ACCOUNT[0], "type": "User"}),
+                           accounted({"login": APP, "id": True, "type": "Bot"})):
+            with self.subTest(controller=controller["accounts"].get("release", "none")):
+                done, code, _, _ = self.promote(controller=controller)
+                self.assertEqual((done["writes"], code, self.reading.called), ([], promote.EVIDENCE_UNREADABLE, False))
 
     def test_a_step_that_cannot_be_read_asks_nothing(self):
         for env, code in (({"RELEASE_COMMAND": "delete", "RELEASE_TOKEN": "t"}, cut.STEP_UNREADABLE),

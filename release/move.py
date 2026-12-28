@@ -9,19 +9,21 @@ S2083 and S8707), as `tools/redact_trial.py` opens none. It prints `{"writes": [
 `{"refused": code}` and exits 1, and writes nothing. Reads that cannot be read are refused, `step_unreadable`.
 
 The step, with no argument, is the release job's one step after the token's mint and the checkout. It is given its
-inputs by its environment: `RELEASE_COMMAND` (`cut`, `move` or `rollback`), `RELEASE_VERSION` and `RELEASE_CUT_COMMIT`
-for a cut (a cut asked with no version is of the next patch of `next`'s major, as the schedule asks one), `RELEASE_TO`
-for a move or a rollback, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads the
-`factory/` tags, and, but for a rollback, the commit's facts (`adapters/candidate.py`); plans; sends each write and
+inputs by its environment: `RELEASE_COMMAND` (`cut`, `move`, `rollback` or `promote`), `RELEASE_VERSION` and
+`RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s major), `RELEASE_TO` for
+the rest, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads the `factory/` tags, and, but
+for a rollback, the commit's facts (`adapters/candidate.py`), and for a promotion `next`'s evidence
+(`adapters/evidence.py`); plans; sends each write and
 reads the tags again after it, once more if need be, stopping at the first not read back on its commit as the one
-Release planned. Just before it moves `next` it reads the tags once more, and stops, `channel_moved`, where `next` is
-no longer where the plan read it: a step run beside it, or a person, moved it, and the plan was made of another state
-(decision 0080). A hand move between that read and the write is not seen, since a ref's update compares nothing; and records a Deployment of each move of `next` once read back. A rollback reads no fact and passes
-no gate, so it works while the Factory is broken. It prints what it did, by codes alone, and exits 0, or 1 with the
-code that stopped it. Nothing here reads a file at any tag. Where `RELEASE_EXCHANGES` names a folder, it keeps each
-exchange in it as `release/exchanges.py` says, whatever stopped the step, and prints none of it (issue 531).
+Release planned. Just before it moves a Channel it reads the tags once more, and stops, `channel_moved`, where the
+Channel is no longer where the plan read it: a step run beside it, or a person, moved it, and the plan was made of
+another state (decision 0080). A hand move between that read and the write is not seen, since a ref's update compares
+nothing; and records a Deployment of each move of a Channel once read back, in its environment. A rollback reads no
+fact and passes no gate, so it works while the Factory is broken. It prints what it did, by codes alone, and exits 0,
+or 1 with the code that stopped it. Nothing here reads a file at any tag. Where `RELEASE_EXCHANGES` names a folder, it
+keeps each exchange in it as `release/exchanges.py` says, whatever stopped the step, and prints none of it (issue 531).
 
-The Channels a step may move are those `release/rings.json` declares, and `next` is the one a step moves.
+A promotion moves `stable`, any other step `next`, of the Channels `release/rings.json` declares.
 """
 from __future__ import annotations
 
@@ -29,13 +31,13 @@ import json
 import pathlib
 import sys
 
-from release import current, cut, exchanges
+from release import current, cut, exchanges, promote
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RINGS = ROOT / "release" / "rings.json"
 CONTROLLER = ROOT / "config" / "controller.json"
 USAGE = "usage: python3 -m release.move plan < READS, or python3 -m release.move"
-COMMANDS = ("cut", "move", "rollback")
+COMMANDS = ("cut", "move", "rollback", "promote")
 READ = object()       # read the Release's own file
 
 
@@ -54,11 +56,20 @@ def channels(rings) -> frozenset:
     return frozenset(c.get("tag") for c in found.values())
 
 
-def next_channel(rings):
-    """The tag of `next`, as the ring file declares it, or None."""
+def next_channel(rings, name="next"):
+    """The tag of `next`, or of the Channel `name`, as the ring file declares it, or None."""
     found = rings.get("channels") if isinstance(rings, dict) else None
-    tag = (found.get("next") or {}).get("tag") if isinstance(found, dict) and isinstance(found.get("next"), dict) else None
+    tag = (found.get(name) or {}).get("tag") if isinstance(found, dict) and isinstance(found.get(name), dict) else None
     return tag if current.channel(tag) else None
+
+
+def release_account(controller):
+    """The release App's account, `(id, "Bot")`, as `controller/1` holds it, or None where it holds none."""
+    found = controller.get("accounts") if isinstance(controller, dict) else None
+    found = found.get("release") if isinstance(found, dict) else None
+    if not isinstance(found, dict) or type(found.get("id")) is not int or found.get("type") != "Bot":
+        return None
+    return found["id"], "Bot"
 
 
 def _home(controller):
@@ -97,10 +108,11 @@ def _named(after, write, released) -> bool:
 def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
     """`(done, None)` for the step the environment asks, sent and read back, or `(done, code)` with what was done before
     the code that stopped it. `connect` makes the transport from the token."""
-    from adapters import candidate, deployments, tags
+    from adapters import candidate, deployments, evidence, facts as facts_, tags
     rings = _json(RINGS) if rings is READ else rings
     controller = _json(CONTROLLER) if controller is READ else controller
-    repo, channel = home(controller), next_channel(rings)
+    promoting = environ.get("RELEASE_COMMAND") == "promote"
+    repo, channel = home(controller), next_channel(rings, "stable" if promoting else "next")
     token = environ.get("RELEASE_TOKEN")
     done = {"writes": [], "deployments": []}
     # A home that is no object names no repo (`_home`), and one that names no branch names none: the step stops here,
@@ -125,7 +137,14 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
         name = step["version"] if step["command"] == "cut" else step["to"]
         commit = step["commit"] if step["command"] == "cut" else refs.get(step["to"])
         facts = candidate.facts(transport, repo, commit, name, branch(controller))
-    writes, refused = cut.plan(step, refs, facts, channels(rings))
+    bar = promote.bar(rings) if promoting else None
+    account = release_account(controller)
+    if bar is not None and account is not None:
+        # One gate read: the evidence takes each family's word from the facts' own.
+        facts["evidence"] = evidence.read(transport, repo, branch(controller), [controller["workflows"]["run"]],
+                                          facts_.dispatcher_of(controller), account,
+                                          deployments.ENVIRONMENTS[rings["promotion"]["from"]], facts, step["to"], bar)
+    writes, refused = cut.plan(step, refs, facts, channels(rings), bar)
     if refused:
         return done, refused
     # The Release every write is of: the version cut, or the one the Channel moves to, by the refs read before.
@@ -149,7 +168,8 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
         refs = after
         done["writes"].append(list(write))
         if write[0] == "move":
-            ident = deployments.record(transport, repo, write[2], released, deployments.ENVIRONMENTS["next"])
+            ident = deployments.record(transport, repo, write[2], released,
+                                       deployments.ENVIRONMENTS[current.channel(write[1])[1]])
             if ident is None:
                 return done, "deployment_unrecorded"
             done["deployments"].append(ident)
