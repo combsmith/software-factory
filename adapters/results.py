@@ -1,19 +1,22 @@
 """The results of an approved contract's `test` criteria, as `facts/1`'s `acceptance.results` holds them (decision 0025).
 
 A ref binds when its file is a protected `tests/test_*.py` at the head, parsed and never run, holding the test as a
-method named `test...` of a top-level `TestCase` class: unittest runs nothing else.
+method named `test...` of a top-level `TestCase` class: discovery runs nothing else. A logical line of more than
+`TOKENS` tokens is not parsed, as a deep one can crash the parser.
 
 Each success of the configured reporter's check, the latest of its check suite, passes each bound criterion on this
 content. Every check of that name is given, another App's too, so the Kernel's `foreign_results` refuses it. A
 failure, a cancel or a running check gives no result, never `failing`.
 
-Limits: a run's success stands for each test, a skipped one too; a ref that does not bind is not whole.
+Limits: a run's success says the suite passed, not that this test ran; a ref that does not bind is not whole.
 """
 from __future__ import annotations
 
 import ast
+import io
 import json
 import pathlib
+import tokenize
 
 from adapters import acceptance, checks
 from adapters.github import Unanswered
@@ -23,6 +26,7 @@ BYTES = 2 ** 20     # the most of a test file parsed; GitHub's contents API inli
 PREFIX = "test"     # unittest's own: a method named otherwise is never run
 FOLDER, SUFFIX = "tests/", ".py"
 SEPARATOR = "::"
+TOKENS = 20000      # the most tokens of a logical line parsed; Python 3.9's parser crashes near 300,000
 
 
 def _reporter():
@@ -41,22 +45,33 @@ def _is_case(node) -> bool:
         (isinstance(base, ast.Attribute) and base.attr == "TestCase") for base in node.bases)
 
 
+def _shallow(source: bytes) -> bool:
+    """Whether no logical line of `source` holds more than `TOKENS` tokens."""
+    count = 0
+    for token in tokenize.tokenize(io.BytesIO(source).readline):
+        count = 0 if token.type == tokenize.NEWLINE else count + 1
+        if count > TOKENS:
+            return False
+    return True
+
+
 def _binds(ref: str, protected: list, entries: dict) -> bool:
     """Whether `ref` names a test method its file, a protected path whose bytes `entries` holds, defines."""
     path, _, test = ref.partition(SEPARATOR)
     found = entries.get(path)
     name = path.rsplit("/", 1)[-1]
-    if path not in protected or not path.startswith(FOLDER) or not (name.startswith(PREFIX + "_") and name.endswith(SUFFIX)) \
+    module = name[:-len(SUFFIX)] if name.endswith(SUFFIX) else ""
+    if path not in protected or path != FOLDER + name or not (module.startswith(PREFIX + "_") and module.isidentifier()) \
             or not isinstance(found, tuple) or found[1] is None or len(found[1]) > BYTES:
         return False
     owner, _, method = test.rpartition(".")
     if not method.startswith(PREFIX) or "." in owner:
         return False
     try:
-        tree = ast.parse(found[1])
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        tree = ast.parse(found[1]) if _shallow(found[1]) else None
+    except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError):
         return False
-    return any(_is_case(node) and owner in ("", node.name) and any(
+    return tree is not None and any(_is_case(node) and owner in ("", node.name) and any(
         isinstance(item, ast.FunctionDef) and item.name == method for item in node.body) for node in tree.body)
 
 

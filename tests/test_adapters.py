@@ -5043,6 +5043,8 @@ class Results(unittest.TestCase):
         for why, ref, protected, source in (
                 ("unprotected", "tests/test_x.py::T.test_y", ("config/x.json",), A_CASE),
                 ("outside tests/", "lib/test_x.py::T.test_y", ("lib/test_x.py",), A_CASE),
+                ("below tests/", "tests/sub/test_x.py::T.test_y", ("tests/sub/test_x.py",), A_CASE),
+                ("no module name", "tests/test_x-y.py::T.test_y", ("tests/test_x-y.py",), A_CASE),
                 ("no test_ file", "tests/x_test.py::T.test_y", ("tests/x_test.py",), A_CASE),
                 ("undefined", "tests/test_x.py::T.test_z", ("tests/test_x.py",), A_CASE),
                 ("another class", "tests/test_x.py::U.test_y", ("tests/test_x.py",), A_CASE),
@@ -5085,14 +5087,18 @@ class Results(unittest.TestCase):
                               ([verify_node("FAILURE", check=10, done=late), verify_node()], 0),
                               ([verify_node("FAILURE"), verify_node(check=10, done=late)], 1),
                               ([verify_node(), verify_node(None, check=10, done=None)], 0),
+                              ([verify_node(None, check=10, done=None), verify_node()], 0),
                               ([verify_node(), verify_node(run=8, check=10)], 2)):
             self.assertEqual(len(self.read(nodes)[0]), passed, nodes)
 
     def test_a_test_file_over_the_bound_or_that_does_not_parse_is_not_whole(self):
         from adapters import results
         for why, source in (("over the bound", A_CASE + b"#" * results.BYTES), ("no Python", b"class T(:\n"),
-                            ("a null byte", A_CASE + b"\x00")):
+                            ("a null byte", A_CASE + b"\x00"), ("an open bracket", A_CASE + b"x = (\n"),
+                            ("a deep line", A_CASE + b"x = [" + b"1, " * results.TOKENS + b"]\n")):
             self.assertEqual(self.read(**{"tests/test_x.py": source}), ([], False), why)
+        # A deep line may crash the parser, past any catch; as many tokens over many lines bind.
+        self.assertTrue(self.read(**{"tests/test_x.py": A_CASE + b"x = 1\n" * results.TOKENS})[1])
 
     @pending
     def test_a_labelled_approved_contract_reads_passing_on_verifys_success(self):
