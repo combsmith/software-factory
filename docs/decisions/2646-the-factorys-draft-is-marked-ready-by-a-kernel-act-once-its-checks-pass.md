@@ -1,6 +1,6 @@
-# 9999. The Factory's draft is marked ready by a Kernel act once its checks pass
+# 2646. The Factory's draft is marked ready by a Kernel act once its checks pass
 
-Status: accepted. 2026-12-28, the Solution Architect; issue 2643, pull request 9999. Amends design §4.1 and settles the head decision 0239 left open. Rests on decisions 0005, 0086, 2627 and 2632.
+Status: accepted. 2026-12-28, the Solution Architect; issue 2643, pull request 2646. Amends design §4.1 and settles the head decision 0239 left open. Rests on decisions 0005, 0086, 2627 and 2632.
 
 ## Decision
 

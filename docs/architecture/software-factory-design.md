@@ -1632,7 +1632,7 @@ does nothing. Runs are admitted on the issue, and the issue's facts carry the dr
 - The implementing Run pushes to the work's branch. Once the draft's required checks pass at its
   head, a later act the Kernel admits marks the pull request ready, not the Run's `apply`: a new
   Effect, `mark_ready`, made by the author Role's App, whose recovery key is the draft flag (§3.6;
-  decision 9999). The pull request's Lifecycle governs from then on and the issue is
+  decision 2646). The pull request's Lifecycle governs from then on and the issue is
   `in_review`.
 - A Hold on the draft holds the issue (row 4), so holding either stops the work.
 - A person who converts the pull request back to a draft has taken the work in hand. The issue is

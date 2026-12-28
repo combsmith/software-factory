@@ -2108,7 +2108,7 @@ class Outcomes(unittest.TestCase):
         headless = facts(linked=[dict(bare, head=None, contract="not_approved")])
         self.assertEqual(what(decide(headless, cfg=named)), ("defer", "branch_unreadable", None))
 
-    def test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head(self):  # decision 9999
+    def test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head(self):  # decision 2646
         named = dict(config(), author_role="dev-lead")
         passing = lambda **over: facts(linked=[agents(draft=True, checks="passing", **over)])
         for contract in ("approved", "none"):
@@ -2609,7 +2609,7 @@ class Investigation(unittest.TestCase):
         d = decide(failing, [round_, dict(person, outcome="item")], cfg=cfg)
         self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["m0", "p8"]))
         # A writer's action after it releases it here too, and a draft whose checks do not fail wants no Run to hold:
-        # pending, nothing; passing, it is marked ready, an act no Run's ending holds (decision 9999).
+        # pending, nothing; passing, it is marked ready, an act no Run's ending holds (decision 2646).
         renewed = facts(linked=[agents(draft=True, checks="failing")], last_writer_action_at=at(8))
         self.assertEqual(what(decide(renewed, [round_, person], cfg=cfg)), ("admit", "linked_draft", issue.IMPLEMENT))
         for checks, wanted in (("pending", ("nothing", "linked_draft", None)), ("passing", ("act", "ready_due", "mark_ready"))):
@@ -3096,7 +3096,7 @@ class Opening(unittest.TestCase):
             f = facts(linked=[draft])
             self.assertEqual(what(decide(f, cfg=named)), ("defer", "branch_unreadable", None), head)
             # Nothing else waits on it: no author Role, or checks pending, admit nothing either way. Passing checks
-            # mark the draft ready at that head, so one not told defers them too (decision 9999).
+            # mark the draft ready at that head, so one not told defers them too (decision 2646).
             self.assertEqual(what(decide(f, cfg=dict(named, author_role=None))), ("nothing", "linked_draft", None), head)
             pending = facts(linked=[dict(draft, checks="pending")])
             self.assertEqual(what(decide(pending, cfg=named)), ("nothing", "linked_draft", None), head)

@@ -33,7 +33,7 @@ RESOLVE_THREAD = "resolve-thread"
 ENQUEUE_MERGE, DEQUEUE_MERGE = "enqueue-merge", "dequeue-merge"
 # The Intent of the author Role's implementing Run on an issue's draft, whose rounds the brakes bound (issue 874).
 IMPLEMENT = "implement"
-# The Intent of the author Role's App's job that marks the issue's draft ready, braked as an approval is (decision 9999).
+# The Intent of the author Role's App's job that marks the issue's draft ready, braked as an approval is (decision 2646).
 MARK_READY = "mark-ready"
 
 # Attention classes, in the order the control room lists them.

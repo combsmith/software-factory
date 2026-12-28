@@ -87,7 +87,7 @@ SCHEMA = "issue-decision/1"
 ACCEPT = "accept"
 REMOVE_LABEL = "remove_label"
 PLACE_HOLD = "place_hold"
-# And the author Role's App marks the Factory's draft ready, at the head its checks passed on (decision 9999).
+# And the author Role's App marks the Factory's draft ready, at the head its checks passed on (decision 2646).
 MARK_READY = "mark_ready"
 # The States in which an issue admits nothing at all: its two ends, and not served.
 ADMITS_NOTHING = frozenset({DONE, DECLINED, t.NOT_SERVED})
@@ -1149,7 +1149,7 @@ def _unapproved(facts, state, evidence, draft):
 
 
 def _ready(facts, state, evidence, draft):
-    """The mark ready passing checks call for (decision 9999), unbraked: at a told head, on a contract approved or none;
+    """The mark ready passing checks call for (decision 2646), unbraked: at a told head, on a contract approved or none;
     nothing once a person took the draft back."""
     if any(ev["action"] == DRAFTED for ev in draft["draft_events"]):
         return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)

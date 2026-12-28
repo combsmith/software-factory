@@ -489,7 +489,7 @@ class Examples(unittest.TestCase):
         self.assertEqual(validate(wrong, schema),
                          ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])
 
-    def test_a_mark_ready_names_the_draft_and_its_head_and_nothing_else_does(self):  # decision 9999
+    def test_a_mark_ready_names_the_draft_and_its_head_and_nothing_else_does(self):  # decision 2646
         schema = json.loads((ROOT / "schemas" / "issue-decision.schema.json").read_text())
         good = json.loads((ROOT / "examples" / "issue-decision.a-mark-ready.json").read_text())
         self.assertEqual(validate(good, schema), [])

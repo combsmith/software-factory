@@ -14,7 +14,7 @@
   ],
   "allOf": [
     {
-      "$comment": "A mark ready names the draft and the head its checks passed on (decision 9999)",
+      "$comment": "A mark ready names the draft and the head its checks passed on (decision 2646)",
       "if": {
         "required": [
           "action"
@@ -33,7 +33,7 @@
       }
     },
     {
-      "$comment": "A draft's number is given only to a mark ready (decision 9999)",
+      "$comment": "A draft's number is given only to a mark ready (decision 2646)",
       "if": {
         "required": [
           "pull_request"
@@ -51,7 +51,7 @@
       }
     },
     {
-      "$comment": "A draft's head is given only to a mark ready (decision 9999)",
+      "$comment": "A draft's head is given only to a mark ready (decision 2646)",
       "if": {
         "required": [
           "branch_head"

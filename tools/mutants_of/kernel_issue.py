@@ -26,7 +26,7 @@ ISSUE_CEILINGS = "            held = brakes.run_ceilings(_decision, facts, evide
 F849_BROKEN = ("tests.test_issue.Unreadable.test_a_chain_of_spans_the_records_broke_defers_on_its_own_code_and_calls_a_person",)
 # I-29 at the implementing admission: the contract a person approved, unchanged at the draft's head.
 I29 = ("tests.test_issue.Outcomes.test_no_implementing_run_is_admitted_on_a_contract_no_person_approved",)
-# Decision 9999: the Factory's draft is marked ready by an act, once its checks pass at a told head.
+# Decision 2646: the Factory's draft is marked ready by an act, once its checks pass at a told head.
 MARK = ("tests.test_issue.Outcomes.test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head",)
 TARGETS = ('kernel/issue.py',)
 MUTANTS = [
@@ -1476,7 +1476,7 @@ MUTANTS = [
      '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n',
      '    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n', I29),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
-    # Decision 9999: passing checks mark the Factory's draft ready, at its told head, on an approved contract or none,
+    # Decision 2646: passing checks mark the Factory's draft ready, at its told head, on an approved contract or none,
     # braked as an approval is; not once a person took it back.
     ("passing checks mark nothing", ISSUE_PY,
      '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n', '', MARK),
