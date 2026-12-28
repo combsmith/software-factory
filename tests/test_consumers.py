@@ -7,7 +7,9 @@ import unittest
 
 from controller import consumers
 from tests.support import ROOT
+from tools.jsonschema_lite import validate
 
+SCHEMA = json.loads((ROOT / "schemas" / "view-consumers.schema.json").read_text(encoding="utf-8"))
 ENTRY = json.loads((ROOT / "examples" / "consumer.json").read_text(encoding="utf-8"))
 OWNER, ADVISORY, OWN = "@combsmith/org-leads", ["factory/advisory/astra"], ["combsmith-sf-pr-review"]
 
@@ -144,6 +146,31 @@ class Unread(unittest.TestCase):
         self.assertEqual(len(found), 12)
         self.assertTrue(all(code.endswith("_unread") for code in found))
         self.assertTrue(set(found) <= consumers.CODES)
+
+
+class Table(unittest.TestCase):
+    def test_the_table_holds_each_repo_by_name_with_its_ring_and_sorted_codes(self):
+        late, early = dict(ENTRY, repo="Combsmith/zeta", ring="stable"), dict(ENTRY, repo="combsmith/alpha")
+        table = consumers.view("p_02KB8Q", "factory/v1.2.3",
+                               [(late, ["workflow_token_writes", "apps_unread", "apps_unread"]), (early, [])])
+        self.assertEqual(table, {"schema": "view-consumers/1", "pass": "p_02KB8Q", "release": "factory/v1.2.3",
+                                 "consumers": [{"repo": "combsmith/alpha", "ring": "next", "missing": []},
+                                               {"repo": "Combsmith/zeta", "ring": "stable",
+                                                "missing": ["apps_unread", "workflow_token_writes"]}]})
+        self.assertEqual(validate(table, SCHEMA), [])
+
+    def test_a_repo_given_twice_in_any_case_is_refused(self):
+        with self.assertRaises(ValueError):
+            consumers.view("p_02KB8Q", "factory/v1.2.3",
+                           [(dict(ENTRY, repo="Combsmith/x"), []), (dict(ENTRY, repo="combsmith/x"), [])])
+
+    def test_the_tables_codes_are_the_comparisons_codes(self):
+        self.assertEqual(set(SCHEMA["properties"]["consumers"]["items"]["properties"]["missing"]["items"]["enum"]),
+                         consumers.CODES)
+
+    def test_a_table_of_every_code_unread_validates(self):
+        table = consumers.view("p_01JA7P", "factory/v0.3.1", [(ENTRY, missing(None))])
+        self.assertEqual(validate(table, SCHEMA), [])
 
 
 if __name__ == "__main__":

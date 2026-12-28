@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "view-consumers/1: each Consumer repo's ring and the codes of what its readiness check finds missing (design sections 3.12 and 8.4), as the pass that wrote it saw them. No code means the repo is ready; a fact not read has its own code and never reads as ready (decision 2622).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "pass",
+    "release",
+    "consumers"
+  ],
+  "properties": {
+    "schema": {
+      "const": "view-consumers/1"
+    },
+    "pass": {
+      "type": "string",
+      "pattern": "^p_[0-9A-Z]{6,26}$"
+    },
+    "release": {
+      "type": "string",
+      "pattern": "^factory/v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "consumers": {
+      "description": "One row to each Consumer repo with an entry, in the order of its name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "ring",
+          "missing"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"
+          },
+          "ring": {
+            "description": "The Channel that serves the repo, as its consumer/1 entry names it.",
+            "enum": [
+              "next",
+              "stable"
+            ]
+          },
+          "missing": {
+            "description": "The sorted codes of what the repo lacks, each once: controller/consumers.py's CODES, which a test holds equal to this list.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "app_writes_security_events",
+                "apps_unread",
+                "code_owners_unread",
+                "coderabbit_approves_on_resolve",
+                "coderabbit_config_unread",
+                "environment_unrestricted",
+                "environments_unread",
+                "fork_approval_unread",
+                "fork_runs_unapproved",
+                "machine_user_not_code_owner",
+                "push_protection_off",
+                "push_protection_unread",
+                "required_checks_unread",
+                "review_rule_unmatched",
+                "review_rule_unread",
+                "reviewer_unconfigured",
+                "reviewers_unread",
+                "ruleset_names_advisory",
+                "scripts_unread",
+                "secret_scanning_off",
+                "secret_scanning_unread",
+                "setup_script_missing",
+                "test_script_missing",
+                "workflow_token_unread",
+                "workflow_token_writes"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

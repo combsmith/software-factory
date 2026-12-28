@@ -145,3 +145,14 @@ def missing(entry: dict, facts: dict, owner: str, advisory: list, own: list) -> 
         + _word(facts, "push_protection", ("enabled", "disabled"), ("enabled",), "push_protection_off") \
         + _environments(facts) + apps + _coderabbit(facts, installed)
     return sorted(found)     # each part names a code once, and no two parts the same
+
+
+def view(pass_id: str, release: str, found: list) -> dict:
+    """`view-consumers/1`, the view's table of Consumer repos (design section 8.4), from each entry and its codes."""
+    # One row to a repo, in the order of its name, so two passes that found the same write the same file.
+    rows = [{"repo": entry["repo"], "ring": entry["ring"], "missing": sorted(set(codes))} for entry, codes in found]
+    names = [row["repo"].casefold() for row in rows]
+    if len(set(names)) != len(names):
+        raise ValueError("a Consumer repo is given twice")
+    return {"schema": "view-consumers/1", "pass": pass_id, "release": release,
+            "consumers": sorted(rows, key=lambda row: row["repo"].casefold())}
