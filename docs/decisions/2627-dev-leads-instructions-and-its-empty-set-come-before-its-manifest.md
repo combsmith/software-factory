@@ -1,6 +1,6 @@
-# 9999. dev-lead's instructions and its empty set come before its manifest
+# 2627. dev-lead's instructions and its empty set come before its manifest
 
-Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 2571's first piece; issue 2571, pull request 9999. Extends decisions 0217, 0219 and 0242, and copies record 2408's split for qa-lead.
+Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 2571's first piece; issue 2571, pull request 2627. Extends decisions 0217, 0219 and 0242, and copies record 2408's split for qa-lead.
 
 ## Decision
 
