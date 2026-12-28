@@ -492,4 +492,8 @@ MUTANTS = [
      '    if "allOf" in schema and not (isinstance(members, list) and members and all(_pair(m) for m in members)):\n',
      '    if False:\n',
      ("tests.test_tools.Examples.test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape",)),
+    # Issue 2571: dev-lead's development set of `implement` is held as every other set is.
+    ("the dev-lead set is not held", 'tools/check_examples.py',
+     '        "evals/dev-lead/cases.json": "eval-set", "evals/context/task.json"', '        "evals/context/task.json"',
+     ('tests.test_evals.TheSet.test_the_manifest_counts_its_cases_and_holds_no_case',)),
 ]

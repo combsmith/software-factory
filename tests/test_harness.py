@@ -1283,11 +1283,11 @@ class Engine(unittest.TestCase):
                          + engine.TASK + json.dumps(the_task, sort_keys=True))
         # A rubric of another Intent is not the Task's to cover; a Role with no instructions in the Release has no Task.
         self.assertEqual(run.instructions(ROOT, dict(the_task, intent="adjudicate-findings")), engine.ROLE + prompt_md)
-        with self.assertRaises(task.Refused):
-            run.instructions(ROOT, dict(the_task, role="dev-lead"))
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "roles" / "pr-review").mkdir(parents=True)
             (pathlib.Path(d) / "roles" / "pr-review" / "prompt.md").write_text("Review it.")
+            with self.assertRaises(task.Refused):
+                run.instructions(pathlib.Path(d), dict(the_task, role="dev-lead"))
             # An Intent that covers no rubric is told none.
             self.assertEqual(run.instructions(pathlib.Path(d), dict(the_task, intent="adjudicate-findings")),
                              engine.ROLE + "Review it.")
