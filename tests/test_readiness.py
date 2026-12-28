@@ -247,7 +247,6 @@ class RequiredChecks(unittest.TestCase):
             self.assertIsNone(read(rules=answer)["required_checks"], answer)
 
 
-
 class Scanning(unittest.TestCase):
     def test_secret_scanning_and_push_protection_are_each_read_as_the_repo_shows_them(self):
         shown = {"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "enabled"}}
@@ -294,8 +293,9 @@ class Environments(unittest.TestCase):
     def test_environments_not_read_whole_are_unread(self):
         more = {"link": '<https://api.github.com/x?page=2>; rel="next"'}
         for answer in ((200, {"total_count": 2, "environments": [environment()]}),
-                       listed("environments", *[environment(str(n)) for n in range(100)]),
-                       listed("environments", environment(), environment()), listed("environments", environment(""), ),
+                       listed("environments", *[environment(str(n), None) for n in range(100)]),
+                       listed("environments", environment(), environment()), listed("environments", environment("")),
+                       listed("environments", environment(".")), listed("environments", environment("..", None)),
                        listed("environments", environment(bypass=None)), listed("environments", environment(policy=[])),
                        listed("environments", {"name": "pages", "can_admins_bypass": False}),
                        listed("environments", "pages"), (200, {"total_count": True, "environments": []}),

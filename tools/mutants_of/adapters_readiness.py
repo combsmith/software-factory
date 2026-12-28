@@ -125,7 +125,9 @@ MUTANTS = [
      '        return None\n', '                         "environments")\n    except Unanswered:\n        return None\n'
      '    if listed is None:\n        return {}\n', REFUSED),
     ("an environment named twice is read once", 'adapters/readiness.py',
-     ' or not name or name in found or ', ' or not name or ', WHOLE),
+     ' or name in ("", ".", "..") or name in found or ', ' or name in ("", ".", "..") or ', WHOLE),
+    ("an environment named by dots is read", 'adapters/readiness.py',
+     ' or name in ("", ".", "..") or name in found or ', ' or not name or name in found or ', WHOLE),
     ("an environment without its bypass is read", 'adapters/readiness.py',
      ' or name in found or type(bypass) is not bool \\\n', ' or name in found \\\n', WHOLE),
     ("an environment's absent policy is any branch", 'adapters/readiness.py',

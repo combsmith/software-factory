@@ -12,7 +12,7 @@ Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 3b. Extend
 | One read, one fact | A refused read leaves only its own facts null. |
 | Selected Apps | An App installed on selected repositories counts as installed on this one. Its slug and permissions alone are kept. |
 
-Limits: whether an App's token sees `security_and_analysis` is untrialled; a trial comes before a pass calls the check. A selected App that writes security events but does not reach the repo raises `app_writes_security_events`, which no setting clears. CodeRabbit selected elsewhere still asks for its file. A private repo's fork approval stays unread. A user's repo has no Apps read. The reviewers and CodeRabbit's file are not read yet, and nothing calls the port.
+Limits: whether an App's token sees `security_and_analysis` is untrialled; a trial comes before a pass calls the check. A selected App that writes security events but does not reach the repo raises `app_writes_security_events`, which no setting of the repo clears. CodeRabbit selected elsewhere still asks for its file. A private repo's fork approval stays unread. A user's repo has no Apps read. The reviewers and CodeRabbit's file are not read yet, and nothing calls the port.
 
 ## Why
 

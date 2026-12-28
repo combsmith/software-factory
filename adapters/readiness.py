@@ -168,7 +168,7 @@ def environments(transport, repo: str):
         one = one if type(one) is dict else {}
         # An absent policy is unread, never any branch.
         name, policy, bypass = one.get("name"), one.get("deployment_branch_policy", 0), one.get("can_admins_bypass")
-        if type(name) is not str or not name or name in found or type(bypass) is not bool \
+        if type(name) is not str or name in ("", ".", "..") or name in found or type(bypass) is not bool \
                 or not (policy is None or type(policy) is dict):
             return None
         own = type(policy) is dict and policy.get("custom_branch_policies") is True
