@@ -8,7 +8,7 @@ pushed away and back between the two reads still gives the parts of that commit.
 refuses the whole; a list that was not read whole says so in its `complete` flag, and the Kernel defers on it.
 
 `acceptance` is null, and whole, where no issue the pull request serves asks for a contract (`adapters/acceptance.py`),
-and else the contract a person approved (`adapters/contract.py`), read from the reviews read here. A Lens's thread
+and else the contract a person approved (`adapters/contract.py`), from reviews and checks read here. A Lens's thread
 takes its category and severity from the Finding its Lens recorded, and every thread a Lens recorded must be in the
 threads read, opened by that Lens, or the threads are not whole (`adapters/applied.py`, issue 338): every caller hands
 what the Lenses recorded. The run records are the records port's, read once a pass: the caller says whether that read
@@ -102,7 +102,8 @@ def _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, 
     read = checks.read(transport, first, raw)
     part[0] = "acceptance"
     reviewed = (reviews, reviews_whole)
-    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed)
+    ran = raw["check_runs"] + (content["content_id"],)
+    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)
     part[0] = "threads"
     found, threads_whole = applied.held(*threads.read(transport, first, accounts, raw), recorded, content["content_id"])
     part[0] = "edits"

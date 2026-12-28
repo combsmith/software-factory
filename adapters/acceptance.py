@@ -17,7 +17,8 @@ each closing issue's label events from its REST timeline, whole by its `link` he
 counts, once each, every one an issue of the pull request's own repo.
 
 Where no issue asks, `acceptance` is null and read whole. Where one asks, it is `adapters/contract.py`'s read, from
-the snapshot's reviews, given as `reviewed`; two that ask, or reviews not read whole, are not whole.
+the snapshot's reviews, given as `reviewed`, and its check runs, given as `ran`; two that ask, or reviews not read
+whole, are not whole.
 
 A pull request the Factory opens is bound to the issue it serves by its branch, `kernel/terms.py`'s `WORK_BRANCH`, never
 by its body (issue 295): its author is the App of the Role that opens pull requests, and the ask is read from the issue
@@ -232,10 +233,9 @@ def result_check(node: dict) -> dict:
     reads any check (`adapters/checks.py`). So a check of GitHub Actions' whose details are not its own job's has no
     file, and a result it gave is foreign to the Lens that reports its criterion's kind: from its workflow, where a
     workflow runs that Lens, and from its App where none does, since no Lens of GitHub Actions' runs with no workflow
-    (`tools/check_workflows.py`). The results' port, not built yet, reads each result's check by this (decisions 0104 and
-    0149). A check it cannot read is refused, as the checks port refuses one, and so is one whose App it is not shown
-    (decision 0181); whether the port then reads the results
-    short, so the Kernel defers, is that port's to decide."""
+    (`tools/check_workflows.py`). The results' port reads each result's check by this (decisions 0104 and 0149). A
+    check it cannot read is refused, as the checks port refuses one, and so is one whose App it is not shown (decision
+    0181): the results' port then reads short, so the Kernel defers."""
     found = checks.check(node)
     if found["app_id"] is None:
         raise Unanswered("a result's check names no App this token is shown")
@@ -257,11 +257,13 @@ def read(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened
     return contract, whole
 
 
-def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None, reviewed=None) -> tuple:
-    """`(acceptance, whole, cut, named)`: as `read`, with the asking issue's contract read from `reviewed`, and whether
-    an issue's timeline was cut at its bound, the fact `acceptance_bounded`, deferred on its own code (decision 0234).
-    Every issue is read, so a cut one is said to be whatever another gave: one that asks, or one read short. `named`
-    says whether a bound pull request's closing references name another issue, the fact `closes_another_issue`."""
+def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None, reviewed=None,
+            ran=None) -> tuple:
+    """`(acceptance, whole, cut, named)`: as `read`, with the asking issue's contract read from `reviewed` and
+    `ran`, and whether an issue's timeline was cut at its bound, the fact `acceptance_bounded`, deferred on its own
+    code (decision 0234). Every issue is read, so a cut one is said to be whatever another gave: one that asks, or
+    one read short. `named` says whether a bound pull request's closing references name another issue, the fact
+    `closes_another_issue`."""
     found, issue, whole, named = _serving(transport, pull, opener, opened)
     repo = pull["base"]["repo"]["full_name"] if issue is not None or found else None
     if issue is not None:
@@ -273,13 +275,13 @@ def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, ope
         ended, cut = ended or asked or not read_whole, cut or past
         asking, short = asking + [number] * asked, short or not read_whole
     if whole and asking and not short:
-        return _asked(transport, repo, pull, asking, reviewed) + (cut, named)
+        return _asked(transport, repo, pull, asking, reviewed, ran) + (cut, named)
     return None, whole and not ended, cut, named
 
 
-def _asked(transport, repo, pull: dict, asking: list, reviewed) -> tuple:
+def _asked(transport, repo, pull: dict, asking: list, reviewed, ran) -> tuple:
     """`(acceptance, whole)` of the one issue that asks, `adapters/contract.py`'s read from `reviewed`, the snapshot's
-    reviews and whether they were read whole."""
+    reviews and whether they were read whole, and from `ran`, its check runs."""
     if len(asking) != 1 or reviewed is None or reviewed[1] is not True:
         return None, False
-    return contract.read(transport, repo, asking[0], reviewed[0], pull["head"]["sha"])
+    return contract.read(transport, repo, asking[0], reviewed[0], pull["head"]["sha"], ran)
