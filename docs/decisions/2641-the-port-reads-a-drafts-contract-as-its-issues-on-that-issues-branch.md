@@ -1,4 +1,4 @@
-# 9999. The port reads a draft's contract as its issue's, on that issue's branch
+# 2641. The port reads a draft's contract as its issue's, on that issue's branch
 
 Status: accepted. 2026-12-28, the Solution Architect; I-29's port half, issue 2631. Extends decision 2632.
 
