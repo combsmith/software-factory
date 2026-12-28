@@ -328,6 +328,11 @@ class Cutover(unittest.TestCase):
             with self.subTest(repo=repo):
                 back = dict(CUTTING, command="rollback", repo=repo)
                 self.assertEqual(cutover.plan(back, dict(rings, serves=serves), {}), (rings["serves"], None))
+        # A rollback asks no fact, so it reads none.
+        self.assertEqual(cutover.plan(dict(CUTTING, command="rollback"), dict(rings, serves=serves), None),
+                         (rings["serves"], None))
+        self.assertEqual(cutover.plan(dict(CUTTING, repo="Comb-Smith9/other.repo_x", family="fix-change"), rings, READY)[1],
+                         None)
 
     def test_each_rule_refuses_with_its_own_code(self):
         rings = self.rings()
@@ -365,7 +370,15 @@ class Cutover(unittest.TestCase):
                 (CUTTING, dict(rings, serves=[{"repo": REPO, "family": "", "channel": "next"}]), READY),
                 (None, rings, READY), (dict(CUTTING, command="move"), rings, READY),
                 (dict(CUTTING, repo=None), rings, READY), (dict(CUTTING, family=""), rings, READY),
-                (dict(CUTTING, channel=None), rings, READY), (CUTTING, rings, None)):
+                (dict(CUTTING, channel=None), rings, READY), (CUTTING, rings, None),
+                # The repo and family as the ring file's schema spells them, in ASCII alone.
+                (dict(CUTTING, family="Review-Change"), rings, READY), (dict(CUTTING, family="review-"), rings, READY),
+                (dict(CUTTING, family="r"), rings, READY), (dict(CUTTING, family="review-Change"), rings, READY), (dict(CUTTING, repo="combsmith/other "), rings, READY),
+                (dict(CUTTING, repo=" combsmith/other"), rings, READY), (dict(CUTTING, repo="combsmith"), rings, READY),
+                (dict(CUTTING, repo="combsmith/"), rings, READY), (dict(CUTTING, repo="/other"), rings, READY),
+                (dict(CUTTING, repo="a/b/c"), rings, READY), (dict(CUTTING, repo="combsmith/other\u200b"), rings, READY),
+                (dict(CUTTING, command="rollback", repo="combsmith/\u212aother"), rings, {}),
+                (dict(CUTTING, repo="comb.smith/other"), rings, READY)):
             with self.subTest(step=step, rings=given, facts=facts):
                 self.assertEqual(cutover.plan(step, given, facts), (None, cutover.CUTOVER_UNREADABLE))
 

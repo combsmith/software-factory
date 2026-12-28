@@ -18,10 +18,23 @@ CODES = frozenset({CUTOVER_UNREADABLE, ONLY_STABLE_IS_CUT_OVER, ALREADY_SERVED, 
                    NOT_CUT_OVER})
 COMMANDS = ("cutover", "rollback")
 FIELDS = ("repo", "family", "channel")
+LOWER = frozenset("abcdefghijklmnopqrstuvwxyz")
+OWNER = LOWER | frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+NAME = OWNER | frozenset("._")
 
 
 def _text(value) -> bool:
     return isinstance(value, str) and bool(value)
+
+
+def _named(step) -> bool:
+    """Whether the step's repo and family are as `schemas/rings.schema.json` spells them, in ASCII alone."""
+    repo, family = step.get("repo"), step.get("family")
+    if not (_text(repo) and _text(family)) or repo.count("/") != 1:
+        return False
+    owner, name = repo.split("/")
+    return bool(owner) and set(owner) <= OWNER and bool(name) and set(name) <= NAME and len(family) > 1 \
+        and set(family) <= LOWER | {"-"} and family[0] in LOWER and family[-1] in LOWER
 
 
 def _serves(rings):
@@ -43,7 +56,7 @@ def plan(step, rings, facts) -> tuple:
     """`(serves, None)` or `(None, code)`; see the module's docstring."""
     serves = _serves(rings)
     if serves is None or not isinstance(step, dict) or step.get("command") not in COMMANDS \
-            or not all(_text(step.get(field)) for field in FIELDS) or not isinstance(facts, dict):
+            or not _named(step) or not _text(step.get("channel")):
         return None, CUTOVER_UNREADABLE
     if step["channel"] != "stable" or step["channel"] not in rings["channels"]:
         return None, ONLY_STABLE_IS_CUT_OVER
@@ -51,6 +64,8 @@ def plan(step, rings, facts) -> tuple:
     if step["command"] == "rollback":
         kept = [dict(served) for served in serves if not (_same(served, step) and served["channel"] == "stable")]
         return (kept, None) if len(kept) < len(serves) else (None, NOT_CUT_OVER)
+    if not isinstance(facts, dict):
+        return None, CUTOVER_UNREADABLE
     if any(_same(served, step) for served in serves):
         return None, ALREADY_SERVED
     if facts.get("eval_set") is not True:
