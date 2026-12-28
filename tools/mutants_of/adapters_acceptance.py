@@ -22,6 +22,10 @@ MUTANTS = [
     ("a Run naming another pull request names this one", 'adapters/acceptance.py',
      'named = opened.get("named", {}).get(pull.get("number"), [])',
      'named = [n for v in opened.get("named", {}).values() for n in v]', ('tests.test_adapters',)),
+    # Issue 2570: the bound issue's lookup, read under the Controller's grant, asks only by the contract label.
+    ("any label on the bound issue reads as the contract label", 'adapters/acceptance.py',
+     '    return any(n["name"] == terms.LABEL_CONTRACT for n in labels)\n', '    return bool(labels)\n',
+     ('tests.test_adapters.Acceptance.test_the_bound_issues_lookup_is_read_under_the_controllers_grant',)),
     # Issue 681, trials/P-65.json: each check is given its workflow run's id and its suite's conclusion, both always
     # written where GitHub gives them, refused in any form but their own, and left out only where an answer leaves them out.
     ("anyone ends a person's contract label", 'adapters/acceptance.py',
