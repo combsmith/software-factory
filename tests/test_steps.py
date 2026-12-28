@@ -1411,12 +1411,13 @@ class Apply(unittest.TestCase):
         def a_job(admit, result, read_, write, mint, role, config, now, held=None):
             seen.append(read_())
             seen.append(held({"push_commits": ["e9"]}))
+            mint({"contents": "write"})     # the push's token, minted through the same App
             return apply_step._ended(admit["run"], admit["release"], (None, None))
         with unittest.mock.patch.object(apply_step.bundle, "held", holding):
             code, printed, ended, calls = self.opened(told, a_job=a_job)
         self.assertEqual((code, ended["outcome"]), (0, None), printed)
         self.assertEqual(([n for n, _ in calls["minted"]], calls["granted"]),
-                         (["combsmith-sf-qa-lead"], [(apply_step.apply.ISSUE_READS, "read")]))
+                         (["combsmith-sf-qa-lead"] * 2, [(apply_step.apply.ISSUE_READS, "read")]))
         self.assertEqual(calls["issue"], [("the read transport", 7, calls["record"])])
         work, = calls["work"]
         self.assertEqual((work["login"], work["reader"], work["branch"], work["branch_head"], work["runs"]),
