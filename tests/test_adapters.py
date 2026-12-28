@@ -4994,6 +4994,144 @@ class AcceptanceContract(unittest.TestCase):
         self.assertEqual(self.read(*found), ((None, False, False, False), []))
 
 
+A_CASE = b"import unittest\n\n\nclass T(unittest.TestCase):\n    def test_y(self):\n        pass\n"
+CONTENT = "sha256:aaaa"
+
+
+def verify_node(conclusion="SUCCESS", run=7, check=9, done="2026-10-21T17:00:00Z", name="verify", app=15368,
+                workflow=".github/workflows/verify.yml") -> dict:
+    """A check run as the checks port's query gives it: by default `verify`'s own job, succeeded."""
+    return {"__typename": "CheckRun", "id": "CR_%d" % check, "databaseId": check, "name": name,
+            "conclusion": conclusion, "status": "COMPLETED" if done else "IN_PROGRESS",
+            "startedAt": "2026-10-21T16:50:00Z", "completedAt": done,
+            "detailsUrl": "https://github.com/o/r/actions/runs/%d/job/%d" % (run, check),
+            "checkSuite": {"conclusion": conclusion, "app": {"databaseId": app},
+                           "workflowRun": {"databaseId": run, "file": {"path": workflow}}}}
+
+
+class Results(unittest.TestCase):
+    """Decision 0025's results of a contract's `test` criteria, `adapters/results.py` (issue 2570)."""
+
+    def read(self, nodes=None, held=None, **files):
+        """`results.read` of contract `held`, the head's check runs `nodes`, and the test file `A_CASE` at the head."""
+        from adapters import results
+        held = held or a_contract("test", "static")
+        entries = {path: ("b" * 40, source) for path, source in {"tests/test_x.py": A_CASE, **files}.items()}
+        return results.read(held, entries, [verify_node()] if nodes is None else nodes, CONTENT)
+
+    @staticmethod
+    def acceptance(held, found) -> dict:
+        """`found`, the results read of contract `held`, as `facts/1`'s `acceptance` holds them."""
+        criteria = [{"id": c["id"], "kind": c["check"]["kind"]} for c in held["criteria"]]
+        return {"approved": {"digest": "sha256:" + "b" * 64, "commit": AT_APPROVED, "by": "don-petry",
+                             "criteria": criteria}, "head": "sha256:" + "b" * 64, "results": found}
+
+    def test_a_test_criterion_passes_on_verifys_success_on_the_head(self):
+        got, whole = self.read()
+        self.assertTrue(whole)
+        self.assertEqual(got, [{"criterion": "AC-1", "content_id": CONTENT, "result": "passing",
+                                           "check": acceptance.result_check(verify_node())}])
+        # Its ref may name the class too; another check's success, or none, passes nothing.
+        named = a_contract("test")
+        named["criteria"][0]["check"]["ref"] = "tests/test_x.py::test_y"
+        self.assertEqual(len(self.read(held=named)[0]), 1)
+        self.assertEqual(self.read([verify_node(name="lint")]), ([], True))
+        self.assertEqual(self.read([]), ([], True))
+
+    def test_a_ref_outside_the_protected_files_undefined_or_at_module_level_is_not_whole(self):
+        # Unittest runs only a method named test of a TestCase class at a module's top, so no other binds: not whole.
+        for why, ref, protected, source in (
+                ("unprotected", "tests/test_x.py::T.test_y", ("config/x.json",), A_CASE),
+                ("outside tests/", "lib/test_x.py::T.test_y", ("lib/test_x.py",), A_CASE),
+                ("below tests/", "tests/sub/test_x.py::T.test_y", ("tests/sub/test_x.py",), A_CASE),
+                ("no module name", "tests/test_x-y.py::T.test_y", ("tests/test_x-y.py",), A_CASE),
+                ("no test_ file", "tests/x_test.py::T.test_y", ("tests/x_test.py",), A_CASE),
+                ("undefined", "tests/test_x.py::T.test_z", ("tests/test_x.py",), A_CASE),
+                ("another class", "tests/test_x.py::U.test_y", ("tests/test_x.py",), A_CASE),
+                ("too deep", "tests/test_x.py::m.T.test_y", ("tests/test_x.py",), A_CASE),
+                ("module level", "tests/test_x.py::test_y", ("tests/test_x.py",), b"def test_y():\n    pass\n"),
+                ("no TestCase", "tests/test_x.py::T.test_y", ("tests/test_x.py",), b"class T:\n    def test_y(self): pass\n"),
+                ("no test prefix", "tests/test_x.py::T.check_y", ("tests/test_x.py",),
+                 A_CASE.replace(b"test_y", b"check_y"))):
+            held = a_contract("test", protected=protected)
+            held["criteria"][0]["check"]["ref"] = ref
+            path = ref.partition("::")[0]
+            self.assertEqual(self.read(held=held, **{path: source}), ([], False), why)
+        bare = b"from unittest import TestCase\n\n\nclass T(TestCase):\n    def test_y(self): pass\n"
+        self.assertTrue(self.read(**{"tests/test_x.py": bare})[1])
+
+    def test_a_failed_or_pending_verify_gives_no_result(self):
+        # Never `failing`: the Kernel reads a criterion with no result as missing, and verify's own failure fails it.
+        for node in (verify_node("FAILURE"), verify_node("CANCELLED"), verify_node(None, done=None)):
+            self.assertEqual(self.read([node]), ([], True), node["conclusion"])
+
+    def test_a_verify_check_of_another_app_or_workflow_is_given_for_the_kernel_to_refuse(self):
+        from kernel import derive
+        from tests import support
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        for node, said in ((verify_node(app=99, run=8), "AC-1:from_app:99"),
+                           (verify_node(workflow=".github/workflows/x.yml", run=8), "AC-1:from_workflow:.github/workflows/x.yml")):
+            got, whole = self.read([verify_node(), node])
+            self.assertTrue(whole)
+            self.assertEqual([r["check"] for r in got], [acceptance.result_check(n) for n in (verify_node(), node)])
+            held = a_contract("test", "static")
+            self.assertEqual(derive.foreign_results(self.acceptance(held, got), support.facts(), config), [said])
+        # A check whose App GitHub does not show this token cannot be named: not whole.
+        hidden = verify_node(run=8)
+        hidden["checkSuite"]["app"] = None
+        self.assertEqual(self.read([verify_node(), hidden]), ([], False))
+
+    def test_the_latest_check_of_each_check_suite_counts(self):
+        late = "2026-10-21T18:00:00Z"
+        for nodes, passed in (([verify_node(), verify_node("FAILURE", check=10, done=late)], 0),
+                              ([verify_node("FAILURE", check=10, done=late), verify_node()], 0),
+                              ([verify_node("FAILURE"), verify_node(check=10, done=late)], 1),
+                              ([verify_node(), verify_node(None, check=10, done=None)], 0),
+                              ([verify_node(None, check=10, done=None), verify_node()], 0),
+                              ([verify_node(), verify_node(run=8, check=10)], 2)):
+            self.assertEqual(len(self.read(nodes)[0]), passed, nodes)
+
+    def test_a_test_file_over_the_bound_or_that_does_not_parse_is_not_whole(self):
+        from adapters import results
+        for why, source in (("over the bound", A_CASE + b"#" * results.BYTES), ("no Python", A_CASE + b"x = = 1\n"),
+                            ("a null byte", A_CASE + b"\x00"), ("an open bracket", A_CASE + b"x = (\n"),
+                            ("a deep line", A_CASE + b"x = [" + b"1, " * results.TOKENS + b"]\n")):
+            self.assertEqual(self.read(**{"tests/test_x.py": source}), ([], False), why)
+        # A deep line may crash the parser, past any catch; as many tokens over many lines bind.
+        self.assertTrue(self.read(**{"tests/test_x.py": A_CASE + b"x = 1\n" * results.TOKENS})[1])
+
+    @pending
+    def test_a_labelled_approved_contract_reads_passing_on_verifys_success(self):
+        # Waits on the contract's port handing this port the head's files and check runs.
+        from kernel import derive
+        from tests import support
+        router = Router(github.Replay([closing_answer("o/r", 26, [36], labelled=[36]),
+                                       issue_timeline("o/r", 36, [label_event("labeled")])]), {"don-petry": "admin"})
+        files = Files({**held_at(AT_APPROVED, **{"tests/test_x.py": A_CASE}), **held_at(AT_HEAD, **{"tests/test_x.py": A_CASE})})
+
+        class Both:
+            def send(self, req):
+                return (files if "/contents/" in req["path"] else router).send(req)
+        pull = AcceptanceContract.PULL
+        got, whole, _, _ = acceptance.bounded(Both(), pull, timeline.Accounts(router, "o/r", MACHINE, {}), None,
+                                              opened_by_run(pull), ([a_review()], True), ([verify_node()], True, CONTENT))
+        self.assertTrue(whole)
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        given = support.facts(acceptance=got)
+        self.assertEqual((derive.contract_reading(given, config), derive.acceptance_reading(given)), (None, ("passing", [])))
+
+    def test_a_skipped_test_reads_as_passing(self):
+        # A Limit of decision 0025's results: verify's success stands for each test it names, a skipped one too.
+        skipped = A_CASE.replace(b"    def test_y", b"    @unittest.skip('later')\n    def test_y")
+        self.assertEqual(len(self.read(**{"tests/test_x.py": skipped})[0]), 1)
+
+    @pending
+    def test_a_criterion_of_every_kind_but_human_has_a_reporter(self):
+        # Decision 0025: role, static, mutation and scenario have no Lens that reports them yet.
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        self.assertTrue(all(config["acceptance_reporters"][kind] for kind in ("role", "static", "mutation", "scenario")))
+
+
 def thread_node(ident: str, opened=PERSON, at: str = "2026-10-21T16:18:57Z", resolved_by=None) -> dict:
     """A review thread as the port's query asks it. No trial has recorded a thread's author, time or resolver yet (P-43
     recorded only its path and state); the pending test below reads the first that does."""
