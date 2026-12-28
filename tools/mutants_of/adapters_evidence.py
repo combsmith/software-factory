@@ -46,4 +46,11 @@ MUTANTS = [
     ('an artifact list not answered stops the read', 'adapters/evidence.py',
      '        except Unanswered:\n            record, ok = None, False\n', '        except ZeroDivisionError:\n            record, ok = None, False\n',
      ('tests.test_release_step.Evidence.test_evidence_not_read_whole_says_so',)),
+    # The first caller's binding fixes (issue 2573, part 3).
+    ('a list of Runs not answered stops the step', 'adapters/evidence.py',
+     '    except Unanswered:\n        return dict(found, whole=False)\n', '    except ZeroDivisionError:\n        return dict(found, whole=False)\n',
+     ('tests.test_release_step.Evidence.test_evidence_not_read_whole_says_so',)),
+    ("served is read of next's environment whatever the promotion's", 'adapters/evidence.py',
+     'served(transport, repo, commit, environment, creator)', 'served(transport, repo, commit, "factory-next", creator)',
+     ('tests.test_release_step.Evidence.test_each_completed_run_of_the_release_counts_once_newest_first_up_to_the_bar',)),
 ]

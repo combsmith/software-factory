@@ -10,7 +10,7 @@ MUTANTS = [
      ' or body.get("state") != "success":',
      ':', ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
     ('a Deployment to another environment counts', 'adapters/deployments.py',
-     ' \\\n                or body.get("environment") != ENVIRONMENT:',
+     ' \\\n                or body.get("environment") != environment:',
      ':', ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
     ('a status not created counts', 'adapters/deployments.py',
      '    if answer["status"] != 201 or not isinstance(body, dict)',
@@ -43,4 +43,14 @@ MUTANTS = [
     ('the latest Deployment is the floor', 'adapters/deployments.py',
      'sorted(ours, key=lambda d: d["created_at"])',
      'sorted(ours, key=lambda d: d["created_at"], reverse=True)', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    # Served by the account's id and type, and a Deployment by Channel (issue 2573, part 3; adapters/AGENTS.md).
+    ("any account's id of the type serves", 'adapters/deployments.py',
+     '(made["id"], made.get("type")) == creator', 'made.get("type") == creator[1]', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('an id of another type serves', 'adapters/deployments.py',
+     '(made["id"], made.get("type")) == creator', 'made["id"] == creator[0]', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ('an id of True serves', 'adapters/deployments.py',
+     'type(made.get("id")) is int and (made["id"]', '(made.get("id")', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ("every Channel's Deployment is next's", 'adapters/deployments.py',
+     '"required_contexts": [], "environment": environment,', '"required_contexts": [], "environment": ENVIRONMENTS["next"],',
+     ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
 ]

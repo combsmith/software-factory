@@ -1,36 +1,36 @@
-"""A move of `next`, recorded as GitHub keeps a deployment, through the one transport (decision 0044; #197's ruling
-4′): one Deployment of the commit to the environment `factory-next`, described by the Release's name, and its status
+"""A move of a Channel, recorded as GitHub keeps a deployment, through the one transport (decision 0044; #197's ruling
+4′): one Deployment of the commit to the Channel's environment, described by the Release's name, and its status
 `success` once the Channel was read back on it. It decides nothing, and is asked only after the move was read back.
-It hands back the Deployment's id, or None when either write was not answered as GitHub answers it. A Deployment made
-whose status was not is left as GitHub holds it, with no status; the step stops there, and a run again makes another.
+It hands back the Deployment's id, or None when either write was not answered as GitHub answers. A Deployment whose
+status was not made is left with none; the step stops there, and a run again makes another.
 
 `served` reads whether a Channel served a commit, for a promotion (issue 2573): a Deployment of it by the release App
-with a success status by that App. A later move marks it inactive, so a Release rolled back off `next` still reads as
-served."""
+with a success status by that App, each told by its account's id and type. A later move marks it inactive, so a
+Release rolled back off `next` still reads as served."""
 from __future__ import annotations
 
 import re
 
 from adapters.github import Unanswered, request
 
-ENVIRONMENT = "factory-next"
+ENVIRONMENTS = {"next": "factory-next", "stable": "factory-stable"}    # each Channel's, by its name
 MOST = 100          # a commit's Deployments, and a Deployment's statuses, read on one page; a full page is not whole
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
-def record(transport, repo: str, commit: str, release: str):
-    """The id of the Deployment of `commit` as `release` to `factory-next`, its status `success`; None otherwise."""
-    made = {"ref": commit, "task": "deploy", "auto_merge": False, "required_contexts": [], "environment": ENVIRONMENT,
+def record(transport, repo: str, commit: str, release: str, environment: str):
+    """The id of the Deployment of `commit` as `release` to `environment`, its status `success`; None otherwise."""
+    made = {"ref": commit, "task": "deploy", "auto_merge": False, "required_contexts": [], "environment": environment,
             "description": release, "transient_environment": False, "production_environment": False}
     try:
         answer = transport.send(request("POST", "/repos/%s/deployments" % repo, body=made))
         body = answer["body"]
         ident = body.get("id") if answer["status"] == 201 and isinstance(body, dict) else None
         if type(ident) is not int or ident < 1 or body.get("sha") != commit \
-                or body.get("environment") != ENVIRONMENT:
+                or body.get("environment") != environment:
             return None
         answer = transport.send(request("POST", "/repos/%s/deployments/%d/statuses" % (repo, ident),
-                                        body={"state": "success", "environment": ENVIRONMENT}))
+                                        body={"state": "success", "environment": environment}))
     except Unanswered:
         return None
     body = answer["body"]
@@ -52,14 +52,15 @@ def _listed(transport, path: str):
     return found
 
 
-def _by(item: dict, creator: str) -> bool:
+def _by(item: dict, creator: tuple) -> bool:
+    """Whether `creator`, an account's `(id, type)`, made `item`; a login, which an account can change, tells no one."""
     made = item.get("creator")
-    return isinstance(made, dict) and made.get("login") == creator and made.get("type") == "Bot"
+    return isinstance(made, dict) and type(made.get("id")) is int and (made["id"], made.get("type")) == creator
 
 
-def served(transport, repo: str, commit: str, environment: str, creator: str) -> tuple:
-    """`(since, whole)`: when the first Deployment of `commit` to `environment` that `creator` made and marked success
-    was made, or None where there is none; `whole` False where any answer cannot be read."""
+def served(transport, repo: str, commit: str, environment: str, creator: tuple) -> tuple:
+    """`(since, whole)`: when the first Deployment of `commit` to `environment` that `creator`, `(id, type)`, made and
+    marked success was made, or None where there is none; `whole` False where any answer cannot be read."""
     made = _listed(transport, "/repos/%s/deployments?sha=%s&environment=%s" % (repo, commit, environment))
     if made is None:
         return None, False

@@ -24028,7 +24028,8 @@ class EnvironmentsDrift(unittest.TestCase):
             for rel in (".github/workflows/x.yml", ".github/workflows/x.yaml"):
                 self.assertIn("factory-x", environments_drift.named(clone({rel: "jobs:\n  a:\n    " + text})), (what, rel))
         self.assertIn("${{ inputs.where }}", environments_drift.named(clone({".github/workflows/x.yml": "    environment: ${{ inputs.where }}\n"})))
-        self.assertNotIn(environments_drift.RECORDS_ONLY, self.WANTED)
+        self.assertEqual(environments_drift.RECORDS_ONLY, {"factory-next", "factory-stable"})
+        self.assertFalse(environments_drift.RECORDS_ONLY & set(self.WANTED))
 
     def test_each_environment_on_main_alone_is_no_drift(self):
         self.assertEqual(self.compare(), [])
@@ -24090,16 +24091,18 @@ class EnvironmentsDrift(unittest.TestCase):
         self.listed["environments"].pop(0)
         self.listed["total_count"] -= 1
         self.assertTrue(caught(self.compare(), "factory-apply is named here for a key, and GitHub has no such environment"))
-        # One the repo does not name is held all the same, but for the Deployment's own, which holds no key.
+        # One the repo does not name is held all the same, but for each Channel's Deployments', which hold no key.
         self.setUp()
         self.listed["environments"].append(dict(self.row("factory-run"), name="factory-new", can_admins_bypass=True))
         self.listed["total_count"] += 1
         self.assertTrue(caught(self.compare(), "factory-new: admins can bypass"))
-        self.setUp()
-        self.listed["environments"].append({"name": environments_drift.RECORDS_ONLY, "can_admins_bypass": True})
-        self.listed["total_count"] += 1
-        self.assertEqual(self.compare(), [])
-        self.assertTrue(caught(self.compare(self.WANTED + [environments_drift.RECORDS_ONLY]), "records Deployments alone, and is named here for a key"))
+        for channel in ("factory-next", "factory-stable"):
+            self.setUp()
+            self.listed["environments"].append({"name": channel, "can_admins_bypass": True})
+            self.listed["total_count"] += 1
+            self.assertEqual(self.compare(), [])
+            self.assertEqual(self.compare(self.WANTED + [channel]),
+                             ["%s records Deployments alone, and is named here for a key; hold it, or take the key away" % channel])
 
     def test_a_list_not_read_whole_is_drift(self):
         self.assertTrue(caught(environments_drift.compare(None, {}, set()), "could not be read"))
@@ -24121,7 +24124,7 @@ class EnvironmentsDrift(unittest.TestCase):
         self.assertEqual(environments_drift.compare({"total_count": len(rows) - 1, "environments": rows[1:]}, answers, set()), [])
 
     def test_only_a_plain_name_is_read_into_a_call(self):
-        rows = [{"name": "factory-run"}, {"name": "../../user"}, {"name": "a b"}, {"name": 3}, "x", {"name": environments_drift.RECORDS_ONLY},
+        rows = [{"name": "factory-run"}, {"name": "../../user"}, {"name": "a b"}, {"name": 3}, "x", {"name": "factory-next"}, {"name": "factory-stable"},
                 {"name": ".."}, {"name": "x?y"}, {"name": "x\n"}]
         listed = {"total_count": len(rows), "environments": rows}
         self.assertEqual(environments_drift.names(listed), ["factory-run"])

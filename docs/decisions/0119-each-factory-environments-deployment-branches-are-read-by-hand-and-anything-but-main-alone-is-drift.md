@@ -23,6 +23,7 @@ An environment's deployment branches keep its keys from another ref's copy of a 
 |---|---|
 | Anything but `main` alone, or an admin's bypass, on the first, the release's and the last environment, is drift | `tests/test_tools.py::test_a_deployment_policy_other_than_main_alone_is_drift` |
 | An environment the repo names and GitHub lacks is drift, one it does not name is held, and the Deployment's alone is left out | `tests/test_tools.py::test_an_environment_the_repo_names_or_gets_wrong_is_drift` |
+| Each Channel's Deployment environment, `factory-stable` as `factory-next`, is left out as the Deployment's alone (issue 2573, part 3) | `tests/test_tools.py::test_an_environment_the_repo_names_or_gets_wrong_is_drift`, `tools/environments_drift.py`; mutant: "stable's Deployment environment is held" |
 | The repo's list is whole, or that is drift | `tests/test_tools.py::test_a_list_not_read_whole_is_drift` |
 | The script reads only, redacts each answer, leaves nothing and refuses a scratch inside the repo | `tests/test_tools.py::test_the_script_reads_each_environment_redacts_it_and_compares`, `tests/test_tools.py::test_a_scratch_directory_inside_the_repo_is_refused_however_it_is_reached` |
 | A job's environment is read in any spelling GitHub takes, and a value that is no name is looked for all the same | `tests/test_tools.py::test_the_repo_names_each_environment_that_holds_a_key` |
