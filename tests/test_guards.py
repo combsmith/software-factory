@@ -13,7 +13,7 @@ import tempfile
 import unicodedata
 import unittest
 
-from guards import contracted, grant, judged as judging, opening, patch, push, workflows
+from guards import contracted, grant, judged as judging, kept, opening, patch, push, workflows
 
 FILE = "100644"
 OLD = b"a\nb\nc\nd\ne\nf\ng\nh\n"
@@ -2511,6 +2511,44 @@ class Contracted(unittest.TestCase):
             self.assertEqual(contracted.refusal(512, said, bad, {}), push.NOT_PERMITTED, bad)
         self.assertEqual(contracted.refusal(512, said, changes, None), patch.TREE_UNREAD)
         self.assertEqual(contracted.refusal(512, None, None, {}), push.NOT_PERMITTED)
+
+
+# The admitted tree for the existing-test guard: a test, its helper, a fixture and a note under tests/, and a file beside.
+KEPT = {"tests/test_a.py": FILE, "tests/support.py": FILE, "tests/fixtures/x.json": FILE, "tests/AGENTS.md": FILE,
+        "docs/a.md": FILE}
+
+
+class Kept(unittest.TestCase):
+    def test_a_push_that_changes_removes_or_renames_a_file_the_tree_holds_under_tests_is_refused(self):  # FR-14
+        self.assertEqual(kept.ALTERED, "push_test_altered")
+        for path in ("tests/test_a.py", "tests/support.py", "tests/fixtures/x.json", "tests/AGENTS.md"):
+            for changes in (written(path), written(removed=[path]), written("docs/b.md", removed=[path], read=[path]),
+                            written("tests/test_new.py", path), {"written": {path: ("100755", b"x\n")}, "removed": [], "read": []}):
+                self.assertEqual(kept.refusal(changes, KEPT), kept.ALTERED, changes)
+
+    def test_a_new_file_python_may_import_in_place_of_a_test_the_tree_holds_is_refused(self):  # FR-14
+        tree = dict(KEPT, **{"docs/tool.py": FILE, "tests/fixtures/happy": FILE})
+        for path in ("tests/test_a/__init__.py", "tests/test_a.cpython-312-darwin.so", "tests/test_a.pyc",
+                     "tests/support/__init__.py", "tests/support.abi3.so"):
+            self.assertEqual(kept.refusal(written(path), tree), kept.ALTERED, path)
+        # A name that only begins as a test's does, a folder beside a file not .py, and a module outside tests/ are not it.
+        for path in ("tests/test_ab.py", "tests/test_a_b/__init__.py", "tests/fixtures/x/y.json", "tests/fixtures/x.yaml", "tests/fixtures/ha/b.json",
+                     "docs/tool/__init__.py", "docs/tool.so"):
+            self.assertIsNone(kept.refusal(written(path), tree), path)
+
+    def test_a_new_test_a_copy_of_one_and_a_change_outside_tests_are_let_through(self):  # FR-14
+        tree = dict(KEPT, **{"testsx/a.py": FILE, "tests.md": FILE, "Tests/b.py": FILE, "docs/tests/c.py": FILE})
+        for changes in (written("tests/test_new.py"), written("tests/fixtures/y.json"), written("docs/a.md"),
+                        written("docs/b.md", read=["tests/support.py"]), written(removed=["docs/a.md"]),
+                        written("testsx/a.py"), written("tests.md"), written("Tests/b.py"), written("docs/tests/c.py")):
+            self.assertIsNone(kept.refusal(changes, tree), changes)
+
+    def test_changes_or_a_tree_in_no_shape_are_refused_under_the_codes_existing_gives(self):  # FR-14
+        for bad in (None, {}, written(), dict(written("tests/test_a.py"), read="x"),
+                    written(removed=["tests/none.py"])):
+            self.assertEqual(kept.refusal(bad, KEPT), push.NOT_PERMITTED, bad)
+        for tree in (None, {"tests/test_a.py": "040000"}, []):
+            self.assertEqual(kept.refusal(written("tests/test_a.py"), tree), patch.TREE_UNREAD, tree)
 
 
 TEST_AT = ".github/workflows/test.yml"

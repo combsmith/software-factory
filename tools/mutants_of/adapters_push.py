@@ -326,5 +326,8 @@ MUTANTS = [
     ("a path beyond qa-lead's contract is a person's", PUSH_PY,
      'contracted.BEYOND: ROLE,', 'contracted.BEYOND: PERSON,', PUSH_WHOSE),
     ("qa-lead's contract read as none is the environment's", PUSH_PY,
-     'contracted.UNREAD: ROLE}', 'contracted.UNREAD: PORT}', PUSH_WHOSE),
+     'contracted.UNREAD: ROLE,', 'contracted.UNREAD: PORT,', PUSH_WHOSE),
+    # Issue 838 (FR-14): a push that alters a test the admitted commit holds is the Role's attempt.
+    ("a changed test is a person's", PUSH_PY,
+     'kept.ALTERED: ROLE}', 'kept.ALTERED: PERSON}', PUSH_WHOSE),
 ]
