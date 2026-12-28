@@ -87,7 +87,8 @@ REASONS = frozenset({
 ISSUE_REASONS = frozenset({
     "acceptance_due", "acceptance_lapsed", "author_unreadable", "base_unreadable", "branch_not_pushed",
     "branch_unreadable",
-    "closed_by_outsider_merge", "comments_unreadable", "content_unreadable", "draft_checks_unreadable", "draft_contract_unreadable",
+    "closed_by_outsider_merge", "comments_unreadable", "content_unreadable", "draft_checks_unreadable",
+    "draft_contract_unreadable",
     "intent_undeclared", "intents_share_a_role", "intents_share_an_app", "intents_unreadable", "issues_unreadable",
     "judged", "label_not_counted", "left_out", "life_unreadable", "limits_unreadable", "linked_draft", "linked_ready",
     "linked_twice", "linked_unreadable", "merge_closing", "merged_while_declined", "merged_while_hands_off",

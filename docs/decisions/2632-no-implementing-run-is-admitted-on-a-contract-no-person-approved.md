@@ -1,6 +1,6 @@
 # 2632. No implementing Run is admitted on a contract no person approved
 
-Status: accepted. 2026-12-28, the Solution Architect; I-29 at the implementing admission. Extends decisions 0025 and 0217.
+Status: accepted. 2026-12-28, the Solution Architect; I-29 at the implementing admission, issue 2631, pull request 2632. Extends decisions 0025 and 0217.
 
 ## Decision
 
@@ -16,14 +16,15 @@ Each linked pull request in `issue-facts/1` may carry `contract`: how its accept
 
 Limits:
 - No port fills `contract` yet, so every round defers until one does. The rule stays dormant while `config/defaults.json` names no author Role.
-- The Kernel trusts the port's word for whose approval stands. The port half builds `contract` by calling `kernel/derive.py`'s `contract_reading` on the draft's own pull request facts (`acceptance`, `reviews`, `content_id`) with the Kernel's configuration, as `adapters/draft_checks.py` reads its checks.
-- The port maps: `acceptance` null to `none`; a reading of None with a contract to `approved`; `contract_not_approved` and `contract_changed` to their words; every other reading to null, which defers. So `acceptance_no_reporter` defers silently on the issue: an accepted gap.
+- The Kernel trusts the port's word for whose approval stands. The port half builds `contract` by calling `kernel/derive.py`'s `contract_reading` on the draft's own pull request facts (`acceptance`, `reviews`, `content_id`) with the Kernel's configuration, as `adapters/draft_checks.py` does.
+- The port gives null unless the draft's `acceptance` and `reviews` pass `facts_incomplete` and `unreadable_reviews`; then it maps: `acceptance` null to `none`; a reading of None with a contract to `approved`; `contract_not_approved` and `contract_changed` to their words; every other reading to null, which defers. `acceptance_no_reporter` so defers silently: an accepted gap.
+- `none` is true only where no person with write access placed `factory:contract` (decision 2605).
 - The issue simulator owes the invariant "no implementing admission on a contract not approved" once the port fills `contract`.
-- Once the draft is marked ready, `contract_reading` judges the contract again in full on the pull request.
+- Once the draft is ready, `contract_reading` judges the contract again in full.
 
 ## Why
 
-An implementing round was admitted whenever the Factory's draft failed its checks, so a Role could work against a contract no person approved, which I-29 forbids. The pull request side held this; the issue side did not. Carrying the whole contract and its reviews on each linked entry was rejected: one word admits or holds.
+An implementing round was admitted whenever the Factory's draft failed its checks, so a Role could work against a contract no person approved, which I-29 forbids. The pull request side held this; the issue side did not. Carrying the contract and its reviews on each entry was rejected: one word suffices.
 
 ## Boundaries
 

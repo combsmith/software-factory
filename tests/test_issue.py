@@ -2107,12 +2107,11 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(what(decide(headless, cfg=named)), ("defer", "branch_unreadable", None))
 
     def test_no_author_role_is_named_while_the_implementing_rule_is_owed_its_reads(self):  # issue 825, decision 0217
-        # The implementing rule is dormant until the author Role is named, and four things are owed before it is: the
-        # facts port's read of a draft's checks, the records port's reading of an implementing Run as the issue's, the
-        # draft's head in the admission, and the draft held to the issue it was opened for (decision 0217). Naming it is
-        # a change to this test, made with them.
+        # Dormant until the author Role is named, with five reads owed first: the draft's checks, an implementing Run
+        # read as the issue's, the draft's head, the draft held to its issue (decision 0217), and its contract word
+        # (decision 2632). Naming it is a change to this test, made with them.
         named = json.loads((ROOT / "config" / "defaults.json").read_text())["author_role"]
-        self.assertIsNone(named, "decision 0217's four reads are owed before the author Role is named")
+        self.assertIsNone(named, "decisions 0217 and 2632: five reads are owed before the author Role is named")
 
     def test_in_review_and_with_a_linked_draft_nothing_is_admitted_whatever_the_intents(self):
         for f, reason in ((facts(linked=[pr()]), "linked_ready"), (facts(linked=[agents(draft=True)]), "linked_draft")):
