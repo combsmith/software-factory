@@ -16,8 +16,8 @@ each closing issue's label events from its REST timeline, whole by its `link` he
 `adapters/timeline.py` bounds an issue's (decision 0234). The list is whole only when it holds every reference it
 counts, once each, every one an issue of the pull request's own repo.
 
-Where no issue asks, `acceptance` is null and read whole. Where one asks, the contract is to be read, which
-`adapters/contract.py`, not yet called here, holds: until then the read is not whole.
+Where no issue asks, `acceptance` is null and read whole. Where one asks, it is `adapters/contract.py`'s read, from
+the snapshot's reviews, given as `reviewed`; two that ask, or reviews not read whole, are not whole.
 
 A pull request the Factory opens is bound to the issue it serves by its branch, `kernel/terms.py`'s `WORK_BRANCH`, never
 by its body (issue 295): its author is the App of the Role that opens pull requests, and the ask is read from the issue
@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import re
 
-from adapters import checks, timeline
+from adapters import checks, contract, timeline
 from adapters.github import Unanswered, request
 from kernel import gate, terms
 
@@ -257,17 +257,29 @@ def read(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened
     return contract, whole
 
 
-def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None) -> tuple:
-    """`(acceptance, whole, cut, named)`: as `read`, and whether an issue's timeline was cut at its bound, the fact
-    `acceptance_bounded`, which the Kernel defers on its own code (decision 0234). Every issue is read, so that a cut
-    one is said to be whatever another one gave: one that asks, or one read short (Astra, Muse). `named` says whether
-    the closing references of a pull request bound to an issue name another, the fact `closes_another_issue`."""
+def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None, reviewed=None) -> tuple:
+    """`(acceptance, whole, cut, named)`: as `read`, with the asking issue's contract read from `reviewed`, and whether
+    an issue's timeline was cut at its bound, the fact `acceptance_bounded`, deferred on its own code (decision 0234).
+    Every issue is read, so a cut one is said to be whatever another gave: one that asks, or one read short. `named`
+    says whether a bound pull request's closing references name another issue, the fact `closes_another_issue`."""
     found, issue, whole, named = _serving(transport, pull, opener, opened)
     repo = pull["base"]["repo"]["full_name"] if issue is not None or found else None
     if issue is not None:
         found = {issue: found[issue] if issue in found else labelled(transport, repo, issue)}
     ended, cut = False, False
+    asking, short = [], False
     for number, listed in found.items():
         asked, read_whole, past = asks(transport, repo, number, listed, accounts)
         ended, cut = ended or asked or not read_whole, cut or past
+        asking, short = asking + [number] * asked, short or not read_whole
+    if whole and asking and not short:
+        return _asked(transport, repo, pull, asking, reviewed) + (cut, named)
     return None, whole and not ended, cut, named
+
+
+def _asked(transport, repo, pull: dict, asking: list, reviewed) -> tuple:
+    """`(acceptance, whole)` of the one issue that asks, `adapters/contract.py`'s read from `reviewed`, the snapshot's
+    reviews and whether they were read whole."""
+    if len(asking) != 1 or reviewed is None or reviewed[1] is not True:
+        return None, False
+    return contract.read(transport, repo, asking[0], reviewed[0], pull["head"]["sha"])
