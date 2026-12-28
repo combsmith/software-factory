@@ -494,7 +494,15 @@ class Writes(unittest.TestCase):
                   sent=sent)
         status = ex("POST", "/repos/%s/deployments/77/statuses" % REPO, 201, {"state": "success"},
                     sent={"state": "success", "environment": "factory-next"})
-        self.assertEqual(deployments.record(github.Replay([made, status]), REPO, D, VERSION), 77)
+        self.assertEqual(deployments.record(github.Replay([made, status]), REPO, D, VERSION, "factory-next"), 77)
+        # Each Channel's move is recorded in its own environment, and an answer of another is no record.
+        stable = [ex("POST", "/repos/%s/deployments" % REPO, 201, {"id": 78, "sha": D, "environment": "factory-stable"},
+                     sent=dict(sent, environment="factory-stable")),
+                  ex("POST", "/repos/%s/deployments/78/statuses" % REPO, 201, {"state": "success"},
+                     sent={"state": "success", "environment": "factory-stable"})]
+        self.assertEqual(deployments.record(github.Replay(stable), REPO, D, VERSION, "factory-stable"), 78)
+        self.assertIsNone(deployments.record(github.Replay([dict(stable[0], response=made["response"])]), REPO, D,
+                                             VERSION, "factory-stable"))
         for answers in ([dict(made, response=dict(made["response"], status=202))], [made],
                         [dict(made, response=dict(made["response"], status=202)), status],
                         [dict(made, response=dict(made["response"], body={"id": 77, "sha": A,
@@ -512,16 +520,21 @@ class Writes(unittest.TestCase):
                                                    call="POST /repos/%s/deployments/1/statuses" % REPO))],
                         [made, dict(status, response=dict(status["response"], status=200))]):
             with self.subTest(answers=len(answers)):
-                self.assertIsNone(deployments.record(github.Replay(answers), REPO, D, VERSION))
+                self.assertIsNone(deployments.record(github.Replay(answers), REPO, D, VERSION, "factory-next"))
 
 
 APP = "combsmith-sf-release[bot]"
+ACCOUNT = (349046324, "Bot")      # the release App's, as the Deployment P-30 read names it
 SINCE = "2026-12-20T10:00:00Z"
 
 
-def deployed(ident=77, sha=D, environment="factory-next", login=APP, created=SINCE):
-    return {"id": ident, "sha": sha, "environment": environment, "created_at": created,
-            "creator": {"login": login, "type": "Bot"}}
+def by(account=ACCOUNT):
+    """A creator as GitHub gives one: the release App's login whatever the account, so the login tells no one."""
+    return {"login": APP, "id": account[0], "type": account[1]}
+
+
+def deployed(ident=77, sha=D, environment="factory-next", account=ACCOUNT, created=SINCE):
+    return {"id": ident, "sha": sha, "environment": environment, "created_at": created, "creator": by(account)}
 
 
 def deployments_read(found, status=200):
@@ -532,8 +545,8 @@ def statuses_read(found, ident=77, status=200):
     return ex("GET", "/repos/%s/deployments/%d/statuses?per_page=100" % (REPO, ident), status, found)
 
 
-def marked(state="success", login=APP):
-    return {"state": state, "creator": {"login": login, "type": "Bot"}}
+def marked(state="success", account=ACCOUNT):
+    return {"state": state, "creator": by(account)}
 
 
 def applied_of(run, *states, release=VERSION):
@@ -551,20 +564,30 @@ class Evidence(unittest.TestCase):
 
     def test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit(self):
         def served(*answers):
-            return deployments.served(github.Replay(list(answers)), REPO, D, "factory-next", APP)
+            return deployments.served(github.Replay(list(answers)), REPO, D, "factory-next", ACCOUNT)
         self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked("inactive"), marked()])),
                          (SINCE, True))
         # The first Deployment marked success is the floor; one another account made is passed over.
         later = deployed(78, created="2026-12-21T10:00:00Z")
-        self.assertEqual(served(deployments_read([later, deployed(), deployed(79, login="someone")]),
+        self.assertEqual(served(deployments_read([later, deployed(), deployed(79, account=(5, "Bot"))]),
                                 statuses_read([marked()]), ), (SINCE, True))
         self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked("failure")])), (None, True))
-        self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked(login="someone")])),
-                         (None, True))
+        # An account is told by its id and type, on the Deployment and on its status; its login tells no one.
+        for other in ((5, "Bot"), (ACCOUNT[0], "User"), (True, "Bot"), (None, "Bot")):
+            with self.subTest(other=other):
+                self.assertEqual(served(deployments_read([deployed()]), statuses_read([marked(account=other)])),
+                                 (None, True))
+                self.assertEqual(served(deployments_read([deployed(79, account=other)])), (None, True))
+        # An id of True is no account, though Python takes it for 1.
+        self.assertEqual(deployments.served(github.Replay([deployments_read([deployed(79, account=(True, "Bot"))])]),
+                                            REPO, D, "factory-next", (1, "Bot")), (None, True))
+        # A creator that cannot be read asks nothing and is not whole.
+        for creator, made in (((True, "Bot"), (1, "Bot")), ((0, "Bot"), (0, "Bot")), ((ACCOUNT[0], None), (ACCOUNT[0], None)),
+                              (list(ACCOUNT), ACCOUNT), (ACCOUNT[:1], ACCOUNT), (None, ACCOUNT)):
+            with self.subTest(creator=creator):
+                answers = [deployments_read([deployed(account=made)]), statuses_read([marked(account=made)])]
+                self.assertEqual(deployments.served(github.Replay(answers), REPO, D, "factory-next", creator), (None, False))
         self.assertEqual(served(deployments_read([])), (None, True))
-        self.assertEqual(served(deployments_read([deployed(79, login="someone")])), (None, True))
-        self.assertEqual(served(deployments_read([dict(deployed(), creator={"login": APP, "type": "User"})])),
-                         (None, True))
         for answers in ([deployments_read([], status=404)], [deployments_read({"deployments": []})],
                         [deployments_read([deployed(n) for n in range(1, 101)])],
                         [deployments_read([deployed(sha=A)]), statuses_read([marked()])],
@@ -574,7 +597,7 @@ class Evidence(unittest.TestCase):
                         [deployments_read([deployed()]), statuses_read([], status=500)],
                         [deployments_read([deployed()]), statuses_read([marked("inactive")] * 100)]):
             with self.subTest(answers=answers):
-                self.assertEqual(deployments.served(github.Replay(answers), REPO, D, "factory-next", APP),
+                self.assertEqual(deployments.served(github.Replay(answers), REPO, D, "factory-next", ACCOUNT),
                                  (None, False))
 
     def test_the_intent_is_the_one_the_set_the_gate_judges_names(self):
@@ -592,14 +615,16 @@ class Evidence(unittest.TestCase):
             if applied.get(run) is github.Unanswered:
                 raise github.Unanswered("no answer")
             return applied.get(run, (None, True))
-        with mock.patch.object(deployments, "served", return_value=(since, whole)), \
-                mock.patch.object(records, "runs", return_value=listed) as listing, \
+        lists = {"side_effect": github.Unanswered("no answer")} if complete is github.Unanswered \
+            else {"return_value": listed}
+        with mock.patch.object(deployments, "served", return_value=(since, whole)) as serving, \
+                mock.patch.object(records, "runs", **lists) as listing, \
                 mock.patch.object(artifacts, "applied", side_effect=read), \
                 mock.patch.object(candidate, "intent", return_value=named):
-            found = evidence.read(None, REPO, "main", ["run.yml"], (41898282, "Bot"), APP,
+            found = evidence.read(None, REPO, "main", ["run.yml"], (41898282, "Bot"), ACCOUNT, "factory-from",
                                   {"commit": D, "gate": "pass"}, VERSION,
                                   bar or {"runs": 2, "families": frozenset({"review-change", "fix-change"})})
-        self.listing, self.asked = listing, asked
+        self.listing, self.serving, self.asked = listing, serving, asked
         return found
 
     def test_each_completed_run_of_the_release_counts_once_newest_first_up_to_the_bar(self):
@@ -614,6 +639,7 @@ class Evidence(unittest.TestCase):
                                  "evals": {"review-change": "pass"}})
         self.assertEqual(self.asked, [(2, "r_BBBBBB", True), (3, "r_CCCCCC", False), (1, "r_AAAAAA", True)])
         self.assertEqual(self.listing.call_args.kwargs, {"floor": SINCE, "outcomes": False})
+        self.assertEqual(self.serving.call_args.args[1:], (REPO, D, "factory-from", ACCOUNT))
         # At the bar, no older Run is read.
         found = self.evidence(runs, dict(applied, r_BBBBBB=(applied_of("r_BBBBBB", "applied"), True)))
         self.assertEqual((found["runs"], [run for _, run, _ in self.asked]), (2, ["r_BBBBBB", "r_CCCCCC"]))
@@ -630,7 +656,7 @@ class Evidence(unittest.TestCase):
         runs = [completed("r_AAAAAA", "2026-12-21T10:00:00Z"), completed("r_BBBBBB", "2026-12-23T10:00:00Z")]
         good = {"r_AAAAAA": (applied_of("r_AAAAAA", "applied"), True), "r_BBBBBB": (applied_of("r_BBBBBB", "applied"), True)}
         self.assertTrue(self.evidence(runs, good)["whole"])
-        for case in ({"complete": False}, {"whole": False}, {"named": None},
+        for case in ({"complete": False}, {"complete": github.Unanswered}, {"whole": False}, {"named": None},
                      {"unidentified": [{"run": "1", "created_at": "2026-12-22T10:00:00Z", "status": "completed"}]},
                      {"unidentified": [{"run": "1", "created_at": SINCE, "status": "completed"}],
                       "applied": dict(good, r_AAAAAA=(None, True))},

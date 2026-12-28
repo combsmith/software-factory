@@ -18,7 +18,7 @@ import sys
 # Under -I neither the script's directory nor the working one is on the path, and under -S no site-packages: the repo's
 # root is added after the standard library, so a module of the repo's can stand in for none of it (issue 1373).
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
-from adapters.deployments import ENVIRONMENT as RECORDS_ONLY     # a Deployment makes it, it holds no key, and nothing reads a secret there
+from adapters.deployments import ENVIRONMENTS
 from tools.rulesets_drift import answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -29,6 +29,8 @@ PLAIN = re.compile(r"[A-Za-z0-9_-]+")
 # it ends in `([^\n]*)$`, which matches to the line's end whatever came before, so nothing after the colon fails and
 # backtracks. Its input is this repo's own workflow files, read at the Maintainer's terminal.
 WORKFLOW = re.compile(r"^[ \t]*environment:[ \t]*(?:#[^\n]*)?(?:\n[ \t]*name:[ \t]*)?([^\n]*)$", re.M)  # NOSONAR
+# Each Channel's: a Deployment makes it, it holds no key, and nothing reads a secret there.
+RECORDS_ONLY = frozenset(ENVIRONMENTS.values())
 MAIN_ALONE = [("main", "branch")]
 OWN_LIST = {"custom_branch_policies": True, "protected_branches": False}
 
@@ -64,9 +66,9 @@ def _rows(listed) -> list:
 
 
 def names(listed) -> list:
-    """The name of each environment to read, in GitHub's order: a plain name, so it is safe in a call, and not the Deployment's."""
+    """The name of each environment to read, in GitHub's order: a plain name, so it is safe in a call, and not a Deployment's."""
     found = [r.get("name") for r in _rows(listed) if isinstance(r, dict) and isinstance(r.get("name"), str)]
-    return [name for name in found if PLAIN.fullmatch(name) and name != RECORDS_ONLY]
+    return [name for name in found if PLAIN.fullmatch(name) and name not in RECORDS_ONLY]
 
 
 def compare(listed, policies: dict, wanted: set) -> list:
@@ -79,13 +81,13 @@ def compare(listed, policies: dict, wanted: set) -> list:
     if len(rows) >= PAGE:
         problems.append("GitHub listed %d environments, a whole page, so more may follow unread" % len(rows))
     seen = {r.get("name") for r in rows if isinstance(r.get("name"), str)}
-    for name in sorted(wanted - seen - {RECORDS_ONLY}):
+    for name in sorted(wanted - seen - RECORDS_ONLY):
         problems.append("%s is named here for a key, and GitHub has no such environment" % name)
-    if RECORDS_ONLY in wanted:
-        problems.append("%s records Deployments alone, and is named here for a key; hold it, or take the key away" % RECORDS_ONLY)
+    for name in sorted(RECORDS_ONLY & wanted):
+        problems.append("%s records Deployments alone, and is named here for a key; hold it, or take the key away" % name)
     for row in rows:
         name = row.get("name")
-        if name == RECORDS_ONLY:
+        if isinstance(name, str) and name in RECORDS_ONLY:
             continue
         if name not in names({"environments": [row]}):
             problems.append("an environment is named %r, which cannot be read into a call" % (name,))

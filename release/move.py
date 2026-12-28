@@ -149,7 +149,7 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
         refs = after
         done["writes"].append(list(write))
         if write[0] == "move":
-            ident = deployments.record(transport, repo, write[2], released)
+            ident = deployments.record(transport, repo, write[2], released, deployments.ENVIRONMENTS["next"])
             if ident is None:
                 return done, "deployment_unrecorded"
             done["deployments"].append(ident)
