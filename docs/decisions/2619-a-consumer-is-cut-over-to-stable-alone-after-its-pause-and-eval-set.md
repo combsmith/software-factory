@@ -1,4 +1,4 @@
-# 9991. A Consumer is cut over to stable alone, after its pause and eval set
+# 2619. A Consumer is cut over to stable alone, after its pause and eval set
 
 Status: accepted. 2026-12-28, the Solution Architect; issue 2573. Extends decision 0010.
 
