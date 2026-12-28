@@ -96,7 +96,8 @@ class Unread(unittest.TestCase):
         cases = {
             "scripts_unread": [{"scripts/factory-setup.sh": True}, {"scripts/factory-setup.sh": 1,
                                                                     "scripts/factory-test.sh": True}, []],
-            "review_rule_unread": [None, []],
+            "review_rule_unread": [None, []] + [dict(consumers.REVIEW_RULE, required_reviewers=value)
+                                                for value in (0, False, "", None, {})],
             "required_checks_unread": [None, "verify", [None]],
             "code_owners_unread": [None, [["*"]], [["*", OWNER]], [[None, [OWNER]]], [["*", [None]]], ["*"]],
             "reviewers_unread": [{"coderabbit": True}, dict(ready()["reviewers"], cubic=None), []],
