@@ -5026,6 +5026,15 @@ class Results(unittest.TestCase):
         return {"approved": {"digest": "sha256:" + "b" * 64, "commit": AT_APPROVED, "by": "don-petry",
                              "criteria": criteria}, "head": "sha256:" + "b" * 64, "results": found}
 
+    @staticmethod
+    def through(held=None, nodes=None, whole=True, head=None, **files):
+        """`contract.read` of `held` with the head's check runs `nodes`, and `A_CASE` at both commits by default."""
+        held = held or a_contract("test", "static")
+        at_head = {"tests/test_x.py": A_CASE, **files} if head is None else head
+        given = {**held_at(AT_APPROVED, held, **{"tests/test_x.py": A_CASE, **files}), **held_at(AT_HEAD, held, **at_head)}
+        ran = ([verify_node()] if nodes is None else nodes, whole, CONTENT)
+        return contract.read(Files(given), "o/r", 36, [a_review()], AT_HEAD, ran)
+
     def test_a_test_criterion_passes_on_verifys_success_on_the_head(self):
         got, whole = self.read()
         self.assertTrue(whole)
@@ -5059,6 +5068,10 @@ class Results(unittest.TestCase):
             self.assertEqual(self.read(held=held, **{path: source}), ([], False), why)
         bare = b"from unittest import TestCase\n\n\nclass T(TestCase):\n    def test_y(self): pass\n"
         self.assertTrue(self.read(**{"tests/test_x.py": bare})[1])
+        # So the contract that names one is not whole.
+        held = a_contract("test")
+        held["criteria"][0]["check"]["ref"] = "tests/test_x.py::T.test_z"
+        self.assertEqual(self.through(held), (None, False))
 
     def test_a_failed_or_pending_verify_gives_no_result(self):
         # Never `failing`: the Kernel reads a criterion with no result as missing, and verify's own failure fails it.
@@ -5091,6 +5104,22 @@ class Results(unittest.TestCase):
                               ([verify_node(), verify_node(run=8, check=10)], 2)):
             self.assertEqual(len(self.read(nodes)[0]), passed, nodes)
 
+    def test_no_result_is_read_where_the_head_differs_from_the_approved_contract_or_none_is_approved(self):
+        # The Kernel holds either one (contract_changed, contract_not_approved): no test is bound, so none is not whole.
+        got, whole = self.through(head={"tests/test_x.py": A_CASE + b"\n"})
+        self.assertNotEqual(got["head"], got["approved"]["digest"])
+        self.assertEqual((got["results"], whole), ([], True))
+        self.assertTrue(self.through(whole=False, head={"tests/test_x.py": A_CASE + b"\n"})[1])
+        # Nor where no criterion is a test, so a check this token cannot name leaves it whole.
+        hidden = verify_node()
+        hidden["checkSuite"]["app"] = None
+        self.assertEqual(self.through(a_contract("static"), [hidden], whole=False)[0]["results"], [])
+        none = contract.read(Files(held_at(AT_HEAD)), "o/r", 36, [], AT_HEAD, ([verify_node()], True, CONTENT))
+        self.assertEqual(none, ({"approved": None, "head": None, "results": []}, True))
+        # At the approved head, check runs not read whole may leave out a later failure: not whole.
+        self.assertEqual(self.through()[0]["results"], self.read()[0])
+        self.assertEqual(self.through(whole=False), (None, False))
+
     def test_a_test_file_over_the_bound_or_that_does_not_parse_is_not_whole(self):
         from adapters import results
         for why, source in (("over the bound", A_CASE + b"#" * results.BYTES), ("no Python", A_CASE + b"x = = 1\n"),
@@ -5100,9 +5129,7 @@ class Results(unittest.TestCase):
         # A deep line may crash the parser, past any catch; as many tokens over many lines bind.
         self.assertTrue(self.read(**{"tests/test_x.py": A_CASE + b"x = 1\n" * results.TOKENS})[1])
 
-    @pending
     def test_a_labelled_approved_contract_reads_passing_on_verifys_success(self):
-        # Waits on the contract's port handing this port the head's files and check runs.
         from kernel import derive
         from tests import support
         router = Router(github.Replay([closing_answer("o/r", 26, [36], labelled=[36]),
@@ -6193,11 +6220,25 @@ class Snapshot(unittest.TestCase):
         handed, seq = [], [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None:
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None:
                                handed.append(reviewed) or (None, True, False, False)):
             got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
                                     True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED)
         self.assertEqual(handed, [(got["reviews"], True)])
+
+    def test_a_snapshot_hands_its_acceptance_read_the_check_runs_it_read(self):  # issue 2570
+        # A contract's results are read from the head's check runs as GitHub gave them, with the content they ran on.
+        handed, seq = [], [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
+        router = Router(github.Replay(seq), {"don-petry": "admin"})
+        with mock.patch.object(facts.acceptance, "bounded",
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None:
+                               handed.append(ran) or (None, True, False, False)):
+            got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
+                                    True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED)
+        nodes, whole, content = handed[0]
+        self.assertEqual(([checks.check(n) for n in nodes], whole, content),
+                         (got["checks"], got["complete"]["checks"], got["content_id"]))
+        self.assertTrue(nodes)
 
     def test_a_snapshot_says_whether_its_acceptance_read_was_cut(self):  # issue 986, decision 0234
         # The port always gives the fact, so a port that dropped it is caught: false where nothing was cut, and true
@@ -6401,7 +6442,7 @@ class Snapshot(unittest.TestCase):
         made, handed = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}, []
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None: handed.append(opened)
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None: handed.append(opened)
                                or (None, True, False, False)):
             facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}), True,
                            lambda: self.NOW, opener=(author["id"], author["type"]), recorded=NOTHING, opened=made)

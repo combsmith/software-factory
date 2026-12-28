@@ -3,13 +3,14 @@ holds it.
 
 The approved commit is the newest review a person gave approving that stands, as the Kernel's `approval_stands` reads
 it; with none, `approved` and `head` are null. The contract is `acceptance/<issue>.json` there, decoded as
-`harness/contract.py` decodes qa-lead's push, and held to its schema and its item. A 404 is no approved contract; any
+`harness/contract.py` decodes it, and held to its schema and its item. A 404 is no approved contract; any
 other failure is not whole.
 
 The digest is the SHA-256 of each of `guards/judged.paths` beside its blob's sha. At the approved commit each must be a
-file of that exact case; at the head an absent one is a change. `results` is empty until `adapters/results.py`.
+file of that exact case; at the head an absent one is a change. `results` are `adapters/results.py`'s, at an
+unchanged head.
 
-Each commit is a trusted read: GitHub answers `?ref=` with a fork's commit.
+Each commit is a trusted read: `?ref=` answers with a fork's commit.
 
 Limits: a path with `*` or a trailing `/`, or more than `MOST`, is not whole; qa-lead writes literal paths.
 """
@@ -20,6 +21,7 @@ import hashlib
 import json
 import pathlib
 
+from adapters import results as bound
 from adapters import rules
 from adapters.github import Unanswered, request
 from guards import contracted, judged
@@ -63,12 +65,14 @@ def _entry(transport, repo: str, path: str, sha: str):
     return body["sha"], data if len(data) == size else None
 
 
-def _digest(transport, repo: str, paths: list, sha: str, approved: bool):
+def _digest(transport, repo: str, paths: list, sha: str, approved: bool, entries=None):
     """The digest of `paths` at commit `sha`, None where the head carries no contract, the first of them; `_Short`
-    where any is not a file, or where one is absent from the `approved` commit."""
+    where any is not a file, or where one is absent from the `approved` commit. Each read is kept in `entries`."""
     pairs = []
     for path in paths:
         found = _entry(transport, repo, path, sha)
+        if entries is not None:
+            entries[path] = found
         if found == ABSENT and approved:
             raise _Short()
         if found == ABSENT and path == paths[0]:
@@ -96,16 +100,16 @@ def _paths(held: dict, at: str):
     return paths
 
 
-def read(transport, repo: str, issue: int, reviews: list, head: str) -> tuple:
-    """`(acceptance, whole)` for `issue` of `repo`, which asks for a contract, on a pull request whose facts gave
-    `reviews` and whose trusted read gave the head commit `head`; `(None, False)` where it cannot be read whole."""
+def read(transport, repo: str, issue: int, reviews: list, head: str, ran=None) -> tuple:
+    """`(acceptance, whole)` for `issue` of `repo`, which asks, given its pull request's `reviews`, trusted `head`,
+    and `ran`: its check runs, whether read whole, and its content's id, or None to read no result."""
     try:
-        return _read(transport, repo, issue, reviews, head), True
+        return _read(transport, repo, issue, reviews, head, ran), True
     except _Short:
         return None, False
 
 
-def _read(transport, repo, issue, reviews, head) -> dict:
+def _read(transport, repo, issue, reviews, head, ran) -> dict:
     review = _approving(reviews)
     at = contracted.FOLDER + str(issue) + contracted.SUFFIX
     found = _entry(transport, repo, at, review["commit"]) if review is not None else ABSENT
@@ -120,8 +124,14 @@ def _read(transport, repo, issue, reviews, head) -> dict:
     ids = [criterion["id"] for criterion in held["criteria"]]
     if len(set(ids)) != len(ids):
         raise _Short()
-    paths = _paths(held, at)
-    return {"approved": {"digest": _digest(transport, repo, paths, review["commit"], True),
-                         "commit": review["commit"], "by": review["by"],
+    paths, entries = _paths(held, at), {}
+    approved = _digest(transport, repo, paths, review["commit"], True)
+    at_head = _digest(transport, repo, paths, head, False, entries)
+    found, tested = [], any(c["check"]["kind"] == "test" for c in held["criteria"])
+    if ran is not None and tested and at_head == approved:
+        found, whole = bound.read(held, entries, ran[0], ran[2])
+        if not (whole and ran[1] is True):
+            raise _Short()
+    return {"approved": {"digest": approved, "commit": review["commit"], "by": review["by"],
                          "criteria": [{"id": c["id"], "kind": c["check"]["kind"]} for c in held["criteria"]]},
-            "head": _digest(transport, repo, paths, head, False), "results": []}
+            "head": at_head, "results": found}
