@@ -884,7 +884,7 @@ class Step(unittest.TestCase):
         done, code, _, _ = self.run_step(env, shut)
         self.assertEqual((done["writes"], code), ([], cut.EVAL_GATE_CLOSED))
 
-    def promote(self, shown=None, refs=None, **given):
+    def promote(self, shown=None, refs=None, recheck=None, **given):
         """A promotion of VERSION, on D, with `shown` the evidence the port would read of it."""
         env = {"RELEASE_COMMAND": "promote", "RELEASE_TO": VERSION, "RELEASE_TOKEN": "t"}
         refs = dict(REFS, **{VERSION: D, NEXT: D}) if refs is None else refs
@@ -899,6 +899,9 @@ class Step(unittest.TestCase):
                      "production_environment": False}),
             ex("POST", "/repos/%s/deployments/80/statuses" % REPO, 201, {"state": "success"},
                sent={"state": "success", "environment": "factory-stable"})])
+        if recheck is not None:
+            # The tags read again just before stable moves show `recheck`.
+            answers = answers[:1 + len(facts_reads(D))] + [refs_read(recheck)]
         shown = {"release": VERSION, "served": True, "whole": True, "runs": 10,
                  "evals": {"review-change": "pass"}} if shown is None else shown
         given.setdefault("controller", accounted({"login": APP, "id": ACCOUNT[0], "type": "Bot"}))
@@ -923,6 +926,11 @@ class Step(unittest.TestCase):
                                                       "evals": {"review-change": "pass"}}, **shown))
                 self.assertEqual((done["writes"], code), ([], said))
         self.assertNotIn("POST /repos/%s/deployments" % REPO, self.asked)
+
+    def test_stable_moved_since_the_plan_stops_a_promotion(self):  # decision 0080
+        refs = dict(REFS, **{VERSION: D, NEXT: D})
+        done, code, _, replay = self.promote(refs=refs, recheck=dict(refs, **{STABLE: A}))
+        self.assertEqual((done, code, replay._left), ({"writes": [], "deployments": []}, "channel_moved", []))
 
     def test_only_a_promotion_of_a_release_reads_the_evidence(self):
         # A cut, a move and a rollback read none, though the Controller names the release account.
