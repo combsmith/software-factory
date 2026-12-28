@@ -974,6 +974,8 @@ RELEASE_ON = """on:
           - cut
           - move
           - rollback
+          - promote
+          - rollback-stable
       version:
         required: false
         type: string
@@ -1799,8 +1801,8 @@ def release_problems(text: str, root: pathlib.Path = ROOT) -> list:
     # keeps no entry of, and a blank line or a comment between their items would hide one more from a reading by keys.
     held_on = text[text.find("\non:\n") + 1:text.find("\npermissions:")] if "\non:\n" in text else ""
     if held_on + "\n" != RELEASE_ON:
-        problems.append("runs on workflow_dispatch, with the inputs command (cut, move or rollback), version and to, "
-                        "and on a schedule, and on nothing else")
+        problems.append("runs on workflow_dispatch, with the inputs command (cut, move, rollback, promote or "
+                        "rollback-stable), version and to, and on a schedule, and on nothing else")
     if [e["key"] for e in entries if e["path"] == ["jobs"]] != [RELEASE_JOB]:
         problems.append("it holds the job %s and no other" % RELEASE_JOB)
     inside = {e["key"]: e for e in entries if e["path"] == ["jobs", RELEASE_JOB]}

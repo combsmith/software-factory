@@ -8,12 +8,13 @@ import pathlib
 import tempfile
 import unittest
 
-from release import cut
+from release import cut, move
 from tools import check_workflows
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIVE = (ROOT / ".github" / "workflows" / "release.yml").read_text()
 STEP_ENV = "          RELEASE_TOKEN: ${{ steps.mint.outputs.token }}\n"
+LAST_COMMAND = "          - rollback-stable\n"
 UPLOAD_STEP = "      - if: always()\n        uses: actions/upload-artifact@"
 ACCOUNTS = json.loads((ROOT / "config" / "controller.json").read_text())["accounts"]
 DISPATCHER = "github.actor_id == '%d'" % ACCOUNTS["maintainer"]["id"]
@@ -93,14 +94,13 @@ class Shape(unittest.TestCase):
             "a version required": (LIVE.replace("      version:\n        required: false\n",
                                                 "      version:\n        required: true\n"),
                                    "runs on workflow_dispatch, with the inputs"),
-            "a command more": (LIVE.replace("          - rollback\n", "          - rollback\n          - promote\n"),
+            "a command more": (LIVE.replace(LAST_COMMAND, LAST_COMMAND + "          - delete\n"),
                                "runs on workflow_dispatch, with the inputs"),
-            "a command more past a blank line": (LIVE.replace("          - rollback\n",
-                                                              "          - rollback\n\n          - promote\n"),
+            "a command more past a blank line": (LIVE.replace(LAST_COMMAND, LAST_COMMAND + "\n          - delete\n"),
                                                  "runs on workflow_dispatch, with the inputs"),
-            "a command more past a comment": (LIVE.replace("          - rollback\n",
-                                                           "          - rollback\n          # more\n          - promote\n"),
+            "a command more past a comment": (LIVE.replace(LAST_COMMAND, LAST_COMMAND + "          # more\n          - delete\n"),
                                               "runs on workflow_dispatch, with the inputs"),
+            "no rollback of stable": (LIVE.replace(LAST_COMMAND, ""), "runs on workflow_dispatch, with the inputs"),
             "a machine of its own": (LIVE.replace("runs-on: ubuntu-24.04", "runs-on: linux-1"),
                                      "runs on GitHub's own runner"),
             "a longer run": (LIVE.replace("timeout-minutes: 15", "timeout-minutes: 120"), "runs on GitHub's own runner"),
@@ -159,6 +159,12 @@ class Shape(unittest.TestCase):
                 self.assertNotEqual(text, LIVE, why)
                 self.assertTrue(caught(check_workflows.release_problems(text), words),
                                 (why, check_workflows.release_problems(text)))
+
+    def test_the_dispatch_offers_each_command_the_step_runs_and_no_other(self):  # issue 2573
+        # A bare rollback stays on next; promote and rollback-stable move stable.
+        options = LIVE.split("        options:\n", 1)[1].split("      version:\n", 1)[0]
+        self.assertEqual(tuple(line.strip()[2:] for line in options.splitlines()), move.COMMANDS)
+        self.assertEqual(move.COMMANDS, ("cut", "move", "rollback", "promote", "rollback-stable"))
 
     def test_the_dispatcher_is_the_maintainer_the_configuration_names(self):
         # Record 2113: the id is read from config/controller.json. Another Maintainer there passes a file that names
