@@ -294,6 +294,7 @@ def links(root: pathlib.Path) -> list:
     return [p for p in _entries(root, "") if p.is_symlink()]
 
 
-def copy(root: pathlib.Path, to: pathlib.Path) -> None:
-    """Copy this working tree to `to`, which must not exist, leaving out what `files` leaves out."""
-    shutil.copytree(str(root), str(to), ignore=_skip(root), symlinks=True)
+def copy(root: pathlib.Path, to: pathlib.Path, copy_function=shutil.copy2) -> None:
+    """Copy this working tree to `to`, which must not exist, leaving out what `files` leaves out. Each file is copied
+    by `copy_function`, given its path and its copy's; a link is made again as a link."""
+    shutil.copytree(str(root), str(to), ignore=_skip(root), symlinks=True, copy_function=copy_function)

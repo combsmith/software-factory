@@ -55,6 +55,8 @@ STDLIB = STDLIB | {"unicodedata"}
 STDLIB = STDLIB | {"tokenize", "keyword"}
 # symtable and builtins: tools/mutants.py reads which names a mutated target leaves unbound, without compiling it.
 STDLIB = STDLIB | {"symtable", "builtins"}
+# ctypes: tools/mutants.py alone, which clones each file of a copy of the tree with libc's clonefile on macOS (issue 2636).
+STDLIB = STDLIB | {"ctypes"}
 # The network. Only a transport reaches it, so a request to GitHub is made in one file a review can read whole;
 # everywhere else these are refused, the required check fetches nothing, and a test replays what a trial recorded.
 # A net, as the search for secrets is: a subprocess or importlib can still reach out, and review is the real guard.

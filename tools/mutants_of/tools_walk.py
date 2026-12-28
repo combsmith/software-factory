@@ -38,4 +38,7 @@ MUTANTS = [
      'DEPTH = 250\n', 'DEPTH = 500\n', ('tests.test_tools.Verify.test_a_tree_at_the_bound_on_depth_is_dumped_and_written', 'tests.test_tools.Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed')),
     ("a line indented wrong is told as tokenize's", 'tools/walk.py',
      '    except IndentationError as err:     # which tokenize', '    except ZeroDivisionError as err:     # which tokenize', ('tests.test_tools.Verify.test_a_text_too_deep_for_ast_parse_is_refused_before_it_is_parsed',)),
+    ("a copy of the tree copies each file plainly whatever it is given", 'tools/walk.py',
+     ", symlinks=True, copy_function=copy_function)\n", ", symlinks=True)\n",
+     ('tests.test_tools.Copies.test_a_copy_copies_each_file_by_the_function_it_is_given_and_makes_a_link_again',)),
 ]
