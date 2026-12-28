@@ -5113,7 +5113,8 @@ class Results(unittest.TestCase):
         # Nor where no criterion is a test, so a check this token cannot name leaves it whole.
         hidden = verify_node()
         hidden["checkSuite"]["app"] = None
-        self.assertEqual(self.through(a_contract("static"), [hidden], whole=False)[0]["results"], [])
+        got, whole = self.through(a_contract("static"), [hidden], whole=False)
+        self.assertEqual((got["results"], whole), ([], True))
         none = contract.read(Files(held_at(AT_HEAD)), "o/r", 36, [], AT_HEAD, ([verify_node()], True, CONTENT))
         self.assertEqual(none, ({"approved": None, "head": None, "results": []}, True))
         # At the approved head, check runs not read whole may leave out a later failure: not whole.
