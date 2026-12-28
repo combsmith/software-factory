@@ -499,7 +499,7 @@ class Reader(unittest.TestCase):
         code, printed, files, kept, calls = self.go(record=record, argv=[name, "%s#7" % HOME, record["pass"], "task"])
         self.assertEqual((code, files, calls["tarballs"], calls["trees"]), (0, sorted(read.FILES), [], []), printed)
         self.assertEqual(printed, "read 7 files for run r_000007A\n")
-        # The texts the Task is built from are the folder's: no head is listed where none was written.
+        # Its one text is still the issue's body.
         self.assertEqual(json.loads(kept["texts.json"]), [ISSUE_TEXT])
 
     def test_an_opening_read_short_or_moved_builds_no_task(self):  # issue 838
@@ -509,13 +509,12 @@ class Reader(unittest.TestCase):
         for over in ({"opened": dict(OPENED, content_id="sha256:" + "0" * 64)}, {"asked": "sha256:" + "0" * 64}):
             code, printed, files, _, calls = self.go(record=record, argv=argv, **over)
             self.assertEqual((code, printed, files, calls["revoked"]), (1, "content_moved\n", [], 1), over)
-        # An issue that moved while it was read stops as an issue's; a read not answered by the stage that named it.
+        # An issue whose facts moved while read stops as an issue's; a read not answered by the stage that named it.
         def staged(stage):
             err = github.Unanswered("what GitHub said")
             err.stage = stage
             return err
         for raising, want in (((read.work, "facts_of", read.facts_.Moved("moved")), "issue_moved"),
-                              ((read.texts, "issue", read.facts_.Moved("moved")), "issue_moved"),
                               ((read.work, "facts_of", staged("issue_facts")), "issue_facts_unreadable"),
                               ((read.texts, "issue", github.Unanswered("no")), "issue_text_unreadable"),
                               ((read.head_, "fetch", read.head_.Refused("no")), "head_unreadable")):
