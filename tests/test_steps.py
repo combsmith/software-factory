@@ -22,6 +22,7 @@ from adapters import effects, github, identity, passes, records
 from controller import writes as writes_
 from harness import apply_step, approve_step, outcome, read, reread, run, shared, steps, verify
 from tests import support
+from tests.support import pending
 from tests import test_approve as ta
 from tests import test_controller as tc
 from tests.test_adapters import Recording, a_pass, a_record, pass_stored, pass_zip, passes_listed
@@ -1291,6 +1292,24 @@ class Apply(unittest.TestCase):
                 code, printed, ended, calls = self.go(both)
             self.assertEqual((code, ended["outcome"], ended["reason"], calls["minted"]),
                              (0, "environment", "app_not_in_apply", []), role)
+
+    @pending
+    def test_an_openings_push_goes_through_its_roles_own_app_on_the_branch_its_issue_told(self):  # decision 0219
+        # Not built: `apply_step` gives `job` no `work` yet (issue 838, `harness/work.py`), so no opening pushes.
+        given = []
+        opening = dict(records.named(NAME), role="qa-lead", intent="open-pull-request")
+        record = copy.deepcopy(RECORD)
+        entry, = [e for e in record["pull_requests"] if e["run"] == RUN]
+        entry["decision"]["admit"].update(role="qa-lead", intent="open-pull-request")
+
+        def a_job(admit, result, read_, write, mint, role, config, now, held=None, work=None):
+            given.append(work)
+            return apply_step._ended(admit["run"], admit["release"], (None, None))
+        with unittest.mock.patch.object(apply_step.read_, "asked", lambda *a: opening):
+            code, printed, ended, calls = self.go({"QA_LEAD_APP_KEY": "q"}, record=record, a_job=a_job)
+        work, = given
+        self.assertEqual((work["login"], {n for n, _ in calls["minted"]}),
+                         ("combsmith-sf-qa-lead[bot]", {"combsmith-sf-qa-lead"}), printed)
 
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()

@@ -126,6 +126,7 @@
     {"path": "tools/mutants_of/harness_task.*", "is": "the mutants of a Run's Task, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_unasked.*", "is": "the mutants of the unasked step, which reaches code a Role may push"},
     {"path": "tools/mutants_of/harness_verify.*", "is": "the mutants of the verify job, which reaches code a Role may push"},
+    {"path": "tools/mutants_of/harness_work.*", "is": "the mutants of an issue's work, which reaches code a Role may push"},
     {"path": "tools/mutants_of/roles_qa_lead_json.*", "is": "the mutants of qa-lead's manifest, which is itself protected"},
     {"path": "tools/check_workflows/", "is": "a package that Python would import in place of the check that holds each workflow"},
     {"path": "tools/commits_are_the_maintainers/", "is": "a package that Python would import in place of the check of the commits"},

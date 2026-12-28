@@ -250,7 +250,14 @@ def default_branch(transport, repo: str):
 
 def read(transport, repo: str, number: int, accounts: timeline.Accounts, clock=facts._utc, *, identities: dict,
          earlier, controller=None, kernel=None, base_head=None, opener=None, runs=None, role=None) -> tuple:
-    """`(facts, title)`: `issue-facts/1` for one issue of `repo`, held to its schema, and its title beside the facts,
+    """`told`'s `(facts, title)`, as the pass reads an issue."""
+    return told(transport, repo, number, accounts, clock, identities=identities, earlier=earlier,
+                controller=controller, kernel=kernel, base_head=base_head, opener=opener, runs=runs, role=role)[:2]
+
+
+def told(transport, repo: str, number: int, accounts: timeline.Accounts, clock=facts._utc, *, identities: dict,
+         earlier, controller=None, kernel=None, base_head=None, opener=None, runs=None, role=None) -> tuple:
+    """`(facts, title, branch)`: `issue-facts/1` for one issue of `repo`, held to its schema, its title beside the facts,
     never in them, for the view alone. `accounts` tells who acted, the Factory's Apps among them, `identities` the class's
     accounts of a pull request that closes it (`adapters/pull.own`), `earlier` the pass records before this pass, oldest
     first, or None where they could not be read, and `clock` gives the time after the last read. `controller` is the
@@ -321,7 +328,8 @@ def read(transport, repo: str, number: int, accounts: timeline.Accounts, clock=f
     problems = validate(found, SCHEMA)
     if problems:
         raise Unanswered("the issue's facts do not hold to issue-facts/1: %s" % problems[0])
-    return found, title
+    # The branch is the one whose head `branch_head` is, or None where the facts tell none (decision 1208, issue 838).
+    return found, title, branch if branch_whole else None
 
 
 def stood(transport, repo: str, number: int, accounts: timeline.Accounts) -> dict:
