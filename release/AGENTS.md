@@ -3,7 +3,6 @@
 How the Factory ships itself. `rings.json` names the two Channels, what each serves, and the evidence a Release needs from `next` before it reaches `stable`. `cut.py` and `promote.py` hold the rules that move a Channel, pure: each is given the
 refs and the facts, and returns the writes or one code. `current.py` names a commit's one Release. `move.py` prints a step's plan from what was read, and runs the step: it sends each write, reads it back and records the Deployment. The tags themselves are
 read by `adapters/tags.py`; `fixtures/` keeps what GitHub answered a Release's reads and steps. How to cut, and who may, is the skill `.claude/skills/cut-a-release/SKILL.md`. `notes.py` writes a cut's notes.
-Not built yet, by the stories that hold their rules: cutover.py.
 
 | Rule | Held by |
 |---|---|
@@ -15,6 +14,7 @@ Not built yet, by the stories that hold their rules: cutover.py.
 | A commit's Release is its one Release tag; a Channel never is one, and two are none | `tests/test_release.py::test_a_commit_with_no_release_or_two_resolves_to_none` |
 | The rules import nothing but each other | `tools/check_release.py` |
 | A Release's notes list each squash subject once: under its area, in the order merged, or as it is under its own heading | `tests/test_release.py::test_the_notes_list_each_subject_once_under_its_area_in_the_order_merged` |
+| `cutover.py` cuts a family over to `stable` alone, paused, with its eval set, if no line serves it | `tests/test_release.py::Cutover.test_each_rule_refuses_with_its_own_code` |
 | No repo and Intent family is served by two Channels | `examples/invalid/rings.a-repo-on-two-channels.json` |
 | `stable` moves forward only on Runs behind the Release, each Effect read back, and every family's eval | `examples/invalid/rings.promotion-with-no-runs.json`, `tests/test_release.py::test_each_rule_of_a_promotion_refuses_with_its_own_code` |
 | The tags are read whole or not at all, and nothing is read at any tag | `tests/test_release.py::test_tags_are_read_whole_or_not_at_all`, `tests/test_release.py::test_a_move_reads_refs_and_nothing_at_any_tag` |

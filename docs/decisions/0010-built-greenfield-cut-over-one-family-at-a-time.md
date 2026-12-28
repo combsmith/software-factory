@@ -21,5 +21,5 @@ same work is the one failure that cannot be undone by reversing a switch.
 | Boundary | Check |
 |---|---|
 | Nothing here is read from the proof-of-concept repo | `tools/check_repo.py` |
-| For any repo and Intent family, exactly one line serves it | `examples/invalid/rings.a-repo-on-two-channels.json`, `tools/check_release.py`, for the Factory's two Channels; the proof of concept's side waiting on `release/cutover.py` |
-| An Intent family is cut over only after its eval set exists | `tests/test_evals.py::test_the_review_intents_eval_set_has_its_cases`, for the set; the cutover's own gate waiting on `release/cutover.py` |
+| For any repo and Intent family, exactly one line serves it | `examples/invalid/rings.a-repo-on-two-channels.json`, `tools/check_release.py`, for the Factory's two Channels; `tests/test_release.py::Cutover.test_each_rule_refuses_with_its_own_code`, for the proof of concept's side: no cutover while a line serves it, nor before its pause, `release/cutover.py`; mutant: "a family another line serves is cut over again" |
+| An Intent family is cut over only after its eval set exists | `tests/test_evals.py::test_the_review_intents_eval_set_has_its_cases`, for the set; `tests/test_release.py::Cutover.test_each_rule_refuses_with_its_own_code`, for the cutover's own gate, `release/cutover.py`; mutant: "a family with no eval set is cut over" |
