@@ -1440,8 +1440,12 @@ class Apply(unittest.TestCase):
         self.assertEqual((code, len(calls["issue"]), calls["work"]), (0, 1, [None]), printed)
         # A pull request's Run is read with the pull request's reads, and given no work.
         data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
-        code, printed, ended, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}, result=data)
-        self.assertEqual((calls["granted"], calls["work"]), ([(apply_step.apply.READS, "read")], [None]), printed)
+        built = []
+        with unittest.mock.patch.object(apply_step.work, "work", lambda *a: built.append(a)):
+            code, printed, ended, calls = self.go({"RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()},
+                                                  result=data)
+        self.assertEqual((calls["granted"], calls["work"], built), ([(apply_step.apply.READS, "read")], [None], []),
+                         printed)
 
     def test_an_opening_whose_issue_moved_or_went_unread_is_told_apart(self):  # issue 838
         for raised, want in ((reread.facts_.Moved("moved"), ("superseded", "issue_moved")),

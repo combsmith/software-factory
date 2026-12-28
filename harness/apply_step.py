@@ -9,9 +9,9 @@ leaves its outcome; `NEEDS` is their results; unless both succeeded nothing is r
 and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with its Role's App's key, it
 mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
-item read again through that token (`harness/reread.py`, an opening's `harness/work.py`), its diff at the head the
-facts were read at, and a mint of the write token its Effects need, and a third to show advice. Each is revoked
-before the step ends.
+item read again through that token (`harness/reread.py`, diffed at the head read; an opening's, undiffed,
+`harness/work.py` at its admitted commit), and a mint of the write token its Effects need, and a third to show
+advice. Each is revoked before the step ends.
 OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
 from __future__ import annotations
 
@@ -280,7 +280,6 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             if opening:
                 facts, runs, context, told_ = work.issue(reading, config, parts["item"]["number"], utc(), utc,
                                                          record=record)
-                # No diff; a push lands on the commit admitted (decision 0226).
                 held["told"], held["item"] = told_, (facts, work.admitted_at(admit), runs, context, lambda: b"")
                 return held["item"]
             facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
