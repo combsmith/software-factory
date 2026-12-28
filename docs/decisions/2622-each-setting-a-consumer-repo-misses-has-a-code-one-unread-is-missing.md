@@ -1,4 +1,4 @@
-# 9999. Each setting a Consumer repo misses has a code; one unread is missing
+# 2622. Each setting a Consumer repo misses has a code; one unread is missing
 
 Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 1. Extends decisions 0092 and 0224.
 
