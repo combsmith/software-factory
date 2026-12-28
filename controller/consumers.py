@@ -52,7 +52,8 @@ def _scripts(entry: dict, facts: dict) -> list:
 
 def _review_rule(facts: dict) -> list:
     rule = facts.get("review_rule")
-    if type(rule) is not dict:
+    # A required reviewers value of any shape but a list is unread, never none.
+    if type(rule) is not dict or type(rule.get("required_reviewers", [])) is not list:
         return ["review_rule_unread"]
     held = all(type(rule.get(key)) is type(value) and rule.get(key) == value for key, value in REVIEW_RULE.items())
     # A required reviewer is an approval counted otherwise; an absent or empty list names none.
