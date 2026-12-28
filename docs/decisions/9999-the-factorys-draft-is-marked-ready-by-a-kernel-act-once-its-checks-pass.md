@@ -11,14 +11,14 @@ Not the Run's `apply` but a later act marks the draft ready: `mark_ready`, on th
 | When it is admitted | The issue is `in_progress` on `linked_draft`, the draft is the Factory's, an author Role is named and its checks pass. |
 | What it carries | `pull_request`, the draft's number, and `branch_head`, its head as read with passing checks (issue 1059). Both are the act's alone. |
 | What it needs | The head told, or it defers `branch_unreadable`. A contract approved or none, or decision 2632's Hold or deferral. |
-| A draft a person took back | Any `converted_to_draft` on the draft's timeline gives nothing, `returned_to_draft`, and calls no one: the work is theirs (design §4.1). |
+| A draft a person took back | Any `converted_to_draft` on the draft's timeline gives nothing, `returned_to_draft`, calling no one (design §4.1). |
 | Its brakes | An approval's: failed jobs held to `max_attempts` and the Run ceiling, then the act ceiling and the Pause. |
 | Who carries it out | The author Role's App, dev-lead, granted `pull_requests: write`; qa-lead's App if the Maintainer declines. |
 | The harness half | Its ready step re-reads the draft and its head, asks the Kernel again, writes once and reads the flag back. A flag already false sends nothing (§3.6). |
 
 Limits:
-- The port reads `contract` only while the draft's checks fail (pull request 2641), so every mark ready defers on `draft_contract_unreadable` until it reads it on passing checks too.
-- An implementing round on a draft a person took back is still admitted; only the mark ready stops there.
+- The port reads `contract` only while the draft's checks fail (pull request 2641), so every mark ready defers until issue 2644.
+- An implementing round on a draft a person took back is still admitted; only the mark ready stops there (issue 2645).
 - No comparison of the act with a later Decision, and no deferral on a Run not identified, until the harness half.
 - Dormant while no author Role is named.
 
