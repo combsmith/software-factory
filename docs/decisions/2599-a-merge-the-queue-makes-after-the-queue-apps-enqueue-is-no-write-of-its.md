@@ -1,4 +1,4 @@
-# 9999. A merge the queue makes after the queue App's enqueue is no write of its
+# 2599. A merge the queue makes after the queue App's enqueue is no write of its
 
 Status: accepted. 2026-12-27, the Solution Architect ruled; issue 381. Amends decision 1966's row "The three acts" and 0061's row "What it is matched to". Rests on trial P-121.
 

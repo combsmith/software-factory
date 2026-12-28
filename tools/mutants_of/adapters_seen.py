@@ -687,7 +687,7 @@ MUTANTS = [
      'if converted and name == "locked" and _positive(', 'if converted and _positive(',
      ('tests.test_reconcile.SeenPort.test_a_converted_issue_is_read_as_closed_by_its_conversion',)),
     # Issue 381: the queue's merge after the queue App's own enqueue, and its close, are no write of the App's
-    # (trials/P-121.json, from pull request 2593; the record pull request 9999 adds).
+    # (trials/P-121.json, from pull request 2593; the record pull request 2599 adds).
     ("the queue's merge is the queue App's write", 'adapters/seen.py',
      'if by is not None and place not in queued:', 'if by is not None:', ('tests.test_adapters.QueueMerge.test_a_merge_and_its_close_by_the_queue_app_after_its_own_enqueue_are_no_writes_as_P_121_recorded',)),
     ("one second's events are read in reverse list order", 'adapters/seen.py',
