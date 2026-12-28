@@ -1,4 +1,4 @@
-# 9999. A Role's push leaves every file the admitted commit holds under tests
+# 2642. A Role's push leaves every file the admitted commit holds under tests
 
 Status: accepted. 2026-12-28, the Solution Architect; FR-14, issue 838. Extends decision 2437 and decision 2079's table of owners.
 
