@@ -6,11 +6,11 @@ Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 3c. Extend
 
 | What | Decided |
 |---|---|
-| This part | `adapters/readiness.py` reads the reviewers and CodeRabbit's switch. `controller/consumers.py` takes no file as CodeRabbit's default. |
+| This part | `adapters/readiness.py` reads the reviewers and CodeRabbit's switch. `controller/consumers.py` takes a setting not a truth value as unread. |
 | Configured | A reviewer is configured when its App is installed on all the organisation's repos and not suspended. |
-| Reviewers unread | An App on selected repos, a suspension of another shape or a name with no slug leaves every reviewer null. One refused Apps read nulls both facts. |
-| CodeRabbit's file | `.coderabbit.yaml` is read at the default branch's head, down `reviews`, `auto_approvals`, `enabled`. Lines under other keys are passed over. A file of the other name makes it unread. |
-| Unread lines | A tab in the indentation, a BOM, a merge key or a control character. At a level of the path: a line no plain key, a key twice, or a quote or flow left open. |
+| Reviewers unread | An App on selected repos or listed twice, an odd suspension or a name with no slug nulls every reviewer. One refused Apps read nulls both facts. |
+| CodeRabbit's file | `.coderabbit.yaml` is read at the default branch's head, down `reviews`, `auto_approvals`, `enabled`. A file of the other name makes it unread. |
+| Unread lines | A tab in the indentation, a merge key or a character not printable. At a level of the path: a line no plain key, a key twice, or a quote or flow left open past a tag. |
 | The switch | Keys above it hold a mapping alone. It is `true` or `false`, with a comment at most. Only `false` clears the code; no file or key reads `true`. |
 
 Limits: an App installed but not set up further, such as an unbound Sonar project, reads configured. A selected App is unread here but installed for decision 2633; each errs toward a code. Which file and branch CodeRabbit reads is untrialled. A file CodeRabbit cannot parse may read `false`; decision 0092's Kernel rule is the backstop. Nothing calls the port yet; the call waits on the Controller App's grant, a trial of its token's view of security_and_analysis and of the org's installations, and the Consumer entries' place.

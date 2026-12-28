@@ -38,7 +38,8 @@ RABBIT_PATH = ("reviews", "auto_approvals", "enabled")
 # A key as CodeRabbit's schema writes one, and its switch's one form.
 KEY = re.compile(r"([a-z][a-z0-9_]*):(?: (.*))?")
 SWITCH = re.compile(r"(true|false)(?: +#.*)?")
-CLOSER = {'"': '"', "'": "'", "[": "]", "{": "}"}
+PROPERTIES = re.compile(r"(?:[!&][^\s\"'\[\]{}]*(?:\s+|$))*")
+CLOSED = re.compile(r"""(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|\[[^][{}"']*\]|\{[^][{}"']*\})(?: +#.*)?""")
 
 
 def _file(transport, repo: str, path: str, sha: str):
@@ -235,8 +236,8 @@ def _auto_approvals(text: str):
     """Whether `reviews.auto_approvals.enabled` in CodeRabbit's file `text` is true, as where not given; None where a
     line is not read. A line under a key off the path is passed over; any other is a plain key."""
     text = text.replace("\r\n", "\n")
-    # A break YAML may read, a BOM or a merge key is unread.
-    if "\ufeff" in text or "<<" in text or any(c not in " \t\n" and (c.isspace() or ord(c) < 0x20) for c in text):
+    # A merge key, or a character not printable such as a BOM or a break YAML may read, is unread.
+    if "<<" in text or any(c not in " \t\n" and not c.isprintable() for c in text):
         return None
     # Each path key's indent, and each depth's indent and keys.
     keys, levels, seen, value = [], [0], [set()], True
@@ -261,8 +262,9 @@ def _auto_approvals(text: str):
         key, rest = found.group(1), (found.group(2) or "").strip(" ")
         seen[depth].add(key)
         if key != RABBIT_PATH[depth]:
-            # A quote or flow off the path closes on its line, so no later line is inside it.
-            if rest[:1] in CLOSER and (len(rest) < 2 or rest[-1] != CLOSER[rest[0]]):
+            # A quote or flow off the path, after any tag or anchor, closes on its line, so no later line is inside it.
+            rest = rest[PROPERTIES.match(rest).end():]
+            if rest and rest[0] in "\"'[{!&" and not CLOSED.fullmatch(rest):
                 return None
             continue
         switch = SWITCH.fullmatch(rest) if depth == len(RABBIT_PATH) - 1 else None

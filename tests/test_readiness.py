@@ -377,7 +377,7 @@ class CodeRabbit(unittest.TestCase):
         self.assertIs(self.rabbit((ROOT / ".coderabbit.yaml").read_text(encoding="utf-8")), False)
         self.assertIs(self.rabbit("# c\r\nreviews: # c\r\n\r\n    auto_approvals:\r\n      enabled: false  # c\r\n"), False)
         self.assertIs(self.rabbit("chat:\n  enabled: true\nreviews:\n  tools:\n    x: 'a\n      b \t'\n  auto_approvals:\n"
-                                     "    allow_author_approval: true\n    enabled: false\n  profile: chill\n"), False)
+                                     "    allow_author_approval: true\n    enabled: false\n  profile: !!str chill\n"), False)
         for text in ("reviews:\n  auto_approvals:\n    enabled: true\n", "", "# none\n", "reviews:\n",
                      "chat:\n  auto_approvals:\n    enabled: false\n", "reviews:\n  enabled: false\n",
                      "reviews:\n  path_instructions:\n    - path: x\n      auto_approvals:\n        enabled: false\n",
@@ -391,7 +391,7 @@ class CodeRabbit(unittest.TestCase):
     def test_a_coderabbit_file_a_line_reader_cannot_tell_is_unread(self):
         def path(*lines, value="false") -> str:
             return "reviews:\n  auto_approvals:\n    enabled: %s\n" % value + "".join(line + "\n" for line in lines)
-        for text in ("\ufeff" + path(), path("x: a\x01b"), path("chat:\n\tx: 1"), path("---"), path("..."),
+        for text in ("\ufeff" + path(), path("x: a\x7fb"), path("chat:\n\tx: 1"), path("---"), path("..."),
                      "%YAML 1.2\n" + path(), path("x: &a {y: 1}", "chat:\n  <<: *a"), path("chat:\n  a: 1\rreviews: 1"),
                      path(value="False"), path(value="!!bool false"), path(value="'false'"), path(value="false#c"),
                      path(value=""), path(value="false\t# c"), path("reviews:\n  x: 1"), path("    enabled: true"),
@@ -400,6 +400,7 @@ class CodeRabbit(unittest.TestCase):
                      '"reviews":\n  auto_approvals:\n    enabled: false\n', "- reviews\n",
                      "reviews:\n    auto_approvals:\n      enabled: true\n  profile: chill\n",
                      'tone: "a\nreviews:\n  auto_approvals:\n    enabled: false\nx: b"\n', "tone: [a,\n  b]\n",
+                     'tone: !!str "a\nreviews:\n  auto_approvals:\n    enabled: false\nx: b"\n', path('x: "a\\"'),
                      "tone: '\n", "Reviews:\n"):
             self.assertIsNone(self.rabbit(text), text)
         whole = a_file(".coderabbit.yaml", RABBIT)[1]
