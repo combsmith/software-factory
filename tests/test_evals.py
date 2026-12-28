@@ -1608,8 +1608,7 @@ class EvalJob(unittest.TestCase):
         return job.manifest(self.root, "qa-lead")[0]
 
     def test_an_openings_contract_counts_as_a_finding_and_its_refusal_as_met(self):  # issue 2535, decision 0228
-        # A contract the Run must push is a fault the review must keep held, the recall side; a refusal, the precision
-        # side. A gate set of openings is split, scored and reported, each schema holding; a development one is short.
+        # A contract the Run must push counts on the recall side; a refusal, the precision side. A gate set of openings is split, scored and reported, each schema holding; a development one is short.
         from harness import eval as job
         self.assertEqual([job.kind_of(v) for v in ("contract", "refused", "Contract", "refusal")],
                          ["finding", "met", None, None])
@@ -1654,6 +1653,9 @@ class EvalJob(unittest.TestCase):
             self.assertIs(job.split_ok(found, place), False)
             with mock.patch.object(job, "BLOCKING_LEAST", 0):
                 self.assertIs(job.split_ok(found, place), True)
+            # Filed in a review's set, an opening's case is of no kind there, so that set stops short.
+            self.assertIsNone(job.kinds_of(dict(found, intent="review-change"), place))
+            self.assertIsNone(job.split_ok(dict(found, intent="review-change"), place))
             written = job.report(kept, found, assessed, False, job.kinds_pass(found, place, assessed),
                                  job.blocking_pass(found, place, assessed))
             self.assertEqual(validate(written, known["eval-report"], schemas=known), [])
@@ -1690,6 +1692,7 @@ class EvalJob(unittest.TestCase):
             with mock.patch.object(job, "kind_of", before):
                 self.assertEqual(now, read(), gate)
             self.assertEqual(sorted(now[0].values()), ["finding", "finding", "finding", "met"], gate)
+            self.assertIsNone(job.kinds_of(dict(found, intent="open-pull-request"), place), "a review's case in a set of openings")
 
     def test_a_case_not_read_whole_or_failed_fails_the_run_with_its_report_uploaded(self):
         from harness import eval as job
