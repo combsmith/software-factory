@@ -1,6 +1,6 @@
-# 9999. An opening's apply reads its issue again through its Role's own App
+# 2625. An opening's apply reads its issue again through its Role's own App
 
-Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 838's issue Run, part (iii); issue 838, pull request 9999. Extends decisions 0064, 0219, 2533 and 2615.
+Status: accepted. 2026-12-28, the Solution Architect's ruling on issue 838's issue Run, part (iii); issue 838, pull request 2625. Extends decisions 0064, 0219, 2533 and 2615.
 
 ## Decision
 
