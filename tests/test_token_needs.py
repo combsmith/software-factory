@@ -110,6 +110,8 @@ RAW = {
     "adapters.closed.override": {"actions": R}, "adapters.closed.places": {"pull_requests": R},
     "adapters.closed.compared": {"contents": R},
     "adapters.later._references": {"pull_requests": R, "issues": R},   # a later merge's closing issues (issue 1675)
+    # A Consumer repo's files at its default branch's head, and its branch's review rule (issue 401).
+    "adapters.readiness._file": {"contents": R}, "adapters.readiness.review_rule": {"metadata": R},
 }
 # How many requests each of those builds itself: one more, in a function already classed, is classed again first.
 SITES = {
@@ -200,6 +202,7 @@ SITES = {
     "adapters.settings._field": 1, "adapters.settings.branch_rules": 1, "adapters.settings._body": 1,
     "adapters.settings.workflow_runs": 1, "adapters.settings.protected_checks": 1, "adapters.settings.pattern_checks": 1,
     "adapters.settings.rulesets": 1,
+    "adapters.readiness._file": 1, "adapters.readiness.review_rule": 1,
 }
 # Every request the approving act can reach, through the machine user's token: one more, a mint among them, is seen.
 APPROVING = [
