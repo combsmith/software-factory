@@ -60,7 +60,10 @@ def _by(item: dict, creator: tuple) -> bool:
 
 def served(transport, repo: str, commit: str, environment: str, creator: tuple) -> tuple:
     """`(since, whole)`: when the first Deployment of `commit` to `environment` that `creator`, `(id, type)`, made and
-    marked success was made, or None where there is none; `whole` False where any answer cannot be read."""
+    marked success was made, or None where there is none; `whole` False where any answer, or `creator`, cannot be read."""
+    if not (isinstance(creator, tuple) and len(creator) == 2 and type(creator[0]) is int and creator[0] > 0
+            and isinstance(creator[1], str)):
+        return None, False
     made = _listed(transport, "/repos/%s/deployments?sha=%s&environment=%s" % (repo, commit, environment))
     if made is None:
         return None, False

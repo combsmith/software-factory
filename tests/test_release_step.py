@@ -581,6 +581,12 @@ class Evidence(unittest.TestCase):
         # An id of True is no account, though Python takes it for 1.
         self.assertEqual(deployments.served(github.Replay([deployments_read([deployed(79, account=(True, "Bot"))])]),
                                             REPO, D, "factory-next", (1, "Bot")), (None, True))
+        # A creator that cannot be read asks nothing and is not whole.
+        for creator, made in (((True, "Bot"), (1, "Bot")), ((0, "Bot"), (0, "Bot")), ((ACCOUNT[0], None), (ACCOUNT[0], None)),
+                              (list(ACCOUNT), ACCOUNT), (ACCOUNT[:1], ACCOUNT), (None, ACCOUNT)):
+            with self.subTest(creator=creator):
+                answers = [deployments_read([deployed(account=made)]), statuses_read([marked(account=made)])]
+                self.assertEqual(deployments.served(github.Replay(answers), REPO, D, "factory-next", creator), (None, False))
         self.assertEqual(served(deployments_read([])), (None, True))
         for answers in ([deployments_read([], status=404)], [deployments_read({"deployments": []})],
                         [deployments_read([deployed(n) for n in range(1, 101)])],

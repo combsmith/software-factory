@@ -53,4 +53,12 @@ MUTANTS = [
     ("every Channel's Deployment is next's", 'adapters/deployments.py',
      '"required_contexts": [], "environment": environment,', '"required_contexts": [], "environment": ENVIRONMENTS["next"],',
      ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
+    # The reads of #2601: the caller's creator is held to an account, and the status to the Deployment's environment.
+    ("a creator of id True is read", 'adapters/deployments.py',
+     ' and type(creator[0]) is int and creator[0] > 0', '', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ("a creator with no type is read", 'adapters/deployments.py',
+     '\n            and isinstance(creator[1], str)):', '):', ('tests.test_release_step.Evidence.test_served_is_a_success_the_release_app_marked_on_a_deployment_of_the_commit',)),
+    ("every Channel's status is next's", 'adapters/deployments.py',
+     'body={"state": "success", "environment": environment}', 'body={"state": "success", "environment": ENVIRONMENTS["next"]}',
+     ('tests.test_release_step.Writes.test_a_deployment_of_next_is_recorded_with_its_status',)),
 ]
