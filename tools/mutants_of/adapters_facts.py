@@ -4,6 +4,10 @@ from tools.mutants_of.common import F901_ROLE, S3_NAMED, S3_PORT
 
 TARGETS = ("adapters/facts.py",)
 MUTANTS = [
+    # Issue 2570: the contract a person approved is read from the snapshot's own reviews.
+    ("the snapshot hands acceptance no reviews", 'adapters/facts.py',
+     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed)', 'acceptance.bounded(transport, first, accounts, opener, opened)',
+     ('tests.test_adapters.Snapshot.test_a_snapshot_hands_its_acceptance_read_the_reviews_it_read',)),
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("the snapshot hands acceptance no opening Runs", 'adapters/facts.py',
      'acceptance.bounded(transport, first, accounts, opener, opened, reviewed)', 'acceptance.bounded(transport, first, accounts, opener, reviewed=reviewed)', ('tests.test_adapters',)),

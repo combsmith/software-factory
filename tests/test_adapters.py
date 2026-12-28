@@ -6021,6 +6021,17 @@ class Snapshot(unittest.TestCase):
         self.assertEqual((got["acceptance"], got["complete"]["acceptance"]), (None, False))
         self.assertIs(got["acceptance_bounded"], False)
 
+    def test_a_snapshot_hands_its_acceptance_read_the_reviews_it_read(self):  # issue 2570
+        # The contract a person approved is read from these reviews, so the read is given them and their completeness.
+        handed, seq = [], [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
+        router = Router(github.Replay(seq), {"don-petry": "admin"})
+        with mock.patch.object(facts.acceptance, "bounded",
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None:
+                               handed.append(reviewed) or (None, True, False, False)):
+            got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
+                                    True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED)
+        self.assertEqual(handed, [(got["reviews"], True)])
+
     def test_a_snapshot_says_whether_its_acceptance_read_was_cut(self):  # issue 986, decision 0234
         # The port always gives the fact, so a port that dropped it is caught: false where nothing was cut, and true
         # where the closing issue's timeline was cut at its tenth page, beside acceptance not whole.

@@ -258,10 +258,10 @@ def read(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened
 
 
 def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None, reviewed=None) -> tuple:
-    """`(acceptance, whole, cut, named)`: as `read`, and whether an issue's timeline was cut at its bound, the fact
-    `acceptance_bounded`, which the Kernel defers on its own code (decision 0234). Every issue is read, so that a cut
-    one is said to be whatever another one gave: one that asks, or one read short. `named` says whether
-    the closing references of a pull request bound to an issue name another, the fact `closes_another_issue`."""
+    """`(acceptance, whole, cut, named)`: as `read`, with the asking issue's contract read from `reviewed`, and whether
+    an issue's timeline was cut at its bound, the fact `acceptance_bounded`, deferred on its own code (decision 0234).
+    Every issue is read, so a cut one is said to be whatever another gave: one that asks, or one read short. `named`
+    says whether a bound pull request's closing references name another issue, the fact `closes_another_issue`."""
     found, issue, whole, named = _serving(transport, pull, opener, opened)
     repo = pull["base"]["repo"]["full_name"] if issue is not None or found else None
     if issue is not None:
