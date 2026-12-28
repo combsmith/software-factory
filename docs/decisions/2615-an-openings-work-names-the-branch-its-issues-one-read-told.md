@@ -1,6 +1,6 @@
-# 9999. An opening's work names the branch its issue's one read told
+# 2615. An opening's work names the branch its issue's one read told
 
-Status: accepted. 2026-12-28, the Solution Architect's split of issue 838's issue Run, part two; issue 838, pull request 9999. Extends decisions 0064, 0226 and 1208, and builds rows decisions 0219 and 0225 left waiting on `harness/work.py`.
+Status: accepted. 2026-12-28, the Solution Architect's split of issue 838's issue Run, part two; issue 838, pull request 2615. Extends decisions 0064, 0226 and 1208, and builds rows decisions 0219 and 0225 left waiting on `harness/work.py`.
 
 ## Decision
 
