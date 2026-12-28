@@ -22,7 +22,7 @@ import urllib.parse
 import zipfile
 from unittest import mock
 
-from adapters import acceptance, applied, artifacts, base, branches, checks, closed, daily, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
+from adapters import acceptance, applied, artifacts, base, branches, checks, closed, contract, daily, draft_checks, edits, effects, facts, github, heldout, issues, items, keyword_spans, linked, \
     opening, passes, pull, push, records, pause, rules, texts, threads, timeline
 from controller import shared
 from guards import patch
@@ -4753,6 +4753,209 @@ class Acceptance(unittest.TestCase):
         # A person's label on it asks: not whole while the contract read is unbuilt.
         self.assertEqual(self.opened(closing_answer("o/r", 26, []), issue_answer("o/r", 36, labelled=True),
                                      issue_timeline("o/r", 36, named + [label_event("labeled")])), (None, False))
+
+
+AT_APPROVED, AT_LATER, AT_HEAD = "a" * 40, "b" * 40, "c" * 40
+CONTRACT_AT = "acceptance/36.json"
+
+
+def a_contract(*kinds, issue=36, protected=("tests/test_x.py", "config/x.json")) -> dict:
+    """An `acceptance/1` contract for `issue`, a criterion of each kind, `test` first by default."""
+    return {"schema": "acceptance/1", "item": {"repo": "o/r", "type": "issue", "number": issue},
+            "protected_paths": list(protected),
+            "criteria": [{"id": "AC-%d" % (i + 1), "statement": "a statement of ten", "priority": "P1",
+                          "check": {"kind": kind, "ref": "tests/test_x.py::T.test_y" if kind == "test" else "x"}}
+                         for i, kind in enumerate(kinds or ("test",))]}
+
+
+def a_review(state="approved", at=AT_APPROVED, by="human", when="2026-10-21T16:00:00Z", dismissed=None,
+             can_write=True) -> dict:
+    """A review as the facts hold it, by an actor of kind `by`, and dismissed by one of kind `dismissed`."""
+    out = {"by": {"kind": by, "name": "don-petry" if by == "human" else "x", "can_write": can_write and by == "human"}, "state": state, "commit": at, "content_id": "sha256:" + "0" * 64, "submitted_at": when,
+           "dismissed_by": None, "dismissed_from": None}
+    if dismissed is not None:
+        out.update(state="dismissed", dismissed_from="approved",
+                   dismissed_by={"kind": dismissed, "name": "x", "can_write": dismissed == "human"})
+    return out
+
+
+class Files:
+    """A transport that answers the contents API from `{(commit, path): file bytes, a body, or a status}`."""
+
+    def __init__(self, held):
+        self.held, self.asked = held, []
+
+    def send(self, req):
+        path, _, ref = req["path"].partition("?ref=")
+        path = path.split("/contents/", 1)[1]
+        self.asked.append((ref, path))
+        found = self.held.get((ref, path), 404)
+        if isinstance(found, int):
+            return {"status": found, "headers": {}, "body": {"message": "x"}}
+        if isinstance(found, (dict, list)):
+            return {"status": 200, "headers": {}, "body": found}
+        return {"status": 200, "headers": {}, "body": {
+            "type": "file", "path": path, "sha": hashlib.sha1(found).hexdigest(), "size": len(found),
+            "encoding": "base64", "content": base64.b64encode(found).decode("ascii")}}
+
+
+def held_at(commit, held=None, **files) -> dict:
+    """The contract `held` and the files a contract protects, at `commit`."""
+    out = {(commit, CONTRACT_AT): json.dumps(held or a_contract()).encode(),
+           (commit, "tests/test_x.py"): b"class T:\n    def test_y(self): pass\n", (commit, "config/x.json"): b"{}"}
+    out.update({(commit, path): data for path, data in files.items()})
+    return out
+
+
+class ApprovedContract(unittest.TestCase):
+    def read(self, files, reviews=None, head=AT_HEAD):
+        return contract.read(Files(files), "o/r", 36, [a_review()] if reviews is None else reviews, head)
+
+    def test_the_contract_is_read_at_the_newest_approval_a_person_gave_that_stands(self):
+        files = {**held_at(AT_APPROVED), **held_at(AT_HEAD)}
+        older = a_review(at=AT_LATER, when="2026-10-21T15:00:00Z")
+        newer = a_review()
+        # GitHub's order is not trusted: the newest by its time is the one read.
+        got, whole = self.read(files, [newer, older])
+        self.assertTrue(whole)
+        self.assertEqual(got["approved"]["commit"], AT_APPROVED)
+        self.assertEqual(got["approved"]["by"], newer["by"])
+        later = "2026-10-21T17:00:00Z"
+        # An approval by the machine user, an App or a reader, a request for changes, and one a person dismissed are
+        # passed over; one an App dismissed stands (L-17).
+        for passed in (a_review(at=AT_LATER, when=later, by="machine_user"), a_review(at=AT_LATER, when=later, by="app"),
+                       a_review(at=AT_LATER, when=later, can_write=False), a_review("changes_requested", at=AT_LATER, when=later),
+                       a_review(at=AT_LATER, when=later, dismissed="human")):
+            self.assertEqual(self.read(files, [newer, passed])[0]["approved"]["commit"], AT_APPROVED, passed)
+        stands = a_review(at=AT_LATER, when=later, dismissed="app")
+        self.assertEqual(self.read({**files, **held_at(AT_LATER)}, [newer, stands])[0]["approved"]["commit"], AT_LATER)
+
+    def test_with_no_approval_or_no_contract_at_it_the_approved_contract_is_null(self):
+        # Decision 0025: a contract no person approved is a Hold, contract_not_approved; with no approved contract no
+        # paths are named for a digest, so the head is null too, and nothing is read.
+        transport = Files(held_at(AT_HEAD))
+        self.assertEqual(contract.read(transport, "o/r", 36, [], AT_HEAD),
+                         ({"approved": None, "head": None, "results": []}, True))
+        self.assertEqual(transport.asked, [])
+        self.assertEqual(self.read(held_at(AT_HEAD)), ({"approved": None, "head": None, "results": []}, True))
+
+    def test_a_digest_covers_the_contract_and_every_path_it_protects(self):
+        same, whole = self.read({**held_at(AT_APPROVED), **held_at(AT_HEAD)})
+        self.assertTrue(whole)
+        self.assertRegex(same["head"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(same["head"], same["approved"]["digest"])
+        self.assertEqual(same["results"], [])
+        # An edit to a file it protects, or to the test it names, changes the head's digest; one elsewhere does not.
+        for path in ("tests/test_x.py", "config/x.json", CONTRACT_AT):
+            edited, _ = self.read({**held_at(AT_APPROVED), **held_at(AT_HEAD, **{path: b"edited"})})
+            self.assertEqual(edited["approved"], same["approved"], path)
+            self.assertNotEqual(edited["head"], same["head"], path)
+        elsewhere, _ = self.read({**held_at(AT_APPROVED), **held_at(AT_HEAD, **{"README.md": b"edited"})})
+        self.assertEqual(elsewhere, same)
+        # A file it protects deleted at the head changes it; the contract deleted leaves no digest.
+        gone = held_at(AT_HEAD)
+        del gone[(AT_HEAD, "config/x.json")]
+        self.assertNotEqual(self.read({**held_at(AT_APPROVED), **gone})[0]["head"], same["head"])
+        del gone[(AT_HEAD, CONTRACT_AT)]
+        self.assertEqual(self.read({**held_at(AT_APPROVED), **gone}), (dict(same, head=None), True))
+        # Every path is read at both commits, the approved commit and the trusted head, never a commit it names.
+        transport = Files({**held_at(AT_APPROVED), **held_at(AT_HEAD)})
+        contract.read(transport, "o/r", 36, [a_review()], AT_HEAD)
+        paths = [CONTRACT_AT, "tests/test_x.py", "config/x.json"]
+        self.assertEqual(transport.asked, [(AT_APPROVED, CONTRACT_AT)] + [(AT_APPROVED, p) for p in paths]
+                         + [(AT_HEAD, p) for p in paths])
+
+    def test_the_criteria_are_the_approved_contracts_by_id_and_kind(self):
+        # Decision 0025: never the head's, and never a statement. A criterion of every kind is read, so that the Kernel
+        # holds one no Lens reports (acceptance_no_reporter) and a human one goes to a person.
+        kinds = ("test", "scenario", "mutation", "static", "role", "human")
+        more = a_contract(*kinds, "test")
+        got, whole = self.read({**held_at(AT_APPROVED, a_contract(*kinds)), **held_at(AT_HEAD, more)})
+        self.assertTrue(whole)
+        self.assertEqual(got["approved"]["criteria"], [{"id": "AC-%d" % (i + 1), "kind": k} for i, k in enumerate(kinds)])
+        self.assertNotEqual(got["head"], got["approved"]["digest"])
+
+    def test_a_contract_that_cannot_be_read_whole_is_not_whole(self):
+        # Decision 0025's contract is read whole or not at all, never as no contract: the Kernel defers.
+        broken = {"refused": 502, "a folder": [{"type": "file", "path": CONTRACT_AT}], "a link": {"type": "symlink", "path": CONTRACT_AT, "sha": "1"},
+                  "another path's": {"type": "file", "path": "Acceptance/36.json", "sha": "1", "size": 0,
+                                     "encoding": "base64", "content": ""},
+                  "not inlined": {"type": "file", "path": CONTRACT_AT, "sha": "1", "size": 2 ** 21,
+                                  "encoding": "none", "content": ""},
+                  "a key twice": b'{"schema": "acceptance/1", "schema": "acceptance/1"}', "no JSON": b"{",
+                  "too large": b" " * (contract.decoded.CONTRACT_BYTES + 1),
+                  "out of its schema": json.dumps(dict(a_contract(), extra=1)).encode(),
+                  "another issue's": json.dumps(a_contract(issue=37)).encode(),
+                  "an id twice": json.dumps(dict(a_contract("test", "human"), criteria=[
+                      dict(c, id="AC-1") for c in a_contract("test", "human")["criteria"]])).encode()}
+        for why, answer in broken.items():
+            files = {**held_at(AT_APPROVED), **held_at(AT_HEAD)}
+            files[(AT_APPROVED, CONTRACT_AT)] = answer
+            self.assertEqual(self.read(files), (None, False), why)
+        # A path it protects that is no file at the approved commit, absent there or spelled in another case, or no file
+        # at the head, is not whole; so is a commit that is none.
+        for at, path, answer in ((AT_APPROVED, "config/x.json", 404), (AT_APPROVED, "config/x.json", 502),
+                                 (AT_HEAD, "config/x.json", {"type": "dir", "path": "config/x.json", "sha": "1"}),
+                                 (AT_HEAD, CONTRACT_AT, {"type": "submodule", "path": CONTRACT_AT, "sha": "1"}),
+                                 (AT_HEAD, "tests/test_x.py", {"type": "file", "path": "tests/Test_x.py", "sha": "1"})):
+            files = {**held_at(AT_APPROVED), **held_at(AT_HEAD)}
+            files[(at, path)] = answer
+            self.assertEqual(self.read(files), (None, False), (at, path))
+        self.assertEqual(self.read({**held_at(AT_APPROVED), **held_at(AT_HEAD)}, head="HEAD"), (None, False))
+
+        class Refusing(Files):
+            def send(self, req):
+                raise github.Unanswered("refused")
+        self.assertEqual(contract.read(Refusing({}), "o/r", 36, [a_review()], AT_HEAD), (None, False))
+
+    def test_a_protected_path_that_names_more_than_one_file_is_not_whole(self):
+        # Each path is read as one file: a pattern for more than one is not read whole (Limits).
+        for paths in (["tests/*.py"], ["tests/**"], ["tests/"],
+                      ["f%d" % n for n in range(contract.MOST - 1)]):
+            held = a_contract(protected=paths)
+            files = {**held_at(AT_APPROVED, held), **held_at(AT_HEAD, held)}
+            files.update({(c, p): b"x" for c in (AT_APPROVED, AT_HEAD) for p in paths})
+            self.assertEqual(self.read(files), (None, False), paths[0])
+        most = ["f%d" % n for n in range(contract.MOST - 2)]
+        held = a_contract(protected=most)
+        files = {**held_at(AT_APPROVED, held), **held_at(AT_HEAD, held)}
+        files.update({(c, p): b"x" for c in (AT_APPROVED, AT_HEAD) for p in most})
+        self.assertTrue(self.read(files)[1])
+
+
+class AcceptanceContract(unittest.TestCase):
+    PULL = dict(Acceptance.PULL, head={"sha": AT_HEAD})
+
+    def read(self, *found, reviewed=([a_review()], True)):
+        """`acceptance.bounded`'s answer, the contents API answered from `held_at` both commits."""
+        router = Router(github.Replay(list(found)), {"don-petry": "admin"})
+        files = Files({**held_at(AT_APPROVED), **held_at(AT_HEAD)})
+
+        class Both:
+            def send(self, req):
+                return (files if "/contents/" in req["path"] else router).send(req)
+        got = acceptance.bounded(Both(), self.PULL, timeline.Accounts(router, "o/r", MACHINE, {}), None,
+                                 opened_by_run(self.PULL), reviewed)
+        return got, files.asked
+
+    @pending
+    def test_the_one_issue_that_asks_is_read_from_the_snapshots_reviews(self):  # issue 2570
+        asking = (closing_answer("o/r", 26, [36], labelled=[36]), issue_timeline("o/r", 36, [label_event("labeled")]))
+        got, asked = self.read(*asking)
+        held = contract.read(Files({**held_at(AT_APPROVED), **held_at(AT_HEAD)}), "o/r", 36, [a_review()], AT_HEAD)
+        self.assertEqual(got, held + (False, False))
+        self.assertTrue(held[1])
+        self.assertIn((AT_HEAD, CONTRACT_AT), asked)
+        # Reviews not read whole, or none given, may leave out the approval that counts: not whole, and nothing read.
+        for reviewed in (([a_review()], False), None):
+            self.assertEqual(self.read(*asking, reviewed=reviewed), ((None, False, False, False), []), reviewed)
+        # Of two issues that ask, neither contract is the one: not whole.
+        two = (closing_answer("o/r", 26, [36, 37], labelled=[36, 37]), issue_timeline("o/r", 36, [label_event("labeled")]),
+               issue_timeline("o/r", 37, [label_event("labeled")]))
+        self.assertEqual(self.read(*two), ((None, False, False, False), []))
+        # With none that asks, no contract is read.
+        self.assertEqual(self.read(closing_answer("o/r", 26, [36]), issue_timeline("o/r", 36, [])),
+                         ((None, True, False, False), []))
 
 
 def thread_node(ident: str, opened=PERSON, at: str = "2026-10-21T16:18:57Z", resolved_by=None) -> dict:

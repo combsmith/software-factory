@@ -17,7 +17,7 @@ each closing issue's label events from its REST timeline, whole by its `link` he
 counts, once each, every one an issue of the pull request's own repo.
 
 Where no issue asks, `acceptance` is null and read whole. Where one asks, the contract is to be read, which
-`adapters/contract.py`, not built, holds: until then the read is not whole, and the Kernel defers.
+`adapters/contract.py`, not yet called here, holds: until then the read is not whole.
 
 A pull request the Factory opens is bound to the issue it serves by its branch, `kernel/terms.py`'s `WORK_BRANCH`, never
 by its body (issue 295): its author is the App of the Role that opens pull requests, and the ask is read from the issue
