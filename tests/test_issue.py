@@ -1918,9 +1918,8 @@ class Outcomes(unittest.TestCase):
             "role": "dev-lead", "intent": issue.IMPLEMENT, "content_id": THIS, "pull_request": 11,
             "branch_head": DRAFT_HEAD["sha"]}))
         # Its checks pending, or its head's checks not yet listed after a push (trial P-42): nothing. Passing marks it ready.
-        for checks in ("pending",):
-            self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks=checks)]), cfg=named)),
-                             ("nothing", "linked_draft", None), checks)
+        self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="pending")]), cfg=named)),
+                         ("nothing", "linked_draft", None))
         self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="passing")]), cfg=named)),
                          ("act", "ready_due", issue.MARK_READY))
         # No author Role named, as config/defaults.json names none today: nothing, whatever its checks.
@@ -1965,9 +1964,8 @@ class Outcomes(unittest.TestCase):
         d = decide(failing, rounds, cfg=named)
         self.assertEqual((d["state"], d["outcome"], d["reason"], d["attention"], d["evidence"]), held)
         # The rounds are spent only on a draft whose checks fail: pending, its rounds spent are nothing.
-        for checks in ("pending",):
-            self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks=checks)]), rounds, cfg=named)),
-                             ("nothing", "linked_draft", None), checks)
+        self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="pending")]), rounds, cfg=named)),
+                         ("nothing", "linked_draft", None))
         # A Run of another Intent that completed is no round: one short of the rounds beside it still admits, and at the
         # rounds it is not named among them.
         judged = run(intent="judge-readiness", name="j1", minute=6)
@@ -2095,7 +2093,7 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(what(decide(unreadable, cfg=named)), ("defer", "draft_contract_unreadable", None), unread)
             d = decide(unreadable, [flying], cfg=named)
             self.assertEqual((what(d), d["attention"]), (("nothing", "linked_draft", None), "working"), unread)
-        # It is read only where a round would be admitted: checks pending or passing, no author Role, a person's draft.
+        # It is read only where a round or a mark ready would be: not on checks pending, no author Role, a person's draft.
         unread = facts(linked=[dict(bare, checks="pending")])
         self.assertEqual(what(decide(unread, cfg=named)), ("nothing", "linked_draft", None))
         for f, cfg in ((facts(linked=[bare]), dict(named, author_role=None)),
@@ -2141,8 +2139,8 @@ class Outcomes(unittest.TestCase):
             flying = run(intent=intent, status="in_progress", role="dev-lead", name="m1", minute=7)
             d = decide(passing(), [flying], cfg=named)
             self.assertEqual((what(d), d["attention"]), (("nothing", "linked_draft", None), "working"), intent)
-        # Braked as an approval is: its jobs that failed by the item at max_attempts, the Run ceiling, the act
-        # ceiling, the Pause, and acts that cannot be read.
+        # Braked as a Run with no Engine: attempts, the Run ceiling, unstarted jobs apart; then the act ceiling, the
+        # Pause, and acts unread.
         jobs = [failed(terms.MARK_READY, 7 + n, "k%d" % n, role="dev-lead") for n in range(LIMITS["max_attempts"])]
         self.assertEqual(what(decide(passing(), jobs[:-1], cfg=named)), ("act", "ready_due", issue.MARK_READY))
         d = decide(passing(), jobs, cfg=named)
@@ -2150,6 +2148,15 @@ class Outcomes(unittest.TestCase):
                          ("held", ("hold", "attempts_exhausted", None), [r["run"] for r in jobs]))
         spent = [run(intent="judge-readiness", name="j%d" % n, minute=7 + n) for n in range(LIMITS["max_runs_per_item"])]
         self.assertEqual(what(decide(passing(), spent, cfg=named))[:2], ("hold", "run_ceiling"))
+        unstarted = [dict(run(intent=terms.MARK_READY, role="dev-lead", name="u%d" % n, minute=7 + n),
+                          conclusion="cancelled", never_ran="startup_failure")
+                     for n in range(LIMITS["max_environment_runs_per_item"])]
+        self.assertEqual(what(decide(passing(), unstarted[:-1], cfg=named))[:2], ("act", "ready_due"))
+        self.assertEqual(what(decide(passing(), unstarted, cfg=named))[:2], ("hold", "environment_ceiling"))
+        # A Run in flight beside them: spent attempts still hold.
+        flying = run(intent=issue.IMPLEMENT, status="in_progress", role="dev-lead", name="f1", minute=30)
+        self.assertEqual(what(decide(passing(), jobs + [flying], cfg=named))[:2], ("hold", "attempts_exhausted"))
+        self.assertEqual(what(decide(passing(), jobs[:-1] + [flying], cfg=named)), ("nothing", "linked_draft", None))
         top = LIMITS["max_acts_per_item"]
         self.assertEqual(what(decide(passing(), cfg=named, ctx=context(paused=True)))[:2], ("defer", "paused"))
         self.assertEqual(what(decide(dict(passing(), acts_since_writer=top - 1), cfg=named))[:2], ("act", "ready_due"))

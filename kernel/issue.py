@@ -1161,9 +1161,10 @@ def _ready(facts, state, evidence, draft):
 
 
 def _marking(facts, state, d, mine, context, limits):
-    """`d`, or the Decision the brakes make of it, asked as of an approval's."""
+    """`d`, or the Decision the brakes make of it: a Run's ceilings, its jobs that never started among them, then an
+    act's."""
     since = since_writer(mine, facts)
-    held = brakes.approval_ceilings(_decision, facts, since, limits, t.MARK_READY)
+    held = brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)
     return held or brakes.on_act(_decision, facts, state, d["evidence"], context, MARK_READY, since, limits,
                                  acted_since_writer(mine, facts)) or d
 
@@ -1342,6 +1343,9 @@ def _after_labels(facts: dict, runs: list, context: dict, config: dict, now: str
             held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, limits)
         elif isinstance(wanted, dict) and wanted["outcome"] == t.HOLD:
             held = wanted
+        elif isinstance(wanted, dict) and wanted.get("action") == MARK_READY:
+            completed = [r for r in since_writer(mine, facts) if r["status"] == "completed"]
+            held = brakes.run_ceilings(_decision, facts, evidence, t.MARK_READY, completed, limits)
         if held:
             return held
         return _decision(facts, state, reason, evidence, t.NOTHING, working=True)

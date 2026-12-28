@@ -494,7 +494,8 @@ class Examples(unittest.TestCase):
         good = json.loads((ROOT / "examples" / "issue-decision.a-mark-ready.json").read_text())
         self.assertEqual(validate(good, schema), [])
         for name, errors in (("a-mark-ready-with-no-head", ["$: missing branch_head"]),
-                             ("a-draft-beside-another-act", ["$.action: must be 'mark_ready'"])):
+                             ("a-draft-beside-another-act", ["$.action: must be 'mark_ready'"]),
+                             ("a-head-beside-another-act", ["$.action: must be 'mark_ready'"])):
             wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
             self.assertEqual(validate(wrong, schema), errors, name)
         del good["pull_request"]
