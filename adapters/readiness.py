@@ -68,7 +68,7 @@ def _owners(text: str):
     lines = []
     for line in text.split("\n"):
         line = line[:-1] if line.endswith("\r") else line
-        # GitHub breaks fields on spaces and tabs alone, so another space or a control is not read, nor an escape.
+        # GitHub breaks fields on spaces and tabs alone, so another space or a C0 control is not read, nor an escape.
         if "\\" in line or any(c not in " \t" and (c.isspace() or ord(c) < 0x20) for c in line):
             return None
         words = [word for word in re.split(r"[ \t]+", line.strip(" \t")) if word]

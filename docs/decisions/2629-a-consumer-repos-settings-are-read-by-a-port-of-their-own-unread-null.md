@@ -1,4 +1,4 @@
-# 9000. A Consumer repo's settings are read by a port of their own, unread null
+# 2629. A Consumer repo's settings are read by a port of their own, unread null
 
 Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 3a. Extends decision 2622.
 

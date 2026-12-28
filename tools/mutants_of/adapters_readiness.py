@@ -65,7 +65,7 @@ MUTANTS = [
     ("two review rules read as the first", 'adapters/readiness.py',
      '    review = None if len(found) > 1 or not all(', '    review = None if not all(', RULE_READ),
     ("a review rule of a page whose rules are not read is read", 'adapters/readiness.py',
-     '    if listed is None:\n        return None, None\n', '    if body is None:\n        return None, None\n', RULE_READ),
+     '    if listed is None:\n        return None, None\n', '    listed = listed or ()\n', RULE_READ),
     ("a branch without a review rule is unread", 'adapters/readiness.py',
      ' else dict(found[0]) if found else {}\n', ' else dict(found[0]) if found else None\n', RULE),
     ("the scanning tools are not required checks", 'adapters/readiness.py',

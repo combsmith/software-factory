@@ -186,7 +186,8 @@ class ReviewRule(unittest.TestCase):
 
     def test_a_review_rule_not_read_whole_or_given_twice_is_unread(self):
         one = {"type": "pull_request", "parameters": REVIEW}
-        for rules in ((one, one), ({"type": "pull_request"},), ({"type": "pull_request", "parameters": []},),
+        for rules in ((one, one), (one, {"type": ""}), ({"type": "pull_request"},),
+                      ({"type": "pull_request", "parameters": []},),
                       ({"type": "pull_request", "parameters": {1: True}},), ("pull_request",),
                       [{"type": "deletion"}] * 99 + [one]):
             self.assertIsNone(self.rules(*rules)["review_rule"], rules)
