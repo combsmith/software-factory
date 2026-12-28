@@ -1,4 +1,4 @@
-# 0000. A Consumer repo's row in the view is its ring and its codes alone
+# 2626. A Consumer repo's row in the view is its ring and its codes alone
 
 Status: accepted. 2026-12-28, the Solution Architect; issue 401, part 2. Extends decision 2622.
 
