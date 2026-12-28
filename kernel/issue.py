@@ -74,6 +74,8 @@ IMPLEMENT = "implement"     # terms.IMPLEMENT, the code the brakes count its rou
 # How a linked pull request's head's required checks stand, as the facts give it (issue 825). A head whose required
 # check GitHub has not listed yet, as for a few seconds after a push (trial P-42), is pending, never failing.
 CHECKS = ("passing", "failing", "pending")
+# How that draft's acceptance contract stands, as the facts give it (I-29).
+CONTRACTS = ("approved", "none", "not_approved", "changed")
 
 # The work item lifecycle/issue.json names: an issue's limits are read from that Lifecycle and no other.
 WORK_ITEM = "issue"
@@ -101,6 +103,8 @@ NEEDS_YOU_REASONS = frozenset({
     "merged_while_declined",
     "closed_by_outsider_merge",
     "linked_twice",
+    "contract_not_approved",
+    "contract_changed",
     "acceptance_lapsed",
     "attempts_exhausted",
     "run_needs_person",
@@ -1121,6 +1125,13 @@ def _implementing(facts, state, reason, evidence, mine, config):
     # port could not tell defers it. The next opening's branch is no branch it touches (issue 1059).
     if not draft_head(draft, facts["item"]["number"]):
         return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)
+    # Nor on a contract no person approved, or changed since (I-29).
+    if draft.get("contract") not in CONTRACTS:
+        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)
+    if draft["contract"] == "not_approved":
+        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)
+    if draft["contract"] == "changed":
+        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)
     return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})
 
 
