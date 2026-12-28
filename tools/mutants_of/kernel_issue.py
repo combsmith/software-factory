@@ -1477,7 +1477,7 @@ MUTANTS = [
      '    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n', I29),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
     # Decision 2646: passing checks mark the Factory's draft ready, at its told head, on an approved contract or none,
-    # braked as an approval is; not once a person took it back.
+    # braked as a Run with no Engine; not once a person took it back.
     ("passing checks mark nothing", ISSUE_PY,
      '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n', '', MARK),
     ("a draft a person took back is marked ready", ISSUE_PY,
