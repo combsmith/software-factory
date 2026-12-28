@@ -9,6 +9,7 @@ import unittest.mock
 from adapters import github
 from harness import apply, work
 from tests import support
+from tests.support import pending
 from tests import test_controller as tc
 from tests.test_apply import READER, a_work
 from tests.test_steps import HOME, RECORD, RELEASE, ROOT
@@ -134,6 +135,14 @@ class Work(unittest.TestCase):
         self.assertEqual(set(given), set(apply.WORK))
         self.assertEqual(set(given), set(a_work(b"")) - {"fetch"})
         self.assertTrue(apply._given(given, ISSUE))
+
+    @pending
+    def test_an_implementing_run_is_given_the_contract_a_person_approved(self):  # decision 0025, I-30
+        # Not built: an implementing Run's work (stories S8 and S9) names the approved contract its push may not touch.
+        admit = dict(OPENING, role="dev-lead", intent="implement", pull_request=9)
+        given = work.work(self.TOLD, admit, {"name": "dev-lead"}, dict(config(), app={"name": "combsmith-sf-dev-lead"}),
+                          READER)
+        self.assertIsNotNone(given["judged"])
 
     def test_anything_but_the_contract_writers_opening_is_given_no_work(self):
         for told, admit, role, conf in ((None, OPENING, "qa-lead", config()),
