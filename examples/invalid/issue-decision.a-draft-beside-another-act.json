@@ -1,0 +1,18 @@
+{
+  "schema": "issue-decision/1",
+  "item": {
+    "repo": "combsmith/software-factory",
+    "type": "issue",
+    "number": 42
+  },
+  "state": "new",
+  "reason": "acceptance_due",
+  "evidence": [
+    "11"
+  ],
+  "attention": "ready",
+  "outcome": "act",
+  "action": "accept",
+  "content_id": "sha256:42c1",
+  "pull_request": 11
+}
