@@ -5093,7 +5093,7 @@ class Results(unittest.TestCase):
 
     def test_a_test_file_over_the_bound_or_that_does_not_parse_is_not_whole(self):
         from adapters import results
-        for why, source in (("over the bound", A_CASE + b"#" * results.BYTES), ("no Python", b"class T(:\n"),
+        for why, source in (("over the bound", A_CASE + b"#" * results.BYTES), ("no Python", A_CASE + b"x = = 1\n"),
                             ("a null byte", A_CASE + b"\x00"), ("an open bracket", A_CASE + b"x = (\n"),
                             ("a deep line", A_CASE + b"x = [" + b"1, " * results.TOKENS + b"]\n")):
             self.assertEqual(self.read(**{"tests/test_x.py": source}), ([], False), why)

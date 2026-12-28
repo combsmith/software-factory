@@ -62,14 +62,14 @@ def _binds(ref: str, protected: list, entries: dict) -> bool:
     name = path.rsplit("/", 1)[-1]
     module = name[:-len(SUFFIX)] if name.endswith(SUFFIX) else ""
     if path not in protected or path != FOLDER + name or not (module.startswith(PREFIX + "_") and module.isidentifier()) \
-            or not isinstance(found, tuple) or found[1] is None or len(found[1]) > BYTES:
+            or not isinstance(found, tuple) or found[1] is None or len(found[1]) > BYTES or b"\0" in found[1]:
         return False
     owner, _, method = test.rpartition(".")
     if not method.startswith(PREFIX) or "." in owner:
         return False
     try:
         tree = ast.parse(found[1]) if _shallow(found[1]) else None
-    except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError, SystemError, tokenize.TokenError):
         return False
     return tree is not None and any(_is_case(node) and owner in ("", node.name) and any(
         isinstance(item, ast.FunctionDef) and item.name == method for item in node.body) for node in tree.body)
