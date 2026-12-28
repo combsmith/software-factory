@@ -15,14 +15,15 @@ Status: accepted. 2026-12-28, the Solution Architect; I-29's port half, issue 26
 | Short or cut | A read not whole, cut at its bound or refused leaves `contract` null, so the Kernel defers. |
 
 Limits:
-- The pull request side binds the contract through its closing references and its opening Run; this side does not. Where that side is not whole, this one may say `approved` while the pull request defers. Decision 0242 bounds the rounds, and the pull request side judges the contract again before the queue.
+- The pull request side binds the contract through its closing references and opening Run; this side does not, so it may say `approved` where that side defers. Decision 0242 bounds the rounds; the pull request side judges again before the queue.
 - Decision 2632's limit "no port fills `contract` yet" no longer holds. The rule stays dormant while no author Role is named.
 - Issue 2635 owes the simulator's invariant: no implementing admission on a contract not approved.
-- A read costs the issue's label and timeline, the base, the reviews and, where asked, the compare and the contract's files, within decision 0234's bounds.
+- A read costs the issue's label and timeline again, the base, the reviews and their commits' compares, and, where asked, the diff and the contract's files, within decision 0234's bounds.
+- The draft's author is held to the agent class, not to the opening App, as decision 0217 holds its checks.
 
 ## Why
 
-Decision 2632 left the port half to build, so every implementing round deferred. Binding the contract as the pull request facts do would read every opening Run's record at each issue read. The issue's own read needs none, and decision 0217 already holds the draft to that issue. The cost of a disagreement between the two sides is bounded, not removed.
+Decision 2632 left the port half to build, so every implementing round deferred. Binding the contract as the pull request facts do would read every opening Run's record at each issue read. The issue's own read needs none, and decision 0217 already holds the draft to that issue. A disagreement's cost is bounded, not removed.
 
 ## Boundaries
 

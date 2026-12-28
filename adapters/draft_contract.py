@@ -4,7 +4,7 @@ pull request in `issue-facts/1`, read only where the issue rule would admit a ro
 
 The word is the Kernel's own: `kernel/derive.py`'s `contract_reading` on the draft's reviews, content and contract,
 with the Kernel's configuration. The contract is that of the issue being read, and only for a draft on a work branch
-of that issue, as `kernel/issue.py`'s `draft_head` holds it (the record this pull request adds). A read not whole or
+of that issue, as `kernel/issue.py`'s `draft_head` holds it (decision 2641). A read not whole or
 cut, a diff read short, a review that cannot be read, or any reading but the four words, leaves it null, and the
 Kernel defers.
 """
