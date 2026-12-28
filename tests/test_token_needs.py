@@ -34,6 +34,7 @@ R, W = "read", "write"
 RAW = {
     "adapters.acceptance._closing": {"pull_requests": R, "issues": R},   # a pull request's closing issues
     "adapters.acceptance.labelled": {"issues": R},
+    "adapters.contract._entry": {"contents": R},    # the approved contract and what it protects, at a commit (0184)
     "adapters.artifacts._listed": {"actions": R}, "adapters.artifacts.read": {"actions": R},
     # A work branch's pull requests, by the head filter, then the next opening's branch by its ref (issue 1059).
     "adapters.branches._opened": {"pull_requests": R}, "adapters.branches.work_head": {"contents": R},
@@ -114,6 +115,7 @@ RAW = {
 SITES = {
     "adapters.acceptance._closing": 1,
     "adapters.acceptance.labelled": 1,
+    "adapters.contract._entry": 1,
     "adapters.artifacts._listed": 1,
     "adapters.artifacts.read": 1,
     "adapters.branches._opened": 1,
@@ -206,6 +208,7 @@ APPROVING = [
     "adapters.artifacts._listed",
     "adapters.artifacts.read",
     "adapters.checks._read",
+    "adapters.contract._entry",                # the contract a person approved, for a labelled issue (issue 2570)
     "adapters.edits.last_edited_at",
     "adapters.effects._open_at",
     "adapters.effects.approval_of",

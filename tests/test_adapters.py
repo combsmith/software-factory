@@ -4600,7 +4600,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.read(closing_answer("o/r", 26, [])), (None, True))
         self.assertEqual(self.asked([], listed=False), (None, True))
         self.assertEqual(self.asked([label_event("labeled", label="bug")], listed=False), (None, True))
-        # A person's label asks: the contract is then read, which adapters/contract.py, not built, holds; not whole.
+        # A person's label asks: the contract is then read, from reviews this read is not given; not whole.
         self.assertEqual(self.asked([label_event("labeled")]), (None, False))
         # Only a person ends what a person placed (L-17): removed by an App or the machine user, it still asks.
         later = "2026-10-21T16:01:00Z"
@@ -4750,7 +4750,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.opened(closing_answer("o/r", 26, []), issue_answer("o/r", 36),
                                      issue_timeline("o/r", 36, named)), (None, True))
         self.assertEqual(self.read(closing_answer("o/r", 26, [36]), issue_timeline("o/r", 36, named)), (None, True))
-        # A person's label on it asks: not whole while the contract read is unbuilt.
+        # A person's label on it asks: not whole, with no reviews given to read the contract from.
         self.assertEqual(self.opened(closing_answer("o/r", 26, []), issue_answer("o/r", 36, labelled=True),
                                      issue_timeline("o/r", 36, named + [label_event("labeled")])), (None, False))
 
@@ -4938,7 +4938,6 @@ class AcceptanceContract(unittest.TestCase):
                                  opened_by_run(self.PULL), reviewed)
         return got, files.asked
 
-    @pending
     def test_the_one_issue_that_asks_is_read_from_the_snapshots_reviews(self):  # issue 2570
         asking = (closing_answer("o/r", 26, [36], labelled=[36]), issue_timeline("o/r", 36, [label_event("labeled")]))
         got, asked = self.read(*asking)
@@ -4956,6 +4955,14 @@ class AcceptanceContract(unittest.TestCase):
         # With none that asks, no contract is read.
         self.assertEqual(self.read(closing_answer("o/r", 26, [36]), issue_timeline("o/r", 36, [])),
                          ((None, True, False, False), []))
+
+    def test_an_issue_that_asks_beside_one_read_short_is_not_whole(self):  # issue 2570
+        # The short read may hide a second ask: not whole, and no contract is read.
+        short = issue_timeline("o/r", 37, {"message": "not a list"})
+        short["request"]["call"] = "GET /repos/o/r/issues/37/timeline?per_page=100&page=2"
+        found = (closing_answer("o/r", 26, [36, 37], labelled=[36]), issue_timeline("o/r", 36, [label_event("labeled")]),
+                 issue_timeline("o/r", 37, [], more=True), short)
+        self.assertEqual(self.read(*found), ((None, False, False, False), []))
 
 
 def thread_node(ident: str, opened=PERSON, at: str = "2026-10-21T16:18:57Z", resolved_by=None) -> dict:
@@ -6216,7 +6223,7 @@ class Snapshot(unittest.TestCase):
         made, handed = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}, []
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None: handed.append(opened)
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None: handed.append(opened)
                                or (None, True, False, False)):
             facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}), True,
                            lambda: self.NOW, opener=(author["id"], author["type"]), recorded=NOTHING, opened=made)
