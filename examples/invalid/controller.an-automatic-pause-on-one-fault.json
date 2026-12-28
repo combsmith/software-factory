@@ -5,6 +5,7 @@
     "relay": null,
     "controller": null,
     "queue": null,
+    "release": null,
     "maintainer": {
       "login": "don-petry",
       "id": 36422719
