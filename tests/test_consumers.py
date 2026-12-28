@@ -75,8 +75,7 @@ class Ready(unittest.TestCase):
                 {"policy": {"custom_branch_policies": False, "protected_branches": True}, "branches": []},
                 {"branches": [["main", "branch"], ["dev", "branch"]]})],
             "app_writes_security_events": [ready(apps=[{"slug": "scanner", "permissions": {"security_events": "write"}}])],
-            "coderabbit_approves_on_resolve": [ready(coderabbit_auto_approvals=True),
-                                               ready(coderabbit_auto_approvals=None)],
+            "coderabbit_approves_on_resolve": [ready(coderabbit_auto_approvals=True)],
         }
         for code, facts in cases.items():
             self.assertIn(code, consumers.CODES)
@@ -132,14 +131,15 @@ class Unread(unittest.TestCase):
 
     def test_apps_unread_are_held_to_the_coderabbit_file_as_if_it_were_installed(self):
         self.assertEqual(missing(ready(apps=None)), ["apps_unread"])
-        self.assertEqual(missing(ready(apps=None, coderabbit_auto_approvals=None)),
+        self.assertEqual(missing(ready(apps=None, coderabbit_auto_approvals=True)),
                          ["apps_unread", "coderabbit_approves_on_resolve"])
 
     def test_a_coderabbit_setting_unread_is_named_unread(self):
         facts = ready()
         del facts["coderabbit_auto_approvals"]
         self.assertEqual(missing(facts), ["coderabbit_config_unread"])
-        self.assertEqual(missing(ready(coderabbit_auto_approvals="false")), ["coderabbit_config_unread"])
+        for value in ("false", None, 0):
+            self.assertEqual(missing(ready(coderabbit_auto_approvals=value)), ["coderabbit_config_unread"], value)
 
     def test_facts_that_are_no_mapping_are_missing_every_fact(self):
         found = missing(None)

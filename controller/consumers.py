@@ -9,7 +9,7 @@ App slugs. The facts, as GitHub gives them unless said:
 - `reviewers` `{name: bool}`, each configured; `fork_approval`; `workflow_token`;
 - `secret_scanning`, `push_protection`: `enabled` or `disabled`;
 - `default_branch`; `environments` `{name: {"policy", "branches": [[name, type]], "can_admins_bypass"}}`;
-- `apps`, each `{"slug", "permissions"}`; `coderabbit_auto_approvals`, None where no `.coderabbit.yaml`.
+- `apps`, each `{"slug", "permissions"}`; `coderabbit_auto_approvals`, a truth value, true where no `.coderabbit.yaml`.
 """
 from __future__ import annotations
 
@@ -126,10 +126,11 @@ def _apps(facts: dict, own) -> tuple:
 def _coderabbit(facts: dict, installed: bool) -> list:
     if not installed:
         return []
-    value = facts.get("coderabbit_auto_approvals", "unread")
-    if value is not None and type(value) is not bool:
+    value = facts.get("coderabbit_auto_approvals")
+    # None is unread, never no file: the port reads no file as CodeRabbit's default, which approves once its last
+    # thread is resolved (P-25).
+    if type(value) is not bool:
         return ["coderabbit_config_unread"]
-    # No file leaves CodeRabbit's default, which approves once its last thread is resolved (P-25).
     return [] if value is False else ["coderabbit_approves_on_resolve"]
 
 

@@ -21,17 +21,25 @@ ENVIRONMENTS = "/repos/%s/environments?per_page=100" % REPO
 APPS = "/orgs/combsmith/installations?per_page=100"
 OWNERS = "# The machine user owns every path.\n*  @combsmith/org-leads\t\r\n\ndocs/ @combsmith/org-leads\n"
 REVIEW = dict(consumers.REVIEW_RULE, required_reviewers=[], allowed_merge_methods=["squash"])
-# The facts of the parts still to come, as a ready repo has them.
-LATER = {"reviewers": {name: True for name in ENTRY["reviewers"]}, "coderabbit_auto_approvals": None}
 SCANNING = {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}
 OWN_LIST = {"custom_branch_policies": True, "protected_branches": False}
 PAGES = {"pages": {"policy": OWN_LIST, "branches": [["main", "branch"]], "can_admins_bypass": False}}
 APP = {"app_slug": "combsmith-sf-pr-review", "permissions": {"security_events": "write"},
        "repository_selection": "selected"}
+RABBIT = "reviews:\n  auto_approvals:\n    enabled: false\n"
+
+
+def install(slug: str, selection="all", suspended=None) -> dict:
+    return {"app_slug": slug, "permissions": {"pull_requests": "write"}, "repository_selection": selection,
+            "suspended_at": suspended}
+
+
+REVIEWERS = [install(slug) for slug in readiness.REVIEWERS.values()]
+INSTALLED = [{"slug": one["app_slug"], "permissions": one["permissions"]} for one in [APP] + REVIEWERS]
 # Each read beside the head, by its name in `answers`, and the facts it alone gives.
 BESIDE = {"token": ("workflow_token",), "fork": ("fork_approval",), "environments": ("environments",),
-          "branches": ("environments",), "apps": ("apps",)}
-ON_HEAD = ("default_branch", "scripts", "code_owners", "review_rule", "required_checks")
+          "branches": ("environments",), "apps": ("apps", "reviewers")}
+ON_HEAD = ("default_branch", "scripts", "code_owners", "review_rule", "required_checks", "coderabbit_auto_approvals")
 
 
 def at(path: str) -> str:
@@ -76,7 +84,9 @@ def answers(**change) -> dict:
         "fork": (FORK, (200, {"approval_policy": "first_time_contributors"})),
         "environments": (ENVIRONMENTS, listed("environments", environment())),
         "branches": (branches_of("pages"), listed("branch_policies", {"id": 1, "name": "main", "type": "branch"})),
-        "apps": (APPS, listed("installations", APP)),
+        "apps": (APPS, listed("installations", APP, *REVIEWERS)),
+        "rabbit": (at(".coderabbit.yaml"), a_file(".coderabbit.yaml", RABBIT)),
+        "rabbit_yml": (at(".coderabbit.yml"), ABSENT),
     }
     for name, answer in change.items():
         paths[name] = (paths[name][0] if name in paths else at(name), answer)
@@ -110,14 +120,16 @@ class Read(unittest.TestCase):
             "code_owners": [["*", [OWNER]], ["docs/", [OWNER]]], "workflow_token": "read",
             "review_rule": REVIEW, "required_checks": ["verify", "CodeQL"], "secret_scanning": "enabled",
             "push_protection": "enabled", "fork_approval": "first_time_contributors", "environments": PAGES,
-            "apps": [{"slug": "combsmith-sf-pr-review", "permissions": {"security_events": "write"}}]})
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **facts), OWNER, ADVISORY, OWN), [])
+            "apps": INSTALLED, "reviewers": {name: True for name in ENTRY["reviewers"]},
+            "coderabbit_auto_approvals": False})
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), [])
 
     def test_every_file_is_read_at_the_default_branchs_head(self):
         transport = Paths(answers())
         readiness.read(transport, ENTRY)
         files = [path for path in transport.asked if "/contents/" in path]
-        self.assertEqual(files, [at(SETUP), at(TEST), at(".github/CODEOWNERS")])
+        self.assertEqual(files, [at(SETUP), at(TEST), at(".github/CODEOWNERS"), at(".coderabbit.yaml"),
+                                 at(".coderabbit.yml")])
 
     def test_a_repo_that_names_none_is_never_asked(self):
         for repo in ("widgets", "owner/..", "owner/a b", None):
@@ -130,9 +142,9 @@ class Read(unittest.TestCase):
             facts = read(**change)
             self.assertEqual({key: facts[key] for key in ON_HEAD}, dict.fromkeys(ON_HEAD), change)
             self.assertEqual((facts["workflow_token"], facts["environments"]), ("read", PAGES), change)
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **read(ref=None)), OWNER, ADVISORY, OWN),
-                         ["code_owners_unread", "environments_unread", "required_checks_unread",
-                          "review_rule_unread", "scripts_unread"])
+        self.assertEqual(consumers.missing(ENTRY, read(ref=None), OWNER, ADVISORY, OWN),
+                         ["code_owners_unread", "coderabbit_config_unread", "environments_unread",
+                          "required_checks_unread", "review_rule_unread", "scripts_unread"])
 
     def test_one_read_refused_leaves_only_its_own_facts_unread(self):
         ready = read()
@@ -160,7 +172,7 @@ class Read(unittest.TestCase):
 class Scripts(unittest.TestCase):
     def test_a_script_github_says_is_absent_is_missing(self):
         self.assertEqual(read(setup=ABSENT)["scripts"], {SETUP: False, TEST: True})
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **read(test=ABSENT)), OWNER, ADVISORY, OWN),
+        self.assertEqual(consumers.missing(ENTRY, read(test=ABSENT), OWNER, ADVISORY, OWN),
                          ["test_script_missing"])
 
     def test_a_script_not_read_as_one_file_is_unread(self):
@@ -175,7 +187,8 @@ class Scripts(unittest.TestCase):
             transport = Paths(answers())
             entry = dict(ENTRY, verify=dict(ENTRY["verify"], setup=path))
             self.assertIsNone(readiness.read(transport, entry)["scripts"], path)
-            self.assertEqual([asked for asked in transport.asked if "/contents/" in asked], [at(".github/CODEOWNERS")], path)
+            self.assertEqual([asked for asked in transport.asked if "/contents/" in asked][0], at(".github/CODEOWNERS"),
+                             path)
 
 
 class CodeOwners(unittest.TestCase):
@@ -190,7 +203,7 @@ class CodeOwners(unittest.TestCase):
     def test_no_code_owners_file_is_no_owner(self):
         facts = read(github_owners=ABSENT, CODEOWNERS=ABSENT, **{"docs/CODEOWNERS": ABSENT})
         self.assertEqual(facts["code_owners"], [])
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **facts), OWNER, ADVISORY, OWN),
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN),
                          ["machine_user_not_code_owner"])
 
     def test_a_pattern_without_an_owner_is_read_as_owned_by_none(self):
@@ -240,7 +253,7 @@ class RequiredChecks(unittest.TestCase):
                        {"type": "code_scanning", "parameters": {"code_scanning_tools": [{"tool": "CodeQL"}]}}])
         facts = read(rules=rules)
         self.assertEqual(facts["required_checks"], ["verify", "factory/advisory/astra", "CodeQL"])
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **facts), OWNER, ADVISORY, OWN), ["ruleset_names_advisory"])
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), ["ruleset_names_advisory"])
 
     def test_required_checks_not_read_whole_are_unread(self):
         for answer in ((500, []), (200, [{"type": "required_status_checks", "parameters": {}}]), None):
@@ -252,7 +265,7 @@ class Scanning(unittest.TestCase):
         shown = {"secret_scanning": {"status": "disabled"}, "secret_scanning_push_protection": {"status": "enabled"}}
         facts = read(repo=(200, {"default_branch": "main", "security_and_analysis": shown}))
         self.assertEqual((facts["secret_scanning"], facts["push_protection"]), ("disabled", "enabled"))
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **facts), OWNER, ADVISORY, OWN), ["secret_scanning_off"])
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), ["secret_scanning_off"])
 
     def test_a_scanning_status_not_shown_as_a_switch_is_unread(self):
         for shown in ({"secret_scanning": {"status": "paused"}}, {"secret_scanning": "enabled"},
@@ -312,10 +325,10 @@ class Apps(unittest.TestCase):
     def test_each_installed_apps_slug_and_permissions_are_read(self):
         other = {"app_slug": "scanner", "permissions": {"security_events": "write", "metadata": "read"},
                  "repository_selection": "all"}
-        facts = read(apps=listed("installations", APP, other))
-        self.assertEqual(facts["apps"], [{"slug": "combsmith-sf-pr-review", "permissions": {"security_events": "write"}},
-                                         {"slug": "scanner", "permissions": {"security_events": "write", "metadata": "read"}}])
-        self.assertEqual(consumers.missing(ENTRY, dict(LATER, **facts), OWNER, ADVISORY, OWN),
+        facts = read(apps=listed("installations", APP, other, *REVIEWERS))
+        self.assertEqual(facts["apps"], INSTALLED[:1] + [{"slug": "scanner", "permissions": {
+            "security_events": "write", "metadata": "read"}}] + INSTALLED[1:])
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN),
                          ["app_writes_security_events"])
 
     def test_apps_not_read_whole_are_unread(self):
@@ -324,7 +337,76 @@ class Apps(unittest.TestCase):
                        listed("installations", dict(APP, permissions=["security_events"])),
                        listed("installations", *[dict(APP, app_slug=str(n)) for n in range(100)]),
                        (200, {"total_count": 3, "installations": [APP]})):
-            self.assertIsNone(read(apps=answer)["apps"], answer)
+            self.assertEqual((read(apps=answer)["apps"], read(apps=answer)["reviewers"]), (None, None), answer)
+
+
+class Reviewers(unittest.TestCase):
+    def test_a_reviewer_is_configured_only_when_installed_on_all_repos_and_not_suspended(self):
+        found = read(apps=listed("installations", APP, *REVIEWERS[:2], install("sonarqubecloud", "selected", "2026-12-01"),
+                                 install("gemini-code-assist", "all", "2026-12-01T00:00:00Z")))["reviewers"]
+        self.assertEqual(found, {"coderabbit": True, "cubic": True, "gemini-code-assist": False, "sonarqube-cloud": False})
+        facts = read(apps=listed("installations", *REVIEWERS[1:]))
+        self.assertEqual(facts["reviewers"], {"coderabbit": False, "cubic": True, "gemini-code-assist": True,
+                                              "sonarqube-cloud": True})
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), ["reviewer_unconfigured"])
+
+    def test_a_reviewer_not_known_to_be_configured_leaves_every_reviewer_unread(self):
+        cubic = dict(REVIEWERS[1])
+        del cubic["suspended_at"]
+        for installed in ([install("cubic-dev-ai", "selected")], [install("cubic-dev-ai", "none")],
+                          [install("cubic-dev-ai", None)], [install("cubic-dev-ai", suspended=1)], [cubic],
+                          [install("cubic-dev-ai"), install("cubic-dev-ai")]):
+            facts = read(apps=listed("installations", *[one for one in REVIEWERS if one["app_slug"] != "cubic-dev-ai"],
+                                     *installed))
+            self.assertIsNotNone(facts["apps"], installed)
+            self.assertIsNone(facts["reviewers"], installed)
+            self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), ["reviewers_unread"], installed)
+        for names in (["coderabbit", "other"], ["coderabbit", None], "coderabbit", None):
+            facts = readiness.read(Paths(answers()), dict(ENTRY, reviewers=names))
+            self.assertIsNone(facts["reviewers"], names)
+
+    def test_coderabbits_slug_is_the_one_the_comparison_looks_for(self):
+        self.assertEqual(readiness.REVIEWERS["coderabbit"], consumers.CODERABBIT)
+
+
+class CodeRabbit(unittest.TestCase):
+    def rabbit(self, text: str):
+        return read(rabbit=a_file(".coderabbit.yaml", text))["coderabbit_auto_approvals"]
+
+    def test_only_an_explicit_false_turns_coderabbits_approvals_off(self):
+        self.assertIs(self.rabbit((ROOT / ".coderabbit.yaml").read_text(encoding="utf-8")), False)
+        self.assertIs(self.rabbit("# c\r\nreviews: # c\r\n\r\n    auto_approvals:\r\n      enabled: false  # c\r\n"), False)
+        self.assertIs(self.rabbit("chat:\n  enabled: true\nreviews:\n  tools:\n    x: 'a\n      b \t'\n  auto_approvals:\n"
+                                     "    allow_author_approval: true\n    enabled: false\n  profile: chill\n"), False)
+        for text in ("reviews:\n  auto_approvals:\n    enabled: true\n", "", "# none\n", "reviews:\n",
+                     "chat:\n  auto_approvals:\n    enabled: false\n", "reviews:\n  enabled: false\n",
+                     "reviews:\n  path_instructions:\n    - path: x\n      auto_approvals:\n        enabled: false\n",
+                     "tone: |\n  reviews:\n    auto_approvals:\n      enabled: false\n",
+                     " reviews:\n   auto_approvals:\n     enabled: false\n"):
+            self.assertIs(self.rabbit(text), True, text)
+        facts = read(rabbit=ABSENT)
+        self.assertIs(facts["coderabbit_auto_approvals"], True)
+        self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN), ["coderabbit_approves_on_resolve"])
+
+    def test_a_coderabbit_file_a_line_reader_cannot_tell_is_unread(self):
+        def path(*lines, value="false") -> str:
+            return "reviews:\n  auto_approvals:\n    enabled: %s\n" % value + "".join(line + "\n" for line in lines)
+        for text in ("\ufeff" + path(), path("x: a\x01b"), path("chat:\n\tx: 1"), path("---"), path("..."),
+                     "%YAML 1.2\n" + path(), path("x: &a {y: 1}", "chat:\n  <<: *a"), path("chat:\n  a: 1\rreviews: 1"),
+                     path(value="False"), path(value="!!bool false"), path(value="'false'"), path(value="false#c"),
+                     path(value=""), path(value="false\t# c"), path("reviews:\n  x: 1"), path("    enabled: true"),
+                     path("      more"), "reviews: &r\n  auto_approvals:\n    enabled: false\n",
+                     "reviews: {auto_approvals: {enabled: false}}\n", "reviews:\n  auto_approvals: !!map\n",
+                     '"reviews":\n  auto_approvals:\n    enabled: false\n', "- reviews\n",
+                     "reviews:\n    auto_approvals:\n      enabled: true\n  profile: chill\n",
+                     'tone: "a\nreviews:\n  auto_approvals:\n    enabled: false\nx: b"\n', "tone: [a,\n  b]\n",
+                     "tone: '\n", "Reviews:\n"):
+            self.assertIsNone(self.rabbit(text), text)
+        whole = a_file(".coderabbit.yaml", RABBIT)[1]
+        for change in ({"rabbit": (500, {})}, {"rabbit": (200, dict(whole, encoding="none", content=""))},
+                       {"rabbit_yml": a_file(".coderabbit.yml", RABBIT)},
+                       {"rabbit": ABSENT, "rabbit_yml": a_file(".coderabbit.yml", RABBIT)}, {"rabbit_yml": (500, {})}):
+            self.assertIsNone(read(**change)["coderabbit_auto_approvals"], change)
 
 
 if __name__ == "__main__":
