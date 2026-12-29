@@ -576,8 +576,9 @@ class Records(unittest.TestCase):
         self.assertIn("open_pull_request", SCHEMAS["effect"]["$defs"]["type"]["enum"])
         self.assertEqual(len(recorded), len(set(recorded)))
         self.assertEqual(set(recorded), set(SCHEMAS["effect"]["$defs"]["type"]["enum"])
-                         | {"approve", "enqueue", "dequeue", "resolve_thread"})
-        for act in ("enqueue", "dequeue", "resolve_thread"):
+                         | {"approve", "enqueue", "dequeue", "resolve_thread", "mark_ready"})
+        # And the mark ready, the author Role's act on its own draft, which none may either (decision 2646).
+        for act in ("enqueue", "dequeue", "resolve_thread", "mark_ready"):
             self.assertNotIn(act, SCHEMAS["effect"]["$defs"]["type"]["enum"])
 
 
