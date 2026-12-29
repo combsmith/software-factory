@@ -15,6 +15,7 @@ The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it pa
 - `listed`: the list is read at the admitted commit and the default head, the contract's paths added (0188, 0242,
   0025); the patch is applied to the admitted tree, writing nothing; `apply.push_refusal` judges each path that lands.
 - `contracted`: qa-lead's push held to its contract (2437, 2442).
+- `kept`: no Role's push alters a file the admitted commit holds under `tests/` (decision 2642).
 - `base`: at the first push, the admitted commit is the default branch's head or an ancestor of it (decision 0242).
 - `workflows`: the workflows at the default branch's head and at the admitted commit, which is the work branch's head
   after the first push, hold no command beside a secret that a work branch can start, by the default head's list
@@ -30,7 +31,7 @@ it, where the admitted commit no longer stands on it, `OFF_DEFAULT`, or the head
 landed (decision 0242). Its limits: the branch it made then stays, and no draft is opened from it, which is the
 dispatch's; GitHub takes no lease on a branch's old head, so a branch rewound between the read and the move is seen
 only by the next read; the grant is read once, before the writes.
-That the patch is the bundle's, by its digest, and the token it is sent by, are the dispatch's. FR-14's rule on a test the admitted commit holds (`guards/push.py`'s `existing`) is the fix Intent's.
+That the patch is the bundle's, by its digest, and the token it is sent by, are the dispatch's.
 """
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ import pathlib
 from adapters import base, rules
 from adapters import push as port
 from guards import contracted
-from guards import judged, patch, workflows
+from guards import judged, kept, patch, workflows
 from guards import push as guard
 from harness import apply, push_loop
 from harness import contract as decoding
@@ -177,6 +178,10 @@ def push(reader, sender, told) -> tuple:
             return None
         return contracted.refusal(issue, decoding._contract(got["changes"], issue), got["changes"], got["tree"])
 
+    def tests_kept():
+        # On the changes `listed` applied, never another read.
+        return kept.refusal(got["changes"], got["tree"])
+
     def on_base():
         case = standing()[0]
         return None if not first or case in base.GOES_ON else BASE_UNREAD if case is None else OFF_DEFAULT
@@ -193,7 +198,8 @@ def push(reader, sender, told) -> tuple:
         heads = (standing()[1],) + (() if first else (told["head"],))
         return push_loop.granted(reader, repo, home["branch"], told["branch"], tuple(dict.fromkeys(heads)))
     why = push_loop.first((("consumer", lambda: judged.consumer(repo, home["repo"])), ("listed", listed),
-                           ("contracted", contract), ("base", on_base), ("workflows", secrets), ("grant", granted)))
+                           ("contracted", contract), ("kept", tests_kept), ("base", on_base), ("workflows", secrets),
+                           ("grant", granted)))
     if why is not None:
         return None, why
     state, why = _write(sender, told, got["changes"])
