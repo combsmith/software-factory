@@ -18527,18 +18527,58 @@ class Verify(unittest.TestCase):
         self.assertTrue(verify.problems_of("one", (0, deep, "")))
 
     def test_the_legs_of_make_verify_run_every_test_once(self):
-        # CI runs `make tests` in legs, after a step of `make checks` (docs/standards/workflows.md): each runs each
-        # count-th test from its place, so that across the legs every test of the whole suite runs, the seeded
-        # simulation's included, and none twice. A leg it cannot read stops the run before any check or test.
-        whole = [test.id() for test in verify._tests(verify.suite(False))]
+        # CI runs `make tests` in legs (docs/standards/workflows.md), dealt by weight: across them every test runs
+        # once, the seeded simulation's too, wherever the heavy ones lie (issue 2649). An unread leg stops the run.
+        found = verify._tests(verify.suite(False))
+        whole = [test.id() for test in found]
         self.assertTrue({"tests.test_simulator", "tests.test_issue_simulator"} <= {i.rsplit(".", 2)[0] for i in whole})
-        for count in (1, 2, 3, 5, 6, 10):
-            legs = [[test.id() for test in verify._tests(verify.suite(False, (index, count)))] for index in range(count)]
-            dealt = [i for leg in legs for i in leg]
-            self.assertEqual((sorted(dealt), len(dealt)), (sorted(whole), len(whole)), count)
-            self.assertLessEqual(max(map(len, legs)) - min(map(len, legs)), 1, count)
-            # Each count-th test from the leg's place, as the timing that chose the count dealt them (Astra).
-            self.assertEqual(legs, [whole[index::count] for index in range(count)], count)
+        weights = verify.weights()
+        self.assertTrue(weights)
+        heaviest = max(verify.leg_weight(test, weights) for test in found)
+        place = {name: at for at, name in enumerate(whole)}
+        hostile = dict({name: said for name, said in zip(whole, (-5, 0, "40", True, 10 ** 400, 3.5, None, [1]))},
+                       **{"tests.test_none.Nothing.test_nothing": 900})
+        for given in (weights, {}, hostile):
+            for count in (1, 2, 3, 5, 6, 10):     # a leg's own suite with the real weights, else the deal alone
+                held = [verify._tests(verify.suite(False, (index, count), given)) for index in range(count)] \
+                    if given is weights else verify.dealt(found, count, given)
+                legs = [[test.id() for test in leg] for leg in held]
+                dealt = [i for leg in legs for i in leg]
+                self.assertEqual((sorted(dealt), len(dealt)), (sorted(whole), len(whole)), count)
+                for leg in legs:        # each leg runs its tests in the order the loader found them
+                    self.assertEqual(leg, sorted(leg, key=place.get), count)
+                if given is weights:    # the heaviest leg outweighs the lightest by no more than the heaviest test
+                    loads = [sum(verify.leg_weight(test, weights) for test in leg) for leg in held]
+                    self.assertLessEqual(max(loads) - min(loads), heaviest, count)
+                if not given:   # with no weights, each count-th test from the leg's place, as before
+                    self.assertEqual(legs, [whole[index::count] for index in range(count)], count)
+        # Given no weights, a leg reads them from tools/mutants_of/weights.json, which CI's legs share.
+        self.assertEqual([test.id() for test in verify._tests(verify.suite(False, (1, 3)))],
+                         [test.id() for test in verify._tests(verify.suite(False, (1, 3), weights))])
+        # Heaviest first, each to the lightest leg so far; a test of SLOW weighs more, and an unlisted one the floor.
+        tools_tests = [test for test in found if type(test).__module__ == "tests.test_tools"][:6]
+        simulator = next(test for test in found if type(test).__module__ == "tests.test_simulator")
+        a, b, c, d, e, f = tools_tests
+        names = lambda legs: [[test.id() for test in leg] for leg in legs]
+        self.assertEqual(names(verify.dealt([a, b, c], 2, {c.id(): 10, a.id(): 1, b.id(): 1})),
+                         [[c.id()], [a.id(), b.id()]], "heaviest first")
+        self.assertEqual(names(verify.dealt([a, b, c, d, e, f], 2, {a.id(): 4})),
+                         [[a.id(), d.id(), f.id()], [b.id(), c.id(), e.id()]], "an unlisted test weighs the floor")
+        self.assertEqual(names(verify.dealt([simulator, a, b, c], 2, {t.id(): 4 for t in (simulator, a, b, c)})),
+                         [[simulator.id()], [a.id(), b.id(), c.id()]], "a test of SLOW weighs more")
+        self.assertEqual(names(verify.dealt([a, b, c, d], 2, {a.id(): 3, b.id(): 2, c.id(): 2, d.id(): 1})),
+                         [[a.id(), d.id()], [b.id(), c.id()]], "each to the lightest leg so far")
+        for said in (-5, 0, "40", True, 3.5, None, [1]):
+            self.assertEqual(verify.leg_weight(a, {a.id(): said}), 2 * verify.LEG_FLOOR, said)
+        self.assertEqual(verify.leg_weight(simulator, {simulator.id(): 4}), 4 * verify.SEEDED_HALVES)
+        # Weights that cannot be read as an object deal each leg by place, as no weights do.
+        with tempfile.TemporaryDirectory() as tmp:
+            for text in (None, "[1, 2]", "{", "[" * 100000 + "]" * 100000):
+                path = pathlib.Path(tmp, "weights.json")
+                if text is not None:
+                    path.write_text(text, encoding="utf-8")
+                with mock.patch.object(verify, "WEIGHTS_FILE", path):
+                    self.assertEqual(verify.weights(), {}, text)
         self.assertIsNone(verify.leg({}))
         self.assertEqual(verify.leg({"CHECKS_SHARD": "2", "CHECKS_SHARDS": "3"}), (2, 3))
         for shard, count, said in (("1", None, "set both"), (None, "3", "set both"), ("", "3", "set both"),
@@ -18571,7 +18611,8 @@ class Verify(unittest.TestCase):
                 # `make tests`, or the tests' process `tested` starts with the environment it inherits: its leg alone,
                 # which it names.
                 self.assertEqual(verify.main(["--tests"], {"CHECKS_SHARD": "1", "CHECKS_SHARDS": "3"}), 0)
-                self.assertEqual(ran, [sorted(whole[1::3]), "seeded"])
+                self.assertEqual(ran, [sorted(test.id() for test in verify._tests(verify.suite(False, (1, 3)))),
+                                       "seeded"])
                 self.assertIn("leg 1 of 3", said.getvalue())
                 del ran[:]
                 self.assertEqual(verify.main([], {"CHECKS_SHARD": "3", "CHECKS_SHARDS": "3"}), 1)
@@ -18630,8 +18671,8 @@ class Verify(unittest.TestCase):
             self.assertEqual(len(seen), len(started), "the first run ends before the second starts (Astra)")
             self.assertEqual(kw["env"], dict(os.environ, **verify.AS_THE_SHARDS))   # the rest of the environment too
             return subprocess.CompletedProcess(argv, exits.pop(0))
-        whole = verify._tests(verify.suite(False))
-        legs = [[test.id() for test in whole[index::3] if type(test).__module__ in slow] for index in range(3)]
+        legs = [[test.id() for test in verify._tests(verify.suite(False, (index, 3))) if type(test).__module__ in slow]
+                for index in range(3)]
         self.assertEqual({".".join(name.split(".")[:2]) for leg in legs for name in leg}, slow)
         leg = legs[1]
         exits = [0, 0, 0, 1, -15, 1, 0, 0]

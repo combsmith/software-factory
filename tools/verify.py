@@ -100,6 +100,11 @@ SLOW = ("test_simulator", "test_issue_simulator", "test_reasons")
 # the mutation check. A case of the seeded simulation first met past seed 40 is met there by no seed, and fails every
 # merge group though it passed the pull request's 300 (issue 1503), so `make tests` runs the tests of SLOW again so.
 AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}
+# What a test costs a leg, so the legs are dealt by time, not place (issue 2649): its tenths of a second in
+# WEIGHTS_FILE, else LEG_FLOOR. A test of SLOW runs 300 seeds, then 40, so weighs 8.5 rows: SEEDED_HALVES halves.
+WEIGHTS_FILE = ROOT / "tools" / "mutants_of" / "weights.json"
+LEG_FLOOR = 2
+SEEDED_HALVES = 17
 
 
 def check(entry: tuple):
@@ -519,13 +524,43 @@ def _tests(tests) -> list:
     return [test for item in tests for test in _tests(item)] if isinstance(tests, unittest.TestSuite) else [tests]
 
 
-def suite(fast: bool, share: tuple = None) -> unittest.TestSuite:
+def weights() -> dict:
+    """The weights of WEIGHTS_FILE; none when it is no object, which deals each leg by place."""
+    try:
+        read = json.loads(WEIGHTS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):      # a push may write anything there
+        return {}
+    return read if isinstance(read, dict) else {}
+
+
+def leg_weight(test, weights: dict) -> int:
+    """What `test` costs a leg, in halves of a tenth of a second. A class's or a module's row weighs none of its
+    tests."""
+    row = weights.get(test.id())
+    if type(row) is not int or row < 1:     # a bool or a negative too
+        return 2 * LEG_FLOOR
+    return row * (SEEDED_HALVES if type(test).__module__ in {"tests." + name for name in SLOW} else 2)
+
+
+def dealt(tests: list, count: int, weights: dict) -> list:
+    """`count` legs of `tests`, in their order, which hold each once: heaviest first, each to the lightest leg so far,
+    ties to the first, as `tools/mutants.py`'s `deal`. With no weights, each `count`-th test from a leg's place."""
+    loads, held = [0] * count, [[] for _ in range(count)]
+    weighed = [leg_weight(test, weights) for test in tests]
+    for place in sorted(range(len(tests)), key=lambda at: (-weighed[at], at)):
+        lightest = min(range(count), key=lambda at: (loads[at], at))
+        loads[lightest] += weighed[place]
+        held[lightest].append(place)
+    return [[tests[place] for place in sorted(places)] for places in held]
+
+
+def suite(fast: bool, share: tuple = None, given: dict = None) -> unittest.TestSuite:
     """Every test module under tests/, at any depth; when fast, all but those in SLOW. Given `share`, (a leg, the count
-    of legs), the tests of the whole one by one, each `count`-th from the leg's place, so that the legs hold each once."""
+    of legs), the leg's tests as `dealt` deals them by `given`, or by `weights` when none is given."""
     whole = unittest.defaultTestLoader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT))
     if share is not None:
         index, count = share
-        return unittest.TestSuite(_tests(whole)[index::count])
+        return unittest.TestSuite(dealt(_tests(whole), count, weights() if given is None else given)[index])
     if not fast:
         return whole
     slow = {"tests." + name for name in SLOW}
