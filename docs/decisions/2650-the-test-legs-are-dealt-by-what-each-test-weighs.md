@@ -1,4 +1,4 @@
-# 9000. The test legs are dealt by what each test weighs
+# 2650. The test legs are dealt by what each test weighs
 
 Status: accepted. 2026-12-29, the Solution Architect; issue 2649. Extends decision 1451 from the mutant shards to the legs of `make tests`.
 
