@@ -3,6 +3,7 @@
 F849_WORLD = ("tests.test_issue.Unreadable.test_the_issue_world_meets_a_timeline_past_the_bound_under_faults_and_calls_a_person",)
 
 F849_BROKEN_WORLD = ("tests.test_issue.Unreadable.test_the_issue_world_meets_a_broken_chain_of_spans_under_faults_and_calls_a_person",)
+I29 = ("tests.test_issue_simulator.IssueSimulation.test_no_implementing_round_is_admitted_on_a_contract_no_person_approved",)
 TARGETS = ("sim/issues.py",)
 MUTANTS = [
     # Issue 1223: an issue's Run killed past its limit may end on a person's code, and the issue is held for a person.
@@ -69,4 +70,18 @@ MUTANTS = [
     ("the issue world's short timeline ends before a deferral lasts", 'sim/issues.py',
      'LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60\n',
      'LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 30\n', ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    # Issue 2635: no implementing Run admitted or applied on a contract no person approved, changed or unreadable (I-29).
+    ("the issue world admits a round on any contract", 'sim/issues.py',
+     '        self.check(draft.get("contract") in ("approved", "none"),\n', '        self.check(True,\n', I29),
+    ("the issue world names no author Role", 'sim/issues.py', ', author_role="dev-lead")', ')', I29),
+    ("the issue world applies a round on any contract", 'sim/issues.py',
+     '            self.approved(self.linked, self.implemented[run["run"]], "applied")\n', '            pass\n', I29),
+    ("the issue world draws no contract no person approved", 'sim/issues.py',
+     'CONTRACTS = ("approved", "not_approved", "changed")\n', 'CONTRACTS = ("approved", "approved", "approved")\n', I29),
+    ("the issue world reads every contract", 'sim/issues.py',
+     '        if self.faults and mine and self.drafts.random() < 0.05:\n', '        if False:\n', I29),
+    ("the issue world's draft never fails its checks", 'sim/issues.py',
+     '"failing" if self.drafts.random() < 0.5 else "passing"', '"passing"', I29),
+    ("the issue world's person never approves a contract", 'sim/issues.py',
+     '            mine[0]["contract"] = "approved"\n', '            pass\n', I29),
 ]
