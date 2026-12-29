@@ -33,6 +33,8 @@ RESOLVE_THREAD = "resolve-thread"
 ENQUEUE_MERGE, DEQUEUE_MERGE = "enqueue-merge", "dequeue-merge"
 # The Intent of the author Role's implementing Run on an issue's draft, whose rounds the brakes bound (issue 874).
 IMPLEMENT = "implement"
+# The Intent of the author Role's App's job that marks the issue's draft ready, braked as an approval is (decision 2646).
+MARK_READY = "mark-ready"
 
 # Attention classes, in the order the control room lists them.
 NEEDS_YOU = "needs_you"
@@ -92,7 +94,8 @@ ISSUE_REASONS = frozenset({
     "intent_undeclared", "intents_share_a_role", "intents_share_an_app", "intents_unreadable", "issues_unreadable",
     "judged", "label_not_counted", "left_out", "life_unreadable", "limits_unreadable", "linked_draft", "linked_ready",
     "linked_twice", "linked_unreadable", "merge_closing", "merged_while_declined", "merged_while_hands_off",
-    "merged_while_held", "no_statement", "not_accepted", "opening_run", "ready", "ready_removed", "reopened_by_other",
+    "merged_while_held", "no_statement", "not_accepted", "opening_run", "ready", "ready_due", "ready_removed",
+    "reopened_by_other", "returned_to_draft",
     "spans_broken",
     "state_unreadable", "triage", "triage_removed", "triage_stands", "type_unreadable",
     "unmerged_closes", "writer_unreadable",

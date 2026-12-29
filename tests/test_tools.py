@@ -489,6 +489,18 @@ class Examples(unittest.TestCase):
         self.assertEqual(validate(wrong, schema),
                          ["$.admit.intent: 'judge-readiness' is not one of ['open-pull-request', 'implement']"])
 
+    def test_a_mark_ready_names_the_draft_and_its_head_and_nothing_else_does(self):  # decision 2646
+        schema = json.loads((ROOT / "schemas" / "issue-decision.schema.json").read_text())
+        good = json.loads((ROOT / "examples" / "issue-decision.a-mark-ready.json").read_text())
+        self.assertEqual(validate(good, schema), [])
+        for name, errors in (("a-mark-ready-with-no-head", ["$: missing branch_head"]),
+                             ("a-draft-beside-another-act", ["$.action: must be 'mark_ready'"]),
+                             ("a-head-beside-another-act", ["$.action: must be 'mark_ready'"])):
+            wrong = json.loads((ROOT / "examples" / "invalid" / ("issue-decision.%s.json" % name)).read_text())
+            self.assertEqual(validate(wrong, schema), errors, name)
+        del good["pull_request"]
+        self.assertEqual(validate(good, schema), ["$: missing pull_request"])
+
     def test_each_pair_of_an_allof_is_read_as_if_it_stood_beside_its_shape(self):  # issue 2192
         shut = {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "string"}},
                 "allOf": [{"if": {"properties": {"a": {"const": "x"}}}, "then": {"properties": {"b": {"type": "object"}}}}]}

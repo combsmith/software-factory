@@ -12,6 +12,63 @@
     "attention",
     "outcome"
   ],
+  "allOf": [
+    {
+      "$comment": "A mark ready names the draft and the head its checks passed on (decision 2646)",
+      "if": {
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "const": "mark_ready"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pull_request",
+          "branch_head"
+        ]
+      }
+    },
+    {
+      "$comment": "A draft's number is given only to a mark ready (decision 2646)",
+      "if": {
+        "required": [
+          "pull_request"
+        ]
+      },
+      "then": {
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "const": "mark_ready"
+          }
+        }
+      }
+    },
+    {
+      "$comment": "A draft's head is given only to a mark ready (decision 2646)",
+      "if": {
+        "required": [
+          "branch_head"
+        ]
+      },
+      "then": {
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "const": "mark_ready"
+          }
+        }
+      }
+    }
+  ],
   "properties": {
     "schema": {
       "const": "issue-decision/1"
@@ -64,12 +121,23 @@
       ]
     },
     "action": {
-      "description": "The Controller's act: accept the issue by adding factory:triage, remove a factory:triage or factory:ready that no longer counts, or place factory:hold when unmerged closes pass their bound",
+      "description": "The Controller's act: accept the issue by adding factory:triage, remove a factory:triage or factory:ready that no longer counts, or place factory:hold when unmerged closes pass their bound; or the author Role's App's: mark the Factory's draft ready once its checks pass",
       "enum": [
         "accept",
         "remove_label",
-        "place_hold"
+        "place_hold",
+        "mark_ready"
       ]
+    },
+    "pull_request": {
+      "description": "A mark ready's alone: the number of the linked draft the Factory opened, whose checks passed",
+      "type": "integer",
+      "minimum": 1
+    },
+    "branch_head": {
+      "description": "A mark ready's alone: the draft's head its checks passed on, a commit's whole sha. The write is refused once it has moved",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
     },
     "label": {
       "description": "The label remove_label removes",

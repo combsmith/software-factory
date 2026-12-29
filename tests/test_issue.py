@@ -13,7 +13,7 @@ import pathlib
 import tempfile
 import unittest
 
-from kernel import issue
+from kernel import issue, terms
 from tests.support import CONFIG, MAINTAINER, NOW, ROOT, context
 from tools import check_purity
 from tools.jsonschema_lite import validate
@@ -1917,10 +1917,11 @@ class Outcomes(unittest.TestCase):
         self.assertEqual((d["outcome"], d["reason"], d["admit"]), ("admit", "linked_draft", {
             "role": "dev-lead", "intent": issue.IMPLEMENT, "content_id": THIS, "pull_request": 11,
             "branch_head": DRAFT_HEAD["sha"]}))
-        # Its checks pending, or passing, or its head's checks not yet listed after a push (trial P-42): nothing.
-        for checks in ("pending", "passing"):
-            self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks=checks)]), cfg=named)),
-                             ("nothing", "linked_draft", None), checks)
+        # Its checks pending, or its head's checks not yet listed after a push (trial P-42): nothing. Passing marks it ready.
+        self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="pending")]), cfg=named)),
+                         ("nothing", "linked_draft", None))
+        self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="passing")]), cfg=named)),
+                         ("act", "ready_due", issue.MARK_READY))
         # No author Role named, as config/defaults.json names none today: nothing, whatever its checks.
         self.assertEqual(what(decide(failing, cfg=dict(named, author_role=None))), ("nothing", "linked_draft", None))
         # The draft read is the one the issue is in progress on, not the first pull request linked.
@@ -1962,10 +1963,9 @@ class Outcomes(unittest.TestCase):
         held = ("held", "hold", "attempts_exhausted", "needs_you", [r["run"] for r in rounds])
         d = decide(failing, rounds, cfg=named)
         self.assertEqual((d["state"], d["outcome"], d["reason"], d["attention"], d["evidence"]), held)
-        # The rounds are spent only on a draft whose checks fail: pending or passing, its rounds spent are nothing.
-        for checks in ("pending", "passing"):
-            self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks=checks)]), rounds, cfg=named)),
-                             ("nothing", "linked_draft", None), checks)
+        # The rounds are spent only on a draft whose checks fail: pending, its rounds spent are nothing.
+        self.assertEqual(what(decide(facts(linked=[agents(draft=True, checks="pending")]), rounds, cfg=named)),
+                         ("nothing", "linked_draft", None))
         # A Run of another Intent that completed is no round: one short of the rounds beside it still admits, and at the
         # rounds it is not named among them.
         judged = run(intent="judge-readiness", name="j1", minute=6)
@@ -2093,7 +2093,7 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(what(decide(unreadable, cfg=named)), ("defer", "draft_contract_unreadable", None), unread)
             d = decide(unreadable, [flying], cfg=named)
             self.assertEqual((what(d), d["attention"]), (("nothing", "linked_draft", None), "working"), unread)
-        # It is read only where a round would be admitted: checks pending or passing, no author Role, a person's draft.
+        # It is read only where a round or a mark ready would be: not on checks pending, no author Role, a person's draft.
         unread = facts(linked=[dict(bare, checks="pending")])
         self.assertEqual(what(decide(unread, cfg=named)), ("nothing", "linked_draft", None))
         for f, cfg in ((facts(linked=[bare]), dict(named, author_role=None)),
@@ -2105,6 +2105,63 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(what(decide(failing("not_approved"), rounds, cfg=named))[:2], ("hold", "attempts_exhausted"))
         headless = facts(linked=[dict(bare, head=None, contract="not_approved")])
         self.assertEqual(what(decide(headless, cfg=named)), ("defer", "branch_unreadable", None))
+
+    def test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head(self):  # decision 2646
+        named = dict(config(), author_role="dev-lead")
+        passing = lambda **over: facts(linked=[agents(draft=True, checks="passing", **over)])
+        for contract in ("approved", "none"):
+            d = decide(passing(contract=contract), cfg=named)
+            self.assertEqual((d["state"], what(d), d["attention"], d["evidence"], d["pull_request"], d["branch_head"],
+                              d["content_id"]),
+                             ("in_progress", ("act", "ready_due", issue.MARK_READY), "ready", ["11"], 11,
+                              DRAFT_HEAD["sha"], THIS), contract)
+        # Only the Factory's draft, with an author Role named: a person's or a stranger's waits for its author.
+        for f, cfg in ((passing(), dict(named, author_role=None)), (facts(linked=[pr(draft=True, checks="passing")]), named),
+                       (facts(linked=[strangers(admitted=True, draft=True, checks="passing")]), named)):
+            self.assertEqual(what(decide(f, cfg=cfg)), ("nothing", "linked_draft", None))
+        # A person who converted it back to a draft has taken the work in hand: nothing, and nobody is called.
+        back = passing(drafts=[("ready_for_review", 3), ("converted_to_draft", 4)])
+        d = decide(back, cfg=named)
+        self.assertEqual((what(d), d["attention"]), (("nothing", "returned_to_draft", None), "none"))
+        self.assertEqual(what(decide(dict(back, linked=[dict(back["linked"][0], head=None, contract=None)]), cfg=named)),
+                         ("nothing", "returned_to_draft", None))
+        # Its head not told defers; so does a contract in no known word. One no person approved, or changed, holds.
+        self.assertEqual(what(decide(passing(head=None, contract="not_approved"), cfg=named)),
+                         ("defer", "branch_unreadable", None))
+        for contract in (None, "approved by a person"):
+            self.assertEqual(what(decide(passing(contract=contract), cfg=named)),
+                             ("defer", "draft_contract_unreadable", None), contract)
+        for contract, hold in (("not_approved", "contract_not_approved"), ("changed", "contract_changed")):
+            d = decide(passing(contract=contract), cfg=named)
+            self.assertEqual((d["state"], what(d), d["attention"]), ("held", ("hold", hold, None), "needs_you"), contract)
+        # A Run in flight, of any Intent, its own job among them: nothing more, the issue working.
+        for intent in (issue.IMPLEMENT, terms.MARK_READY):
+            flying = run(intent=intent, status="in_progress", role="dev-lead", name="m1", minute=7)
+            d = decide(passing(), [flying], cfg=named)
+            self.assertEqual((what(d), d["attention"]), (("nothing", "linked_draft", None), "working"), intent)
+        # Braked as a Run with no Engine: attempts, the Run ceiling, unstarted jobs apart; then the act ceiling, the
+        # Pause, and acts unread.
+        jobs = [failed(terms.MARK_READY, 7 + n, "k%d" % n, role="dev-lead") for n in range(LIMITS["max_attempts"])]
+        self.assertEqual(what(decide(passing(), jobs[:-1], cfg=named)), ("act", "ready_due", issue.MARK_READY))
+        d = decide(passing(), jobs, cfg=named)
+        self.assertEqual((d["state"], what(d), d["evidence"]),
+                         ("held", ("hold", "attempts_exhausted", None), [r["run"] for r in jobs]))
+        spent = [run(intent="judge-readiness", name="j%d" % n, minute=7 + n) for n in range(LIMITS["max_runs_per_item"])]
+        self.assertEqual(what(decide(passing(), spent, cfg=named))[:2], ("hold", "run_ceiling"))
+        unstarted = [dict(run(intent=terms.MARK_READY, role="dev-lead", name="u%d" % n, minute=7 + n),
+                          conclusion="cancelled", never_ran="startup_failure")
+                     for n in range(LIMITS["max_environment_runs_per_item"])]
+        self.assertEqual(what(decide(passing(), unstarted[:-1], cfg=named))[:2], ("act", "ready_due"))
+        self.assertEqual(what(decide(passing(), unstarted, cfg=named))[:2], ("hold", "environment_ceiling"))
+        # A Run in flight beside them: spent attempts still hold.
+        flying = run(intent=issue.IMPLEMENT, status="in_progress", role="dev-lead", name="f1", minute=30)
+        self.assertEqual(what(decide(passing(), jobs + [flying], cfg=named))[:2], ("hold", "attempts_exhausted"))
+        self.assertEqual(what(decide(passing(), jobs[:-1] + [flying], cfg=named)), ("nothing", "linked_draft", None))
+        top = LIMITS["max_acts_per_item"]
+        self.assertEqual(what(decide(passing(), cfg=named, ctx=context(paused=True)))[:2], ("defer", "paused"))
+        self.assertEqual(what(decide(dict(passing(), acts_since_writer=top - 1), cfg=named))[:2], ("act", "ready_due"))
+        self.assertEqual(what(decide(dict(passing(), acts_since_writer=top), cfg=named))[:2], ("hold", "act_ceiling"))
+        self.assertEqual(what(decide(dict(passing(), acts_since_writer=None), cfg=named))[:2], ("defer", "acts_unreadable"))
 
     def test_no_author_role_is_named_while_the_implementing_rule_is_owed_its_reads(self):  # issue 825, decision 0217
         # Dormant until the author Role is named, with five reads owed first: the draft's checks, an implementing Run
@@ -2558,12 +2615,13 @@ class Investigation(unittest.TestCase):
         self.assertEqual((d["state"], what(d), d["evidence"]), ("held", ("hold", "run_needs_person", None), ["p8"]))
         d = decide(failing, [round_, dict(person, outcome="item")], cfg=cfg)
         self.assertEqual((what(d)[:2], d["evidence"]), (("hold", "attempts_exhausted"), ["m0", "p8"]))
-        # A writer's action after it releases it here too, and a draft whose checks do not fail wants no Run to hold.
+        # A writer's action after it releases it here too, and a draft whose checks do not fail wants no Run to hold:
+        # pending, nothing; passing, it is marked ready, an act no Run's ending holds (decision 2646).
         renewed = facts(linked=[agents(draft=True, checks="failing")], last_writer_action_at=at(8))
         self.assertEqual(what(decide(renewed, [round_, person], cfg=cfg)), ("admit", "linked_draft", issue.IMPLEMENT))
-        for checks in ("pending", "passing"):
+        for checks, wanted in (("pending", ("nothing", "linked_draft", None)), ("passing", ("act", "ready_due", "mark_ready"))):
             green = facts(linked=[agents(draft=True, checks=checks)])
-            self.assertEqual(what(decide(green, [round_, person], cfg=cfg)), ("nothing", "linked_draft", None), checks)
+            self.assertEqual(what(decide(green, [round_, person], cfg=cfg)), wanted, checks)
         # It holds with a Run in flight, as the rounds' brake does: a Run waiting is none of the Role's completed Runs.
         cfg["limits"] = dict(cfg["limits"], max_implementing_rounds=3)
         flying = run(intent=issue.IMPLEMENT, status="in_progress", role="dev-lead", name="m9", minute=9)
@@ -3044,10 +3102,13 @@ class Opening(unittest.TestCase):
                 draft["head"] = head
             f = facts(linked=[draft])
             self.assertEqual(what(decide(f, cfg=named)), ("defer", "branch_unreadable", None), head)
-            # Nothing else waits on it: no author Role, or checks that do not fail, admit nothing either way.
+            # Nothing else waits on it: no author Role, or checks pending, admit nothing either way. Passing checks
+            # mark the draft ready at that head, so one not told defers them too (decision 2646).
             self.assertEqual(what(decide(f, cfg=dict(named, author_role=None))), ("nothing", "linked_draft", None), head)
+            pending = facts(linked=[dict(draft, checks="pending")])
+            self.assertEqual(what(decide(pending, cfg=named)), ("nothing", "linked_draft", None), head)
             passing = facts(linked=[dict(draft, checks="passing")])
-            self.assertEqual(what(decide(passing, cfg=named)), ("nothing", "linked_draft", None), head)
+            self.assertEqual(what(decide(passing, cfg=named)), ("defer", "branch_unreadable", None), head)
 
     def test_an_outsiders_issue_opens_only_from_a_statement_made_since_its_content_changed(self):
         events = [labelled(ADMIT), labelled(READY, minute=2)]

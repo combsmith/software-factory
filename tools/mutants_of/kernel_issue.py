@@ -26,6 +26,8 @@ ISSUE_CEILINGS = "            held = brakes.run_ceilings(_decision, facts, evide
 F849_BROKEN = ("tests.test_issue.Unreadable.test_a_chain_of_spans_the_records_broke_defers_on_its_own_code_and_calls_a_person",)
 # I-29 at the implementing admission: the contract a person approved, unchanged at the draft's head.
 I29 = ("tests.test_issue.Outcomes.test_no_implementing_run_is_admitted_on_a_contract_no_person_approved",)
+# Decision 2646: the Factory's draft is marked ready by an act, once its checks pass at a told head.
+MARK = ("tests.test_issue.Outcomes.test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head",)
 TARGETS = ('kernel/issue.py',)
 MUTANTS = [
     # The module's own sets: the lists an issue is read in full by, the reasons and States that call a person or
@@ -1417,7 +1419,8 @@ MUTANTS = [
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
     # Carbon's read of #827: the other sides of the implementing rule, and its dormancy.
     ("a draft's passing checks admit an implementing Run", ISSUE_PY,
-     '    if draft["checks"] != "failing":\n', '    if draft["checks"] == "pending":\n',
+     '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n    if draft["checks"] != "failing":\n',
+     '    if draft["checks"] == "pending":\n',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
     ("the implementing rounds are spent whatever the draft's checks", ISSUE_PY,
      '    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable = _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    held = brakes.implementing_rounds(_decision, facts, since_writer(mine, facts), config["limits"], unreadable)\n    if held:\n        return held\n',
@@ -1430,8 +1433,8 @@ MUTANTS = [
     ("an implementing Run defers on the next opening's branch", ISSUE_PY,
      '    if not draft_head(draft, facts["item"]["number"]):\n', '    if not readable_head(facts):\n', WORK_TOLD),
     ("an implementing Run is admitted with the draft's head unread", ISSUE_PY,
-     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})',
-     '    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"].get("sha") if isinstance(draft.get("head"), dict) else None})',
+     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})',
+     '    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"].get("sha") if isinstance(draft.get("head"), dict) else None})',
      WORK_TOLD),
     ("a draft's head not told holds the implementing Run", ISSUE_PY,
      '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n',
@@ -1470,9 +1473,35 @@ MUTANTS = [
      'CONTRACTS = ("approved", "none", "not_approved", "changed")',
      'CONTRACTS = ("approved", "not_approved", "changed")', I29),
     ("the contract is read before the draft's head", ISSUE_PY,
-     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n',
-     '    # Nor on a contract no person approved, or changed since (I-29).\n    if draft.get("contract") not in CONTRACTS:\n        return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)\n    if draft["contract"] == "not_approved":\n        return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)\n    if draft["contract"] == "changed":\n        return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)\n    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n', I29),
+     '    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n',
+     '    # Nor on a contract no person approved, or changed since (I-29).\n    unapproved = _unapproved(facts, state, evidence, draft)\n    if unapproved:\n        return unapproved\n    if not draft_head(draft, facts["item"]["number"]):\n        return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)\n', I29),
     # Issue 838: a Run that ended on a code only a person can mend, its fault `person`, holds the item for a person.
+    # Decision 2646: passing checks mark the Factory's draft ready, at its told head, on an approved contract or none,
+    # braked as a Run with no Engine; not once a person took it back.
+    ("passing checks mark nothing", ISSUE_PY,
+     '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n', '', MARK),
+    ("a draft a person took back is marked ready", ISSUE_PY,
+     '    if any(ev["action"] == DRAFTED for ev in draft["draft_events"]):\n', '    if False:\n', MARK),
+    ("an issue's returned_to_draft calls someone", ISSUE_PY, '    "returned_to_draft",\n', '', MARK),
+    ("a draft is marked ready with its head unread", ISSUE_PY,
+     '    if draft_head(draft, facts["item"]["number"]):\n        return _unapproved', '    if True:\n        return _unapproved',
+     MARK),
+    ("a draft is marked ready on a contract no person approved", ISSUE_PY,
+     'return _unapproved(facts, state, evidence, draft) or _decision(', 'return None or _decision(', MARK),
+    ("the mark ready names no head", ISSUE_PY, 'pull_request=draft["number"], branch_head=draft["head"]["sha"])',
+     'pull_request=draft["number"], branch_head=None)', MARK),
+    ("the mark ready is not braked", ISSUE_PY, 'wanted.get("action") == MARK_READY else wanted', 'False else wanted', MARK),
+    ("the mark ready's failed jobs are not held to the attempts", ISSUE_PY,
+     '    held = brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)\n', '    held = None\n', MARK),
+    ("the mark ready's spent attempts are not asked while a Run is in flight", ISSUE_PY,
+     '            held = brakes.run_ceilings(_decision, facts, evidence, t.MARK_READY, completed, limits)\n', '', MARK),
+    ("the mark ready's jobs are counted as implementing Runs", ISSUE_PY,
+     'd["evidence"], t.MARK_READY, since, limits)', 'd["evidence"], t.IMPLEMENT, since, limits)', MARK),
+    ("the mark ready's jobs that never started are unbounded", ISSUE_PY,
+     'brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)',
+     'brakes.approval_ceilings(_decision, facts, since, limits, t.MARK_READY)', MARK),
+    ("the mark ready is not asked of the act ceiling", ISSUE_PY,
+     '    return held or brakes.on_act(', '    return held or d or brakes.on_act(', MARK),
     ("an implementing Run that ended person is read after the rounds' brake", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n'
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable', '    unreadable',

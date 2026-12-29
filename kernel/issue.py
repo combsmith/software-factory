@@ -87,6 +87,8 @@ SCHEMA = "issue-decision/1"
 ACCEPT = "accept"
 REMOVE_LABEL = "remove_label"
 PLACE_HOLD = "place_hold"
+# And the author Role's App marks the Factory's draft ready, at the head its checks passed on (decision 2646).
+MARK_READY = "mark_ready"
 # The States in which an issue admits nothing at all: its two ends, and not served.
 ADMITS_NOTHING = frozenset({DONE, DECLINED, t.NOT_SERVED})
 # The States whose labels the Controller keeps to what the Kernel reads (I-17).
@@ -126,7 +128,7 @@ NEEDS_YOU_REASONS = frozenset({
     "facts_incomplete_lasting",
 })
 # The States and reasons that call nobody: an end, not served, the pull request's own Lifecycle, an issue nobody
-# accepted (I-32), and a person's own decline of the investigation.
+# accepted (I-32), a person's own decline of the investigation, and a draft a person took back.
 QUIET_STATES = frozenset({
     DONE,
     DECLINED,
@@ -136,6 +138,7 @@ QUIET_STATES = frozenset({
 QUIET_REASONS = frozenset({
     "not_accepted",
     "triage_removed",
+    "returned_to_draft",
 })
 
 
@@ -1110,6 +1113,8 @@ def _implementing(facts, state, reason, evidence, mine, config):
         return _decision(facts, state, reason, evidence, t.NOTHING)
     if draft.get("checks") not in CHECKS:
         return _decision(facts, state, "draft_checks_unreadable", evidence, t.DEFER)
+    if draft["checks"] == "passing":
+        return _ready(facts, state, evidence, draft)
     if draft["checks"] != "failing":
         return _decision(facts, state, reason, evidence, t.NOTHING)
     # The author Role's last Run ended on a code only a person can mend: held for a person before the rounds' brake, as
@@ -1126,13 +1131,42 @@ def _implementing(facts, state, reason, evidence, mine, config):
     if not draft_head(draft, facts["item"]["number"]):
         return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)
     # Nor on a contract no person approved, or changed since (I-29).
+    unapproved = _unapproved(facts, state, evidence, draft)
+    if unapproved:
+        return unapproved
+    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})
+
+
+def _unapproved(facts, state, evidence, draft):
+    """The Hold or deferral a contract not approved, changed or unread gives, else None (I-29, decision 2632)."""
     if draft.get("contract") not in CONTRACTS:
         return _decision(facts, state, "draft_contract_unreadable", evidence, t.DEFER)
     if draft["contract"] == "not_approved":
         return _decision(facts, t.HELD, "contract_not_approved", evidence, t.HOLD)
     if draft["contract"] == "changed":
         return _decision(facts, t.HELD, "contract_changed", evidence, t.HOLD)
-    return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})
+    return None
+
+
+def _ready(facts, state, evidence, draft):
+    """The mark ready passing checks call for (decision 2646), unbraked: at a told head, on a contract approved or none;
+    nothing once a person took the draft back."""
+    if any(ev["action"] == DRAFTED for ev in draft["draft_events"]):
+        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
+    if draft_head(draft, facts["item"]["number"]):
+        return _unapproved(facts, state, evidence, draft) or _decision(
+            facts, state, "ready_due", evidence, t.ACT, action=MARK_READY, content_id=facts["content_id"],
+            pull_request=draft["number"], branch_head=draft["head"]["sha"])
+    return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)
+
+
+def _marking(facts, state, d, mine, context, limits):
+    """`d`, or the Decision the brakes make of it: a Run's ceilings, its jobs that never started among them, then an
+    act's."""
+    since = since_writer(mine, facts)
+    held = brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)
+    return held or brakes.on_act(_decision, facts, state, d["evidence"], context, MARK_READY, since, limits,
+                                 acted_since_writer(mine, facts)) or d
 
 
 def moved_at(facts: dict, runs: list, config: dict, now: str):
@@ -1309,13 +1343,16 @@ def _after_labels(facts: dict, runs: list, context: dict, config: dict, now: str
             held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, limits)
         elif isinstance(wanted, dict) and wanted["outcome"] == t.HOLD:
             held = wanted
+        elif isinstance(wanted, dict) and wanted.get("action") == MARK_READY:
+            completed = [r for r in since_writer(mine, facts) if r["status"] == "completed"]
+            held = brakes.run_ceilings(_decision, facts, evidence, t.MARK_READY, completed, limits)
         if held:
             return held
         return _decision(facts, state, reason, evidence, t.NOTHING, working=True)
     if state == NEW:
         return _accept(facts, state, reason, evidence, mine, context, config)
     if isinstance(wanted, dict):
-        return wanted
+        return _marking(facts, state, wanted, mine, context, limits) if wanted.get("action") == MARK_READY else wanted
     role, intent, carried = wanted
 
     # The Role's last Run ended on a code only a person can mend: held for a person before the brakes (issue 838).
