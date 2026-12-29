@@ -3974,9 +3974,9 @@ class Push(unittest.TestCase):
                                    lists=lambda sha: (own_list() + [test], None))
         self.assertEqual((got, live.asked), ((None, "push_protected"), ["GET"] * 3))
 
-    def holding(self, path, data, patch) -> list:
+    def holding(self, path, data, patch, later=False) -> list:
         """What a push asks of GitHub on a commit whose tree holds one file, `path` of `data`, before `patch` lands:
-        the branch, the commit, its tree, then the file's blob if the patch reads it; and what `push` is told."""
+        the branch (at that commit if `later`), the commit, its tree, the file's blob; and what `push` is told."""
         from adapters import push as port
         parent, blob = "c" * 40, hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
         tree, git = port._tree_name([("100644", path.split("/")[-1], blob)]), "GET /repos/%s/git/" % PUSH_REPO
@@ -3987,14 +3987,17 @@ class Push(unittest.TestCase):
                     "response": {"status": status, "headers": {}, "body": body}}
         files = [{"path": path.split("/")[0], "mode": port.DIRECTORY, "type": "tree", "sha": tree},
                  {"path": path, "mode": "100644", "type": "blob", "sha": blob, "size": len(data)}]
-        return [exchange("ref/heads/" + PUSH_BRANCH, 404, {"message": "Not Found"}),
-                exchange("commits/" + parent, 200, {"sha": parent, "tree": {"sha": folder}}),
+        branch = (exchange("ref/heads/" + PUSH_BRANCH, 200, {"ref": "refs/heads/" + PUSH_BRANCH,
+                                                             "object": {"type": "commit", "sha": parent}}) if later
+                  else exchange("ref/heads/" + PUSH_BRANCH, 404, {"message": "Not Found"}))
+        return [branch, exchange("commits/" + parent, 200, {"sha": parent, "tree": {"sha": folder}}),
                 exchange("trees/%s?recursive=1" % folder, 200, {"sha": folder, "truncated": False, "tree": files}),
                 exchange("blobs/" + blob, 200, {"sha": blob, "size": len(data), "encoding": "base64",
-                                                "content": base64.b64encode(data).decode()})], dict(parent=parent, patch=patch)
+                                                "content": base64.b64encode(data).decode()})], \
+            dict(parent=parent, patch=patch, head=parent if later else None)
 
     def test_no_roles_push_alters_a_test_the_admitted_commit_holds(self):  # issue 838, decision 2642
-        from guards import kept
+        from guards import contracted, kept
         from tests.test_guards import CONTRACT_AT, contract
         held, data = "tests/test_held.py", b"same\n"
         removed = (b"diff --git a/tests/test_held.py b/tests/test_held.py\ndeleted file mode 100644\n"
@@ -4003,15 +4006,19 @@ class Push(unittest.TestCase):
                    b"--- a/tests/test_held.py\n+++ b/tests/test_held.py\n@@ -1 +1 @@\n-same\n+other\n")
         shadow = (b"diff --git a/tests/test_held/__init__.py b/tests/test_held/__init__.py\nnew file mode 100644\n"
                   b"index 0000000..2222222\n--- /dev/null\n+++ b/tests/test_held/__init__.py\n@@ -0,0 +1 @@\n+other\n")
-        # Asked of every Role's push, dev-lead's under its contract among them, after the list's and before the base's
-        # reads: nothing past the reads of the patch is sent, and the workflows are never read.
+        # Every Role's push, first or later, refused before the workflows and the grant; the ORDER pin puts it before base.
         for judged in (None, (contract(protected_paths=["spec/"]), CONTRACT_AT)):
             for said, patch, reads in (("removed", removed, 4), ("changed", changed, 4), ("shadowed", shadow, 3)):
-                exchanges, told = self.holding(held, data, patch)
-                got, live, asked = self.pushed(self.told(judged=judged, **told), exchanges=exchanges[:reads])
-                self.assertEqual(got, (None, kept.ALTERED), (said, judged))
-                self.assertEqual((live.asked, live.replay._left), (["GET"] * reads, []), (said, judged))
-                self.assertEqual((asked["workflows"], asked["grant"]), ([], []), (said, judged))
+                for later in (False, True):
+                    exchanges, told = self.holding(held, data, patch, later)
+                    got, live, asked = self.pushed(self.told(judged=judged, **told), exchanges=exchanges[:reads])
+                    self.assertEqual(got, (None, kept.ALTERED), (said, judged, later))
+                    self.assertEqual((live.asked, live.replay._left), (["GET"] * reads, []), (said, judged, later))
+                    self.assertEqual((asked["workflows"], asked["grant"]), ([], []), (said, judged, later))
+        # qa-lead's push meets its contract's check first.
+        exchanges, told = self.holding(held, data, removed)
+        got, _, asked = self.pushed(self.told(contracted=512, **told), exchanges=exchanges)
+        self.assertEqual((got, asked["workflows"], asked["grant"]), ((None, contracted.UNREAD), [], []))
 
     def test_the_loop_refuses_on_each_check(self):
         from adapters import rules, settings

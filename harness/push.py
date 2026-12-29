@@ -15,11 +15,12 @@ The checks, in `harness/push_loop.py`'s `ORDER`, each only once all before it pa
 - `listed`: the list is read at the admitted commit and the default head, the contract's paths added (0188, 0242,
   0025); the patch is applied to the admitted tree, writing nothing; `apply.push_refusal` judges each path that lands.
 - `contracted`: qa-lead's push held to its contract (2437, 2442).
-- `kept`: no Role's push alters a file the admitted commit holds under `tests/` (decision 2642).
-- `base`: at the first push, the admitted commit is the default branch's head or an ancestor of it (decision 0242).
+- `kept`: no Role's push alters a test the admitted commit holds (2642). FR-14's cited exception is unbuilt; a new
+  test shadowing none passes.
+- `base`: at the first push, the admitted commit is the default branch's head or its ancestor (0242).
 - `workflows`: the workflows at the default branch's head and at the admitted commit, which is the work branch's head
   after the first push, hold no command beside a secret that a work branch can start, by the default head's list
-  (decision 0239, as decisions 1378, 1390 and 1391 narrow it).
+  (0239; 1378, 1390, 1391).
 - `grant`: `push_loop.granted` on the default branch and the push's own branch, at the default head
   and, after the first push, the admitted head.
 
