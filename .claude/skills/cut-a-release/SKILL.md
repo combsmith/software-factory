@@ -35,8 +35,10 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   It guards against regression and sits under the measured recall, so a Release can go out with cases not passed, a
   blocking one among them: read the judge's line. A closed gate refuses every cut and move,
   `eval_gate_closed`: a gate-deciding Intent does not serve without its eval set (design section 9.1).
-  The gate reads the commit's latest successful eval dispatch, so the review Intent's set, `pr-review`, is dispatched last,
-  and a re-dispatch can still make it the best of several. Once `config/harness.json` names a gate set, `gate_set`, the
+  The gate reads the commit's latest successful eval run, a dispatch or a scheduled one, so the review Intent's set,
+  `pr-review`, is dispatched last, and a re-dispatch can still make it the best of several; a later scheduled run on the
+  commit replaces that dispatch as the run read. Scheduled runs count only while each on the commit succeeded on its
+  first attempt; one failed, running or tried again leaves dispatches alone to count (issue 2655). Once `config/harness.json` names a gate set, `gate_set`, the
   gate pools every dispatch of it on the commit instead: have it dispatched three times on the commit, nothing between
   them. One cancelled, or stopped by the Engine or the Factory, closes the gate for that commit (decision 0169). Each
   asks the set's preflight first, and one it stopped, `preflight_failed`, closes it too: mend the pipeline before a
