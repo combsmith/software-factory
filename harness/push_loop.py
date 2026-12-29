@@ -32,7 +32,8 @@ import re
 from adapters import push as port, rules as workflow_files, settings
 from guards import grant, push as guard
 
-# The checks before a push's first write, in order; `harness/push.py` gives each one's decision, `kept`'s 2642.
+# The checks before a push's first write, in order; `harness/push.py` names each one's decision; `kept` is
+# decision 2642's.
 ORDER = ("consumer", "listed", "contracted", "kept", "base", "workflows", "grant")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # GitHub Actions' App: a required check pinned to it is a workflow's, as `config/rulesets.json` pins this repo's.

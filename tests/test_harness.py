@@ -3974,7 +3974,7 @@ class Push(unittest.TestCase):
                                    lists=lambda sha: (own_list() + [test], None))
         self.assertEqual((got, live.asked), ((None, "push_protected"), ["GET"] * 3))
 
-    def holding(self, path, data, patch, later=False) -> list:
+    def holding(self, path, data, patch, later=False) -> tuple:
         """What a push asks of GitHub on a commit whose tree holds one file, `path` of `data`, before `patch` lands:
         the branch (at that commit if `later`), the commit, its tree, the file's blob; and what `push` is told."""
         from adapters import push as port
@@ -4006,7 +4006,8 @@ class Push(unittest.TestCase):
                    b"--- a/tests/test_held.py\n+++ b/tests/test_held.py\n@@ -1 +1 @@\n-same\n+other\n")
         shadow = (b"diff --git a/tests/test_held/__init__.py b/tests/test_held/__init__.py\nnew file mode 100644\n"
                   b"index 0000000..2222222\n--- /dev/null\n+++ b/tests/test_held/__init__.py\n@@ -0,0 +1 @@\n+other\n")
-        # Every Role's push, first or later, refused before the workflows and the grant; the ORDER pin puts it before base.
+        # Every Role's push, first or later, refused before the workflows and the grant; the ORDER pin puts it
+        # before base.
         for judged in (None, (contract(protected_paths=["spec/"]), CONTRACT_AT)):
             for said, patch, reads in (("removed", removed, 4), ("changed", changed, 4), ("shadowed", shadow, 3)):
                 for later in (False, True):
