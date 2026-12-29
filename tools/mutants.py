@@ -16,6 +16,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import symtable
@@ -500,6 +501,32 @@ class Broken(RuntimeError):
     """A worker's copy no longer holds what the tree does: it is never lent again."""
 
 
+# Issue 2636: a clone shares its blocks until written, so a run's copies write next to nothing.
+def cloner(platform: str = sys.platform, library=None):
+    """How a copy of the tree copies a file: by libc's clonefile on macOS, else, or on any failure, by shutil.copy2.
+    `library` stands in for libc. Only this file imports ctypes."""
+    if platform != "darwin":
+        return shutil.copy2
+    try:
+        import ctypes
+        clonefile = (library or ctypes.CDLL(None, use_errno=True)).clonefile
+        clonefile.argtypes, clonefile.restype = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32), ctypes.c_int
+    except (OSError, AttributeError, ValueError):
+        return shutil.copy2
+
+    def cloned(src, dst):
+        try:
+            if clonefile(os.fsencode(src), os.fsencode(dst), 0) == 0:
+                return dst
+        except (OSError, AttributeError, ValueError):
+            pass
+        return shutil.copy2(src, dst)
+    return cloned
+
+
+CLONE = cloner()
+
+
 class Trees:
     """The copies of `root` the workers run in: one made for each worker, and lent to one mutant at a time.
 
@@ -515,7 +542,7 @@ class Trees:
             work = self.free.pop()      # one step, so no two workers are lent one copy
         except IndexError:
             work = pathlib.Path(tempfile.mkdtemp(dir=self.where)) / "repo"
-            walk.copy(self.root, work)
+            walk.copy(self.root, work, CLONE)
         kept = True
         try:
             yield work

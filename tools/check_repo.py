@@ -55,6 +55,10 @@ STDLIB = STDLIB | {"unicodedata"}
 STDLIB = STDLIB | {"tokenize", "keyword"}
 # symtable and builtins: tools/mutants.py reads which names a mutated target leaves unbound, without compiling it.
 STDLIB = STDLIB | {"symtable", "builtins"}
+# ctypes: tools/mutants.py clones a tree copy's files with libc's clonefile on macOS (issue 2636). It calls any C
+# function, so its import is refused elsewhere; importlib still reaches it, and review is the guard.
+STDLIB = STDLIB | {"ctypes"}
+CTYPES_FILE = pathlib.PurePosixPath("tools/mutants.py")
 # The network. Only a transport reaches it, so a request to GitHub is made in one file a review can read whole;
 # everywhere else these are refused, the required check fetches nothing, and a test replays what a trial recorded.
 # A net, as the search for secrets is: a subprocess or importlib can still reach out, and review is the real guard.
@@ -278,6 +282,8 @@ def _python(rel: pathlib.PurePath, text: str) -> list:
         for mod in mods:
             if mod.split(".")[0] not in STDLIB | LOCAL:
                 problems.append("%s:%d imports %s, which is not in the allowed list" % (rel, line, mod))
+            elif mod.split(".")[0] == "ctypes" and pathlib.PurePosixPath(*rel.parts) != CTYPES_FILE:
+                problems.append("%s:%d imports %s, which only %s may, to clone a file" % (rel, line, mod, CTYPES_FILE))
         for mod in mods + (reached if isinstance(node, ast.ImportFrom) and not node.level else []):
             served = stub and mod == "http.server" and isinstance(node, ast.Import)
             if any(mod == net or mod.startswith(net + ".") for net in NETWORK) and not networked and not served:

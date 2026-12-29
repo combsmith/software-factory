@@ -236,4 +236,7 @@ MUTANTS = [
      '    if walk.SKIP & set(folded[:-1]):\n', '    if False:\n',
      ('tests.test_tools.Repo.test_committed_local_output_is_refused',
       'tests.test_tools.Repo.test_a_compiled_form_of_a_protected_module_is_refused')),
+    ("ctypes is imported anywhere", 'tools/check_repo.py',
+     '            elif mod.split(".")[0] == "ctypes" and pathlib.PurePosixPath(*rel.parts) != CTYPES_FILE:\n',
+     '            elif False:\n', ('tests.test_tools.Copies.test_only_the_runner_may_import_ctypes',)),
 ]

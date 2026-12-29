@@ -97,7 +97,7 @@ def clone(files: dict) -> pathlib.Path:
     if case is not None:
         case.addCleanup(shutil.rmtree, str(made), True)
     root = made / "repo"
-    walk.copy(ROOT, root)
+    walk.copy(ROOT, root, mutants.CLONE)
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -24265,6 +24265,105 @@ class Copies(unittest.TestCase):
         self.assertFalse(made[0].parent.exists())
         # A copy is the tree as tools/walk.py reads it: no other working tree, and megabytes.
         self.assertLess(sum(f.stat().st_size for f in walk.files(ROOT)), 64 * 2 ** 20)
+
+    def test_a_copy_copies_each_file_by_the_function_it_is_given_and_makes_a_link_again(self):
+        root = tree({"a/x.py": "x\n", "y.md": "y\n"})
+        (root / "l").symlink_to("y.md")
+        given = []
+        to = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "copy"
+        walk.copy(root, to, lambda src, dst: given.append(pathlib.Path(dst).relative_to(to).as_posix()) or
+                  shutil.copy2(src, dst))
+        self.assertEqual(sorted(given), ["a/x.py", "y.md"])
+        self.assertTrue((to / "l").is_symlink())
+        self.assertEqual((to / "a/x.py").read_text(), "x\n")
+
+    def test_the_runner_and_the_tests_copy_the_tree_by_cloning(self):  # issue 2636
+        root, given = tree({"k.py": "rule\n"}), []
+        cloning = lambda src, dst: given.append(src) or shutil.copy2(src, dst)
+        with mock.patch.object(mutants, "CLONE", cloning), \
+                mutants.Trees(root, tempfile.mkdtemp(dir=SCRATCH.name)).lent() as work:
+            self.assertEqual((work / "k.py").read_text(), "rule\n")
+        self.assertEqual(given, [str(root / "k.py")])
+        self.assertEqual(mutants.CLONE is shutil.copy2, sys.platform != "darwin")
+        with mock.patch.object(mutants, "CLONE", cloning):
+            clone_of_repo = clone({})
+        self.assertIn(str(ROOT / "tools/walk.py"), given)
+        self.assertTrue((clone_of_repo / "tools/walk.py").is_file())
+
+    def test_only_the_runner_may_import_ctypes(self):
+        root = clone({"adapters/x.py": "import ctypes\n", "tools/y.py": "from ctypes import CDLL\n",
+                      "harness/z.py": "import ctypes.util\n"})
+        problems = check_repo.run(root)
+        for words in ("adapters/x.py:1 imports ctypes, which only tools/mutants.py may",
+                      "tools/y.py:1 imports ctypes, which only", "harness/z.py:1 imports ctypes.util, which only"):
+            self.assertTrue(caught(problems, words), words)
+        self.assertFalse([p for p in problems if "ctypes" in p and p.startswith("tools/mutants.py")])
+
+    class Libc:
+        """libc as cloner asks it: clonefile answers `answer`, or raises it, having written `wrote` to the copy."""
+        def __init__(self, answer=0, wrote="cloned\n", has=True):
+            self.answer, self.wrote, self.calls, self.asked = answer, wrote, [], False
+            if has:
+                def clonefile(src, dst, flags):
+                    self.calls.append((src, dst, flags))
+                    if isinstance(self.answer, BaseException):
+                        raise self.answer
+                    if self.wrote is not None:
+                        pathlib.Path(os.fsdecode(dst)).write_text(self.wrote)
+                    return self.answer
+                self.clonefile = clonefile
+
+        def __getattr__(self, name):
+            self.asked = True
+            raise AttributeError(name)
+
+    def copied(self, libc, platform="darwin"):
+        """(what the copy holds, how cloner copied it) for a file of mode 700 and an old mtime."""
+        src = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "s.py"
+        src.write_text("source\n")
+        os.chmod(str(src), 0o700)
+        os.utime(str(src), (1000000, 2000000))
+        copy = mutants.cloner(platform, libc)
+        dst = src.with_name("d.py")
+        self.assertEqual(copy(str(src), str(dst)), str(dst))
+        if copy is not shutil.copy2 and libc.calls:
+            self.assertEqual(libc.calls, [(os.fsencode(str(src)), os.fsencode(str(dst)), 0)])
+        return dst.read_text(), copy
+
+    def test_on_macos_a_file_is_cloned_with_no_flags(self):
+        libc = self.Libc()
+        self.assertEqual(self.copied(libc)[0], "cloned\n")
+        self.assertEqual(len(libc.calls), 1)
+        self.assertEqual(libc.clonefile.restype.__name__, "c_int")
+
+    def test_off_macos_a_file_is_copied_plainly_and_libc_is_never_asked(self):
+        libc = self.Libc()
+        self.assertEqual(self.copied(libc, "linux"), ("source\n", shutil.copy2))
+        self.assertEqual((libc.calls, libc.asked, hasattr(libc.clonefile, "argtypes")), ([], False, False))
+
+    def test_a_file_that_cannot_be_cloned_is_copied_plainly_with_its_mode_and_mtime(self):
+        for case, libc in (("refused", self.Libc(-1, wrote=None)), ("raised", self.Libc(OSError(45, "no"), wrote=None)),
+                           ("no clonefile", self.Libc(has=False))):
+            with self.subTest(case=case):
+                text, copy = self.copied(libc)
+                self.assertEqual(text, "source\n")
+                self.assertEqual(copy is shutil.copy2, case == "no clonefile")
+                dst = pathlib.Path(libc.calls[0][1].decode()) if libc.calls else None
+                if dst is not None:
+                    self.assertEqual((oct(dst.stat().st_mode & 0o777), dst.stat().st_mtime), ("0o700", 2000000))
+
+    @unittest.skipUnless(sys.platform == "darwin", "clonefile is macOS's")
+    def test_a_clone_holds_the_file_and_a_write_to_it_leaves_the_file_alone(self):
+        src = pathlib.Path(tempfile.mkdtemp(dir=SCRATCH.name)) / "s.py"
+        src.write_text("source\n")
+        os.chmod(str(src), 0o700)
+        os.utime(str(src), (1000000, 2000000))
+        self.assertIsNot(mutants.CLONE, shutil.copy2)
+        dst = pathlib.Path(mutants.CLONE(str(src), str(src.with_name("d.py"))))
+        self.assertEqual((dst.read_text(), oct(dst.stat().st_mode & 0o777), dst.stat().st_mtime),
+                         ("source\n", "0o700", 2000000))
+        dst.write_text("changed\n")
+        self.assertEqual(src.read_text(), "source\n")
 
 
 class TimelineTrial(unittest.TestCase):
