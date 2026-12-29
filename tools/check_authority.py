@@ -391,8 +391,8 @@ def branch_read_problems(config: dict, root: pathlib.Path = None) -> list:
     return []
 
 
-# qa-lead opens only once STEP calls GUARD's `refusal` (decision 2437; issue 2440); an author Role is named only once
-# STEP calls KEPT's (decision 2642).
+# qa-lead opens only once STEP calls GUARD's `refusal` (decision 2437; issue 2440); a Role is named to push, as
+# author_role or for open-pull-request, only once STEP calls KEPT's (decision 2642).
 GUARD, STEP, KEPT = "guards/contracted.py", "harness/push.py", "guards/kept.py"
 
 

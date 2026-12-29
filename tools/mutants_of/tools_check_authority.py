@@ -484,6 +484,8 @@ MUTANTS = [
     ("any function of the guard is its refusal", "tools/check_authority.py",
      'node.func.attr == "refusal"\n', 'True\n', CONTRACT),
     # Decision 2642: no Role is named to push until harness/push.py calls guards/kept.py's refusal.
+    ("an aliased import of the kept guard is read as the contract guard's", "tools/check_authority.py",
+     'a.name == "guards." + guard and a.asname}', 'a.name == "guards.contracted" and a.asname}', KEPT),
     ("an author Role's push is never held to the kept guard", "tools/check_authority.py",
      '    problems += kept_problems(c)\n', '', KEPT),
     ("a named author Role need not wait on the kept guard", "tools/check_authority.py",
