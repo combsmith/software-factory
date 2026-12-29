@@ -18533,7 +18533,8 @@ class Verify(unittest.TestCase):
         whole = [test.id() for test in found]
         self.assertTrue({"tests.test_simulator", "tests.test_issue_simulator"} <= {i.rsplit(".", 2)[0] for i in whole})
         weights = verify.weights()
-        self.assertTrue(weights)
+        for name in ("tests.test_simulator.Simulation", "tests.test_issue_simulator.IssueSimulation"):
+            self.assertIn(name + ".test_invariants_hold_under_faults", set(whole) & set(weights))  # a row by its id
         heaviest = max(verify.leg_weight(test, weights) for test in found)
         place = {name: at for at, name in enumerate(whole)}
         hostile = dict({name: said for name, said in zip(whole, (-5, 0, "40", True, 10 ** 400, 3.5, None, [1]))},
@@ -18555,6 +18556,7 @@ class Verify(unittest.TestCase):
         # Given no weights, a leg reads them from tools/mutants_of/weights.json, which CI's legs share.
         self.assertEqual([test.id() for test in verify._tests(verify.suite(False, (1, 3)))],
                          [test.id() for test in verify._tests(verify.suite(False, (1, 3), weights))])
+        self.assertEqual([test.id() for test in verify._tests(verify.suite(False, (0, 3), {}))], whole[0::3])
         # Heaviest first, each to the lightest leg so far; a test of SLOW weighs more, and an unlisted one the floor.
         tools_tests = [test for test in found if type(test).__module__ == "tests.test_tools"][:6]
         simulator = next(test for test in found if type(test).__module__ == "tests.test_simulator")
@@ -18571,6 +18573,7 @@ class Verify(unittest.TestCase):
         for said in (-5, 0, "40", True, 3.5, None, [1]):
             self.assertEqual(verify.leg_weight(a, {a.id(): said}), 2 * verify.LEG_FLOOR, said)
         self.assertEqual(verify.leg_weight(simulator, {simulator.id(): 4}), 4 * verify.SEEDED_HALVES)
+        self.assertEqual(verify.leg_weight(a, {a.id(): 1}), 2)
         # Weights that cannot be read as an object deal each leg by place, as no weights do.
         with tempfile.TemporaryDirectory() as tmp:
             for text in (None, "[1, 2]", "{", "[" * 100000 + "]" * 100000):
