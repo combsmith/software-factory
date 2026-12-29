@@ -1,4 +1,4 @@
-# 9000. Scheduled evals count for the gate only if each succeeded first time
+# 2662. Scheduled evals count for the gate only if each succeeded first time
 
 Status: accepted. 2026-12-29, the Solution Architect; issue 2655, part 1 of issue 2654. Extends decisions 0073 (ruling 4″) and 0169.
 
