@@ -28,6 +28,8 @@ F849_BROKEN = ("tests.test_issue.Unreadable.test_a_chain_of_spans_the_records_br
 I29 = ("tests.test_issue.Outcomes.test_no_implementing_run_is_admitted_on_a_contract_no_person_approved",)
 # Decision 2646: the Factory's draft is marked ready by an act, once its checks pass at a told head.
 MARK = ("tests.test_issue.Outcomes.test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head",)
+UNNAMED_MARK = ("tests.test_issue.UnidentifiedRuns.test_an_unidentified_run_defers_the_mark_ready_once_the_brakes_let_it_through",)
+STILL_MARKED = ("tests.test_issue.StillMarked.test_only_the_same_mark_ready_at_the_same_head_is_still_wanted",)
 TARGETS = ('kernel/issue.py',)
 MUTANTS = [
     # The module's own sets: the lists an issue is read in full by, the reasons and States that call a person or
@@ -1501,7 +1503,24 @@ MUTANTS = [
      'brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)',
      'brakes.approval_ceilings(_decision, facts, since, limits, t.MARK_READY)', MARK),
     ("the mark ready is not asked of the act ceiling", ISSUE_PY,
-     '    return held or brakes.on_act(', '    return held or d or brakes.on_act(', MARK),
+     '    held = held or brakes.on_act(', '    held = held or d or brakes.on_act(', MARK),
+    # Decision 2646's harness half: a Run listed before its name defers the mark ready, and the ready step writes only
+    # while the Kernel, asked again, marks the same draft ready at the same head.
+    ("an unidentified Run does not defer the mark ready", ISSUE_PY,
+     '    if unnamed_within(context, now, limits) != []:\n        return _decision(facts, state, "run_unidentified"',
+     '    if False:\n        return _decision(facts, state, "run_unidentified"', UNNAMED_MARK),
+    ("Runs unnamed past the window never defer the mark ready", ISSUE_PY,
+     '    if past and len(past) > limits["max_unnamed_runs"]:\n        return _decision(facts, state, "runs_unnamed", d[',
+     '    if False:\n        return _decision(facts, state, "runs_unnamed", d[', UNNAMED_MARK),
+    ("the ready step writes on a draft whose head moved", ISSUE_PY,
+     '"content_id", "pull_request", "branch_head"))', '"content_id", "pull_request"))', STILL_MARKED),
+    ("the ready step writes on another draft of the issue", ISSUE_PY,
+     '"content_id", "pull_request", "branch_head"))', '"content_id", "branch_head"))', STILL_MARKED),
+    ("a mark ready named in part is still marked", ISSUE_PY,
+     '    return whole and all(again.get(part) == decided.get(part)', '    return all(again.get(part) == decided.get(part)',
+     STILL_MARKED),
+    ("a mark ready of no whole head is still marked", ISSUE_PY,
+     '             and is_commit(decided.get("branch_head")))', '             and True)', STILL_MARKED),
     ("an implementing Run that ended person is read after the rounds' brake", 'kernel/issue.py',
      '    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n'
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable', '    unreadable',
