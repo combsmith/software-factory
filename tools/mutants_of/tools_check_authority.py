@@ -6,7 +6,7 @@ BRANCH_READ = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_reques
 EVAL_SET = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_waits_on_a_case_in_its_eval_set",)
 # Issue 2440: nor qa-lead until its push guard is wired.
 CONTRACT = ("tests.test_tools.Authority.test_qa_lead_named_to_open_pull_requests_waits_on_its_push_guard",)
-KEPT = ("tests.test_tools.Authority.test_an_author_role_named_waits_on_the_push_calling_the_kept_guard",)
+KEPT = ("tests.test_tools.Authority.test_no_role_is_named_to_push_until_the_push_calls_the_kept_guard",)
 # Issue 2394: nor until its bot is listed as an agent.
 AGENT = ("tests.test_tools.Authority.test_a_role_named_to_open_pull_requests_has_its_bot_listed_as_an_agent",)
 TARGETS = ("tools/check_authority.py",)
@@ -483,11 +483,15 @@ MUTANTS = [
      'and node.func.value.id in names for node in ast.walk(step)):', 'or True for node in ast.walk(step)):', CONTRACT),
     ("any function of the guard is its refusal", "tools/check_authority.py",
      'node.func.attr == "refusal"\n', 'True\n', CONTRACT),
-    # Decision 2642: no author Role is named until harness/push.py calls guards/kept.py's refusal.
+    # Decision 2642: no Role is named to push until harness/push.py calls guards/kept.py's refusal.
     ("an author Role's push is never held to the kept guard", "tools/check_authority.py",
      '    problems += kept_problems(c)\n', '', KEPT),
     ("a named author Role need not wait on the kept guard", "tools/check_authority.py",
-     '    if role is None:\n        return []\n    return _unwired(', '    return []\n    return _unwired(', KEPT),
+     '    if role is not None:\n', '    if False:\n', KEPT),
+    ("an author_role of no text is read as none named", "tools/check_authority.py",
+     '    if role is not None:\n', '    if role:\n', KEPT),
+    ("a Role named to open pull requests need not wait on the kept guard", "tools/check_authority.py",
+     '    elif who is not None:\n', '    elif False:\n', KEPT),
     ("the kept guard's call is looked for under the contract guard's name", "tools/check_authority.py",
      'guard_names(step, guard[len("guards/"):-len(".py")])', 'guard_names(step)', KEPT),
 ]

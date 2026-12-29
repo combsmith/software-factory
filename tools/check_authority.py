@@ -443,13 +443,20 @@ def contract_problems(config: dict, root: pathlib.Path = None) -> list:
 
 
 def kept_problems(config: dict, root: pathlib.Path = None) -> list:
-    """An author Role named while KEPT defines no `refusal`, or STEP never calls it: its push could change the test it
-    must pass (FR-14). The first part missing is named (`_unwired`)."""
+    """A Role named to push, as `author_role` or any `open-pull-request` entry, while KEPT defines no `refusal` or STEP
+    never calls it (FR-14). The first part missing is named (`_unwired`)."""
     role = config.get("author_role") if isinstance(config, dict) else None
-    if role is None:
+    issues = config.get("issues") if isinstance(config, dict) else None
+    intents = issues.get("intents") if isinstance(issues, dict) else None
+    who = intents.get("open-pull-request") if isinstance(intents, dict) else None
+    if role is not None:
+        said = "the configuration names %r as author_role, and " % role
+    elif who is not None:
+        said = "the configuration names a Role under issues.intents.open-pull-request, and "
+    else:
         return []
-    return _unwired(ROOT if root is None else root, KEPT, "the configuration names %r as the author Role, and " % role,
-                    "; name none until it does (decision 2642)", "every Role's")
+    return _unwired(ROOT if root is None else root, KEPT, said, "; name none until it does (decision 2642)",
+                    "every Role's")
 
 
 def eval_set_problems(config: dict, root: pathlib.Path = None) -> list:
