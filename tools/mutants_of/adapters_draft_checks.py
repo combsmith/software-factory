@@ -67,4 +67,7 @@ MUTANTS = [
      'checks.read(transport, pull, nodes, branches=True)', 'checks.read(transport, pull, nodes)', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
     ("a draft's checks are judged before they are held to its branch", 'adapters/draft_checks.py',
      'return None if mine is None else verdict(mine, kernel)', 'return verdict(found["checks"], kernel)', ("tests.test_adapters.DraftChecks.test_a_check_under_a_lenss_name_is_held_to_the_drafts_own_branch",)),
+    # The record this change adds: the check runs the checks were read with are kept for the draft's contract.
+    ("the check runs are kept from the caller", 'adapters/draft_checks.py',
+     'nodes = {} if nodes is None else nodes', 'nodes = {}', ("tests.test_adapters.DraftChecks.test_a_drafts_checks_are_read_as_the_pull_requests_kernel_reads_each_required_lens",)),
 ]

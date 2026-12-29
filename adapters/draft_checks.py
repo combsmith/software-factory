@@ -64,10 +64,11 @@ def own(found: list, nodes: list, ref, kernel: dict):
     return kept
 
 
-def read(transport, pull: dict, kernel: dict):
-    """The draft's `checks`, from REST's read of it, `pull`: its head and its base's repo. None where they cannot be read."""
+def read(transport, pull: dict, kernel: dict, nodes=None):
+    """The draft's `checks`, from REST's read of it, `pull`: its head and its base's repo. None where they cannot be read.
+    `nodes`, where given, keeps the check runs as read, for the draft's contract (`adapters/draft_contract.py`)."""
     try:
-        nodes = {}
+        nodes = {} if nodes is None else nodes
         found = checks.read(transport, pull, nodes, branches=True)
         if found.get("complete") is not True:
             return None
