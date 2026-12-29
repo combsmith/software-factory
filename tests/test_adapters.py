@@ -12510,12 +12510,12 @@ class Push(unittest.TestCase):
 
     def test_every_code_of_the_patch_guard_and_the_port_names_whose_it_is(self):
         from adapters import opening, settings
-        from guards import contracted, grant, judged, workflows
+        from guards import contracted, grant, judged, kept, workflows
         from harness import open_draft, push_loop, push as pushing
         # Each module that gives a push's or an opening's code: every code with these letters is in the table, and
         # nothing else, so none is read with a default.
         letters = r"(?:push|patch|bundle|opening|grant|settings|token|contract|consumer)_[a-z_]+|[a-z_]+_unread(?:able)?"
-        coded = (patch, guard, push, grant, workflows, settings, rules, judged, base, contracted)
+        coded = (patch, guard, push, grant, workflows, settings, rules, judged, base, contracted, kept)
         codes = {value for module in coded for value in vars(module).values()
                  if type(value) is str and re.fullmatch(letters, value)}
         self.assertEqual(set(push.WHOSE), codes)
@@ -12547,7 +12547,7 @@ class Push(unittest.TestCase):
             "opening_branch_unread": "port", "opening_pushes_unread": "port", "token_refused": "port",
             "push_protected": "role", "opening_title_bytes": "role",
             "opening_body_bytes": "role", "opening_unreadable": "role", "opening_not_pushed": "role",
-            "push_beyond_contract": "role", "push_contract_unread": "role"})
+            "push_beyond_contract": "role", "push_contract_unread": "role", "push_test_altered": "role"})
         # The repo's settings or reports refusing a push are a person's to change, never counted toward the pause.
         self.assertEqual({owner for code, owner in push.WHOSE.items() if code.startswith("grant_")}, {push.PERSON})
         # GitHub's limit is the outcome's own fault, which defers only the Runs that push (decision 1269).

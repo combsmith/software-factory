@@ -1,5 +1,5 @@
 # guards/
-Pure guards on a Role's writes: what each may land, or a code why not. `patch.py` a patch, `push.py` a push, `opening.py` a draft, `workflows.py` a job, `judged.py` a Role's judges, `grant.py` a push grant, `contracted.py` qa-lead's push.
+Pure guards on a Role's writes: what each may land, or a code why not. `patch.py` a patch, `push.py` a push, `opening.py` a draft, `workflows.py` a job, `judged.py` a Role's judges, `grant.py` push grants, `contracted.py` qa-lead's push, `kept.py` tests.
 A guard binds the Role that writes this repo's code. So it lives here, never in `kernel/` or `adapters/`, where that Role may push; a port hands a guard what it read, and the Harness calls it. A guard reads nothing itself.
 
 | Rule | Held by |
