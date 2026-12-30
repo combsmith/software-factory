@@ -380,3 +380,35 @@ def landed(transport, repo: str, runs, role, number: int, branch: str) -> tuple:
                 if effect["branch"] == branch:
                     shas.add(effect["key"])
     return shas, True
+
+
+def pushed(transport, repo: str, runs, role, number: int, branch: str) -> tuple:
+    """`(shas, whole)`: the commits issue `number`'s opening and implementing Runs of `role` recorded as pushed to
+    `branch`, the draft's (decision 2646); the opener's count. Whole as `landed` reads it; a record past retention
+    records none."""
+    whole = role is not None and isinstance(runs, dict) and runs.get("complete") is True \
+        and isinstance(runs.get("github_ids"), dict) and isinstance(runs.get("runs"), list) \
+        and runs.get("unidentified") == []
+    if not whole:
+        return set(), False
+    shas = set()
+    rounds = [r for r in runs["runs"] if r["role"] == role and r.get("intent") in (OPENS, terms.IMPLEMENT)
+              and (r["item"]["type"], r["item"]["repo"], r["item"]["number"]) == ("issue", repo, number)]
+    for record in rounds:
+        ids = runs["github_ids"].get(record["run"])
+        if record["status"] != "completed" or type(ids) is not list or len(ids) != 1:
+            return set(), False
+        try:
+            kept, read = artifacts.applied(transport, repo, ids[0], record["run"],
+                                           required="success" == record.get("conclusion"))
+        except Unanswered:
+            return set(), False
+        if not read:
+            return set(), False
+        done = [] if kept is artifacts.EXPIRED else [e for e in (kept or {}).get("effects", ())
+                                                     if e["type"] == PUSHED and e["state"] in LANDED]
+        if not all(isinstance(e["key"], str) and SHA.fullmatch(e["key"]) and isinstance(e.get("branch"), str)
+                   and BRANCH.fullmatch(e["branch"]) for e in done):
+            return set(), False
+        shas |= {e["key"] for e in done if e["branch"] == branch}
+    return shas, True

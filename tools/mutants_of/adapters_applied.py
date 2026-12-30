@@ -9,6 +9,9 @@ HEAD_MATCH = ("tests.test_adapters.Branches.test_a_work_branch_head_the_factory_
 
 KEY_LENGTH = ("tests.test_adapters.Records.test_an_opening_run_made_before_its_pull_request_is_read_and_binds_it",)
 
+# The pushes that vouch for a draft's head before its mark ready (decision 2646).
+PUSHED = ("tests.test_ready.Pushed.test_the_opener_and_the_implementing_rounds_vouch_for_the_drafts_head",)
+
 TARGETS = ("adapters/applied.py",)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
@@ -280,4 +283,24 @@ MUTANTS = [
      'SHA = re.compile(r"[0-9a-f]{40}")', 'SHA = re.compile(r".{40}")', HEAD_MATCH),
     ("a record's pushes stop being read at the first that matches", 'adapters/applied.py',
      '                    shas.add(effect["key"])\n', '                    shas.add(effect["key"])\n                    break\n', HEAD_MATCH),
+    ("an implementing round's pushes vouch for no draft head", 'adapters/applied.py',
+     'r.get("intent") in (OPENS, terms.IMPLEMENT)', 'r.get("intent") in (OPENS,)', PUSHED),
+    ("a Run of any Intent vouches for the draft's head", "adapters/applied.py",
+     'r.get("intent") in (OPENS, terms.IMPLEMENT)', 'r.get("intent") is not None', PUSHED),
+    ("pushes are read past a Run listed before its name, for a draft", 'adapters/applied.py',
+     '        and runs.get("unidentified") == []', '        and True', PUSHED),
+    ("a draft's pushes are read with no Role named", 'adapters/applied.py',
+     '    whole = role is not None and', '    whole =', PUSHED),
+    ("a draft's pushes are read past a Run in flight", 'adapters/applied.py',
+     '        if record["status"] != "completed" or type(ids) is not list', '        if type(ids) is not list', PUSHED),
+    ("a draft's pushes are read from a record not read whole", 'adapters/applied.py',
+     '        if not read:\n            return set(), False', '        if False:\n            return set(), False', PUSHED),
+    ("a draft's push on another branch vouches for its head", 'adapters/applied.py',
+     '        shas |= {e["key"] for e in done if e["branch"] == branch}', '        shas |= {e["key"] for e in done}', PUSHED),
+    ("a draft's push keyed by no sha is read", 'adapters/applied.py',
+     '        if not all(isinstance(e["key"], str) and SHA.fullmatch(e["key"]) and', '        if not all(', PUSHED),
+    ("a draft's pushes are read of another issue", 'adapters/applied.py',
+     '== ("issue", repo, number)]', '[:2] == ("issue", repo)]', PUSHED),
+    ("a successful implementing round whose record is gone vouches for nothing", 'adapters/applied.py',
+     'required="success" == record.get("conclusion"))', 'required=False)', PUSHED),
 ]
