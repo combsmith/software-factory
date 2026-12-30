@@ -2117,7 +2117,8 @@ class Outcomes(unittest.TestCase):
                       outcome="person")
         rounds = [run(intent=issue.IMPLEMENT, role="dev-lead", name="m%d" % n, minute=7 + n)
                   for n in range(LIMITS["max_implementing_rounds"])]
-        for f, runs in ((failing(drafts=back), []), (failing(drafts=back), [person]), (failing(drafts=back), rounds),
+        for f, runs in ((failing(drafts=back), []), (failing(drafts=[("converted_to_draft", 4)]), []),
+                        (failing(drafts=back), [person]), (failing(drafts=back), rounds),
                         (failing(drafts=back, head=None), []), (failing(drafts=back, contract="not_approved"), []),
                         (failing(drafts=back, contract=None), [])):
             d = decide(f, runs, cfg=named)

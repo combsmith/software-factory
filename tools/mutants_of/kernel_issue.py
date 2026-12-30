@@ -1491,6 +1491,8 @@ MUTANTS = [
      '(design §4.1, issue 2645).\n    if taken_back(draft):\n', '(design §4.1, issue 2645).\n    if False:\n', TAKEN_BACK),
     ("a draft converted back is not taken back", ISSUE_PY,
      '    return any(ev["action"] == DRAFTED for ev in draft["draft_events"])\n', '    return False\n', TAKEN_BACK),
+    ("a draft readied, not converted back, is taken back", ISSUE_PY,
+     'return any(ev["action"] == DRAFTED for ev', 'return any(ev["action"] == READIED for ev', TAKEN_BACK),
     ("an issue's returned_to_draft calls someone", ISSUE_PY, '    "returned_to_draft",\n', '', MARK),
     ("a draft is marked ready with its head unread", ISSUE_PY,
      '    if draft_head(draft, facts["item"]["number"]):\n        return _unapproved', '    if True:\n        return _unapproved',
