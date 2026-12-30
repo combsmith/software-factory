@@ -22,8 +22,8 @@ CODERABBIT = "coderabbitai"
 REVIEW_RULE = {"required_approving_review_count": 1, "require_code_owner_review": True,
                "require_last_push_approval": True, "dismiss_stale_reviews_on_push": True,
                "require_extra_approval_for_unattributed_changes": False}
-# Each App outside the Factory's own, by slug, with the permissions the organisation's installations granted it on
-# 2026-12-30 (decision 9999). Only a pull request here clears a change: that is how the change is reported.
+# Each App outside the Factory's own, by slug, with the permissions the organisation's installations granted it, as
+# trial P-39 read them (decision 2694). Only a pull request here clears a change: that is how the change is reported.
 GRANTS = {
     "chatgpt-codex-connector": {"actions": "write", "checks": "read", "contents": "write", "issues": "write",
                                 "metadata": "read", "pull_requests": "write", "statuses": "read", "workflows": "write"},

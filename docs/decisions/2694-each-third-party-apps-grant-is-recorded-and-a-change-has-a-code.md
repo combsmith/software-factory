@@ -1,4 +1,4 @@
-# 9999. Each third-party App's grant is recorded, and a change has a code
+# 2694. Each third-party App's grant is recorded, and a change has a code
 
 Status: accepted. 2026-12-30, the Solution Architect; issue 401, part 4. Extends decisions 2622 and 2639: it records the grants 2622's Limits left unrecorded.
 
@@ -6,13 +6,13 @@ Status: accepted. 2026-12-30, the Solution Architect; issue 401, part 4. Extends
 
 | What | Decided |
 |---|---|
-| The record | `GRANTS` in `controller/consumers.py` holds each App outside the Factory's own, by slug, with its permissions and their levels. It was read once from the organisation's installations, on the day its Status names. |
+| The record | `GRANTS` in `controller/consumers.py` holds each App outside the Factory's own, by slug, with its permissions and their levels, as trial P-39 read the organisation's installations (`trials/P-39.grants.json`, 2026-12-22). A read on 2026-12-30 found them unchanged. |
 | Where it lives | In reviewed code, never in state carried from one pass to the next (decision 0002). |
 | The code | `reviewer_grant_changed`: an installed App outside `own` whose permissions differ from its record. A permission added, removed, raised or lowered counts, and so does an App with no record. |
 | The Factory's own | Its Apps are never held to the record. |
 | Unread | Apps not read give `apps_unread` alone; no new unread code. |
 
-Limits: an App recorded but no longer installed has no code here. The record is the organisation's grants of one day, so a Consumer in another organisation is held to them too. A slug is matched by its exact spelling. Each real change of a grant needs a pull request to clear the code. A non-reviewer App, such as a code scanner, is held to the record too.
+Limits: an App recorded but no longer installed has no code here. The record is the organisation's grants of one day, so a Consumer in another organisation is held to them too. A slug is matched by its exact spelling. Each real change of a grant needs a pull request to clear the code. A non-reviewer App, such as a code scanner, is held to the record too. A recorded grant that writes security events still gives `app_writes_security_events`.
 
 ## Why
 
@@ -22,6 +22,7 @@ The design says the readiness check records what each third-party reviewer was g
 
 | Boundary | Check |
 |---|---|
+| The record is the installations P-39 read, outside the Factory's Apps | `tests/test_consumers.py::Grants.test_the_recorded_grants_are_the_installations_p39_read_outside_the_factorys_apps`, `controller/consumers.py`; mutant: "a recorded level is raised" |
 | An App with its recorded grant adds no code | `tests/test_consumers.py::Grants.test_an_app_with_its_recorded_grant_adds_no_code`, `controller/consumers.py`; mutant: "every App outside the Factory's own has changed its grant" |
 | A permission added, removed, raised or lowered changes the grant | `tests/test_consumers.py::Grants.test_a_permission_added_removed_raised_or_lowered_changes_the_grant`, `controller/consumers.py`; mutant: "a grant is held by its permissions' names alone" |
 | An App with no recorded grant changes it | `tests/test_consumers.py::Grants.test_an_app_with_no_recorded_grant_changes_it`, `controller/consumers.py`; mutant: "an App with no recorded grant is ready" |

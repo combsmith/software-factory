@@ -95,6 +95,14 @@ class Ready(unittest.TestCase):
 
 
 class Grants(unittest.TestCase):
+    def test_the_recorded_grants_are_the_installations_p39_read_outside_the_factorys_apps(self):
+        trial = json.loads((ROOT / "trials" / "P-39.grants.json").read_text(encoding="utf-8"))
+        listed = [one for one in trial["exchanges"] if one["request"]["call"] == "GET /orgs/combsmith/installations"]
+        self.assertEqual(len(listed), 1)
+        read = {one["app_slug"]: one["permissions"] for one in listed[0]["response"]["body"]["installations"]
+                if not one["app_slug"].startswith("combsmith-sf-")}
+        self.assertEqual(consumers.GRANTS, read)
+
     def test_an_app_with_its_recorded_grant_adds_no_code(self):
         for slug, grant in consumers.GRANTS.items():
             found = missing(ready(apps=[{"slug": slug, "permissions": dict(grant)}]))

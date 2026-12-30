@@ -84,6 +84,10 @@ MUTANTS = [
      '    changed = any(app["slug"] not in own and set(app["permissions"]) != set(GRANTS.get(app["slug"], ()))\n'
      '                  for app in apps)\n',
      ("tests.test_consumers.Grants.test_a_permission_added_removed_raised_or_lowered_changes_the_grant",)),
+    ('a recorded level is raised', 'controller/consumers.py',
+     '    "combsmith-otel-reader": {"actions": "read", "metadata": "read"},\n',
+     '    "combsmith-otel-reader": {"actions": "write", "metadata": "read"},\n',
+     ("tests.test_consumers.Grants.test_the_recorded_grants_are_the_installations_p39_read_outside_the_factorys_apps",)),
     ('apps not read are taken for no CodeRabbit', 'controller/consumers.py',
      '        return ["apps_unread"], True\n',
      '        return ["apps_unread"], False\n',
