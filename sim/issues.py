@@ -15,7 +15,7 @@ import random
 from controller import configuration
 from kernel import issue
 from kernel import terms as t
-from sim.world import (COLLEAGUE, DEFERRING, MAINTAINER, PERMISSIONS, STRANGER, WRITE_ACCESS, Broken, World,
+from sim.world import (COLLEAGUE, DEFERRING, MACHINE, MAINTAINER, PERMISSIONS, STRANGER, WRITE_ACCESS, Broken, World,
                        ended_person, has_lasted, held_for_a_person, queue_in_lane, spent_no_model, told)
 from tools import check_lifecycle
 from tools.jsonschema_lite import validate
@@ -86,6 +86,9 @@ PERSON_EVERY, PERSON = 5, 4
 # once that has lasted past both bounds it calls a person (issue 1457). It draws nothing, so every other seed stays as it
 # was.
 LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60
+# 10. Another App, or the machine user, converts the Factory's ready pull request to a draft, which takes nothing back
+# (decision 2646). From its own generator.
+CONVERTS_EVERY, CONVERTS = 16, 4
 # The contract at each head pushed to a draft that asks for one (decision 2632); the port's null is a read fault.
 CONTRACTS = ("approved", "not_approved", "changed")
 HELD_ROUNDS = ("contract_not_approved", "contract_changed", "draft_contract_unreadable")
@@ -144,6 +147,7 @@ class IssueWorld:
         self.stopped = []
         self.person_holds = 0          # passes that held the issue for a person, on a Run that ended on their code
         self.persons = random.Random("persons %d" % seed) if seed % PERSON_EVERY == PERSON else None
+        self.converter = random.Random("converts %d" % seed) if seed % CONVERTS_EVERY == CONVERTS else None
         # The drafts' own generator, so the others' draws stay as they were (issue 2635).
         self.drafts = random.Random("drafts %d" % seed)
         self.asks = {}                 # whether each draft asks for a contract, by its number, drawn as it opens
@@ -205,12 +209,12 @@ class IssueWorld:
     @classmethod
     def by_of(cls, actor: dict) -> str:
         """Who makes what `actor` does, in the Lifecycle's words: a person with write access, the Factory's own Apps,
-        any other App, or a stranger, whom the Lifecycle names only as one whose change goes back to `new`."""
+        the platform (any other App, the machine user), or a stranger, whose change the Lifecycle sends back to `new`."""
         if cls.is_person(actor):
             return HUMAN
         if actor["name"] in (CONTROLLER["name"], READINESS["name"], ANALYST["name"], AUTHOR_APP["name"]):
             return FACTORY
-        return PLATFORM if actor["kind"] == t.APP else STRANGER_BY
+        return PLATFORM if actor["kind"] in (t.APP, t.MACHINE_USER) else STRANGER_BY
 
     def moves(self):
         self.moved = self.minute
@@ -468,6 +472,11 @@ class IssueWorld:
         self.check(d["outcome"] != t.ADMIT or d["admit"]["intent"] != issue.OPENING
                    or (facts["branch_head"] not in self.planted and facts.get("branch_pushed") is not False),
                    "an opening Run admitted on a branch the Factory never pushed")
+        # Only a person's conversion takes the Factory's draft back (decision 2646).
+        self.check(d["reason"] != "returned_to_draft" or any(
+            ev["action"] == issue.DRAFTED and self.is_person(ev["by"])
+            for p in facts["linked"] if p["class"] == "agent" for ev in p["draft_events"]),
+                   "a draft no person converted read as taken back")
         if d["outcome"] == t.ADMIT and d["admit"]["intent"] == issue.IMPLEMENT or d["reason"] in HELD_ROUNDS:
             key = (d["outcome"], d["reason"])
             self.rounds[key] = self.rounds.get(key, 0) + 1
@@ -717,6 +726,16 @@ class IssueWorld:
             self.caused(PLATFORM)
             return
         mine = [p for p in self.linked if p["open"] and p["class"] == "agent"]
+        if self.converter is not None and self.faults and mine and not mine[0]["draft"] and self.converter.random() < 0.5:
+            who = OTHER_APP if self.converter.random() < 0.5 else MACHINE
+            # GitHub: a_draft_change_is_timed
+            # GitHub: who_changed_the_draft_flag_is_read
+            mine[0]["draft"] = True
+            mine[0]["draft_events"].append({"action": issue.DRAFTED, "by": dict(who), "at": self.now()})
+            self.reached.append(10)
+            self.note("%s converted #%d to draft" % (who["name"], mine[0]["number"]))
+            self.caused(self.by_of(who))
+            return
         if mine and mine[0].get("checks") == "pending" and self.drafts.random() < 0.5:
             # The draft's checks conclude against its head.
             mine[0]["checks"] = "failing" if self.drafts.random() < 0.5 else "passing"

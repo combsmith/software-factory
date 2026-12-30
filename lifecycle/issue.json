@@ -120,6 +120,12 @@
       "bound": null
     },
     {
+      "from": "in_review",
+      "to": "in_progress",
+      "by": "platform",
+      "bound": "max_acts_per_item"
+    },
+    {
       "from": "in_progress",
       "to": "done",
       "by": "human",

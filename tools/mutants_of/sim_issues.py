@@ -4,6 +4,7 @@ F849_WORLD = ("tests.test_issue.Unreadable.test_the_issue_world_meets_a_timeline
 
 F849_BROKEN_WORLD = ("tests.test_issue.Unreadable.test_the_issue_world_meets_a_broken_chain_of_spans_under_faults_and_calls_a_person",)
 I29 = ("tests.test_issue_simulator.IssueSimulation.test_no_implementing_round_is_admitted_on_a_contract_no_person_approved",)
+CONVERTS = ("tests.test_issue_simulator.IssueSimulation.test_an_app_converting_the_factorys_draft_takes_nothing_back",)
 TARGETS = ("sim/issues.py",)
 MUTANTS = [
     # Issue 1223: an issue's Run killed past its limit may end on a person's code, and the issue is held for a person.
@@ -88,4 +89,13 @@ MUTANTS = [
      '            self.check(True,\n', I29),
     ("the issue world's person never approves a contract", 'sim/issues.py',
      '            mine[0]["contract"] = "approved"\n', '            pass\n', I29),
+    # Issue 2692: another App, or the machine user, converts the Factory's ready pull request to a draft (fault 10).
+    ("no App converts the Factory's draft in the issue world", 'sim/issues.py',
+     '        self.converter = random.Random("converts %d" % seed) if seed % CONVERTS_EVERY == CONVERTS else None\n',
+     '        self.converter = None\n', CONVERTS),
+    ("the issue world lets any conversion take the draft back", 'sim/issues.py',
+     '        self.check(d["reason"] != "returned_to_draft" or any(\n', '        self.check(True or any(\n', CONVERTS),
+    ("the issue world reads the machine user as a stranger", 'sim/issues.py',
+     '        return PLATFORM if actor["kind"] in (t.APP, t.MACHINE_USER) else STRANGER_BY\n',
+     '        return PLATFORM if actor["kind"] == t.APP else STRANGER_BY\n', CONVERTS),
 ]

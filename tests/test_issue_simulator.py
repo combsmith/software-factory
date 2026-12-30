@@ -156,7 +156,7 @@ class IssueSimulation(unittest.TestCase):
 
     def test_the_seeds_reach_each_fault(self):
         worlds = {seed: run(seed) for seed in FIRST}
-        on = {n: [seed for seed, w in worlds.items() if n in w.reached] for n in range(1, 8)}
+        on = {n: [seed for seed, w in worlds.items() if n in w.reached] for n in (*range(1, 8), 10)}
         chosen = {
             1: lambda s: s % issues.EDITS_EVERY == issues.EDITS,
             2: lambda s: s % issues.STRANGER_PR_EVERY == issues.STRANGER_PR,
@@ -165,6 +165,7 @@ class IssueSimulation(unittest.TestCase):
             5: lambda s: s % issues.EXPIRES_EVERY == issues.EXPIRES,
             6: lambda s: s % issues.LATE_EVERY == issues.LATE,
             7: lambda s: s % issues.PLANTED_EVERY == issues.PLANTED,
+            10: lambda s: s % issues.CONVERTS_EVERY == issues.CONVERTS,
         }
         for n, seeds in on.items():
             with self.subTest(fault=n):
@@ -258,6 +259,21 @@ class IssueSimulation(unittest.TestCase):
             self.assertTrue(7 in w.reached and w.not_pushed, seed)
         trace = run(290).trace
         self.assertTrue(after(trace, "another App added factory:triage", "pass: held / branch_not_pushed"), "\n".join(trace))
+
+    def test_an_app_converting_the_factorys_draft_takes_nothing_back(self):  # decision 2646, issue 2692
+        # On seed 68 another App, then the machine user, converts the Factory's ready pull request back to a draft: the
+        # issue goes back to in progress by the platform, and the mark ready runs again.
+        w = run(68)
+        self.assertEqual(w.reached.count(10), 2)
+        self.assertIn(("in_review", "in_progress", "platform"), w.made)
+        app = "%s converted #101 to draft" % issues.OTHER_APP["name"]
+        self.assertTrue(after(w.trace, app, "act mark_ready"), "\n".join(w.trace))
+        self.assertIn("%s converted #101 to draft" % issues.MACHINE["name"], "\n".join(w.trace))
+        # A Kernel that reads any conversion as a person's taking back breaks the world.
+        anyone = lambda draft: any(ev["action"] == issue.DRAFTED for ev in draft["draft_events"])
+        with mock.patch.object(issue, "taken_back", anyone), \
+                self.assertRaisesRegex(world.Broken, "seed 68 broke a draft no person converted read as taken back"):
+            run(68)
 
     def test_no_implementing_round_is_admitted_on_a_contract_no_person_approved(self):  # I-29, issue 2635
         # On these seeds the Factory's failing draft admits a round on a contract a person approved, holds on one no

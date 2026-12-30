@@ -1417,6 +1417,16 @@ def app_marks_ready(item: dict):
     return item
 
 
+def app_converts(item: dict):
+    """Another App converts the Factory's ready pull request back to a draft: no person took it back (issue 2692)."""
+    live = [p for p in item["facts"]["linked"] if p["open"] and p["class"] == "agent" and not p["draft"]]
+    if not live:
+        return None
+    live[0]["draft"] = True
+    live[0]["draft_events"].append({"action": issue.DRAFTED, "by": dict(issue_facts.OTHER_APP), "at": now(item)})
+    return item
+
+
 def queue_merges_issue(item: dict, kind: str = "agent"):
     """The merge queue merges the Factory's ready pull request, after the Factory's approval and enqueue: while the
     issue is in review, since the Controller dequeues on a person's hold or close (issue 227). An admitted outsider's
@@ -1547,6 +1557,7 @@ ISSUE_MOVES = [Move("a person adds %s" % name, "human", writer_labels(name, "lab
     Move("a person opens a pull request of their own, linked by hand", "human", opens_own(False, by_hand=True)),
     Move("a person links the Factory's pull request by hand", "human", a_writers(links_by_hand)),
     Move("the author App marks its draft ready", "factory", app_marks_ready),
+    Move("another App converts the Factory's pull request to a draft", "platform", app_converts),
     Move("the queue merges the Factory's pull request", "platform", queue_merges_issue),
     Move("the queue merges an admitted outsider's pull request", "platform",
          lambda item: queue_merges_issue(item, "outside")),
