@@ -21,7 +21,7 @@ MUTANTS = [
      '        made["head"] = draft_checks.head(read)\n', '', ("tests.test_adapters.DraftChecks.test_the_factorys_draft_carries_its_own_head_from_this_repo",)),
     ("the draft's checks are not carried", 'adapters/linked.py',
      '        made["checks"] = draft_checks.read(transport, read, kernel, nodes)\n', '', ("tests.test_adapters.DraftChecks.test_only_the_factorys_open_draft_with_an_author_role_named_has_its_checks_read",)),
-    # The record this change adds, decision 2632: the Factory's draft carries its contract where its checks fail.
+    # Decisions 2632 and 2646: the Factory's draft carries its contract where its checks fail or pass.
     ("a draft's contract is read whatever its checks", 'adapters/linked.py',
      'if made["checks"] in ("failing", "passing"):', 'if True:', ("tests.test_adapters.DraftContract.test_only_a_failing_or_passing_drafts_contract_is_read",)),
     # Issue 2644: passing checks call for the mark ready, which reads the contract too (decision 2646).

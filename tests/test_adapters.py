@@ -11682,7 +11682,7 @@ class DraftContract(unittest.TestCase):
                 got = issues.read(transport, "o/r", 41, accounts, lambda: Issues.NOW, identities=IDENTITIES, earlier=[],
                                   kernel=given)[0]
             d = issue.decide(got, [], context(), given, Issues.NOW)
-            return got["linked"][0]["contract"], d["reason"], d.get("action"), d.get("pull_request"), d.get("branch_head")
+            return got["linked"][0].get("contract"), d["reason"], d.get("action"), d.get("pull_request"), d.get("branch_head")
         self.assertEqual(decided(), ("approved", "ready_due", issue.MARK_READY, 5, "a" * 40))
         # A read not whole, cut at its bound or refused leaves the contract null, and the mark ready defers.
         for over in ({"reviewed": (f["reviews"], False, False)}, {"reviewed": (f["reviews"], True, True)}, {"fails": True}):
