@@ -1,4 +1,4 @@
-# 9000. A weights row is named by a mutant or is a test the loader finds
+# 2672. A weights row is named by a mutant or is a test the loader finds
 
 Status: accepted. 2026-12-30, the Solution Architect; issue 2652. Extends decisions 2650 and 1451: which rows `tools/mutants_of/weights.json` may hold.
 
