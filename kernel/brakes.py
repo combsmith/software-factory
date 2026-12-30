@@ -30,11 +30,12 @@ def _attempts(recent: list, intent: str) -> list:
 
 
 def _outside(recent: list) -> list:
-    """The Runs of a Role that spent no model, counted apart toward `max_environment_runs_per_item` (issue 757): one
-    that ended `environment` and says its Engine step never started (`engine_started` false, decision 0201), and one
+    """A Role's Runs that spent no model, counted apart toward `max_environment_runs_per_item` (issue 757): one that
+    ended `environment` and says its Engine step never started (`engine_started` false, decision 0201), and one
     GitHub started no job of, with no outcome (decision 0116). A Run that reached the Engine, or does not say, counts
-    toward the Run ceiling whatever its reason, since an item can slow its own Run to a timeout. An act's job is none of
-    them, whatever its fault: the Run ceiling bounds it, since the automatic pause stops no act."""
+    toward the Run ceiling whatever its reason, since an item can slow its own Run to a timeout. An approval's,
+    resolution's, enqueue's or dequeue's job is neither, whatever its fault: the Run ceiling bounds it, since the
+    automatic pause stops no act."""
     return [r for r in recent if r["intent"] not in (t.ISSUE_APPROVAL, t.RESOLVE_THREAD, t.ENQUEUE_MERGE, t.DEQUEUE_MERGE)
             and ((r.get("outcome") == "environment" and r.get("engine_started") is False)
                  or (r.get("never_ran") is not None and r.get("outcome") is None))]
