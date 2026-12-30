@@ -28,6 +28,7 @@ F849_BROKEN = ("tests.test_issue.Unreadable.test_a_chain_of_spans_the_records_br
 I29 = ("tests.test_issue.Outcomes.test_no_implementing_run_is_admitted_on_a_contract_no_person_approved",)
 # Decision 2646: the Factory's draft is marked ready by an act, once its checks pass at a told head.
 MARK = ("tests.test_issue.Outcomes.test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head",)
+TAKEN_BACK = ("tests.test_issue.Outcomes.test_no_implementing_round_is_admitted_on_a_draft_a_person_took_back",)
 UNNAMED_MARK = ("tests.test_issue.UnidentifiedRuns.test_an_unidentified_run_defers_the_mark_ready_once_the_brakes_let_it_through",)
 STILL_MARKED = ("tests.test_issue.StillMarked.test_only_the_same_mark_ready_at_the_same_head_is_still_wanted",)
 TARGETS = ('kernel/issue.py',)
@@ -1425,8 +1426,8 @@ MUTANTS = [
      '    if draft["checks"] == "pending":\n',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
     ("the implementing rounds are spent whatever the draft's checks", ISSUE_PY,
-     '    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable = _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    held = brakes.implementing_rounds(_decision, facts, since_writer(mine, facts), config["limits"], unreadable)\n    if held:\n        return held\n',
-     '    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable = _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    held = brakes.implementing_rounds(_decision, facts, since_writer(mine, facts), config["limits"], unreadable)\n    if held:\n        return held\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n',
+     '    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable = _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    held = brakes.implementing_rounds(_decision, facts, since_writer(mine, facts), config["limits"], unreadable)\n    if held:\n        return held\n',
+     '    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    unreadable = _decision(facts, t.HELD, "limits_unreadable", [], t.HOLD)\n    held = brakes.implementing_rounds(_decision, facts, since_writer(mine, facts), config["limits"], unreadable)\n    if held:\n        return held\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n',
      ("tests.test_issue.Outcomes.test_while_the_factorys_draft_fails_its_checks_another_implementing_run_is_admitted",)),
     ("the implementing rounds are not asked of the brakes", ISSUE_PY,
      '    if held:\n        return held\n    # The Run pushes to the draft',
@@ -1483,7 +1484,13 @@ MUTANTS = [
     ("passing checks mark nothing", ISSUE_PY,
      '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n', '', MARK),
     ("a draft a person took back is marked ready", ISSUE_PY,
-     '    if any(ev["action"] == DRAFTED for ev in draft["draft_events"]):\n', '    if False:\n', MARK),
+     '    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    if draft_head(',
+     '    if False:\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    if draft_head(', MARK),
+    # Issue 2645: nor is a round admitted on it, and no one is called (design §4.1).
+    ("a round is admitted on a draft a person took back", ISSUE_PY,
+     '(design §4.1, issue 2645).\n    if taken_back(draft):\n', '(design §4.1, issue 2645).\n    if False:\n', TAKEN_BACK),
+    ("a draft converted back is not taken back", ISSUE_PY,
+     '    return any(ev["action"] == DRAFTED for ev in draft["draft_events"])\n', '    return False\n', TAKEN_BACK),
     ("an issue's returned_to_draft calls someone", ISSUE_PY, '    "returned_to_draft",\n', '', MARK),
     ("a draft is marked ready with its head unread", ISSUE_PY,
      '    if draft_head(draft, facts["item"]["number"]):\n        return _unapproved', '    if True:\n        return _unapproved',
@@ -1545,8 +1552,8 @@ MUTANTS = [
      'ended = needs_person(since_writer(mine, facts), config["author_role"])', 'ended = needs_person(mine, config["author_role"])',
      ISSUE_PERSON_RUN),
     ("a draft whose checks do not fail is held for a person", 'kernel/issue.py',
-     '    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n',
-     '    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n',
+     '    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n',
+     '    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    # The author Role\'s last Run ended on a code only a person can mend: held for a person before the rounds\' brake, as\n    # every Run wanted is before the brakes (issue 838).\n    ended = needs_person(since_writer(mine, facts), config["author_role"])\n    if ended:\n        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n',
      ISSUE_PERSON_RUN),
     # Issue 1185: a bound pull request whose closing references name another issue calls a person.
     ("the unreadable implementing rounds limit's Hold leaves the State", "kernel/issue.py",

@@ -1117,6 +1117,9 @@ def _implementing(facts, state, reason, evidence, mine, config):
         return _ready(facts, state, evidence, draft)
     if draft["checks"] != "failing":
         return _decision(facts, state, reason, evidence, t.NOTHING)
+    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).
+    if taken_back(draft):
+        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
     # The author Role's last Run ended on a code only a person can mend: held for a person before the rounds' brake, as
     # every Run wanted is before the brakes (issue 838).
     ended = needs_person(since_writer(mine, facts), config["author_role"])
@@ -1137,6 +1140,11 @@ def _implementing(facts, state, reason, evidence, mine, config):
     return (config["author_role"], IMPLEMENT, {"pull_request": draft["number"], "branch_head": draft["head"]["sha"]})
 
 
+def taken_back(draft: dict) -> bool:
+    """Whether a person converted the Factory's draft back to a draft at any time on its timeline (design §4.1)."""
+    return any(ev["action"] == DRAFTED for ev in draft["draft_events"])
+
+
 def _unapproved(facts, state, evidence, draft):
     """The Hold or deferral a contract not approved, changed or unread gives, else None (I-29, decision 2632)."""
     if draft.get("contract") not in CONTRACTS:
@@ -1151,7 +1159,7 @@ def _unapproved(facts, state, evidence, draft):
 def _ready(facts, state, evidence, draft):
     """The mark ready passing checks call for (decision 2646), unbraked: at a told head, on a contract approved or none;
     nothing once a person took the draft back."""
-    if any(ev["action"] == DRAFTED for ev in draft["draft_events"]):
+    if taken_back(draft):
         return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
     if draft_head(draft, facts["item"]["number"]):
         return _unapproved(facts, state, evidence, draft) or _decision(
