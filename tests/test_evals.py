@@ -1382,7 +1382,8 @@ class EvalJob(unittest.TestCase):
         # Each stop comes before the scratch, so before any credential.
         beside = {"a dispatch": run_of(id=5), "a skipped tick": run_of(id=5, event="schedule", conclusion="skipped"),
                   "a failed tick": run_of(id=5, event="schedule", conclusion="failure")}
-        stops = [([refs_read(dict(refs, **{"factory/v0.2.4": D}))], {}, "commit_released")]
+        stops = [([refs_read(dict(refs, **{"factory/v0.2.4": D}))], {}, "commit_released"),
+                 ([refs_read(dict(refs, **{"factory/v0.1.0": D}))], {}, "commit_released")]
         stops += [([refs_read(refs), eval_runs(runs=[own, run])], {}, "commit_evaluated") for run in beside.values()]
         stops += [([refs_read(refs), eval_runs(runs=[own], total=2)], {}, "runs_unreadable"),
                   ([refs_read(refs), eval_runs(runs=[])], {}, "runs_unreadable"),
@@ -1397,7 +1398,8 @@ class EvalJob(unittest.TestCase):
                   ([refs_read(refs, status=500)], {}, "refs_unreadable"),
                   ([refs_read(dict(refs, **{"factory/v1.0.0": "c" * 40})), eval_runs(runs=[own])], {}, "release_unreadable"),
                   ([], {"GITHUB_SHA": "d" * 39}, "commit_unreadable"),
-                  ([], {"GITHUB_RUN_ID": "0"}, "run_unreadable"), ([], {"GITHUB_RUN_ID": None}, "run_unreadable")]
+                  ([], {"GITHUB_RUN_ID": "0"}, "run_unreadable"), ([], {"GITHUB_RUN_ID": None}, "run_unreadable"),
+                  ([], {"GITHUB_RUN_ID": "7x"}, "run_unreadable"), ([], {"GITHUB_REPOSITORY": "bad"}, "refs_unreadable")]
         for reads, change, code in stops:
             with self.subTest(code=code, change=change):
                 self.assertEqual(said(reads, **change), code)
