@@ -1,4 +1,4 @@
-# 9999. The eval also runs on a weekday timer while the switch is on
+# 2676. The eval also runs on a weekday timer while the switch is on
 
 Status: accepted. 2026-12-29, the Solution Architect; issue 2656, part 2 of issue 2654. Amends decision 0053's job row: the eval is no longer "not on a timer".
 

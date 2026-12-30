@@ -283,7 +283,7 @@ def _write(directory, name: str, document) -> None:
 
 def timed(env: dict, root: pathlib.Path, connect) -> str:
     """A scheduled run's Release, the next patch, as a scheduled cut names it; it stops before any credential on a
-    commit that is a Release or has another eval run (decision 9999). `connect` takes the job's token."""
+    commit that is a Release or has another eval run (decision 2676). `connect` takes the job's token."""
     from adapters import candidate, github, tags
     from release import cut, move
     repo, commit, own = env.get("GITHUB_REPOSITORY"), env.get("GITHUB_SHA"), env.get("GITHUB_RUN_ID")

@@ -922,7 +922,7 @@ CLI_INSTALL_RUN = ['url="https://downloads.claude.ai/claude-code-releases/${CLI_
                    "sudo RES_OPTIONS='timeout:5 attempts:2' apt-get update -q -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=0 -o Acquire::https::Timeout=10 || true",
                    "sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap"]
 EVAL_JOB_KEYS = {"if", "runs-on", "timeout-minutes", "permissions", "environment", "outputs", "steps"}
-# Its schedule, word for word, and when its job runs on it (decision 9999).
+# Its schedule, word for word, and when its job runs on it (decision 2676).
 EVAL_SCHEDULE = '  schedule:\n    - cron: "37 19 * * 1-5"\n'
 EVAL_IF = ("github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.run_attempt == '1' && "
            "vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false'))")
