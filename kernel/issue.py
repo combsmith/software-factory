@@ -1113,13 +1113,13 @@ def _implementing(facts, state, reason, evidence, mine, config):
         return _decision(facts, state, reason, evidence, t.NOTHING)
     if draft.get("checks") not in CHECKS:
         return _decision(facts, state, "draft_checks_unreadable", evidence, t.DEFER)
+    # A person who took the draft back has it in hand, whatever its checks once read: no one called (design §4.1).
+    if taken_back(draft):
+        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
     if draft["checks"] == "passing":
         return _ready(facts, state, evidence, draft)
     if draft["checks"] != "failing":
         return _decision(facts, state, reason, evidence, t.NOTHING)
-    # A person who took the draft back has the work in hand: no round, and no one called (design §4.1, issue 2645).
-    if taken_back(draft):
-        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
     # The author Role's last Run ended on a code only a person can mend: held for a person before the rounds' brake, as
     # every Run wanted is before the brakes (issue 838).
     ended = needs_person(since_writer(mine, facts), config["author_role"])
@@ -1157,10 +1157,8 @@ def _unapproved(facts, state, evidence, draft):
 
 
 def _ready(facts, state, evidence, draft):
-    """The mark ready passing checks call for (decision 2646), unbraked: at a told head, on a contract approved or none;
-    nothing once a person took the draft back."""
-    if taken_back(draft):
-        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)
+    """The mark ready passing checks call for (decision 2646), unbraked: at a told head, on a contract approved or none.
+    A draft a person took back never reaches it."""
     if draft_head(draft, facts["item"]["number"]):
         return _unapproved(facts, state, evidence, draft) or _decision(
             facts, state, "ready_due", evidence, t.ACT, action=MARK_READY, content_id=facts["content_id"],
