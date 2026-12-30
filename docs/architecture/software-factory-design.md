@@ -1437,7 +1437,7 @@ stateDiagram-v2
   ready --> held: max_attempts is spent (the Controller adds factory:hold)
   in_progress --> in_review: the pull request is marked ready
   in_review --> in_progress: the pull request is converted to draft (human)
-  in_review --> in_progress: another App or the machine user converts it to draft (bound: max_acts_per_item)
+  in_review --> in_progress: another App or the machine user converts it to draft (bound: max_runs_per_item)
   in_progress --> done: a linked pull request merged with a non-empty diff
   in_review --> done: a linked pull request merged with a non-empty diff
   in_progress --> ready: the pull request closed unmerged (bound: max_unmerged_closes)
@@ -1651,7 +1651,7 @@ and read from the configuration. The Lifecycle schema and the configuration gain
 | `in_progress` or `in_review` back to `ready` or `triage`, when a linked pull request closes unmerged | `max_unmerged_closes`, starting at one. The first unmerged close is the retry it allows: the issue goes back to `ready` or `triage` | On the close after that, the Controller adds `factory:hold` and assigns the Maintainer |
 | `triage` to `ready` and back, when the content keeps changing | `max_runs_per_item`: every investigating and readiness Run counts toward the issue's Run ceiling, but one that spent no model, which counts toward `max_environment_runs_per_item` (decision 0202) | The Kernel holds the issue, as for a pull request |
 | Implementing rounds within `in_progress`, while the draft the Factory opened fails its checks | `max_implementing_rounds`, starting at 3, at or below `max_runs_per_item`, read by the brakes from the configuration and named by no transition: every implementing Run that completed since a person with write access last acted is a round (decisions 0217 and 0242). `max_attempts` still counts the Runs of it that failed by the item | The Kernel holds the issue, `attempts_exhausted`, as for a pull request |
-| `in_progress` to `in_review` and back, when another App or the machine user converts the Factory's ready pull request to a draft | `max_acts_per_item`: each turn needs the Kernel's mark ready, an act, and no person acted | The Kernel holds the issue, `act_ceiling` |
+| `in_progress` to `in_review` and back, when another App or the machine user converts the Factory's ready pull request to a draft | `max_runs_per_item`: each turn needs a mark-ready Run, and no person acted | The Kernel holds the issue, `run_ceiling` |
 | Investigation and verdict within `triage` | One of each for each `content_id` and each action by a person with write access | Nothing more is admitted; the issue waits for a person |
 
 Unmerged closes are counted from the closed linked pull requests themselves, which GitHub keeps,
