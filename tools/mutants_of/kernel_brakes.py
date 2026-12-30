@@ -76,6 +76,11 @@ MUTANTS = [
     ("a landed approval counts toward the Run ceiling", "kernel/brakes.py",
      '[r for r in recent if not (r["intent"] in (t.ISSUE_APPROVAL, t.RESOLVE_THREAD, t.ENQUEUE_MERGE, t.DEQUEUE_MERGE)\n                                      and r["conclusion"] == "success") and r not in apart]',
      '[r for r in recent if r not in apart]', ("tests.test_decide.Ceilings",)),
+    # Issue 2685, decision 2646: a landed mark ready is braked as an approval is, but spends a Run.
+    ("a landed mark ready spends no Run", "kernel/brakes.py",
+     '(t.ISSUE_APPROVAL, t.RESOLVE_THREAD, t.ENQUEUE_MERGE, t.DEQUEUE_MERGE)\n                                      and r["conclusion"] == "success")',
+     '(t.ISSUE_APPROVAL, t.RESOLVE_THREAD, t.ENQUEUE_MERGE, t.DEQUEUE_MERGE, t.MARK_READY)\n                                      and r["conclusion"] == "success")',
+     ("tests.test_decide.Ceilings.test_a_landed_mark_ready_spends_a_run_where_a_landed_approval_spends_none",)),
     # Issue 757: a Role's Run that ended environment or never started is counted apart from the Run ceiling.
     ("a Run that ended environment counts toward the Run ceiling", "kernel/brakes.py",
      '                                      and r["conclusion"] == "success") and r not in apart]',

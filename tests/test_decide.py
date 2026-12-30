@@ -3936,6 +3936,17 @@ class Ceilings(unittest.TestCase):
         d = go(facts(**OURS, threads=[thread()]), model + [run(content="sha256:ffff", at=at(35), name="v")] + landed)
         self.assertEqual((d["outcome"], d["reason"]), ("hold", "run_ceiling"))
 
+    def test_a_landed_mark_ready_spends_a_run_where_a_landed_approval_spends_none(self):  # issue 2685, decision 2646
+        ceiling = LIMITS["max_runs_per_item"]
+        landed = [run(intent="mark-ready", role="dev-lead", at=at(20 + i), name="m%d" % i) for i in range(ceiling)]
+        self.assertEqual(brakes._spent(landed), landed)
+        self.assertIsNone(brakes.run_ceilings(_decision, facts(), [], "mark-ready", landed[1:], LIMITS))
+        self.assertEqual(brakes.run_ceilings(_decision, facts(), [], "mark-ready", landed, LIMITS)["reason"],
+                         "run_ceiling")
+        approved = [dict(r, intent="issue-approval") for r in landed]
+        self.assertEqual(brakes._spent(approved), [])
+        self.assertIsNone(brakes.run_ceilings(_decision, facts(), [], "mark-ready", approved, LIMITS))
+
     def test_acts_are_bounded(self):  # I-8, FR-17
         limit = LIMITS["max_acts_per_item"]
         # The resolution of a thread its Lens accepted is an act like any other (issue 389).
