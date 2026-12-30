@@ -12,13 +12,13 @@ eval.yml runs on the Maintainer's dispatch, as before, and on a weekday schedule
 | The switch | A scheduled run's job runs only while `FACTORY_RELEASE_AUTO` is `true` and no Pause is set, as the release's schedule does, and on its first attempt alone. |
 | What it judges | The next patch of `next`'s major, as a scheduled cut names it, with the review Intent's set; a dispatch still names both. |
 | A commit done | The plan stops before any credential where the commit is a Release or the eval job has another run on it, a skipped one among them. |
-| Unread | A tag list, run list, ring file or run id not read whole stops the plan. |
+| Unread | A tag list, run list missing the run itself, ring file or run id not read whole stops the plan. |
 | Its token | The job's own, `actions: read` and `contents: read`, given to the plan alone. |
 
 Limits:
 - Inert until the Maintainer sets `FACTORY_RELEASE_AUTO`; the switch, and the timer's spend, are his.
 - `vars` merges org and repo, so a repo value of `FACTORY_PAUSED` hides the org's (issue 2186).
-- A stop fails the run, so a weekday on which `main` did not move shows a red run.
+- A stop fails the run, so a weekday on which `main` did not move shows a red run, and the stop is a trace that closes the commit's scheduled path (decision 2662); a dispatch still serves.
 - The guard spares the spend only; the gate's is decision 2662's trace.
 
 ## Why
@@ -37,3 +37,6 @@ A cut on its timer waits on an eval run that only the Maintainer started, so an 
 | A commit with another eval run is not evaluated | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `harness/eval/__init__.py`; mutant: "a commit with another eval run is evaluated again" |
 | The run itself is not counted | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `adapters/candidate.py`; mutant: "a scheduled run counts itself" |
 | A run list not read whole stops the plan | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `adapters/candidate.py`; mutant: "a list of eval runs read in part is read" |
+| A run list without the run itself stops the plan | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `adapters/candidate.py`; mutant: "a list of eval runs without the run itself is read" |
+| A run id not read whole stops the plan | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `harness/eval/__init__.py`; mutant: "a scheduled run's id need not be read" |
+| A tag list not read stops the plan | `tests/test_evals.py::EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated`, `harness/eval/__init__.py`; mutant: "a scheduled run's tags need not be read" |

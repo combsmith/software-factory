@@ -170,7 +170,7 @@ def _run(transport, repo: str, commit: str):
 
 def runs_beside(transport, repo: str, commit: str, own: int):
     """How many eval runs on `commit` there are beside `own`, of any event or conclusion; None where the list is not
-    read whole or holds another commit's or workflow's."""
+    read whole, holds another commit's or workflow's, or lacks `own`."""
     if not _repo(repo):
         return None
     try:
@@ -184,6 +184,8 @@ def runs_beside(transport, repo: str, commit: str, own: int):
         return None
     if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int
                and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW for r in runs):
+        return None
+    if own not in [r["id"] for r in runs]:
         return None
     return len([r for r in runs if r["id"] != own])
 

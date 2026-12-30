@@ -1374,18 +1374,21 @@ class EvalJob(unittest.TestCase):
         kept = json.loads((self.temp / "heldout" / "plan.json").read_text())
         self.assertEqual((kept["release"], kept["commit"], kept["name"]), ("factory/v0.2.4", D, "pr-review"))
         self.assertEqual(given, ["job-token"])
-        self.assertEqual(said([refs_read(refs), eval_runs(runs=[])]), "planned 2 cases")
         # A dispatch reads nothing of GitHub, and judges the Release and the set it names.
         self.clean()
         self.assertEqual(self.step(job.plan, connect([]), env={"GITHUB_EVENT_NAME": "workflow_dispatch"}), "planned 2 cases")
         self.assertEqual(json.loads((self.temp / "heldout" / "plan.json").read_text())["release"], "factory/v0.1.0")
-        self.assertEqual(given, ["job-token"] * 2)
+        self.assertEqual(given, ["job-token"])
         # Each stop comes before the scratch, so before any credential.
         beside = {"a dispatch": run_of(id=5), "a skipped tick": run_of(id=5, event="schedule", conclusion="skipped"),
                   "a failed tick": run_of(id=5, event="schedule", conclusion="failure")}
         stops = [([refs_read(dict(refs, **{"factory/v0.2.4": D}))], {}, "commit_released")]
         stops += [([refs_read(refs), eval_runs(runs=[own, run])], {}, "commit_evaluated") for run in beside.values()]
         stops += [([refs_read(refs), eval_runs(runs=[own], total=2)], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[])], {}, "runs_unreadable"),
+                  ([refs_read(refs), dict(eval_runs(runs=[own]), response={"status": 500, "headers": {},
+                   "body": {"total_count": 1, "workflow_runs": [own]}})], {}, "runs_unreadable"),
+                  ([refs_read(refs)], {}, "runs_unreadable"),
                   ([refs_read(refs), eval_runs(runs=[own, run_of(id=5, commit="0" * 40)])], {}, "runs_unreadable"),
                   ([refs_read(refs), eval_runs(runs=[own, run_of(id=5, path=".github/workflows/run.yml")])], {},
                    "runs_unreadable"),
