@@ -1,18 +1,19 @@
-"""The mark ready's write (decision 2646): the author Role's App marks the Factory's own draft ready for review at the
-head the Kernel decided on, through its own token, narrowed to that draft by `Readying`.
+"""The mark ready's write (decision 2646): the author Role's App marks its own draft ready at the decided head, through
+its own token, narrowed to that draft by `Readying`.
 
-The token is the App's whose Role opened the draft, which holds `pull_requests: write`. Two requests are sent: the draft
-read, `GET /repos/{repo}/pulls/{n}`, and the mutation `markPullRequestReadyForReview`, once, read back. Whose fault a failure was is read from its status and from the draft read again, never from GitHub's words.
+Two requests are sent: the draft read and the mutation `markPullRequestReadyForReview`, once, read back. A failure's
+fault is read from the answer's status and shape, never from GitHub's words.
 
-Limits: not held yet. No trial has recorded the mutation by an App's installation token: its answer on a draft, on a
-pull request already ready, its refusal without `pull_requests: write`, and the actor of the event it leaves. Until one
-has (the Maintainer's, as it needs an App's key), the shapes here are the schema's GitHub publishes, and no step runs it.
+Limits: not held yet. No trial has recorded the mutation by an App's installation token: its answer on a draft or a
+ready pull request, its refusal without `pull_requests: write`, and its event's actor. Until one has (the Maintainer's),
+the shapes are those GitHub's schema publishes, and no step runs it. The mutation takes no expected head: one sent
+as the head moves marks the new head ready, recorded `head_moved`.
 """
 from __future__ import annotations
 
 import re
 
-from adapters.github import Unanswered, request
+from adapters.github import LIMITED, Unanswered, request
 from adapters.queue import NODE, REFUSED, SHA
 from kernel import terms
 
@@ -51,11 +52,12 @@ def _body(answer):
 
 
 def _ended(answer, state: str):
-    """The fault of an answer that is no answer at all, or None: no answer or GitHub unavailable, and a token refused."""
+    """The fault of an answer that is no answer at all, or None: no answer, a rate limit or GitHub unavailable, and a token
+    refused."""
     status = answer.get("status") if isinstance(answer, dict) else None
     if status in REFUSED:
         return {"state": "refused", "key": None, "fault": "environment", "reason": "token_refused"}
-    if status is None or status >= 500:
+    if status is None or status == 429 or status >= 500:
         return {"state": state, "key": None, "fault": "environment", "reason": "github_unavailable"}
     return None
 
@@ -86,8 +88,8 @@ def pull(transport, item: dict) -> dict:
 
 
 def mark(transport, node: str, head: str) -> dict:
-    """The mark ready of `node`, sent once: `applied`, keyed by the draft's node id, only where GitHub's answer says that
-    pull request is no draft now, at `head`. An answer with errors, or of another shape, claims nothing."""
+    """The mark ready of `node`, sent once: `applied`, keyed by its node id, only where read back no draft at `head`;
+    at another head, superseded. Errors are the item's, but a rate limit's or a refused token's codes."""
     try:
         answer = transport.send(request("POST", "/graphql", body={"query": READY, "variables": {"id": node}}))
     except Unanswered:
@@ -96,12 +98,22 @@ def mark(transport, node: str, head: str) -> dict:
     if ended is not None:
         return ended
     body = _body(answer)
-    data = (body or {}).get("data") if isinstance((body or {}).get("data"), dict) else {}
+    if body is None:
+        return {"state": "failed", "key": None, "fault": "environment", "reason": "not_read_back"}
+    errors = body.get("errors")
+    codes = {e.get("type") for e in errors if isinstance(e, dict)} if isinstance(errors, list) else set()
+    if LIMITED in codes:
+        return {"state": "failed", "key": None, "fault": "environment", "reason": "github_unavailable"}
+    if "FORBIDDEN" in codes:
+        return {"state": "refused", "key": None, "fault": "environment", "reason": "token_refused"}
+    if errors:
+        return {"state": "failed", "key": None, "fault": "item", "reason": "ready_refused"}
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
     back = data.get("markPullRequestReadyForReview")
     back = back.get("pullRequest") if isinstance(back, dict) else None
-    if body is None or body.get("errors"):
-        return {"state": "failed", "key": None, "fault": "item", "reason": "ready_refused"}
     if isinstance(back, dict) and back.get("id") == node and back.get("isDraft") is False \
-            and back.get("headRefOid") == head:
-        return {"state": "applied", "key": node, "fault": None, "reason": None}
+            and isinstance(back.get("headRefOid"), str) and SHA.fullmatch(back["headRefOid"]) is not None:
+        if back["headRefOid"] == head:
+            return {"state": "applied", "key": node, "fault": None, "reason": None}
+        return {"state": "failed", "key": node, "fault": "superseded", "reason": "head_moved"}
     return {"state": "failed", "key": None, "fault": "environment", "reason": "not_read_back"}

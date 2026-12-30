@@ -73,15 +73,17 @@ class Port(unittest.TestCase):
                                                              "reason": None})
         self.assertEqual(len(asked.sent), 2)
         # A read of another pull request's answer names no node it may write.
-        narrowed = port_.Readying(Answers(pulled(number=12)), DRAFT)
-        port_.pull(narrowed, DRAFT)
-        with self.assertRaises(github.Unanswered):
-            narrowed.send(mutation())
+        for read in (pulled(number=12), pulled(node="MDExOlB1bGxSZXF1ZXN0")):
+            narrowed = port_.Readying(Answers(read), DRAFT)
+            port_.pull(narrowed, DRAFT)
+            with self.assertRaises(github.Unanswered):
+                narrowed.send(mutation(read["body"]["node_id"]))
 
     def test_the_draft_is_read_whole_from_this_repo_or_is_the_environments(self):
         self.assertEqual(port_.pull(Answers(pulled()), DRAFT), {
             "node": NODE, "head": HEAD, "ref": REF, "open": True, "draft": True, "fault": None, "reason": None})
-        self.assertEqual(port_.pull(Answers(pulled(draft=False, state="closed")), DRAFT)["open"], False)
+        self.assertEqual([port_.pull(Answers(pulled(draft=False, state="closed")), DRAFT)[k] for k in ("open", "draft")],
+                         [False, False])
         self.assertEqual(port_.pull(Answers(pulled(merged=True)), DRAFT)["open"], False)
         for answer, reason in ((None, "github_unavailable"), (pulled(status=502), "github_unavailable"),
                                (pulled(status=403), "token_refused"), (pulled(status=404), "pull_unreadable"),
@@ -93,15 +95,23 @@ class Port(unittest.TestCase):
             self.assertEqual((got["fault"], got["reason"], got["node"], got["draft"]),
                              ("environment", reason, None, None), answer)
 
-    def test_a_mark_ready_is_applied_only_as_gitHub_reads_it_back_at_the_head(self):
+    def test_a_mark_ready_is_applied_only_as_github_reads_it_back_at_the_head(self):
         def sent(answer):
             return port_.mark(Answers(answer), NODE, HEAD)
         self.assertEqual(sent(marked())["state"], "applied")
+        moved = sent(marked(head=BASE))
+        self.assertEqual((moved["state"], moved["fault"], moved["reason"], moved["key"]),
+                         ("failed", "superseded", "head_moved", NODE))
         for answer, why in ((marked(is_draft=True), ("failed", "environment", "not_read_back")),
-                            (marked(head=BASE), ("failed", "environment", "not_read_back")),
+                            (marked(head="5c1e2d3"), ("failed", "environment", "not_read_back")),
+                            (marked(status=429), ("failed", "environment", "github_unavailable")),
+                            (marked(status=404), ("failed", "environment", "not_read_back")),
+                            ({"status": 200, "headers": {}, "body": "ok"}, ("failed", "environment", "not_read_back")),
                             (marked(node="PR_kwDOother"), ("failed", "environment", "not_read_back")),
                             ({"status": 200, "headers": {}, "body": {"data": {}}}, ("failed", "environment", "not_read_back")),
                             (marked(errors=[{"type": "UNPROCESSABLE"}]), ("failed", "item", "ready_refused")),
+                            (marked(errors=[{"type": "RATE_LIMITED"}]), ("failed", "environment", "github_unavailable")),
+                            (marked(errors=[{"type": "FORBIDDEN"}]), ("refused", "environment", "token_refused")),
                             (marked(status=401), ("refused", "environment", "token_refused")),
                             (marked(status=500), ("failed", "environment", "github_unavailable")),
                             (None, ("failed", "environment", "github_unavailable"))):
@@ -146,13 +156,16 @@ class Pushed(unittest.TestCase):
         self.assertEqual(self.read(listed(opener, dict(round_, conclusion="failure")), kept, asked), ({BASE, HEAD}, True))
         # A record a Run that succeeded never uploaded was deleted; one that failed may have uploaded none.
         self.assertEqual(asked, [("r_OPEN1", True), ("r_IMPL1", False)])
+        self.assertEqual(self.read(listed(opener, dict(round_, conclusion="failure")), {"r_OPEN1": (opened, True)}),
+                         ({BASE}, True))
         # Another branch's push, another Role's, issue's, Intent's or item kind's Run vouches for none.
         self.assertEqual(self.read(listed(round_), {"r_IMPL1": (pushes("r_IMPL1", HEAD, branch=REF + "0"), True)}),
                          (set(), True))
-        self.assertEqual(self.read(listed(round_), {"r_IMPL1": (pushes("r_IMPL1", HEAD, state="failed"), True)}),
+        self.assertEqual(self.read(listed(round_), {"r_IMPL1": (pushes("r_IMPL1", None, state="failed"), True)}),
                          (set(), True))
         for stranger in (run("r_X1", who="pr-review"), run("r_X1", number=8), run("r_X1", intent="review-change"),
-                         run("r_X1", kind="pull_request")):
+                         run("r_X1", kind="pull_request"), dict(run("r_X1"), item={"repo": "octo/other",
+                                                                                  "type": "issue", "number": 7})):
             self.assertEqual(self.read(listed(stranger), {"r_X1": (pushes("r_X1", HEAD), True)}), (set(), True))
         self.assertEqual(self.read(listed(round_), {"r_IMPL1": (artifacts.EXPIRED, True)}), (set(), True))
         self.assertEqual(self.read(listed(round_), {"r_IMPL1": (pushes("r_IMPL1", other, state="already_applied"),
@@ -160,13 +173,14 @@ class Pushed(unittest.TestCase):
         # Anything else is not whole, never none.
         for runs, kept in ((listed(round_, unidentified=[{"run": "1"}]), {}), (listed(round_, complete=False), {}),
                            (listed(run("r_IMPL1", intent="implement", status="in_progress")), {}),
-                           (listed(round_, github_ids={"r_IMPL1": [1, 2]}), {}),
+                           (listed(round_, github_ids={"r_IMPL1": [1, 2]}), {}), (listed(round_, github_ids={}), {}),
                            (listed(round_), {"r_IMPL1": "unanswered"}), (listed(round_), {"r_IMPL1": (None, False)}),
                            (listed(round_), {"r_IMPL1": (pushes("r_IMPL1", "5c1e2d3"), True)}),
                            (listed(round_), {"r_IMPL1": (pushes("r_IMPL1", HEAD, branch="main"), True)}), (None, {})):
             self.assertEqual(self.read(runs, kept), (set(), False), (runs, kept))
         with mock.patch.object(applied.artifacts, "applied", lambda *a, **k: (pushes("r_IMPL1", HEAD), True)):
             self.assertEqual(applied.pushed(object(), REPO, listed(round_), None, 7, REF), (set(), False))
+
 
 class Records(unittest.TestCase):
     def test_a_mark_ready_is_an_effect_the_job_records_and_no_result_may_ask_for(self):

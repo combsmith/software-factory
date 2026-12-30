@@ -285,6 +285,8 @@ MUTANTS = [
      '                    shas.add(effect["key"])\n', '                    shas.add(effect["key"])\n                    break\n', HEAD_MATCH),
     ("an implementing round's pushes vouch for no draft head", 'adapters/applied.py',
      'r.get("intent") in (OPENS, terms.IMPLEMENT)', 'r.get("intent") in (OPENS,)', PUSHED),
+    ("a Run of any Intent vouches for the draft's head", "adapters/applied.py",
+     'r.get("intent") in (OPENS, terms.IMPLEMENT)', 'r.get("intent") is not None', PUSHED),
     ("pushes are read past a Run listed before its name, for a draft", 'adapters/applied.py',
      '        and runs.get("unidentified") == []', '        and True', PUSHED),
     ("a draft's pushes are read with no Role named", 'adapters/applied.py',
