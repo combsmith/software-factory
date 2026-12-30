@@ -31,7 +31,7 @@ def ready(**change) -> dict:
         "push_protection": "enabled",
         "default_branch": "main",
         "environments": {"pages": PAGES},
-        "apps": [{"slug": "coderabbitai", "permissions": {"pull_requests": "write"}},
+        "apps": [{"slug": "coderabbitai", "permissions": dict(consumers.GRANTS["coderabbitai"])},
                  {"slug": "combsmith-sf-pr-review", "permissions": {"security_events": "write"}}],
         "coderabbit_auto_approvals": False,
     }
@@ -74,7 +74,9 @@ class Ready(unittest.TestCase):
                 {"policy": None, "branches": []}, {"can_admins_bypass": True}, {"branches": [["main", "tag"]]},
                 {"policy": {"custom_branch_policies": False, "protected_branches": True}, "branches": []},
                 {"branches": [["main", "branch"], ["dev", "branch"]]})],
-            "app_writes_security_events": [ready(apps=[{"slug": "scanner", "permissions": {"security_events": "write"}}])],
+            "app_writes_security_events": [ready(apps=[{"slug": "sonarqubecloud",
+                                                        "permissions": dict(consumers.GRANTS["sonarqubecloud"])}])],
+            "reviewer_grant_changed": [ready(apps=[{"slug": "scanner", "permissions": {}}])],
             "coderabbit_approves_on_resolve": [ready(coderabbit_auto_approvals=True)],
         }
         for code, facts in cases.items():
@@ -83,13 +85,38 @@ class Ready(unittest.TestCase):
                 self.assertEqual(missing(each), [code], code)
 
     def test_a_repo_without_coderabbit_needs_no_file_of_it(self):
-        apps = [{"slug": "cubic", "permissions": {}}]
+        apps = [{"slug": "cubic-dev-ai", "permissions": dict(consumers.GRANTS["cubic-dev-ai"])}]
         self.assertEqual(missing(ready(apps=apps, coderabbit_auto_approvals=None)), [])
         self.assertEqual(missing(ready(apps=apps, coderabbit_auto_approvals="yes")), [])
 
     def test_every_missing_code_is_given_in_sorted_order(self):
         found = missing(ready(workflow_token="write", secret_scanning="disabled", push_protection="disabled"))
         self.assertEqual(found, ["push_protection_off", "secret_scanning_off", "workflow_token_writes"])
+
+
+class Grants(unittest.TestCase):
+    def test_an_app_with_its_recorded_grant_adds_no_code(self):
+        for slug, grant in consumers.GRANTS.items():
+            found = missing(ready(apps=[{"slug": slug, "permissions": dict(grant)}]))
+            self.assertNotIn("reviewer_grant_changed", found, slug)
+
+    def test_a_permission_added_removed_raised_or_lowered_changes_the_grant(self):
+        grant = consumers.GRANTS["coderabbitai"]
+        removed = {key: level for key, level in grant.items() if key != "checks"}
+        for permissions in (dict(grant, administration="read"), removed, dict(grant, actions="write"),
+                            dict(grant, contents="read"), {}):
+            apps = [{"slug": "coderabbitai", "permissions": permissions}]
+            self.assertEqual(missing(ready(apps=apps)), ["reviewer_grant_changed"], permissions)
+
+    def test_an_app_with_no_recorded_grant_changes_it(self):
+        for slug in ("scanner", "CodeRabbitAI"):
+            apps = ready()["apps"] + [{"slug": slug, "permissions": dict(consumers.GRANTS["coderabbitai"])}]
+            self.assertEqual(missing(ready(apps=apps)), ["reviewer_grant_changed"], slug)
+
+    def test_the_factorys_own_apps_are_never_held_to_the_record(self):
+        apps = ready()["apps"] + [{"slug": "combsmith-sf-pr-review", "permissions": {"administration": "write"}}]
+        self.assertEqual(missing(ready(apps=apps)), [])
+        self.assertEqual(missing(ready(apps=[])), [])
 
 
 class Unread(unittest.TestCase):
