@@ -17,8 +17,9 @@ eval.yml runs on the Maintainer's dispatch, as before, and on a weekday schedule
 
 Limits:
 - Inert until the Maintainer sets `FACTORY_RELEASE_AUTO`; the switch, and the timer's spend, are his.
+- A merge between the eval and the cut's timer goes unevaluated; issue 2657, which chains the cut to this eval, lands before the switch.
 - `vars` merges org and repo, so a repo value of `FACTORY_PAUSED` hides the org's (issue 2186).
-- A stop fails the run, so a weekday on which `main` did not move shows a red run, and the stop is a trace that closes the commit's scheduled path (decision 2662); a dispatch still serves.
+- A stop fails the run: a red run, and a trace closing the commit's scheduled path (decision 2662); a dispatch still serves.
 - The guard spares the spend only; the gate's is decision 2662's trace.
 
 ## Why
