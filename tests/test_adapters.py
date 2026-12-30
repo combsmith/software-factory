@@ -7425,10 +7425,13 @@ class Contract(unittest.TestCase):
         recorded = [(n["__typename"], n["createdAt"]) for n in opened["open"]["timelineItems"]["nodes"]]
         events, whole = timeline.events(github.Replay(self.p33_port("rest")),
                                         {"number": 38, "base": {"repo": {"full_name": canary()}}})
-        changes = linked.drafts(events)
+        changes = linked.drafts(events, timeline.Accounts(Router(github.Replay([]), {"don-petry": "admin"}), canary(),
+                                                          MACHINE, {}))
         join = self.linked_join("P-33.linked", 0)
         (draft, draft_whole), (now, now_whole) = (self.linked_entry("P-33.linked", at, join) for at in (1, 3))
-        return whole and draft_whole and now_whole and [(c["action"], c["at"]) for c in changes] == [
+        writer = {"kind": "human", "name": "don-petry", "can_write": True}
+        return whole and draft_whole and now_whole and all(c["by"] == writer for c in changes) \
+            and [(c["action"], c["at"]) for c in changes] == [
             ("ready_for_review", "2026-10-20T21:15:03Z"), ("converted_to_draft", "2026-10-20T21:15:04Z"),
             ("ready_for_review", "2026-10-20T21:15:06Z")] \
             and [c["at"] for c in changes] == [at for _, at in recorded] \
@@ -10490,9 +10493,11 @@ class Linked(unittest.TestCase):
             pull_read(38, draft=opened["isDraft"], created=opened["createdAt"]), pull_timeline(38, rest(opened))])
         left, changed = found
         self.assertEqual((left["draft"], left["draft_events"]), (True, []))
-        self.assertEqual(changed["draft_events"], [{"action": "ready_for_review", "at": "2026-10-20T21:15:03Z"},
-                                                   {"action": "converted_to_draft", "at": "2026-10-20T21:15:04Z"},
-                                                   {"action": "ready_for_review", "at": "2026-10-20T21:15:06Z"}])
+        writer = {"kind": "human", "name": "don-petry", "can_write": True}
+        self.assertEqual(changed["draft_events"], [
+            {"action": "ready_for_review", "by": writer, "at": "2026-10-20T21:15:03Z"},
+            {"action": "converted_to_draft", "by": writer, "at": "2026-10-20T21:15:04Z"},
+            {"action": "ready_for_review", "by": writer, "at": "2026-10-20T21:15:06Z"}])
         # Its flag at a time, read either way in a change's own second: a draft at :03 and :06, as before each change.
         self.assertEqual([linked.draft_at(changed, "2026-10-20T21:15:%02dZ" % s) for s in (2, 3, 4, 5, 6, 7)],
                          [True, True, True, True, True, False])
@@ -10503,6 +10508,12 @@ class Linked(unittest.TestCase):
         self.assertEqual([linked.draft_at({"draft": True, "draft_events": back}, minute(m)) for m in (0, 3, 6)], [True, False, True])
         both = [{"action": "converted_to_draft", "at": minute(1)}, {"action": "ready_for_review", "at": minute(1)}]
         self.assertTrue(linked.draft_at({"draft": False, "draft_events": both}, minute(1)))
+        # A conversion whose actor cannot be read refuses the read, so the issue defers (issue 2688).
+        with self.assertRaises(github.Unanswered):
+            linked.drafts([dict(issue_event("convert_to_draft", 1), actor=None)], self.accounts(Router(github.Replay([]), {})))
+        # One made through an App it names in a way that cannot be read refuses the read too, as a dismissal does (issue 368).
+        with self.assertRaises(github.Unanswered):
+            linked.drafts([issue_event("convert_to_draft", 1, PERSON, "an app")], self.accounts(Router(github.Replay([]), {})))
 
     def test_a_linked_pull_requests_own_facts_are_read_as_a_pull_requests_are(self):
         # 5, the Controller's App's, named, merged with no file changed; closed by an App with the Maintainer's token,
@@ -10512,6 +10523,7 @@ class Linked(unittest.TestCase):
         stranger = {"kind": "human", "name": "stranger", "can_write": False}
         writer = {"kind": "human", "name": "don-petry", "can_write": True}
         events = [issue_event("labeled", 1, PERSON, {"id": 9}, label={"name": "factory:hold"}), issue_event("commented", 2),
+                  issue_event("convert_to_draft", 3, PERSON, {"id": 9}), issue_event("ready_for_review", 4, PERSON, {"id": 9}),
                   issue_event("closed", 5, PERSON, {"id": 9}), issue_event("reopened", 6, STRANGER),
                   issue_event("merged", 9), issue_event("closed", 9)]
         found, whole = self.listed([
@@ -10523,7 +10535,10 @@ class Linked(unittest.TestCase):
             {"number": 5, "class": "agent", "opener": {"kind": "app", "name": CONTROLLER_APP[0], "can_write": False},
              "open": False, "draft": False, "opened_at": minute(-30), "merged_at": minute(9), "closed_at": minute(9),
              "empty": True, "label_events": [{"label": "factory:hold", "action": "labeled", "by": app, "at": minute(1)}],
-             "closed_issue_at": None, "draft_events": [], "link_events": [], "keyword": True, "keyword_spans": [],
+             "closed_issue_at": None, "link_events": [], "keyword": True, "keyword_spans": [],
+             # Converted to a draft and marked ready by an App with the Maintainer's token: the stop the Maintainer's.
+             "draft_events": [{"action": "converted_to_draft", "by": writer, "at": minute(3)},
+                              {"action": "ready_for_review", "by": app, "at": minute(4)}],
              "close_events": [{"action": "closed", "by": app, "at": minute(5)},
                               {"action": "reopened", "by": stranger, "at": minute(6)},
                               {"action": "closed", "by": writer, "at": minute(9)}]},

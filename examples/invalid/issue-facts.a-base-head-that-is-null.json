@@ -58,10 +58,12 @@
       "draft_events": [
         {
           "action": "ready_for_review",
+          "by": {"kind": "human", "name": "don-petry", "can_write": true},
           "at": "2026-10-11T09:45:00Z"
         },
         {
           "action": "converted_to_draft",
+          "by": {"kind": "human", "name": "don-petry", "can_write": true},
           "at": "2026-10-11T09:50:00Z"
         }
       ],

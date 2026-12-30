@@ -124,7 +124,7 @@ MUTANTS = [
     # Issue 551: a link by hand and a type change, each read whole with its time, and two links by hand before the
     # first merge's second leave the issue held (decision 0132's same second aside).
     ("a pull request's link events are not read", ISSUE_PY,
-     'readable_draft_events(entry) and readable_link_events(entry) and', 'readable_draft_events(entry) and',
+     'readable_draft_events(entry, config) and readable_link_events(entry) and', 'readable_draft_events(entry, config) and',
      ('tests.test_issue.Unreadable.test_an_unreadable_linked_pull_request_defers',)),
     # Issue 672: a linked pull request's closes and reopenings, read whole, and a rival read as it stood at the merge.
     ("a pull request's close events are not read", ISSUE_PY,
@@ -137,7 +137,7 @@ MUTANTS = [
      ('tests.test_issue.Unreadable.test_an_unreadable_linked_pull_request_defers',)),
     # Issue 554: a draft event before its pull request opened is no chronology.
     ("a linked pull request's draft events are not read", ISSUE_PY,
-     '    return (readable_draft_events(entry) and readable_link_events(entry) and readable_keyword(entry)\n',
+     '    return (readable_draft_events(entry, config) and readable_link_events(entry) and readable_keyword(entry)\n',
      '    return (readable_link_events(entry) and readable_keyword(entry)\n', ("tests.test_issue.Unreadable.test_an_unreadable_linked_pull_request_defers",)),
     # An issue's wait past its State's limit (design §4.1, decision 0034).
     ("a link with no opening time is read", ISSUE_PY,
@@ -1497,9 +1497,16 @@ MUTANTS = [
      '    # A person who took the draft back has it in hand, whatever its checks once read: no one called (design §4.1).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n',
      '    if draft["checks"] == "passing":\n        return _ready(facts, state, evidence, draft)\n    if draft["checks"] != "failing":\n        return _decision(facts, state, reason, evidence, t.NOTHING)\n    # A person who took the draft back has it in hand, whatever its checks once read: no one called (design §4.1).\n    if taken_back(draft):\n        return _decision(facts, state, "returned_to_draft", evidence, t.NOTHING)\n', TAKEN_BACK),
     ("a draft converted back is not taken back", ISSUE_PY,
-     '    return any(ev["action"] == DRAFTED for ev in draft["draft_events"])\n', '    return False\n', TAKEN_BACK),
+     '    return any(ev["action"] == DRAFTED and is_person(ev["by"]) for ev in draft["draft_events"])\n', '    return False\n',
+     TAKEN_BACK),
     ("a draft readied, not converted back, is taken back", ISSUE_PY,
-     'return any(ev["action"] == DRAFTED for ev', 'return any(ev["action"] == READIED for ev', TAKEN_BACK),
+     'return any(ev["action"] == DRAFTED and', 'return any(ev["action"] == READIED and', TAKEN_BACK),
+    # Issue 2688: only a person's conversion takes it back, and one whose converter cannot be read defers.
+    ("an App's conversion takes the draft back", ISSUE_PY,
+     'DRAFTED and is_person(ev["by"]) for ev', 'DRAFTED for ev', TAKEN_BACK + MARK),
+    ("a draft event's actor is not read", ISSUE_PY,
+     '    if not all(whole_actor(ev.get("by"), config) for ev in events):\n        return False\n', '',
+     ("tests.test_issue.Unreadable.test_an_unreadable_linked_pull_request_defers",) + TAKEN_BACK),
     ("an issue's returned_to_draft calls someone", ISSUE_PY, '    "returned_to_draft",\n', '', MARK),
     ("a draft is marked ready with its head unread", ISSUE_PY,
      '    if draft_head(draft, facts["item"]["number"]):\n        return _unapproved', '    if True:\n        return _unapproved',

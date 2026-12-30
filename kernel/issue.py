@@ -215,7 +215,7 @@ def readable_link(entry, config: dict) -> bool:
     closer = entry.get("closed_issue_at", "")
     if closer is not None and not (is_time(closer) and merged_on is not None and merged_on <= closer):
         return False
-    return (readable_draft_events(entry) and readable_link_events(entry) and readable_keyword(entry)
+    return (readable_draft_events(entry, config) and readable_link_events(entry) and readable_keyword(entry)
             and readable_close_events(entry, config) and readable_events(entry.get("label_events"), config))
 
 
@@ -334,10 +334,10 @@ def linked_by_hand_before(entry: dict, when: str) -> bool:
     return bool(before) and before[-1]["action"] == CONNECTED
 
 
-def readable_draft_events(entry: dict) -> bool:
-    """Whether a pull request's conversions to a draft and markings ready can be read: each one or the other, with its
-    time, in the order the timeline lists them, which is the order they happened, two in one second among them; each a
-    change of the flag, so a conversion follows a marking ready and the other way round; and the last of them its flag
+def readable_draft_events(entry: dict, config: dict) -> bool:
+    """Whether a pull request's conversions to a draft and markings ready can be read: each one or the other, by whom, with its
+    time, in the order the timeline lists them, which is the order they happened, two in one second among them; each
+    changing the flag, so a conversion follows a marking ready and the other way round; and the last of them its flag
     now, since a timeline that ends on a conversion leaves a draft (P-33); none before it opened, which no pull request can
     have. One after it closed is read: no trial says GitHub refuses it, and refusing it would let its author stall the
     issue by toggling a closed pull request, while undoing it costs nothing."""
@@ -345,6 +345,8 @@ def readable_draft_events(entry: dict) -> bool:
     if not isinstance(events, list):
         return False
     if not all(isinstance(ev, dict) and ev.get("action") in DRAFT_ACTIONS and is_time(ev.get("at")) for ev in events):
+        return False
+    if not all(whole_actor(ev.get("by"), config) for ev in events):
         return False
     if events and events[0]["at"] < entry["opened_at"]:
         return False
@@ -1142,7 +1144,7 @@ def _implementing(facts, state, reason, evidence, mine, config):
 
 def taken_back(draft: dict) -> bool:
     """Whether a person converted the Factory's draft back to a draft at any time on its timeline (design §4.1)."""
-    return any(ev["action"] == DRAFTED for ev in draft["draft_events"])
+    return any(ev["action"] == DRAFTED and is_person(ev["by"]) for ev in draft["draft_events"])
 
 
 def _unapproved(facts, state, evidence, draft):
