@@ -314,6 +314,10 @@ class Advise(unittest.TestCase):
                                                     {"role": "user", "content": create["body"]["input"]}])
         critical = readers["kimi"]["effort"]["critical"]
         self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), (critical, critical))
+        fallbacks = [reader for reader in readers.values() if "fallback_of" in reader]     # decision 2322
+        self.assertTrue(fallbacks)
+        self.assertEqual([readers[reader["fallback_of"]]["effort"] for reader in fallbacks],
+                         [reader["effort"] for reader in fallbacks])
         # Each cap is the reader's own, as configured.
         _, azure_, _ = advised([response(), completion()], readers=lambda changed: [
             changed["readers"][lens].update(output_tokens=cap) for lens, cap in (("astra", 1234), ("kimi", 4321))])
