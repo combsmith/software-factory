@@ -443,8 +443,8 @@ def contract_problems(config: dict, root: pathlib.Path = None) -> list:
 
 
 def kept_problems(config: dict, root: pathlib.Path = None) -> list:
-    """A Role named to push, as `author_role` or any `open-pull-request` entry, while KEPT defines no `refusal` or STEP
-    never calls it (FR-14). The first part missing is named (`_unwired`)."""
+    """A Role named to push, as `author_role` or any non-null `open-pull-request` entry, while KEPT defines no
+    `refusal` or STEP never calls it (FR-14). The first part missing is named (`_unwired`)."""
     role = config.get("author_role") if isinstance(config, dict) else None
     issues = config.get("issues") if isinstance(config, dict) else None
     intents = issues.get("intents") if isinstance(issues, dict) else None
