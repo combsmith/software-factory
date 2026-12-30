@@ -168,6 +168,26 @@ def _run(transport, repo: str, commit: str):
     return ident if type(ident) is int and ident > 0 else None
 
 
+def runs_beside(transport, repo: str, commit: str, own: int):
+    """How many eval runs on `commit` there are beside `own`, of any event or conclusion; None where the list is not
+    read whole or holds another commit's or workflow's."""
+    if not _repo(repo):
+        return None
+    try:
+        answer = transport.send(request("GET", "/repos/%s/actions/workflows/%s/runs?head_sha=%s&per_page=100"
+                                               % (repo, EVAL_WORKFLOW, commit)))
+    except Unanswered:
+        return None
+    body = answer["body"]
+    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None
+    if not isinstance(runs, list) or body.get("total_count") != len(runs):
+        return None
+    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int
+               and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW for r in runs):
+        return None
+    return len([r for r in runs if r["id"] != own])
+
+
 def _dispatches(transport, repo: str, commit: str):
     """Every dispatch of the eval job on `commit`, by its GitHub id, conclusion and attempt, oldest first, whatever it
     concluded; None where the list is not read whole, holds a run of another commit, event or workflow, holds a run

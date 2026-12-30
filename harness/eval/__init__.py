@@ -56,6 +56,7 @@ ORIGIN_LEAST = 10
 FLOOR_LEAST = ORIGIN_LEAST
 RELEASE = re.compile(r"factory/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
+RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 PASS = "pass"
 # The bar each kind's cases must clear, as whole fractions so that a boundary is exact: those of a criterion met, the clean
@@ -280,11 +281,47 @@ def _write(directory, name: str, document) -> None:
         f.write(text)
 
 
-def plan(env: dict, root: pathlib.Path, workspace: pathlib.Path) -> str:
+def timed(env: dict, root: pathlib.Path, connect) -> str:
+    """A scheduled run's Release, the next patch, as a scheduled cut names it; it stops before any credential on a
+    commit that is a Release or has another eval run (decision 9999). `connect` takes the job's token."""
+    from adapters import candidate, github, tags
+    from release import cut, move
+    repo, commit, own = env.get("GITHUB_REPOSITORY"), env.get("GITHUB_SHA"), env.get("GITHUB_RUN_ID")
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        raise Stop("commit_unreadable")
+    if not (isinstance(own, str) and RUN_ID.fullmatch(own)):
+        raise Stop("run_unreadable")
+    try:
+        transport = connect(env.get("EVAL_TOKEN"))
+    except github.Unanswered:
+        raise Stop("token_unreadable") from None
+    refs = tags.read(transport, repo)
+    if refs is None:
+        raise Stop("refs_unreadable")
+    if commit in {refs[name] for name in cut.releases(refs).values()}:
+        raise Stop("commit_released")
+    beside = candidate.runs_beside(transport, repo, commit, int(own))
+    if beside is None:
+        raise Stop("runs_unreadable")
+    if beside:
+        raise Stop("commit_evaluated")
+    try:
+        rings = json.loads((root / "release" / "rings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rings = None
+    release = cut.next_version(move.next_channel(rings), refs)
+    if release is None:
+        raise Stop("release_unreadable")
+    return release
+
+
+def plan(env: dict, root: pathlib.Path, workspace: pathlib.Path, connect=None) -> str:
     """What the run judges, kept for the steps after it: the Release the dispatch names, the commit checked out, and
     the set it names, `EVAL_SET`, the review Intent's where none is given, by its name, count and hash. A set of no case
     is `eval_set_empty`, and the run ends before anything is read."""
-    release, commit, name = env.get("RELEASE"), env.get("GITHUB_SHA"), env.get("EVAL_SET", DEFAULT_SET)
+    scheduled = env.get("GITHUB_EVENT_NAME") == "schedule"
+    release = timed(env, root, connect) if scheduled else env.get("RELEASE")
+    commit, name = env.get("GITHUB_SHA"), DEFAULT_SET if scheduled else env.get("EVAL_SET", DEFAULT_SET)
     if not (isinstance(release, str) and RELEASE.fullmatch(release)):
         raise Stop("release_unreadable")
     if not (isinstance(commit, str) and COMMIT.fullmatch(commit)):

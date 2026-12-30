@@ -20,6 +20,10 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   dispatch reads neither. Its job mints the App's token for
   this repo alone, checks out the commit the run is of, `main`'s head, and runs `python3 -m release.move`, which cuts
   that commit. Until the App is registered and its key is in the environment, nothing can cut.
+- **The eval is eval.yml's**, dispatched by the Maintainer before a cut, or run on its weekday schedule once he sets
+  `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. A scheduled run names the next patch itself and stops before
+  any credential on a commit already a Release or with another eval run on it (record 9999). The switch, and so the
+  spend, is his.
 - **A session never** mints a credential, runs `gh auth token` or anything with `--show-token`, opens the App's key,
   writes or deletes a tag, or dispatches the release workflow. It reads, plans, and hands the Maintainer the one command.
 - **A cut's notes** are the session's to write and the Maintainer's to publish, by the line under Release notes.

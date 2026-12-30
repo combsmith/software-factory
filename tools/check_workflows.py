@@ -921,7 +921,12 @@ CLI_INSTALL_RUN = ['url="https://downloads.claude.ai/claude-code-releases/${CLI_
                    "printf '%s\\n' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble main' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble-updates main' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble-security main' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://mirrors.edge.kernel.org/ubuntu noble main' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://mirrors.edge.kernel.org/ubuntu noble-updates main' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://mirrors.edge.kernel.org/ubuntu noble-security main' > /tmp/ubuntu.list",
                    "sudo RES_OPTIONS='timeout:5 attempts:2' apt-get update -q -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=0 -o Acquire::https::Timeout=10 || true",
                    "sudo RES_OPTIONS='timeout:5 attempts:2' apt-get install -y --no-install-recommends -o Dir::Etc::sourcelist=/tmp/ubuntu.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=2 -o Acquire::https::Timeout=10 bubblewrap"]
-EVAL_JOB_KEYS = {"runs-on", "timeout-minutes", "permissions", "environment", "outputs", "steps"}
+EVAL_JOB_KEYS = {"if", "runs-on", "timeout-minutes", "permissions", "environment", "outputs", "steps"}
+# Its schedule, word for word, and when its job runs on it (decision 9999).
+EVAL_SCHEDULE = '  schedule:\n    - cron: "37 19 * * 1-5"\n'
+EVAL_IF = ("github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.run_attempt == '1' && "
+           "vars.FACTORY_RELEASE_AUTO == 'true' && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false'))")
+EVAL_GRANTED = [("actions", "read"), ("contents", "read")]
 # The job's one output, the sealed ledger's sha256, which the seal step alone sets, under the one id a step may take: the
 # Maintainer's ruling on issue 612 keeps it for whatever stores the ciphertext, once that is decided.
 EVAL_OUTPUTS = {"ledger_sha256": "${{ steps.seal.outputs.ledger_sha256 }}"}
@@ -932,7 +937,7 @@ EVAL_RUNNER = {"runs-on": "ubuntu-24.04", "timeout-minutes": "120"}
 # What each step may be given, under with: or env:, exactly: a step's own keys beside these are refused.
 EVAL_GIVEN = {
     "checkout": {"with": {"persist-credentials": "false"}},
-    "plan": {"env": {"RELEASE": "${{ inputs.release }}", "EVAL_SET": "${{ inputs.set }}"}},
+    "plan": {"env": {"RELEASE": "${{ inputs.release }}", "EVAL_SET": "${{ inputs.set }}", "EVAL_TOKEN": JOB_TOKEN}},
     # The one personal token a workflow here may name, the Maintainer's, read-only on the home alone (decision 0053),
     # and the home's coordinates, secrets and never variables: a step's log shows what it is given, and GitHub masks a
     # secret's value there, and nowhere a variable's.
@@ -1685,9 +1690,9 @@ def _kind(step: dict, entries: list = ()) -> str:
 
 
 def eval_problems(text: str, root: pathlib.Path = ROOT) -> list:
-    """What is wrong with eval.yml's shape (issue 309, ruling 10), each a sentence. It runs on `workflow_dispatch` alone,
-    with two inputs, the Release it judges and the set, and one job, `eval`, on the environment `factory-eval`, granted
-    `contents: read` alone and given no env: of its own. Its steps are EVAL_ORDER, each given exactly what EVAL_GIVEN
+    """What is wrong with eval.yml's shape (issue 309, ruling 10), each a sentence. It runs on `workflow_dispatch`, with
+    two inputs, its Release and set, and on EVAL_SCHEDULE, and one job, `eval`, on the environment `factory-eval`,
+    granted EVAL_GRANTED alone and given no env: of its own. Its steps are EVAL_ORDER, each given exactly what EVAL_GIVEN
     says and nothing else: the Maintainer's token for the held-out home by `fetch` alone, the model's
     credential by `run` alone, so no step holds both, the seal given nothing, and each upload takes its one file. Every other spelling is
     refused: a check reads what it names, never what it can guess. The CLI's install is CLI_INSTALL_RUN, word for word,
@@ -1708,11 +1713,14 @@ def eval_problems(text: str, root: pathlib.Path = ROOT) -> list:
         problems.append("it holds name: factory, on:, permissions: {} and jobs:, and nothing else above its job")
     events = {e["key"] for e in entries if e["path"] == ["on"]}
     inputs = [e for e in entries if e["path"][:3] == ["on", "workflow_dispatch", "inputs"]]
-    if events != {"workflow_dispatch"} or [e["key"] for e in inputs if len(e["path"]) == 3] != list(EVAL_INPUTS) or \
+    if events != {"workflow_dispatch", "schedule"} or [e["key"] for e in inputs if len(e["path"]) == 3] != list(EVAL_INPUTS) or \
             any(sorted((e["key"], e["value"]) for e in inputs if e["path"][3:] == [name]) != given
                 for name, given in EVAL_INPUTS.items()):
-        problems.append("runs on workflow_dispatch alone, with the inputs release, a required string, and set, an optional "
-                        "string whose default is pr-review")
+        problems.append("runs on workflow_dispatch, with the inputs release, a required string, and set, an optional "
+                        "string whose default is pr-review, and on a schedule, and on nothing else")
+    # The reader keeps no entry of a list, so the schedule is held as text.
+    if text[text.find("\n  schedule:\n") + 1:text.find("\npermissions:") + 1] != EVAL_SCHEDULE:
+        problems.append("its schedule is the last of its events, word for word: %s" % EVAL_SCHEDULE.strip())
     if [e["key"] for e in entries if e["path"] == ["jobs"]] != [EVAL_JOB]:
         problems.append("it holds the job %s and no other" % EVAL_JOB)
     inside = {e["key"]: e for e in entries if e["path"] == ["jobs", EVAL_JOB]}
@@ -1721,11 +1729,14 @@ def eval_problems(text: str, root: pathlib.Path = ROOT) -> list:
                         % (", ".join(sorted(EVAL_JOB_KEYS)), EVAL_ENVIRONMENT))
     if {k: inside[k]["value"] for k in EVAL_RUNNER if k in inside} != EVAL_RUNNER:
         problems.append("its job runs on %(runs-on)s, with a timeout of %(timeout-minutes)s minutes" % EVAL_RUNNER)
+    if "if" in inside and inside["if"]["value"] != EVAL_IF:
+        problems.append("its job runs on a dispatch, or on the schedule's first attempt only when FACTORY_RELEASE_AUTO "
+                        "is true and no Pause is set: if: %s" % EVAL_IF)
     if {e["key"]: e["value"] for e in entries if e["path"] == ["jobs", EVAL_JOB, "outputs"]} != EVAL_OUTPUTS:
         problems.append("its job has one output, ledger_sha256, the seal step's")
     granted = sorted((e["key"], e["value"]) for e in entries if e["path"] == ["jobs", EVAL_JOB, "permissions"])
-    if granted != [("contents", "read")]:
-        problems.append("its job is granted contents: read and nothing else")
+    if granted != EVAL_GRANTED:
+        problems.append("its job is granted actions: read and contents: read and nothing else")
     steps = _steps(entries, EVAL_JOB)
     kinds = [_kind(step, entries) for step in steps]
     if tuple(kinds) != EVAL_ORDER:
