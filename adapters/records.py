@@ -48,8 +48,7 @@ READ = "outcome_read"    # on a failed Run whose outcome, none, was read whole o
 NAME = re.compile(r"sf ([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})#([1-9][0-9]{0,8}) ([a-z][a-z-]{0,60}[a-z]) "
                   r"([a-z][a-z-]{0,60}[a-z]) (sha256:[0-9a-f]{4,64}) (r_[0-9A-Z]{6,26})")
 # The Intents a pull request's Runs carry, as kernel/decide.py admits them, and an issue's, as kernel/issue.py counts
-# them, rounds and mark ready among them (issue 2689). A name with any other Intent cannot be placed on an item: its
-# row cannot be read.
+# them (issue 2689). A name with any other Intent cannot be placed on an item: its row cannot be read.
 ON_PULL_REQUEST = {"review-change", "fix-findings", "adjudicate-findings", terms.ISSUE_APPROVAL, terms.RESOLVE_THREAD,
                    terms.ENQUEUE_MERGE, terms.DEQUEUE_MERGE}
 ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT, terms.MARK_READY}
@@ -78,7 +77,7 @@ TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 def named(name: str):
     """A run-name read into the run record's item, Intent, Role, content id and Run id, or None if it is not one, or
-    names an Intent no Lifecycle runs."""
+    names an Intent no Lifecycle runs. An issue's Intents run on an issue, a pull request's on a pull request."""
     found = NAME.fullmatch(name) if isinstance(name, str) else None
     if not found:
         return None
