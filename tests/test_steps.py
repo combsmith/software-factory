@@ -523,7 +523,7 @@ class Reader(unittest.TestCase):
 
     def test_an_issues_run_is_read_for_the_contract_writers_opening_alone(self):  # issue 838
         for role, intent in (("dev-lead", "open-pull-request"), ("qa-lead", "investigate-issue"),
-                             ("dev-lead", "investigate-issue")):
+                             ("dev-lead", "investigate-issue"), ("dev-lead", "implement"), ("dev-lead", "mark-ready")):
             name = "sf %s#7 %s %s %s r_000007A" % (HOME, intent, role, ASKED)
             code, printed, files, _, calls = self.go(argv=[name, "%s#7" % HOME, PASS, "task"])
             self.assertEqual((code, printed, files, calls["minted"]), (1, "issue_not_built\n", None, []), (role, intent))

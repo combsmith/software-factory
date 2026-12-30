@@ -19,6 +19,7 @@ STILL = "tests.test_adapters.Records.test_a_full_slice_that_does_not_move_below_
 SHORT_OF_FIRST = "tests.test_adapters.Records.test_slices_whole_each_alone_but_short_of_the_first_count_are_not_whole"
 ODD = ("tests.test_adapters.Records.test_only_a_dispatch_of_a_role_workflow_from_the_default_branch_in_this_repo_counts",)
 NO_OBJECT = ("tests.test_adapters.Records.test_a_row_of_a_full_slice_that_is_no_object_ends_the_read_not_whole",)
+NAMED = ("tests.test_adapters.Records.test_a_run_name_is_read_whole_or_not_at_all",)
 TARGETS = ("adapters/records.py",)
 MUTANTS = [
     # Issue 1737, the Solution Architect's ruling of 2026-12-08: past what GitHub serves, a list is read on in slices.
@@ -353,8 +354,19 @@ MUTANTS = [
      '    elif conclusion is not None:\n        return None\n',
      '    elif False:\n        return None\n', ('tests.test_adapters',)),
     ("an issue's Intent runs on a pull request", 'adapters/records.py',
-     '    kind = "issue" if intent in issue.INTENTS else "pull_request" if intent in ON_PULL_REQUEST else None\n',
-     '    kind = "pull_request" if intent in issue.INTENTS | ON_PULL_REQUEST else None\n', ('tests.test_adapters',)),
+     '    kind = "issue" if intent in ON_ISSUE else "pull_request" if intent in ON_PULL_REQUEST else None\n',
+     '    kind = "pull_request" if intent in ON_ISSUE | ON_PULL_REQUEST else None\n', ('tests.test_adapters',)),
+    # Issue 2689: an implementing round and a mark ready are the issue's Runs, and no pull request's Intent is.
+    ("an implementing Run's name is placed on no item", 'adapters/records.py',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT, terms.MARK_READY}\n',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.MARK_READY}\n', NAMED),
+    ("a mark-ready Run's name is placed on no item", 'adapters/records.py',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT, terms.MARK_READY}\n',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT}\n',
+     NAMED + ("tests.test_adapters.Acceptance.test_every_intent_a_lifecycle_runs_is_ruled_on_whether_it_asks_for_a_contract",)),
+    ("a pull request's Intent is read as the issue's", 'adapters/records.py',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT, terms.MARK_READY}\n',
+     'ON_ISSUE = set(issue.INTENTS) | {terms.IMPLEMENT, terms.MARK_READY, terms.RESOLVE_THREAD}\n', NAMED),
     ('a name with more after it is read', 'adapters/records.py',
      '    found = NAME.fullmatch(name) if isinstance(name, str) else None\n',
      '    found = NAME.match(name) if isinstance(name, str) else None\n', ('tests.test_adapters',)),

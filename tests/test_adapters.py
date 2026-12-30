@@ -2981,6 +2981,13 @@ class Records(unittest.TestCase):
         self.assertEqual(records.named(example.replace("fix-review-findings", "fix-findings"))["item"],
                          {"repo": "combsmith/markets", "type": "pull_request", "number": 521})
         self.assertEqual(records.named(NAME.replace("review-change", "judge-readiness"))["item"]["type"], "issue")
+        # An implementing round and a mark ready are the issue's Runs, under the number they carry (issue 2689); no pull
+        # request's Intent is read as an issue's.
+        for intent in (terms.IMPLEMENT, terms.MARK_READY):
+            self.assertEqual(records.named(NAME.replace("review-change pr-review", intent + " dev-lead"))["item"],
+                             {"repo": "combsmith/software-factory", "type": "issue", "number": 264}, intent)
+        for intent in sorted(records.ON_PULL_REQUEST):
+            self.assertEqual(records.named(NAME.replace("review-change", intent))["item"]["type"], "pull_request", intent)
         for path in sorted((ROOT / "examples" / "invalid").glob("run-name.*.json")):
             self.assertIsNone(records.named(json.loads(path.read_text())), path.name)
         for name in (None, NAME + " ", NAME + "\n", NAME.replace("sf ", "sf  "), NAME.replace("#264", "#0"),
@@ -4764,12 +4771,11 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(self.read(pull={"number": 26, "base": base}), (None, False), base)
 
     def test_every_intent_a_lifecycle_runs_is_ruled_on_whether_it_asks_for_a_contract(self):
-        # Decision 2605: no Intent asks on its own, `implement` among them. Every Intent a Lifecycle runs is named here:
-        # a new one fails here until it is ruled whether it asks, and the port reads it if it does.
-        from kernel import issue
-        self.assertEqual(set(issue.INTENTS) | {issue.IMPLEMENT} | set(records.ON_PULL_REQUEST),
-                         {"investigate-issue", "judge-readiness", "open-pull-request", "implement", "review-change",
-                          "fix-findings", "adjudicate-findings", "issue-approval", "resolve-thread",
+        # Decision 2605: no Intent asks on its own, `implement`, `mark-ready` among them. Every Intent a Lifecycle runs is
+        # named here: a new one fails until it is ruled whether it asks, and the port reads it if it does.
+        self.assertEqual(records.ON_ISSUE | records.ON_PULL_REQUEST,
+                         {"investigate-issue", "judge-readiness", "open-pull-request", "implement", "mark-ready",
+                          "review-change", "fix-findings", "adjudicate-findings", "issue-approval", "resolve-thread",
                           "enqueue-merge", "dequeue-merge"})
 
     def test_no_intent_asks_for_a_contract_on_its_own(self):  # issue 2570
