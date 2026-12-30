@@ -2,12 +2,13 @@
 its own token, narrowed to that draft by `Readying`.
 
 Two requests are sent: the draft read and the mutation `markPullRequestReadyForReview`, once, read back. A failure's
-fault is read from the answer's status and shape, never from GitHub's words.
+fault is read from the answer's status, shape and errors' codes, compared whole; the ready step reads the draft again.
 
 Limits: not held yet. No trial has recorded the mutation by an App's installation token: its answer on a draft or a
 ready pull request, its refusal without `pull_requests: write`, and its event's actor. Until one has (the Maintainer's),
 the shapes are those GitHub's schema publishes, and no step runs it. The mutation takes no expected head: one sent
-as the head moves marks the new head ready, recorded `head_moved`.
+as the head moves marks the new head ready, recorded `head_moved`. A 403 of a secondary rate limit reads as a refused
+token, as in `adapters/queue.py`.
 """
 from __future__ import annotations
 
@@ -115,5 +116,5 @@ def mark(transport, node: str, head: str) -> dict:
             and isinstance(back.get("headRefOid"), str) and SHA.fullmatch(back["headRefOid"]) is not None:
         if back["headRefOid"] == head:
             return {"state": "applied", "key": node, "fault": None, "reason": None}
-        return {"state": "failed", "key": node, "fault": "superseded", "reason": "head_moved"}
+        return {"state": "failed", "key": None, "fault": "superseded", "reason": "head_moved"}
     return {"state": "failed", "key": None, "fault": "environment", "reason": "not_read_back"}

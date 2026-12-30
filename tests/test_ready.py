@@ -101,7 +101,7 @@ class Port(unittest.TestCase):
         self.assertEqual(sent(marked())["state"], "applied")
         moved = sent(marked(head=BASE))
         self.assertEqual((moved["state"], moved["fault"], moved["reason"], moved["key"]),
-                         ("failed", "superseded", "head_moved", NODE))
+                         ("failed", "superseded", "head_moved", None))
         for answer, why in ((marked(is_draft=True), ("failed", "environment", "not_read_back")),
                             (marked(head="5c1e2d3"), ("failed", "environment", "not_read_back")),
                             (marked(status=429), ("failed", "environment", "github_unavailable")),
