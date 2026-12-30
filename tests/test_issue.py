@@ -2129,6 +2129,8 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(what(decide(failing(drafts=back, checks="pending"), cfg=named)), ("nothing", "linked_draft", None))
         self.assertEqual(what(decide(failing(drafts=back), cfg=dict(named, author_role=None))),
                          ("nothing", "linked_draft", None))
+        self.assertEqual(what(decide(failing(drafts=back, **{"class": "maintainer"}), cfg=named)),
+                         ("nothing", "linked_draft", None))
 
     def test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head(self):  # decision 2646
         named = dict(config(), author_role="dev-lead")
