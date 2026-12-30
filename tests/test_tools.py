@@ -2166,12 +2166,12 @@ class Authority(unittest.TestCase):
             return root
         # With no Role named, nothing is read; with one, the guard and its call pass.
         self.assertEqual(check_authority.kept_problems(config, tree(None, None)), [])
-        # An author_role of "" names one, and so does any entry for open-pull-request with author_role null.
+        # An author_role of "" names one, and so does any non-null entry for open-pull-request with author_role null.
         self.assertEqual(check_authority.kept_problems(dict(named, author_role=""), tree(harness=None)), [
             "the configuration names '' as author_role, and harness/push.py, every Role's push, is missing or cannot be "
             "read" + wait])
         opening = copy.deepcopy(config)
-        opening["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead"}
+        opening["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead"}
         self.assertEqual(check_authority.kept_problems(dict(opening, author_role=None), tree(harness=None)), [
             "the configuration names a Role under issues.intents.open-pull-request, and harness/push.py, every Role's "
             "push, is missing or cannot be read" + wait])
@@ -2195,10 +2195,10 @@ class Authority(unittest.TestCase):
         for harness in ("from guards import kept\n\nkept.other()\n", "from guards import kept, contracted\n\ncontracted.refusal()\n"):
             self.assertEqual(check_authority.kept_problems(named, tree(harness=harness)), [
                 said + "harness/push.py never calls guards/kept.py's refusal" + wait], harness)
-        # run() asks it, and this repo's own files pass it.
+        # run() asks it, and this repo's own files pass it with a Role named.
         with mock.patch.object(check_authority, "kept_problems", return_value=["probe 2642"]):
             self.assertTrue(caught(check_authority.run(config=config), "probe 2642"))
-        self.assertEqual(check_authority.kept_problems(config), [])
+        self.assertEqual(check_authority.kept_problems(named), [])
 
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
