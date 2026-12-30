@@ -312,7 +312,8 @@ class Advise(unittest.TestCase):
                          (readers["kimi"]["deployment"], readers["kimi"]["output_tokens"]))
         self.assertEqual(chat["body"]["messages"], [{"role": "system", "content": create["body"]["instructions"]},
                                                     {"role": "user", "content": create["body"]["input"]}])
-        self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), ("max", "max"))
+        critical = readers["kimi"]["effort"]["critical"]
+        self.assertEqual((chat["body"]["reasoning_effort"], results["kimi"]["usage"]["effort"]), (critical, critical))
         # Each cap is the reader's own, as configured.
         _, azure_, _ = advised([response(), completion()], readers=lambda changed: [
             changed["readers"][lens].update(output_tokens=cap) for lens, cap in (("astra", 1234), ("kimi", 4321))])
@@ -324,7 +325,8 @@ class Advise(unittest.TestCase):
         self.assertTrue(all(cost > 0 for cost in each))
         elsewhere, azure_, _ = advised([response(), completion()],
                                        change={"changed_paths": [{"path": "docs/glossary.md", "previous": None}]})
-        self.assertEqual((elsewhere["astra"]["usage"]["effort"], azure_.sent[1]["body"]["reasoning_effort"]), ("xhigh", "xhigh"))
+        self.assertEqual((elsewhere["astra"]["usage"]["effort"], azure_.sent[1]["body"]["reasoning_effort"]),
+                         ("xhigh", readers["kimi"]["effort"]["elsewhere"]))
         moved, _, _ = advised([response(), completion()],
                               change={"changed_paths": [{"path": "docs/derive.md", "previous": "kernel/derive.py"}]})
         self.assertEqual(moved["astra"]["usage"]["effort"], "max")
