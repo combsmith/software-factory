@@ -42,8 +42,10 @@ SERVED = {"served_from": "2026-01-01T00:00:00Z", "left_out_labels": ["epic", "id
           "intents": {issue.INVESTIGATE: {"role": "business-analyst", "app": ANALYST["name"]},
                       issue.JUDGE_READINESS: {"role": "readiness", "app": READINESS["name"]},
                       issue.OPENING: {"role": "dev-lead", "app": AUTHOR_APP["name"]}}}
+# The world names its own author Role, which the data file leaves off until its manifest exists (decision 0189), so
+# that its drafts' implementing rounds are reached (issue 2635).
 CONFIG = dict(json.loads((ROOT / "config" / "defaults.json").read_text()), lifecycle=LIFECYCLE, issues=SERVED,
-              pushers=configuration.pushers(ROOT))
+              pushers=configuration.pushers(ROOT), author_role="dev-lead")
 LIMITS = CONFIG["limits"]
 # Each person's permission on the repo, and the permissions that are write access, are the pull request's world's
 # (issue 222, decision 0048, issue 299): every actor's write access is built from the one with the other, by `told`.
@@ -84,6 +86,9 @@ PERSON_EVERY, PERSON = 5, 4
 # once that has lasted past both bounds it calls a person (issue 1457). It draws nothing, so every other seed stays as it
 # was.
 LASTING_EVERY, LASTING, LASTING_FROM, LASTING_FOR = 13, 9, 5, 60
+# The contract at each head pushed to a draft that asks for one (decision 2632); the port's null is a read fault.
+CONTRACTS = ("approved", "not_approved", "changed")
+HELD_ROUNDS = ("contract_not_approved", "contract_changed", "draft_contract_unreadable")
 # The three Runs: who runs each, and how one ends.
 ROLES = {issue.INVESTIGATE: "business-analyst", issue.JUDGE_READINESS: "readiness", issue.OPENING: "dev-lead"}
 MOVE_LABELS = (t.LABEL_HOLD, t.LABEL_HANDS_OFF, t.LABEL_ADMIT, issue.LABEL_TRIAGE, issue.LABEL_READY)
@@ -139,6 +144,11 @@ class IssueWorld:
         self.stopped = []
         self.person_holds = 0          # passes that held the issue for a person, on a Run that ended on their code
         self.persons = random.Random("persons %d" % seed) if seed % PERSON_EVERY == PERSON else None
+        # The drafts' own generator, so the others' draws stay as they were (issue 2635).
+        self.drafts = random.Random("drafts %d" % seed)
+        self.asks = {}                 # whether each draft asks for a contract, by its number, drawn as it opens
+        self.rounds = {}               # the implementing passes on a failing draft, by outcome and reason
+        self.implemented = {}          # the draft each implementing Run was admitted for, by its id
         self.moved = self.chain = self.minute
         self.gap = False
         self.stale = None
@@ -365,6 +375,10 @@ class IssueWorld:
             # GitHub: a_run_list_stops_short
             runs = runs[self.pick(range(1, len(runs) + 1)):]
             facts["complete"]["runs"] = False
+        mine = [p for p in facts["linked"] if p["open"] and p["class"] == "agent" and "contract" in p]
+        if self.faults and mine and self.drafts.random() < 0.05:
+            # The port cannot tell the draft's contract (issue 2635).
+            mine[0]["contract"] = None
         if self.lasting():
             # Before the snapshot, so that a stale read of this pass later reads the timeline short too.
             # GitHub: a_short_list_says_so
@@ -454,6 +468,12 @@ class IssueWorld:
         self.check(d["outcome"] != t.ADMIT or d["admit"]["intent"] != issue.OPENING
                    or (facts["branch_head"] not in self.planted and facts.get("branch_pushed") is not False),
                    "an opening Run admitted on a branch the Factory never pushed")
+        if d["outcome"] == t.ADMIT and d["admit"]["intent"] == issue.IMPLEMENT or d["reason"] in HELD_ROUNDS:
+            key = (d["outcome"], d["reason"])
+            self.rounds[key] = self.rounds.get(key, 0) + 1
+        if d["outcome"] == t.ADMIT and d["admit"]["intent"] == issue.IMPLEMENT:
+            # On the facts the Kernel read, stale or not.
+            self.approved(facts["linked"], d["admit"]["pull_request"], "admitted")
         if d["outcome"] == t.ADMIT:
             self.check(not whole or self.accepted(), "I-42 a Run admitted on an issue not accepted now")
             self.check(not whole or not self.held(), "I-21 a Run admitted on a held issue")
@@ -475,6 +495,13 @@ class IssueWorld:
             without = dict(facts, linked=[p for p in facts["linked"] if p not in strangers])
             self.check(issue.derive(without, runs, CONFIG)["state"] == issue.derive(facts, runs, CONFIG)["state"],
                        "I-39 a stranger's pull request moved the issue")
+
+    def approved(self, linked: list, number: int, how: str):
+        """I-29: an implementing Run on the Factory's draft only while its contract in `linked` is a person's approval,
+        or none is asked."""
+        draft = [p for p in linked if p["number"] == number][0]
+        self.check(draft.get("contract") in ("approved", "none"),
+                   "I-29 an implementing Run %s on a contract %s" % (how, draft.get("contract")))
 
     def accepted(self) -> bool:
         """Accepted now, in the world's own words: served, and opened by a person with write access, or admitted by
@@ -512,6 +539,8 @@ class IssueWorld:
                "started_at": self.now(), "minute": self.minute, "head": d["admit"].get("branch_head"),
                "base": d["admit"].get("base_head")}
         self.served_base[run["run"]] = facts.get("base_head")
+        if intent == issue.IMPLEMENT:
+            self.implemented[run["run"]] = d["admit"]["pull_request"]
         # GitHub: a_queued_run_is_listed
         self.enqueue(run)
         self.moves()
@@ -521,7 +550,8 @@ class IssueWorld:
     def apply_action(self, d: dict):
         """The Controller's act, made only if the Kernel, asked again on what GitHub holds now, still wants it."""
         fresh = issue.decide(self.facts(), self.records(), self.context(), CONFIG, self.now())
-        same = fresh["outcome"] == t.ACT and fresh["action"] == d["action"] and fresh["content_id"] == d["content_id"]
+        same = fresh["outcome"] == t.ACT and all(fresh.get(k) == d.get(k)
+                                                 for k in ("action", "content_id", "pull_request", "branch_head"))
         if d["content_id"] != self.cid() or not same:
             self.note("apply: refused, the issue changed")
             return
@@ -534,6 +564,17 @@ class IssueWorld:
         elif d["action"] == issue.PLACE_HOLD:
             self.label(t.LABEL_HOLD, CONTROLLER)
             self.note("apply: held (%s)" % d["reason"])
+        elif d["action"] == issue.MARK_READY:
+            p = [p for p in self.linked if p["number"] == d["pull_request"]][0]
+            ready = p["draft"] and p.get("checks") == "passing" and p["head"]["sha"] == d["branch_head"]
+            self.check(ready and p.get("contract") in ("approved", "none"),
+                       "I-29 a draft marked ready on checks %s, a contract %s" % (p.get("checks"), p.get("contract")))
+            # GitHub: who_changed_the_draft_flag_is_read
+            # GitHub: a_draft_change_is_timed
+            p["draft"] = False
+            p["draft_events"].append({"action": issue.READIED, "at": self.now()})
+            self.moves()
+            self.note("apply: marked #%d ready" % p["number"])
         self.acts += 1
         self.last_act = d["action"]
         self.caused(FACTORY)
@@ -594,6 +635,8 @@ class IssueWorld:
         others = [r for r in self.records() if r["run"] != run["run"]]
         again = issue.decide(self.facts(), others, self.context(), CONFIG, self.now())
         admitted = {"admit": {k: run[k] for k in ("role", "intent", "content_id")}}
+        if run["intent"] == issue.IMPLEMENT:
+            admitted["admit"].update(pull_request=self.implemented[run["run"]], branch_head=run["head"])
         if run["intent"] == issue.OPENING:
             admitted["admit"]["branch_head"] = run["head"]
             if run["base"] is not None:
@@ -613,6 +656,8 @@ class IssueWorld:
         self.check(not self.held(), "I-21 an Effect on a held issue")
         self.check(not self.pausing(), "I-21 an Effect under a Pause")
         self.check(self.accepted(), "I-42 an Effect on an issue not accepted now")
+        if run["intent"] == issue.IMPLEMENT:
+            self.approved(self.linked, self.implemented[run["run"]], "applied")
         if self.faults and self.rng.random() < 0.2:
             # The Run ended by a fault of the issue: it investigated nothing, judged nothing, opened nothing.
             run.update(conclusion="failure", outcome="item")
@@ -630,17 +675,29 @@ class IssueWorld:
                 self.note("run %s: readiness added factory:ready" % run["run"])
             else:
                 self.note("run %s: readiness judged, and added nothing" % run["run"])
+        elif run["intent"] == issue.IMPLEMENT:
+            draft = [p for p in self.linked if p["number"] == self.implemented[run["run"]]][0]
+            self.pushes(draft, "%040x" % (0xd0e00000 + self.minute))
+            self.note("run %s: pushed to the draft #%d" % (run["run"], draft["number"]))
         elif run["intent"] == issue.OPENING:
             self.check(self.branch_head not in self.planted, "an opening Run applied on a branch the Factory never pushed")
             number = 100 + len(self.linked)
+            self.branch_head = self.pushed[run["run"]] = "%040x" % (0xabc0 + number)
             # GitHub: a_closing_reference_is_read_from_any_pull_request
             self.linked.append({"number": number, "class": "agent", "opener": dict(AUTHOR_APP), "open": True,
                                 "draft": True, "opened_at": self.now(), "merged_at": None, "closed_at": None,
                                 "empty": False, "label_events": [], "closed_issue_at": None,
                                 "draft_events": [], "link_events": [], "keyword": True, "keyword_spans": [], "close_events": []})
-            self.branch_head = self.pushed[run["run"]] = "%040x" % (0xabc0 + number)
+            self.pushes(self.linked[-1], self.branch_head)
             self.moves()
             self.note("run %s: opened the draft #%d" % (run["run"], number))
+
+    def pushes(self, draft: dict, sha: str):
+        """The Factory pushes `sha` to its draft: its checks run again, and its contract stands as drawn there."""
+        if draft["number"] not in self.asks:
+            self.asks[draft["number"]] = self.drafts.random() < 0.8
+        draft.update(head={"sha": sha, "ref": "%s%d-1" % (t.WORK_PREFIX, ITEM["number"])}, checks="pending",
+                     contract=CONTRACTS[int(self.drafts.random() * len(CONTRACTS))] if self.asks[draft["number"]] else "none")
 
     def removed_by_a_person(self, name: str) -> bool:
         return any(ev["label"] == name and ev["action"] == "unlabeled" and self.is_person(ev["by"])
@@ -660,18 +717,23 @@ class IssueWorld:
             self.caused(PLATFORM)
             return
         mine = [p for p in self.linked if p["open"] and p["class"] == "agent"]
+        if mine and mine[0].get("checks") == "pending" and self.drafts.random() < 0.5:
+            # The draft's checks conclude against its head.
+            mine[0]["checks"] = "failing" if self.drafts.random() < 0.5 else "passing"
+            self.note("#%d checks %s" % (mine[0]["number"], mine[0]["checks"]))
+            self.caused(PLATFORM)
+            return
+        if self.people and mine and mine[0].get("contract") in ("not_approved", "changed") and self.drafts.random() < 0.05:
+            # A person approves the contract at its head.
+            mine[0]["contract"] = "approved"
+            self.note("#%d contract approved by a person" % mine[0]["number"])
+            self.caused(HUMAN)
+            return
         roll = self.rng.random()
         if mine and roll < 0.3:
             p = mine[0]
-            if p["draft"]:
-                # GitHub: who_changed_the_draft_flag_is_read
-                # GitHub: a_draft_change_is_timed
-                p["draft"] = False
-                p["draft_events"].append({"action": issue.READIED, "at": self.now()})
-                self.moves()
-                self.note("#%d marked ready by its author" % p["number"])
-                self.caused(FACTORY)
-            elif roll < 0.2 and self.true_state == "in_review":
+            # Only the Kernel's act marks the Factory's draft ready (decision 2646), in `apply_action`.
+            if not p["draft"] and roll < 0.2 and self.true_state == "in_review":
                 # The merge queue merges the Factory's pull request, after the Factory's approval and enqueue: the
                 # change in the facts is the platform's, as the pull request's Lifecycle says of a queued merge. Only
                 # while the issue is in review: the Controller dequeues the pull request of an issue a person held or

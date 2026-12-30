@@ -28,14 +28,10 @@ UNMADE = {
     # The outsider's edit lapses acceptance from a Hold of the brakes, from a draft in flight or from a review: the
     # seeds' six outsider edits land elsewhere, and one from a label's Hold leaves the issue held.
     ("held", "new", "stranger"), ("in_progress", "new", "stranger"), ("in_review", "new", "stranger"),
-    # The world places a Hold or hands-off while the issue carries neither, never one on top of the other.
-    ("held", "not_served", "human"), ("not_served", "held", "human"),
     # The brakes hold from new: the seeds reach the Run ceiling and the act ceiling in triage and from ready, and the
     # unmerged closes that hold a new issue need two closes a writer makes in one life. A head no listed opening Run
     # pushed holds from in_progress, as one whose Run's record expired does (issue 1216).
     ("new", "held", "factory"),
-    # A person's own pull request opened while the issue is ready: on the seeds each of the six is a draft.
-    ("ready", "in_review", "human"),
     # The queue's merge of an admitted outsider's pull request (issue 280): the world's outsiders' pull requests are
     # never admitted and only a person merges them, so only the exploration makes it.
     ("in_review", "declined", "platform"), ("new", "declined", "platform"),
@@ -263,8 +259,35 @@ class IssueSimulation(unittest.TestCase):
         trace = run(290).trace
         self.assertTrue(after(trace, "another App added factory:triage", "pass: held / branch_not_pushed"), "\n".join(trace))
 
+    def test_no_implementing_round_is_admitted_on_a_contract_no_person_approved(self):  # I-29, issue 2635
+        # On these seeds the Factory's failing draft admits a round on a contract a person approved, holds on one no
+        # person approved or changed since, and defers on one the port could not tell: the world checks every pass.
+        reasons = {key[1] for seed in (102, 106) for key in run(seed).rounds}
+        self.assertEqual(reasons, {"linked_draft"} | set(issues.HELD_ROUNDS))
+        # A Kernel that takes a contract no person approved for an approved one admits the round: the world breaks as
+        # it admits, or, with that check left out, as the round applies.
+        real, check = issue.decide, issues.IssueWorld.approved
+        approving = lambda facts, *rest: real(dict(facts, linked=[
+            dict(p, contract="approved") if p.get("contract") == "not_approved" else p for p in facts["linked"]]), *rest)
+        at_apply = lambda w, linked, number, how: how == "admitted" or check(w, linked, number, how)
+        with mock.patch.object(issue, "decide", approving):
+            with self.assertRaisesRegex(world.Broken, "seed 106 broke I-29 an implementing Run admitted on a contract not_approved"):
+                run(106)
+            with mock.patch.object(issues.IssueWorld, "approved", at_apply), \
+                    self.assertRaisesRegex(world.Broken, "seed 106 broke I-29 an implementing Run applied on a contract not_approved"):
+                run(106)
+            # Nor is a draft marked ready on it, with the rounds' check left out.
+            with mock.patch.object(issues.IssueWorld, "approved", lambda *_: None), \
+                    self.assertRaisesRegex(world.Broken, "seed 158 broke I-29 a draft marked ready on checks passing, "
+                                                         "a contract not_approved"):
+                run(158)
+        # A person approving the contract lets the round run at the next pass.
+        trace = run(158).trace
+        approved = [i for i, line in enumerate(trace) if "contract approved by a person" in line][0]
+        self.assertIn("-> admit implement", [line for line in trace[approved:] if "pass:" in line][0], "\n".join(trace))
+
     def test_a_stale_wait_shows_by_the_worlds_own_count(self):  # I-1, issue 165's ruling 8
-        # The Factory's draft waits for its author, and nobody else moves. The world counts the wait itself, from the
+        # The Factory's draft waits for its checks, and nobody else moves. The world counts the wait itself, from the
         # moment the issue last moved and no earlier than the chain of passes began, and each pass holds the Kernel
         # to that count: a lost tick starts the count again.
         w = IssueWorld(2, faults=False, people=False)
