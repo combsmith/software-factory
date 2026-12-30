@@ -3,7 +3,7 @@ them (sections 4.2 and 4.5; decisions 0092 and 0224). Pure: it reads and writes 
 
 `missing` gives the sorted codes of what is missing; none means ready. A fact absent, None or of another shape gets
 its own `_unread` code. `owner` is the machine user's code owner, `advisory` the advisory checks, `own` the Factory's
-App slugs, never held to `GRANTS`. The facts, as GitHub gives them unless said:
+App slugs, each `combsmith-sf-` App's, never held to `GRANTS`. The facts, as GitHub gives them unless said:
 - `scripts` `{path: bool}`; `review_rule`, the default branch's `pull_request` rule parameters, `{}` for none;
 - `required_checks`, status checks and code-scanning tools; `code_owners`, lines `[pattern, [owner, ...]]`;
 - `reviewers` `{name: bool}`, each configured; `fork_approval`; `workflow_token`;

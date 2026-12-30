@@ -6,10 +6,10 @@ Status: accepted. 2026-12-30, the Solution Architect; issue 401, part 4. Extends
 
 | What | Decided |
 |---|---|
-| The record | `GRANTS` in `controller/consumers.py` holds each App outside the Factory's own, by slug, with its permissions and their levels, as trial P-39 read the organisation's installations (`trials/P-39.grants.json`, 2026-12-22). A read on 2026-12-30 found them unchanged. |
+| The record | `GRANTS` in `controller/consumers.py` holds each App outside the Factory's own, by slug, with its permissions and their levels, as trial P-39 read the organisation's installations (`trials/P-39.grants.json`, 2026-12-22). A desk read on 2026-12-30, not kept, found them unchanged. |
 | Where it lives | In reviewed code, never in state carried from one pass to the next (decision 0002). |
 | The code | `reviewer_grant_changed`: an installed App outside `own` whose permissions differ from its record. A permission added, removed, raised or lowered counts, and so does an App with no record. |
-| The Factory's own | Its Apps are never held to the record. |
+| The Factory's own | Every `combsmith-sf-` App, the trial author's included, is never held to the record. A caller passes them all as `own`. |
 | Unread | Apps not read give `apps_unread` alone; no new unread code. |
 
 Limits: an App recorded but no longer installed has no code here. The record is the organisation's grants of one day, so a Consumer in another organisation is held to them too. A slug is matched by its exact spelling. Each real change of a grant needs a pull request to clear the code. A non-reviewer App, such as a code scanner, is held to the record too. A recorded grant that writes security events still gives `app_writes_security_events`.

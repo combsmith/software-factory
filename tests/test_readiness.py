@@ -46,6 +46,8 @@ def setUpModule():
 
 def tearDownModule():
     GRANTED.stop()
+
+
 INSTALLED = [{"slug": one["app_slug"], "permissions": one["permissions"]} for one in [APP] + REVIEWERS]
 # Each read beside the head, by its name in `answers`, and the facts it alone gives.
 BESIDE = {"token": ("workflow_token",), "fork": ("fork_approval",), "environments": ("environments",),
