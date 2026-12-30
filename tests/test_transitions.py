@@ -1363,10 +1363,10 @@ def linked_pull_request(how: str):
         p = live[0]
         if how == "ready":
             p["draft"] = False
-            p["draft_events"].append({"action": issue.READIED, "at": now(item)})
+            p["draft_events"].append({"action": issue.READIED, "by": dict(issue_facts.WRITER), "at": now(item)})
         elif how == "draft":
             p["draft"] = True
-            p["draft_events"].append({"action": issue.DRAFTED, "at": now(item)})
+            p["draft_events"].append({"action": issue.DRAFTED, "by": dict(issue_facts.WRITER), "at": now(item)})
         else:
             p.update(open=False, closed_at=now(item), close_events=p["close_events"] + issue_facts.closes(now(item)),
                      merged_at=now(item) if how != "close" else None,
@@ -1413,7 +1413,7 @@ def app_marks_ready(item: dict):
     if not live:
         return None
     live[0]["draft"] = False
-    live[0]["draft_events"].append({"action": issue.READIED, "at": now(item)})
+    live[0]["draft_events"].append({"action": issue.READIED, "by": dict(AUTHOR_APP), "at": now(item)})
     return item
 
 

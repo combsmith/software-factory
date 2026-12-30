@@ -76,7 +76,7 @@ def pr(number=11, by=None, cls="maintainer", is_open=True, draft=False, merged=N
     """A pull request that closes the issue. By default the Maintainer's, opened with the issue, open and ready. A
     merged one closed then, and closed the issue in its second, as the issue's timeline records it (P-33);
     `closed_issue=None` is one the issue's timeline never names, as one whose reference an edit added (P-46). `drafts`
-    are its conversions to a draft and its markings ready, as (action, minute), the last of which is its flag now; `links`
+    are its conversions to a draft and its markings ready, as (action, minute[, by]), the last its flag now; `links`
     its links to the issue by hand and unlinkings, as (action, minute), none by default, as a closing keyword's; `keyword`
     whether its references name the issue by one now, and `spans` each time it stood as the passes saw it, as (minute
     first seen, minute first seen gone or None), none by default; `closes` its closes and reopenings, as (action, minute),
@@ -90,7 +90,7 @@ def pr(number=11, by=None, cls="maintainer", is_open=True, draft=False, merged=N
             "draft": draft, "opened_at": at(opened), "merged_at": None if merged is None else at(merged),
             "closed_at": None if closed is None else at(closed), "empty": empty, "label_events": list(events),
             "closed_issue_at": None if closed_issue is None else at(closed_issue),
-            "draft_events": [{"action": action, "at": at(minute)} for action, minute in drafts],
+            "draft_events": [{"action": d[0], "by": dict(d[2] if d[2:] else WRITER), "at": at(d[1])} for d in drafts],
             "link_events": [{"action": action, "at": at(minute)} for action, minute in links],
             "keyword": keyword, "keyword_spans": [{"seen_at": at(seen), "gone_at": None if gone is None else at(gone)}
                                                   for seen, gone in spans],
@@ -510,17 +510,21 @@ class Unreadable(unittest.TestCase):
                dict(good, open=False, closed_at="2026-10-11T25:00:00Z"),
                dict(good, label_events=[dict(labelled(HOLD), by=None)]), dict(good, label_events=None), "11",
                # Its draft events, each a conversion or a marking ready with its time, the last of them its flag now.
-               dict(good, draft_events=None), dict(good, draft_events=[{"action": "ready_for_review"}]),
-               dict(good, draft_events=[{"action": "drafted", "at": at(3)}]),
-               dict(good, draft_events=[{"action": "converted_to_draft", "at": at(3)}]),
-               dict(good, draft=True, draft_events=[{"action": "ready_for_review", "at": at(3)}]),
+               dict(good, draft_events=None), dict(good, draft_events=[{"action": "ready_for_review", "by": dict(WRITER)}]),
+               dict(good, draft_events=[{"action": "drafted", "by": dict(WRITER), "at": at(3)}]),
+               dict(good, draft_events=[{"action": "converted_to_draft", "by": dict(WRITER), "at": at(3)}]),
+               dict(good, draft=True, draft_events=[{"action": "ready_for_review", "by": dict(WRITER), "at": at(3)}]),
                # A time in another form or no string, an event that is no object, and one before it opened.
-               dict(good, draft_events=[{"action": "ready_for_review", "at": "2026-10-11"}]),
-               dict(good, draft=True, draft_events=[{"action": "converted_to_draft", "at": "2026-10-11T12:30:00"}]),
-               dict(good, draft_events=[{"action": "ready_for_review", "at": 12}]),
+               dict(good, draft_events=[{"action": "ready_for_review", "by": dict(WRITER), "at": "2026-10-11"}]),
+               dict(good, draft=True, draft_events=[{"action": "converted_to_draft", "by": dict(WRITER), "at": "2026-10-11T12:30:00"}]),
+               dict(good, draft_events=[{"action": "ready_for_review", "by": dict(WRITER), "at": 12}]),
                dict(good, draft_events=["ready_for_review"]),
-               dict(good, opened_at=at(2), draft_events=[{"action": "converted_to_draft", "at": at(1)},
-                                                         {"action": "ready_for_review", "at": at(3)}]),
+               dict(good, opened_at=at(2), draft_events=[{"action": "converted_to_draft", "by": dict(WRITER), "at": at(1)},
+                                                         {"action": "ready_for_review", "by": dict(WRITER), "at": at(3)}]),
+               # Each by whom (issue 2688).
+               dict(good, draft=True, draft_events=[{"action": "converted_to_draft", "at": at(3)}]),
+               dict(good, draft=True, draft_events=[{"action": "converted_to_draft", "by": None, "at": at(3)}]),
+               dict(good, draft=True, draft_events=[{"action": "converted_to_draft", "by": {"kind": "human"}, "at": at(3)}]),
                # Its links by hand and unlinkings (issue 551): each one or the other with its time, alternating, the
                # first a link, none before it opened, in order.
                dict(good, link_events=None), dict(good, link_events=["connected"]),
@@ -2124,6 +2128,16 @@ class Outcomes(unittest.TestCase):
             d = decide(f, runs, cfg=named)
             self.assertEqual((d["state"], what(d), d["attention"]), ("in_progress", ("nothing", "returned_to_draft", None),
                                                                      "none"), (f["linked"][0], runs))
+        # Only a person's conversion takes it back, an earlier one among them (issue 2688).
+        for by in (AUTHOR_APP, OTHER_APP, MACHINE, {"kind": "lens", "name": "pr-review", "can_write": False}, OUTSIDER):
+            self.assertEqual(what(decide(failing(drafts=[("ready_for_review", 3), ("converted_to_draft", 4, by)]), cfg=named)),
+                             ("admit", "linked_draft", issue.IMPLEMENT), by)
+        again = [("converted_to_draft", 2), ("ready_for_review", 3, AUTHOR_APP), ("converted_to_draft", 4, AUTHOR_APP)]
+        self.assertEqual(what(decide(failing(drafts=again), cfg=named)), ("nothing", "returned_to_draft", None))
+        # An unread converter defers.
+        unread = failing(drafts=back)
+        unread["linked"][0]["draft_events"][1]["by"] = None
+        self.assertEqual(what(decide(unread, cfg=named)), ("defer", "linked_unreadable", None))
         # Nor while its checks are pending, so that it never goes stale and calls someone (issue 2683).
         for f in (failing(drafts=back, checks="pending"), failing(drafts=[("converted_to_draft", 4)], checks="pending")):
             d = decide(f, cfg=named)
@@ -2156,6 +2170,9 @@ class Outcomes(unittest.TestCase):
         self.assertEqual((what(d), d["attention"]), (("nothing", "returned_to_draft", None), "none"))
         self.assertEqual(what(decide(dict(back, linked=[dict(back["linked"][0], head=None, contract=None)]), cfg=named)),
                          ("nothing", "returned_to_draft", None))
+        # An App's conversion is none (issue 2688).
+        apps = passing(drafts=[("ready_for_review", 3), ("converted_to_draft", 4, CONTROLLER)])
+        self.assertEqual(what(decide(apps, cfg=named)), ("act", "ready_due", issue.MARK_READY))
         # Its head not told defers; so does a contract in no known word. One no person approved, or changed, holds.
         self.assertEqual(what(decide(passing(head=None, contract="not_approved"), cfg=named)),
                          ("defer", "branch_unreadable", None))

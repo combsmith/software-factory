@@ -55,7 +55,7 @@
       "empty": false,
       "label_events": [],
       "closed_issue_at": null,
-      "draft_events": [{"action": "drafted", "at": "2026-10-11T12:01:00Z"}],
+      "draft_events": [{"action": "drafted", "by": {"kind": "human", "name": "don-petry", "can_write": true}, "at": "2026-10-11T12:01:00Z"}],
       "link_events": [],
       "keyword": true,
       "keyword_spans": [],

@@ -161,13 +161,15 @@ def joined(transport, repo: str, number: int, updated_at: str, began: str) -> di
     return out
 
 
-def drafts(events: list) -> list:
-    """Each conversion to a draft and marking ready, with its time, in the timeline's order."""
+def drafts(events: list, accounts: timeline.Accounts) -> list:
+    """Each conversion to a draft and marking ready, by whom, as a close's is read (issue 2688), and when, in the
+    timeline's order."""
     found = []
     for event in events:
         event = timeline._object(event, "the timeline")
         if event.get("event") in DRAFTS:
-            found.append({"action": DRAFTS[event["event"]], "at": timeline._time(event.get("created_at"))})
+            found.append({"action": DRAFTS[event["event"]], "by": accounts.acted(event),
+                          "at": timeline._time(event.get("created_at"))})
     return found
 
 
@@ -217,7 +219,7 @@ def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, 
             "opened_at": timeline._time(read.get("created_at")), "merged_at": _when(read.get("merged_at")),
             "closed_at": _when(read.get("closed_at")), "empty": files == 0,
             "label_events": timeline.label_events(events, accounts), "closed_issue_at": join["closers"].get(number),
-            "draft_events": drafts(events), "link_events": join["links"].get(number, []),
+            "draft_events": drafts(events, accounts), "link_events": join["links"].get(number, []),
             "keyword": number in join["refs"], "keyword_spans": spans.get(number, []), "close_events": closes(events, accounts)}
     if draft_checks.asked(kernel, own):
         nodes = {}

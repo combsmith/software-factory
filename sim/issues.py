@@ -572,7 +572,7 @@ class IssueWorld:
             # GitHub: who_changed_the_draft_flag_is_read
             # GitHub: a_draft_change_is_timed
             p["draft"] = False
-            p["draft_events"].append({"action": issue.READIED, "at": self.now()})
+            p["draft_events"].append({"action": issue.READIED, "by": dict(CONTROLLER), "at": self.now()})
             self.moves()
             self.note("apply: marked #%d ready" % p["number"])
         self.acts += 1
@@ -943,7 +943,8 @@ class IssueWorld:
         if roll < 0.3:
             # GitHub: a_draft_change_is_timed
             p["draft"] = not p["draft"]
-            p["draft_events"].append({"action": issue.DRAFTED if p["draft"] else issue.READIED, "at": self.now()})
+            p["draft_events"].append({"action": issue.DRAFTED if p["draft"] else issue.READIED, "by": dict(who),
+                                      "at": self.now()})
             self.note("%s %s #%d" % (who["name"], "converted to draft" if p["draft"] else "marked ready", p["number"]))
         elif roll < 0.6 and self.true_state != issue.DECLINED and not p["draft"]:
             # GitHub: a_draft_is_not_merged
