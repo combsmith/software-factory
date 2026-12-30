@@ -989,8 +989,8 @@ class TheSet(unittest.TestCase):
         self.assertTrue(caught(problems, ".github/workflows/eval.yml: holds the job eval and no other"))
 
     def test_the_eval_workflow_names_each_credential_in_one_step_alone(self):
-        # Issue 309, ruling 10: dispatched alone with the Release it judges; one job on factory-eval, granted
-        # contents: read; its steps in order; the Maintainer's token for the held-out home named by
+        # Issue 309, ruling 10: dispatched or scheduled with the Release it judges; one job on
+        # factory-eval, granted reads; its steps in order; the Maintainer's token for the held-out home named by
         # fetch alone and the model's credential by run alone, so no step holds both; the upload takes the report alone.
         from tests.test_tools import clone, caught, GOOD
         from tools import check_workflows
@@ -1025,12 +1025,33 @@ class TheSet(unittest.TestCase):
                                "its job runs on ubuntu-24.04"),
             "another environment": (EVAL_WORKFLOW.replace("environment: factory-eval", "environment: factory-run"),
                                     "runs on the environment factory-eval"),
-            "a write": (EVAL_WORKFLOW.replace("      contents: read\n", "      contents: read\n      actions: read\n"),
-                        "granted contents: read and nothing else"),
-            "a pull request": (EVAL_WORKFLOW.replace("on:\n", "on:\n  pull_request:\n  merge_group:\n"),
-                               "runs on workflow_dispatch alone"),
-            "a schedule": (EVAL_WORKFLOW.replace("on:\n", "on:\n  schedule:\n    - cron: '17 3 * * *'\n"),
-                           "runs on workflow_dispatch alone"),
+            "a write": (EVAL_WORKFLOW.replace("      actions: read\n", "      actions: write\n"),
+                        "granted actions: read and contents: read and nothing else"),
+            "a grant more": (EVAL_WORKFLOW.replace("      contents: read\n", "      contents: read\n      issues: read\n"),
+                             "granted actions: read and contents: read and nothing else"),
+            "a pull request and a merge group": (EVAL_WORKFLOW.replace("on:\n", "on:\n  pull_request:\n  merge_group:\n"),
+                                                 "and on nothing else"),
+            "a pull request": (EVAL_WORKFLOW.replace("on:\n", "on:\n  pull_request:\n"), "and on nothing else"),
+            # Its schedule, word for word: another time, a second line, none, or one first.
+            "another schedule": (EVAL_WORKFLOW.replace('"37 19 * * 1-5"', '"37 19 * * *"'), "its schedule is"),
+            "a second schedule": (EVAL_WORKFLOW.replace('    - cron: "37 19 * * 1-5"\n',
+                                                        '    - cron: "37 19 * * 1-5"\n    - cron: "37 7 * * 1-5"\n'),
+                                  "its schedule is"),
+            "no schedule": (EVAL_WORKFLOW.replace('  schedule:\n    - cron: "37 19 * * 1-5"\n', ""), "and on a schedule"),
+            "the schedule first": (EVAL_WORKFLOW.replace('  schedule:\n    - cron: "37 19 * * 1-5"\n', "").replace(
+                "on:\n", 'on:\n  schedule:\n    - cron: "37 19 * * 1-5"\n'), "its schedule is"),
+            "a schedule past the switch": (EVAL_WORKFLOW.replace("vars.FACTORY_RELEASE_AUTO == 'true' && ", ""),
+                                           "its job runs on a dispatch"),
+            "a schedule past the Pause": (EVAL_WORKFLOW.replace(" && (vars.FACTORY_PAUSED == '' || vars.FACTORY_PAUSED == 'false')", ""),
+                                          "its job runs on a dispatch"),
+            "a scheduled run tried again": (EVAL_WORKFLOW.replace("github.run_attempt == '1' && ", ""),
+                                            "its job runs on a dispatch"),
+            "no condition": (EVAL_WORKFLOW.replace("    if: github.event_name == 'workflow_dispatch'", "    x: github.event_name == 'workflow_dispatch'"),
+                             "its job has exactly"),
+            "the job token kept from the plan": (EVAL_WORKFLOW.replace("          EVAL_TOKEN: ${{ github.token }}\n", ""),
+                                                 "its plan step is given under env"),
+            "the job token given to the fetch": (EVAL_WORKFLOW.replace(token, token + "          EVAL_TOKEN: ${{ github.token }}\n"),
+                                                 "its fetch step is given under env"),
             "no release": (EVAL_WORKFLOW.replace("      release:\n", "      version:\n"), "with the inputs release"),
             "a release left optional": (EVAL_WORKFLOW.replace("required: true", "required: false"), "with the inputs release"),
             # The set it judges, the review Intent's by default, handed to the plan alone (issue 612).
@@ -1325,6 +1346,67 @@ class EvalJob(unittest.TestCase):
             (self.root / "evals" / "pr-review" / "cases.json").write_text(json.dumps(broken))
             self.assertEqual(self.step(job.plan), "eval_set_unreadable", broken)
         self.assertEqual(list(self.temp.iterdir()), [])
+
+    def test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated(self):  # issue 2656
+        from adapters import github
+        from harness import eval as job
+        from tests.test_release_step import D, REPO, eval_runs, refs_read, run_of
+        (self.root / "release").mkdir()
+        (self.root / "release" / "rings.json").write_text((ROOT / "release" / "rings.json").read_text())
+        timer = {"GITHUB_EVENT_NAME": "schedule", "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": D, "GITHUB_RUN_ID": "77",
+                 "EVAL_TOKEN": "job-token", "RELEASE": "", "EVAL_SET": ""}
+        own = run_of(id=77, event="schedule", status="in_progress", conclusion=None, run_attempt=1)
+        refs = {"factory/v0.1.0": "a" * 40, "factory/v0.2.3": "b" * 40, "factory/v0-next": D}
+        given = []
+
+        def connect(reads):
+            def made(token):
+                given.append(token)
+                return github.Replay(reads)
+            return made
+
+        def said(reads, connected=None, **change):
+            self.clean()
+            return self.step(job.plan, connected or connect(reads), env=dict(timer, **change))
+
+        # The next patch, of the review Intent's set.
+        self.assertEqual(said([refs_read(refs), eval_runs(runs=[own])]), "planned 2 cases")
+        kept = json.loads((self.temp / "heldout" / "plan.json").read_text())
+        self.assertEqual((kept["release"], kept["commit"], kept["name"]), ("factory/v0.2.4", D, "pr-review"))
+        self.assertEqual(given, ["job-token"])
+        # A dispatch reads nothing of GitHub, and judges the Release and the set it names.
+        self.clean()
+        self.assertEqual(self.step(job.plan, connect([]), env={"GITHUB_EVENT_NAME": "workflow_dispatch"}), "planned 2 cases")
+        self.assertEqual(json.loads((self.temp / "heldout" / "plan.json").read_text())["release"], "factory/v0.1.0")
+        self.assertEqual(given, ["job-token"])
+        # Each stop comes before the scratch, so before any credential.
+        beside = {"a dispatch": run_of(id=5), "a skipped tick": run_of(id=5, event="schedule", conclusion="skipped"),
+                  "a failed tick": run_of(id=5, event="schedule", conclusion="failure")}
+        stops = [([refs_read(dict(refs, **{"factory/v0.2.4": D}))], {}, "commit_released"),
+                 ([refs_read(dict(refs, **{"factory/v0.1.0": D}))], {}, "commit_released")]
+        stops += [([refs_read(refs), eval_runs(runs=[own, run])], {}, "commit_evaluated") for run in beside.values()]
+        stops += [([refs_read(refs), eval_runs(runs=[own], total=2)], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[])], {}, "runs_unreadable"),
+                  ([refs_read(refs), dict(eval_runs(runs=[own]), response={"status": 500, "headers": {},
+                   "body": {"total_count": 1, "workflow_runs": [own]}})], {}, "runs_unreadable"),
+                  ([refs_read(refs)], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own, run_of(id=5, commit="0" * 40)])], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own, run_of(id=5, path=".github/workflows/run.yml")])], {},
+                   "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own, run_of(id="5")])], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own, None])], {}, "runs_unreadable"),
+                  ([refs_read(refs, status=500)], {}, "refs_unreadable"),
+                  ([refs_read(dict(refs, **{"factory/v1.0.0": "c" * 40})), eval_runs(runs=[own])], {}, "release_unreadable"),
+                  ([], {"GITHUB_SHA": "d" * 39}, "commit_unreadable"),
+                  ([], {"GITHUB_RUN_ID": "0"}, "run_unreadable"), ([], {"GITHUB_RUN_ID": None}, "run_unreadable"),
+                  ([], {"GITHUB_RUN_ID": "7x"}, "run_unreadable"), ([], {"GITHUB_REPOSITORY": "bad"}, "refs_unreadable")]
+        for reads, change, code in stops:
+            with self.subTest(code=code, change=change):
+                self.assertEqual(said(reads, **change), code)
+                self.assertEqual(list(self.temp.iterdir()), [])
+        self.assertEqual(said([], github.Live, EVAL_TOKEN=""), "token_unreadable")
+        (self.root / "release" / "rings.json").unlink()
+        self.assertEqual(said([refs_read(refs), eval_runs(runs=[own])]), "release_unreadable")
 
     def step_at(self, step, work):
         from harness import eval as job

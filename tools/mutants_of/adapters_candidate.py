@@ -201,4 +201,18 @@ MUTANTS = [
     ("a dispatch's attempt is asked", 'adapters/candidate.py',
      ' for r in listed if r["event"] == "schedule")',
      ' for r in listed)', ('tests.test_release_step.Candidate.test_scheduled_evals_count_only_if_each_on_the_commit_succeeded_on_its_first_attempt',)),
+    # Issue 2656: a scheduled run's plan counts the eval job's other runs on its commit, from a list read whole.
+    ("a list of eval runs read in part is read", 'adapters/candidate.py',
+     ' or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int',
+     ':\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a scheduled run counts itself", 'adapters/candidate.py',
+     ' for r in runs if r["id"] != own])', ' for r in runs])', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a list of eval runs without the run itself is read", 'adapters/candidate.py',
+     '    if own not in [r["id"] for r in runs]:\n', '    if False:\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a list of eval runs answered with no 200 is read", 'adapters/candidate.py',
+     '    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n',
+     '    runs = body.get("workflow_runs") if isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("an unanswered list of eval runs holds none", 'adapters/candidate.py',
+     '                                               % (repo, EVAL_WORKFLOW, commit)))\n    except Unanswered:\n        return None\n    body = answer["body"]\n    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n',
+     '                                               % (repo, EVAL_WORKFLOW, commit)))\n    except Unanswered:\n        return 0\n    body = answer["body"]\n    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
 ]

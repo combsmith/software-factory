@@ -342,7 +342,7 @@ MUTANTS = [
      JUDGING_SHAPE_TESTS),
     # A change to a path only a person decides waits under its own code (issue 746, decision 0207).
     ('the eval job runs on any event', 'tools/check_workflows.py',
-     '    if events != {"workflow_dispatch"} or ',
+     '    if events != {"workflow_dispatch", "schedule"} or ',
      '    if ', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
     ('the eval job takes any input', 'tools/check_workflows.py',
      ' or [e["key"] for e in inputs if len(e["path"]) == 3] != list(EVAL_INPUTS)',
@@ -354,7 +354,7 @@ MUTANTS = [
      '    if set(inside) != EVAL_JOB_KEYS or',
      '    if not EVAL_JOB_KEYS <= set(inside) or', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
     ('the eval job is granted more', 'tools/check_workflows.py',
-     '    if granted != [("contents", "read")]:\n',
+     '    if granted != EVAL_GRANTED:\n',
      '    if ("contents", "read") not in granted:\n', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
     ("the eval job's steps are in any order", 'tools/check_workflows.py',
      '    if tuple(kinds) != EVAL_ORDER:\n',
@@ -1241,4 +1241,12 @@ MUTANTS = [
     # Issue 2573, part 4: the release dispatch offers a rollback of stable beside the bare rollback of next.
     ("the release dispatch's pin offers no rollback of stable", 'tools/check_workflows.py',
      '          - promote\n          - rollback-stable\n      version:', '          - promote\n      version:', ('tests.test_release_workflow.Shape.test_the_live_file_is_the_shape_and_keeps_every_other_rule',)),
+    # Issue 2656: the eval job's schedule is held word for word, and its job runs on it only while the switch is on.
+    ("the eval job may run on any schedule", 'tools/check_workflows.py',
+     '    if text[text.find("\\n  schedule:\\n") + 1:text.find("\\npermissions:") + 1] != EVAL_SCHEDULE:\n',
+     '    if False:\n', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
+    ("the eval job's condition is free", 'tools/check_workflows.py',
+     '    if "if" in inside and inside["if"]["value"] != EVAL_IF:\n', '    if False:\n', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
+    ("the eval job may write the actions", 'tools/check_workflows.py',
+     'EVAL_GRANTED = [("actions", "read"), ("contents", "read")]', 'EVAL_GRANTED = [("actions", "write"), ("contents", "read")]', ('tests.test_evals.TheSet.test_the_eval_workflow_names_each_credential_in_one_step_alone',)),
 ]

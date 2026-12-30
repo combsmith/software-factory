@@ -1106,4 +1106,16 @@ MUTANTS = [
      ' if kind == "facts" else case["facts"])', ' if True else case["facts"])', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
     ("an issue's case may carry a diff", 'harness/eval/__init__.py',
      '        return "diff_not_content" if case["diff"] else None\n', '        return None\n', ('tests.test_evals.EvalJob.test_an_opening_case_builds_its_task_at_its_facts_branch_as_a_live_one_is',)),
+    # Issue 2656: a scheduled run names the next patch itself, and stops before any credential on a commit done.
+    ("a scheduled run judges the dispatch's Release", 'harness/eval/__init__.py',
+     '    release = timed(env, root, connect) if scheduled else env.get("RELEASE")\n',
+     '    release = env.get("RELEASE")\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a released commit is evaluated again", 'harness/eval/__init__.py',
+     '    if commit in {refs[name] for name in cut.releases(refs).values()}:\n', '    if False:\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a commit with another eval run is evaluated again", 'harness/eval/__init__.py',
+     '    if beside:\n        raise Stop("commit_evaluated")', '    if False:\n        raise Stop("commit_evaluated")', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a scheduled run's id need not be read", 'harness/eval/__init__.py',
+     '    if not (isinstance(own, str) and RUN_ID.fullmatch(own)):\n', '    if not isinstance(own, str):\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a scheduled run's tags need not be read", 'harness/eval/__init__.py',
+     '    if refs is None:\n        raise Stop("refs_unreadable")', '    if False:\n        raise Stop("refs_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
 ]
