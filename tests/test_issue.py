@@ -2781,6 +2781,33 @@ class UnidentifiedRuns(unittest.TestCase):
         d = decide(TRIAGED, ctx=context(paused=True, unidentified_runs=[UNNAMED]))
         self.assertEqual(what(d), ("defer", "paused", None))
 
+    def test_an_unidentified_run_defers_the_mark_ready_once_the_brakes_let_it_through(self):  # I-46, decision 2646
+        # The mark ready is a Run of the author Role's App: one that cannot be told whose it is may be its own job.
+        named = dict(config(), author_role="dev-lead")
+        passing = facts(linked=[agents(draft=True, checks="passing")])
+        self.assertEqual(what(decide(passing, cfg=named, ctx=context(unidentified_runs=[]))),
+                         ("act", "ready_due", issue.MARK_READY))
+        self.assertEqual(what(decide(passing, cfg=named, ctx=context(unidentified_runs=[UNNAMED]))),
+                         ("defer", "run_unidentified", None))
+        for broken in (None, UNNAMED, {}):
+            self.assertEqual(what(decide(passing, cfg=named, ctx=context(unidentified_runs=broken))),
+                             ("defer", "run_unidentified", None), broken)
+        # Past the window it no longer waits, until more of them are listed than max_unnamed_runs.
+        old = (datetime.datetime.strptime(NOW, "%Y-%m-%dT%H:%M:%SZ")
+               - datetime.timedelta(seconds=LIMITS["max_unnamed_run_seconds"])).strftime("%Y-%m-%dT%H:%M:%SZ")
+        past = [dict(UNNAMED, run=str(39086879694 + n), created_at=old, status="completed")
+                for n in range(LIMITS["max_unnamed_runs"] + 1)]
+        self.assertEqual(what(decide(passing, cfg=named, ctx=context(unidentified_runs=past[:-1]))),
+                         ("act", "ready_due", issue.MARK_READY))
+        self.assertEqual(what(decide(passing, cfg=named, ctx=context(unidentified_runs=past))),
+                         ("defer", "runs_unnamed", None))
+        # The brakes are asked first: spent attempts hold, and the Pause defers.
+        jobs = [failed(terms.MARK_READY, 7 + n, "k%d" % n, role="dev-lead") for n in range(LIMITS["max_attempts"])]
+        d = decide(passing, jobs, cfg=named, ctx=context(unidentified_runs=[UNNAMED]))
+        self.assertEqual(what(d)[:2], ("hold", "attempts_exhausted"))
+        d = decide(passing, cfg=named, ctx=context(paused=True, unidentified_runs=[UNNAMED]))
+        self.assertEqual(what(d)[:2], ("defer", "paused"))
+
     def test_an_unidentified_run_stops_no_acceptance_and_no_hold(self):  # I-46, I-43
         # Accepting admits no Run, and placing a Hold stops work: neither waits for the name.
         unnamed = context(unidentified_runs=[UNNAMED])
@@ -3272,6 +3299,58 @@ class WantedRun(unittest.TestCase):
         )
         for name, f, settled, flying in wanting:
             self.assertEqual(self.reading(f, settled + [flying]), ("held", "run_ceiling", "hold", "needs_you"), name)
+
+
+class StillMarked(unittest.TestCase):
+    """The ready step asks again with its own Run left out (I-38) and writes only while the Kernel still marks the same
+    draft ready at the same head, for the same issue and content (decision 2646)."""
+
+    def asked(self, decided, again):
+        try:
+            return issue.still_marked(decided, again)
+        except Exception as err:
+            raise self.failureException("still_marked raised on %r and %r" % (decided, again)) from err
+
+    def test_only_the_same_mark_ready_at_the_same_head_is_still_wanted(self):
+        named = dict(config(), author_role="dev-lead")
+        f = facts(linked=[agents(draft=True, checks="passing")])
+        decided = decide(f, cfg=named)
+        self.assertEqual(what(decided), ("act", "ready_due", issue.MARK_READY))
+        self.assertIs(self.asked(decided, decide(f, cfg=named)), True)
+        moved = dict(DRAFT_HEAD, sha="6d2f3e4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e")
+        # A head moved, new content, checks no longer passing, a Pause, a Hold, a person's draft again: refused.
+        for changed in (facts(linked=[agents(draft=True, checks="passing", head=moved)]),
+                        dict(f, content_id=OTHER, content_changed_at=at(7)),
+                        facts(linked=[agents(draft=True, checks="pending")]),
+                        facts(linked=[agents(draft=True, checks="passing",
+                                             drafts=[("ready_for_review", 3), ("converted_to_draft", 4)])])):
+            self.assertIs(self.asked(decided, decide(changed, cfg=named)), False)
+        self.assertIs(self.asked(decided, decide(f, cfg=named, ctx=context(paused=True))), False)
+        # Each part is compared on its own: the item, the content, the draft, the head, the act.
+        for part, other in (("item", dict(decided["item"], number=8)), ("content_id", OTHER), ("pull_request", 12),
+                            ("branch_head", moved["sha"]), ("action", "accept"), ("outcome", "defer")):
+            self.assertIs(self.asked(decided, dict(decided, **{part: other})), False, part)
+            self.assertIs(self.asked(dict(decided, **{part: other}), decided), False, part)
+        # One named in part, or in no shape, matches nothing, not even itself, and is never raised on.
+        for part in ("item", "content_id", "pull_request", "branch_head", "action", "outcome"):
+            partial = {k: v for k, v in decided.items() if k != part}
+            self.assertIs(self.asked(partial, partial), False, part)
+        for part, bad in (("pull_request", True), ("pull_request", 0), ("pull_request", "11"), ("content_id", ""),
+                          ("branch_head", "5c1e2d3"), ("branch_head", DRAFT_HEAD["sha"].upper()),
+                          ("item", dict(decided["item"], type="pull_request")), ("item", dict(decided["item"], number=True)),
+                          ("item", dict(decided["item"], repo="")), ("item", dict(decided["item"], number=0)),
+                          ("item", None), ("outcome", "defer"), ("action", "accept")):
+            broken = dict(decided, **{part: bad})
+            self.assertIs(self.asked(broken, broken), False, (part, bad))
+        # Asked again, an answer in no shape matches none, though Python counts True and 1.0 as 1.
+        first = dict(decided, pull_request=1, item=dict(decided["item"], number=1))
+        self.assertIs(self.asked(first, dict(first)), True)
+        for again in (dict(first, pull_request=True), dict(first, pull_request=1.0),
+                      dict(first, item=dict(first["item"], number=True))):
+            self.assertIs(self.asked(first, again), False, again)
+        for broken in (None, [], "act", 1, {}):
+            self.assertIs(self.asked(broken, decided), False, broken)
+            self.assertIs(self.asked(decided, broken), False, broken)
 
 
 class Apply(unittest.TestCase):

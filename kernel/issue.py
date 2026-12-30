@@ -16,7 +16,7 @@ from __future__ import annotations
 from kernel import brakes
 from kernel import terms as t
 from kernel.derive import (acted_since_writer, in_progress, is_time, lasting, needs_person, run_deferral, runs_on, seconds,
-                           since_writer, stale, standing_labels)
+                           since_writer, stale, standing_labels, unnamed_past, unnamed_within)
 from kernel.gate import is_person
 
 # The States of lifecycle/issue.json that a pull request's do not share. `held` and `not_served` are terms.py's.
@@ -1160,13 +1160,21 @@ def _ready(facts, state, evidence, draft):
     return _decision(facts, state, "branch_unreadable", evidence, t.DEFER)
 
 
-def _marking(facts, state, d, mine, context, limits):
+def _marking(facts, state, d, mine, context, limits, now):
     """`d`, or the Decision the brakes make of it: a Run's ceilings, its jobs that never started among them, then an
-    act's."""
+    act's; last, as an approval's, a Run listed before its name (decision 0036)."""
     since = since_writer(mine, facts)
     held = brakes.run_ceilings(_decision, facts, d["evidence"], t.MARK_READY, since, limits)
-    return held or brakes.on_act(_decision, facts, state, d["evidence"], context, MARK_READY, since, limits,
-                                 acted_since_writer(mine, facts)) or d
+    held = held or brakes.on_act(_decision, facts, state, d["evidence"], context, MARK_READY, since, limits,
+                                 acted_since_writer(mine, facts))
+    if held:
+        return held
+    if unnamed_within(context, now, limits) != []:
+        return _decision(facts, state, "run_unidentified", d["evidence"], t.DEFER)
+    past = unnamed_past(context, now, limits)
+    if past and len(past) > limits["max_unnamed_runs"]:
+        return _decision(facts, state, "runs_unnamed", d["evidence"], t.DEFER)
+    return d
 
 
 def moved_at(facts: dict, runs: list, config: dict, now: str):
@@ -1352,7 +1360,7 @@ def _after_labels(facts: dict, runs: list, context: dict, config: dict, now: str
     if state == NEW:
         return _accept(facts, state, reason, evidence, mine, context, config)
     if isinstance(wanted, dict):
-        return _marking(facts, state, wanted, mine, context, limits) if wanted.get("action") == MARK_READY else wanted
+        return _marking(facts, state, wanted, mine, context, limits, now) if wanted.get("action") == MARK_READY else wanted
     role, intent, carried = wanted
 
     # The Role's last Run ended on a code only a person can mend: held for a person before the brakes (issue 838).
@@ -1396,6 +1404,26 @@ def still_admitted(admitted: dict, again: dict) -> bool:
     same = _but_base(now)
     whole = all(isinstance(same.get(part), str) and same.get(part) for part in ("role", "intent", "content_id"))
     return whole and same == _but_base(was)
+
+
+def still_marked(decided: dict, again: dict) -> bool:
+    """Whether the ready step may write (decision 2646): asked again without its own Run (I-38), the Kernel still marks
+    the same draft ready at the same head, issue and content. One named in part, either side, matches none."""
+    if not _a_whole_mark(decided) or not _a_whole_mark(again):
+        return False
+    return all(again[part] == decided[part]
+               for part in ("item", "outcome", "action", "content_id", "pull_request", "branch_head"))
+
+
+def _a_whole_mark(d) -> bool:
+    if not isinstance(d, dict):
+        return False
+    item, number, content = d.get("item"), d.get("pull_request"), d.get("content_id")
+    return (isinstance(item, dict) and item.get("type") == WORK_ITEM and isinstance(item.get("repo"), str)
+            and bool(item.get("repo")) and type(item.get("number")) is int and item.get("number") > 0
+            and d.get("outcome") == t.ACT and d.get("action") == MARK_READY
+            and isinstance(content, str) and bool(content) and type(number) is int and number > 0
+            and is_commit(d.get("branch_head")))
 
 
 def _but_base(admit: dict) -> dict:
