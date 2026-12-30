@@ -16177,10 +16177,10 @@ class Redaction(unittest.TestCase):
                                  "is a key shaped like a credential; leave it out, and list where in removed")])
 
     def test_a_status_line_of_spaces_is_read_in_time_and_reads_as_before(self):
-        # The phrase's spaces and the trailing ones overlapped, so a status line with a run of them and then what no
-        # status holds took time in its square: a crafted capture could hold the redactor up.
+        # Overlapping spaces took time in their square, so a crafted capture could hold the redactor up. At 64000, not
+        # 16000 (issue 2670), the square passes half a second of CPU on any runner.
         line = redact_trial.STATUS_LINE.fullmatch
-        read_in_linear_cpu(self, lambda spaces: line("HTTP/1.1 200 a" + spaces + "!"), " ", 16000)
+        read_in_linear_cpu(self, lambda spaces: line("HTTP/1.1 200 a" + spaces + "!"), " ", 64000)
         read_in_linear_cpu(self, lambda words: line("HTTP/1.1 200 " + words + "!"), "a ", 16000)
         for text, reads in (("HTTP/1.1 200", True), ("HTTP/1.1 200 ", True), ("HTTP/2 404 Not Found", True),
                             ("HTTP/1.1 200 OK  \r", True), ("HTTP/1.1 200 a", True), ("HTTP/1.1 200 a   ", True),
