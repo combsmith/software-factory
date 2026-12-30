@@ -340,6 +340,11 @@ remedies. Issue and pull-request numbers are in combsmith/.github-private.
 **Rule.** A fault of the Engine or the Factory is reported as that, never as the reviewer's. What a trial's workflow installs is part of what it measured, and a check runs the jobs' own install and one review on a real runner.
 **Check.** `tests/test_evals.py::test_a_fault_of_the_engine_or_the_factory_is_not_the_reviewers`, `tests/test_evals.py::test_the_canary_is_red_unless_the_cli_answered`
 
+### L-64 Closing and reopening was taken to clear a failed check
+**Failure.** On 2026-12-30 a required check failed on "kernel: count only a person's convert to draft as taken back" (pull request 2691, in this repo), and the pull request was closed and reopened to run it again. The reopening started a second run at the same head. The failed run stayed beside it, both were read, and the check stayed failed until a new head was pushed.
+**Rule.** A failed check is cleared by a push or by a re-run of its own job, never by closing and reopening. Every check of one name at a head is read, and any that failed fails it.
+**Check.** `tests/test_decide.py::test_every_check_a_lens_reports_from_its_own_app_is_read`
+
 ## Not carried over
 
 These failures were real, and nothing here can hold a rule for them yet, so they are recorded as
