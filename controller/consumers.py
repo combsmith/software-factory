@@ -3,7 +3,7 @@ them (sections 4.2 and 4.5; decisions 0092 and 0224). Pure: it reads and writes 
 
 `missing` gives the sorted codes of what is missing; none means ready. A fact absent, None or of another shape gets
 its own `_unread` code. `owner` is the machine user's code owner, `advisory` the advisory checks, `own` the Factory's
-App slugs. The facts, as GitHub gives them unless said:
+App slugs, each `combsmith-sf-` App's, never held to `GRANTS`. The facts, as GitHub gives them unless said:
 - `scripts` `{path: bool}`; `review_rule`, the default branch's `pull_request` rule parameters, `{}` for none;
 - `required_checks`, status checks and code-scanning tools; `code_owners`, lines `[pattern, [owner, ...]]`;
 - `reviewers` `{name: bool}`, each configured; `fork_approval`; `workflow_token`;
@@ -22,6 +22,46 @@ CODERABBIT = "coderabbitai"
 REVIEW_RULE = {"required_approving_review_count": 1, "require_code_owner_review": True,
                "require_last_push_approval": True, "dismiss_stale_reviews_on_push": True,
                "require_extra_approval_for_unattributed_changes": False}
+# Each App outside the Factory's own, by slug, with the permissions the organisation's installations granted it, as
+# trial P-39 read them (decision 2694). Only a pull request here clears a change: that is how the change is reported.
+GRANTS = {
+    "chatgpt-codex-connector": {"actions": "write", "checks": "read", "contents": "write", "issues": "write",
+                                "metadata": "read", "pull_requests": "write", "statuses": "read", "workflows": "write"},
+    "claude": {"actions": "write", "administration": "read", "checks": "write", "contents": "write",
+               "discussions": "write", "issues": "write", "members": "read", "merge_queues": "read", "metadata": "read",
+               "pull_requests": "write", "repository_creation": "write", "repository_hooks": "write",
+               "statuses": "read", "vulnerability_alerts": "read", "workflows": "write"},
+    "codeant-ai": {"actions": "read", "administration": "read", "checks": "write", "contents": "write",
+                   "deployments": "read", "issues": "write", "members": "read", "metadata": "read",
+                   "organization_administration": "read", "pull_requests": "write", "repository_hooks": "read",
+                   "statuses": "write"},
+    "coderabbitai": {"actions": "read", "checks": "write", "contents": "write", "discussions": "read",
+                     "issues": "write", "members": "read", "merge_queues": "read", "metadata": "read",
+                     "pull_requests": "write", "statuses": "write", "workflows": "write"},
+    "combsmith-dependabot-automrg": {"checks": "read", "contents": "write", "metadata": "read",
+                                     "pull_requests": "write", "statuses": "read", "workflows": "write"},
+    "combsmith-otel-reader": {"actions": "read", "metadata": "read"},
+    "combsmith-planner": {"issues": "read", "metadata": "read", "organization_projects": "write",
+                          "pull_requests": "read"},
+    "combsmith-release-manager": {"actions": "read", "contents": "write", "deployments": "write", "issues": "write",
+                                  "metadata": "read", "workflows": "write"},
+    "cubic-dev-ai": {"actions": "write", "administration": "read", "checks": "write", "contents": "write",
+                     "deployments": "read", "issues": "write", "members": "read", "metadata": "read",
+                     "organization_custom_properties": "read", "organization_custom_roles": "read",
+                     "pull_requests": "write", "statuses": "read", "workflows": "write"},
+    "gemini-code-assist": {"contents": "read", "issues": "write", "members": "read", "metadata": "read",
+                           "pull_requests": "write"},
+    "google-cloud-developer-connect": {"checks": "write", "contents": "read", "issues": "read", "metadata": "read",
+                                       "pull_requests": "read", "statuses": "write"},
+    "linear-code": {"actions": "write", "checks": "read", "contents": "write", "deployments": "read", "issues": "write",
+                    "members": "read", "merge_queues": "read", "metadata": "read", "pull_requests": "write",
+                    "statuses": "read", "workflows": "write"},
+    "qodo-code-review": {"actions": "read", "checks": "read", "contents": "write", "discussions": "write",
+                         "issues": "write", "metadata": "read", "pull_requests": "write"},
+    "sonarqubecloud": {"checks": "write", "contents": "read", "members": "read", "metadata": "read",
+                       "organization_copilot_seat_management": "read", "pull_requests": "write",
+                       "security_events": "write", "statuses": "write"},
+}
 CODES = frozenset({
     "setup_script_missing", "test_script_missing", "scripts_unread",
     "review_rule_unmatched", "review_rule_unread",
@@ -33,7 +73,7 @@ CODES = frozenset({
     "secret_scanning_off", "secret_scanning_unread",
     "push_protection_off", "push_protection_unread",
     "environment_unrestricted", "environments_unread",
-    "app_writes_security_events", "apps_unread",
+    "app_writes_security_events", "reviewer_grant_changed", "apps_unread",
     "coderabbit_approves_on_resolve", "coderabbit_config_unread",
 })
 
@@ -120,7 +160,10 @@ def _apps(facts: dict, own) -> tuple:
                                          for app in apps):
         return ["apps_unread"], True
     writes = any(app["slug"] not in own and app["permissions"].get("security_events") == "write" for app in apps)
-    return ["app_writes_security_events"] if writes else [], any(app["slug"] == CODERABBIT for app in apps)
+    # An App with no recorded grant has changed too: the comparison cannot tell a reviewer from any other App.
+    changed = any(app["slug"] not in own and app["permissions"] != GRANTS.get(app["slug"]) for app in apps)
+    codes = (["app_writes_security_events"] if writes else []) + (["reviewer_grant_changed"] if changed else [])
+    return codes, any(app["slug"] == CODERABBIT for app in apps)
 
 
 def _coderabbit(facts: dict, installed: bool) -> list:

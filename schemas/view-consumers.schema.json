@@ -65,6 +65,7 @@
                 "required_checks_unread",
                 "review_rule_unmatched",
                 "review_rule_unread",
+                "reviewer_grant_changed",
                 "reviewer_unconfigured",
                 "reviewers_unread",
                 "ruleset_names_advisory",

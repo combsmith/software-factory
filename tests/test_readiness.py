@@ -5,6 +5,7 @@ import base64
 import copy
 import json
 import unittest
+from unittest import mock
 
 from adapters import github, readiness
 from controller import consumers
@@ -35,6 +36,18 @@ def install(slug: str, selection="all", suspended=None) -> dict:
 
 
 REVIEWERS = [install(slug) for slug in readiness.REVIEWERS.values()]
+# The port's cases hold each reviewer to the grant they install it with, not to the organisation's record.
+GRANTED = mock.patch.dict(consumers.GRANTS, {one["app_slug"]: one["permissions"] for one in REVIEWERS})
+
+
+def setUpModule():
+    GRANTED.start()
+
+
+def tearDownModule():
+    GRANTED.stop()
+
+
 INSTALLED = [{"slug": one["app_slug"], "permissions": one["permissions"]} for one in [APP] + REVIEWERS]
 # Each read beside the head, by its name in `answers`, and the facts it alone gives.
 BESIDE = {"token": ("workflow_token",), "fork": ("fork_approval",), "environments": ("environments",),
@@ -329,7 +342,7 @@ class Apps(unittest.TestCase):
         self.assertEqual(facts["apps"], INSTALLED[:1] + [{"slug": "scanner", "permissions": {
             "security_events": "write", "metadata": "read"}}] + INSTALLED[1:])
         self.assertEqual(consumers.missing(ENTRY, facts, OWNER, ADVISORY, OWN),
-                         ["app_writes_security_events"])
+                         ["app_writes_security_events", "reviewer_grant_changed"])
 
     def test_apps_not_read_whole_are_unread(self):
         for answer in (ABSENT, listed("installations", dict(APP, app_slug=None)), listed("installations", "app"),
