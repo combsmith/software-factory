@@ -10511,6 +10511,9 @@ class Linked(unittest.TestCase):
         # A conversion whose actor cannot be read refuses the read, so the issue defers (issue 2688).
         with self.assertRaises(github.Unanswered):
             linked.drafts([dict(issue_event("convert_to_draft", 1), actor=None)], self.accounts(Router(github.Replay([]), {})))
+        # One made through an App it names in a way that cannot be read refuses the read too, as a dismissal does (issue 368).
+        with self.assertRaises(github.Unanswered):
+            linked.drafts([issue_event("convert_to_draft", 1, PERSON, "an app")], self.accounts(Router(github.Replay([]), {})))
 
     def test_a_linked_pull_requests_own_facts_are_read_as_a_pull_requests_are(self):
         # 5, the Controller's App's, named, merged with no file changed; closed by an App with the Maintainer's token,

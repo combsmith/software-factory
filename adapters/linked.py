@@ -168,7 +168,8 @@ def drafts(events: list, accounts: timeline.Accounts) -> list:
     for event in events:
         event = timeline._object(event, "the timeline")
         if event.get("event") in DRAFTS:
-            by = accounts.actor(event.get("actor")) if event["event"] == "convert_to_draft" else accounts.acted(event)
+            acted = accounts.acted(event)  # read first, so an App it names in a way that cannot be read refuses the read
+            by = accounts.actor(event.get("actor")) if event["event"] == "convert_to_draft" else acted
             found.append({"action": DRAFTS[event["event"]], "by": by, "at": timeline._time(event.get("created_at"))})
     return found
 
