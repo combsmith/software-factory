@@ -2124,9 +2124,14 @@ class Outcomes(unittest.TestCase):
             d = decide(f, runs, cfg=named)
             self.assertEqual((d["state"], what(d), d["attention"]), ("in_progress", ("nothing", "returned_to_draft", None),
                                                                      "none"), (f["linked"][0], runs))
-        # Checks not failing or unread, a person's draft, or no author Role, are read as before.
+        # Nor while its checks are pending, so that it never goes stale and calls someone (issue 2683).
+        for f in (failing(drafts=back, checks="pending"), failing(drafts=[("converted_to_draft", 4)], checks="pending")):
+            d = decide(f, cfg=named)
+            self.assertEqual((d["state"], what(d), d["attention"]), ("in_progress", ("nothing", "returned_to_draft", None),
+                                                                     "none"), f["linked"][0])
+        self.assertEqual(what(decide(failing(checks="pending"), cfg=named)), ("nothing", "linked_draft", None))
+        # Checks unread, a person's draft, or no author Role, are read as before.
         self.assertEqual(what(decide(failing(drafts=back, checks=None), cfg=named)), ("defer", "draft_checks_unreadable", None))
-        self.assertEqual(what(decide(failing(drafts=back, checks="pending"), cfg=named)), ("nothing", "linked_draft", None))
         self.assertEqual(what(decide(failing(drafts=back), cfg=dict(named, author_role=None))),
                          ("nothing", "linked_draft", None))
         self.assertEqual(what(decide(failing(drafts=back, **{"class": "maintainer"}), cfg=named)),
