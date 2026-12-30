@@ -335,11 +335,11 @@ def linked_by_hand_before(entry: dict, when: str) -> bool:
 
 
 def readable_draft_events(entry: dict, config: dict) -> bool:
-    """Whether a pull request's conversions to a draft and markings ready can be read: each one or the other, by whom
-    (issue 2688), with its time, in the order the timeline lists them, which is the order they happened, two in one
-    second among them; each a change of the flag, so a conversion follows a marking ready and the other way round; and
-    the last of them its flag now, since a timeline that ends on a conversion leaves a draft (P-33); none before it
-    opened. One after it closed is read: no trial says GitHub refuses it, and refusing it would let its author stall the
+    """Whether a pull request's conversions to a draft and markings ready can be read: each one or the other, by whom, with its
+    time, in the order the timeline lists them, which is the order they happened, two in one second among them; each
+    changing the flag, so a conversion follows a marking ready and the other way round; and the last of them its flag
+    now, since a timeline that ends on a conversion leaves a draft (P-33); none before it opened, which no pull request can
+    have. One after it closed is read: no trial says GitHub refuses it, and refusing it would let its author stall the
     issue by toggling a closed pull request, while undoing it costs nothing."""
     events = entry.get("draft_events")
     if not isinstance(events, list):
@@ -1143,7 +1143,7 @@ def _implementing(facts, state, reason, evidence, mine, config):
 
 
 def taken_back(draft: dict) -> bool:
-    """Whether a person, never an App, converted the Factory's draft back to a draft on its timeline (design §4.1)."""
+    """Whether a person converted the Factory's draft back to a draft at any time on its timeline (design §4.1)."""
     return any(ev["action"] == DRAFTED and is_person(ev["by"]) for ev in draft["draft_events"])
 
 

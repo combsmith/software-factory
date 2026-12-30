@@ -162,14 +162,14 @@ def joined(transport, repo: str, number: int, updated_at: str, began: str) -> di
 
 
 def drafts(events: list, accounts: timeline.Accounts) -> list:
-    """Each conversion to a draft and marking ready, by whom, as a close's is read (issue 2688), and when, in the
-    timeline's order."""
+    """Each conversion to a draft and marking ready, by whom, with its time, in the timeline's order."""
+    # A conversion stops work, so one an App made with a person's token is the person's (issues 368, 2688).
     found = []
     for event in events:
         event = timeline._object(event, "the timeline")
         if event.get("event") in DRAFTS:
-            found.append({"action": DRAFTS[event["event"]], "by": accounts.acted(event),
-                          "at": timeline._time(event.get("created_at"))})
+            by = accounts.actor(event.get("actor")) if event["event"] == "convert_to_draft" else accounts.acted(event)
+            found.append({"action": DRAFTS[event["event"]], "by": by, "at": timeline._time(event.get("created_at"))})
     return found
 
 

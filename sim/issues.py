@@ -942,6 +942,7 @@ class IssueWorld:
         p, roll = mine[0], self.rng.random()
         if roll < 0.3:
             # GitHub: a_draft_change_is_timed
+            # GitHub: who_changed_the_draft_flag_is_read
             p["draft"] = not p["draft"]
             p["draft_events"].append({"action": issue.DRAFTED if p["draft"] else issue.READIED, "by": dict(who),
                                       "at": self.now()})

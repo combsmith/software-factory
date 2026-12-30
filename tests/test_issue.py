@@ -2132,12 +2132,14 @@ class Outcomes(unittest.TestCase):
         for by in (AUTHOR_APP, OTHER_APP, MACHINE, {"kind": "lens", "name": "pr-review", "can_write": False}, OUTSIDER):
             self.assertEqual(what(decide(failing(drafts=[("ready_for_review", 3), ("converted_to_draft", 4, by)]), cfg=named)),
                              ("admit", "linked_draft", issue.IMPLEMENT), by)
-        again = [("converted_to_draft", 2), ("ready_for_review", 3, AUTHOR_APP), ("converted_to_draft", 4, AUTHOR_APP)]
-        self.assertEqual(what(decide(failing(drafts=again), cfg=named)), ("nothing", "returned_to_draft", None))
-        # An unread converter defers.
-        unread = failing(drafts=back)
-        unread["linked"][0]["draft_events"][1]["by"] = None
-        self.assertEqual(what(decide(unread, cfg=named)), ("defer", "linked_unreadable", None))
+        for again in ([("converted_to_draft", 2), ("ready_for_review", 3, AUTHOR_APP), ("converted_to_draft", 4, AUTHOR_APP)],
+                      [("converted_to_draft", 2, AUTHOR_APP), ("ready_for_review", 3, AUTHOR_APP), ("converted_to_draft", 4)]):
+            self.assertEqual(what(decide(failing(drafts=again), cfg=named)), ("nothing", "returned_to_draft", None), again)
+        # An unread actor defers.
+        for n in (0, 1):
+            unread = failing(drafts=back)
+            unread["linked"][0]["draft_events"][n]["by"] = None
+            self.assertEqual(what(decide(unread, cfg=named)), ("defer", "linked_unreadable", None), n)
         # Nor while its checks are pending, so that it never goes stale and calls someone (issue 2683).
         for f in (failing(drafts=back, checks="pending"), failing(drafts=[("converted_to_draft", 4)], checks="pending")):
             d = decide(f, cfg=named)

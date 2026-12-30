@@ -7429,7 +7429,9 @@ class Contract(unittest.TestCase):
                                                           MACHINE, {}))
         join = self.linked_join("P-33.linked", 0)
         (draft, draft_whole), (now, now_whole) = (self.linked_entry("P-33.linked", at, join) for at in (1, 3))
-        return whole and draft_whole and now_whole and [(c["action"], c["at"]) for c in changes] == [
+        writer = {"kind": "human", "name": "don-petry", "can_write": True}
+        return whole and draft_whole and now_whole and all(c["by"] == writer for c in changes) \
+            and [(c["action"], c["at"]) for c in changes] == [
             ("ready_for_review", "2026-10-20T21:15:03Z"), ("converted_to_draft", "2026-10-20T21:15:04Z"),
             ("ready_for_review", "2026-10-20T21:15:06Z")] \
             and [c["at"] for c in changes] == [at for _, at in recorded] \
@@ -10518,7 +10520,7 @@ class Linked(unittest.TestCase):
         stranger = {"kind": "human", "name": "stranger", "can_write": False}
         writer = {"kind": "human", "name": "don-petry", "can_write": True}
         events = [issue_event("labeled", 1, PERSON, {"id": 9}, label={"name": "factory:hold"}), issue_event("commented", 2),
-                  issue_event("convert_to_draft", 3, PERSON, {"id": 9}), issue_event("ready_for_review", 4),
+                  issue_event("convert_to_draft", 3, PERSON, {"id": 9}), issue_event("ready_for_review", 4, PERSON, {"id": 9}),
                   issue_event("closed", 5, PERSON, {"id": 9}), issue_event("reopened", 6, STRANGER),
                   issue_event("merged", 9), issue_event("closed", 9)]
         found, whole = self.listed([
@@ -10531,9 +10533,9 @@ class Linked(unittest.TestCase):
              "open": False, "draft": False, "opened_at": minute(-30), "merged_at": minute(9), "closed_at": minute(9),
              "empty": True, "label_events": [{"label": "factory:hold", "action": "labeled", "by": app, "at": minute(1)}],
              "closed_issue_at": None, "link_events": [], "keyword": True, "keyword_spans": [],
-             # Converted to a draft by an App with the Maintainer's token, an App's, and marked ready by the Maintainer.
-             "draft_events": [{"action": "converted_to_draft", "by": app, "at": minute(3)},
-                              {"action": "ready_for_review", "by": writer, "at": minute(4)}],
+             # Converted to a draft and marked ready by an App with the Maintainer's token: the stop the Maintainer's.
+             "draft_events": [{"action": "converted_to_draft", "by": writer, "at": minute(3)},
+                              {"action": "ready_for_review", "by": app, "at": minute(4)}],
              "close_events": [{"action": "closed", "by": app, "at": minute(5)},
                               {"action": "reopened", "by": stranger, "at": minute(6)},
                               {"action": "closed", "by": writer, "at": minute(9)}]},

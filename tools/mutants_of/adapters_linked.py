@@ -322,12 +322,14 @@ MUTANTS = [
     ("a linked pull request's close by an App with a person's token is the person's", 'adapters/linked.py',
      '"action": event["event"], "by": accounts.acted(event)',
      '"action": event["event"], "by": accounts.actor(event.get("actor"))', S3_OWN),
-    # Issue 2688: a draft event names who made it, an App with a person's token an App, as a close does.
+    # Issue 2688: a draft event names who made it; a conversion by an App with a person's token is the person's, the
+    # stop, and a marking ready the App's.
     ("a linked pull request's draft event names no one", 'adapters/linked.py',
-     '"action": DRAFTS[event["event"]], "by": accounts.acted(event),', '"action": DRAFTS[event["event"]],', S3_DRAFT),
-    ("a linked pull request's draft event by an App with a person's token is the person's", 'adapters/linked.py',
-     '"action": DRAFTS[event["event"]], "by": accounts.acted(event)',
-     '"action": DRAFTS[event["event"]], "by": accounts.actor(event.get("actor"))', S3_OWN),
+     '"action": DRAFTS[event["event"]], "by": by,', '"action": DRAFTS[event["event"]],', S3_DRAFT),
+    ("a linked pull request's conversion by an App with a person's token is the App's", 'adapters/linked.py',
+     'by = accounts.actor(event.get("actor")) if', 'by = accounts.acted(event) if', S3_OWN),
+    ("a linked pull request's marking ready by an App with a person's token is the person's", 'adapters/linked.py',
+     'else accounts.acted(event)\n', 'else accounts.actor(event.get("actor"))\n', S3_OWN),
     ("a linked pull request's reopening is not read", 'adapters/linked.py',
      'CLOSES = ("closed", "reopened")',
      'CLOSES = ("closed",)', S3_OWN),
