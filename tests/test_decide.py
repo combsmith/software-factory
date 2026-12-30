@@ -3941,8 +3941,8 @@ class Ceilings(unittest.TestCase):
         landed = [run(intent="mark-ready", role="dev-lead", at=at(20 + i), name="m%d" % i) for i in range(ceiling)]
         self.assertEqual(brakes._spent(landed), landed)
         self.assertIsNone(brakes.run_ceilings(_decision, facts(), [], "mark-ready", landed[1:], LIMITS))
-        self.assertEqual(brakes.run_ceilings(_decision, facts(), [], "mark-ready", landed, LIMITS)["reason"],
-                         "run_ceiling")
+        held = brakes.run_ceilings(_decision, facts(), [], "mark-ready", landed, LIMITS)
+        self.assertEqual((held["outcome"], held["reason"]), ("hold", "run_ceiling"))
         approved = [dict(r, intent="issue-approval") for r in landed]
         self.assertEqual(brakes._spent(approved), [])
         self.assertIsNone(brakes.run_ceilings(_decision, facts(), [], "mark-ready", approved, LIMITS))
