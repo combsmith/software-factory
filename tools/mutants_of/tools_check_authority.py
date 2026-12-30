@@ -498,4 +498,8 @@ MUTANTS = [
      'guard_names(step, guard[len("guards/"):-len(".py")])', 'guard_names(step)', KEPT),
     ("a hold for open pull requests is narrowed to qa-lead", "tools/check_authority.py",
      '    elif who is not None:\n', '    elif (who.get("role") if isinstance(who, dict) else None) == "qa-lead":\n', KEPT),
+    ("a hold for open pull requests leaves qa-lead to its contract guard", "tools/check_authority.py",
+     '    elif who is not None:\n', '    elif (who.get("role") if isinstance(who, dict) else None) not in (None, "qa-lead"):\n', KEPT),
+    ("an empty entry for open pull requests is read as none", "tools/check_authority.py",
+     '    elif who is not None:\n', '    elif who:\n', KEPT),
 ]

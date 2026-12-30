@@ -2171,10 +2171,11 @@ class Authority(unittest.TestCase):
             "the configuration names '' as author_role, and harness/push.py, every Role's push, is missing or cannot be "
             "read" + wait])
         opening = copy.deepcopy(config)
-        opening["issues"]["intents"]["open-pull-request"] = {"role": "dev-lead"}
-        self.assertEqual(check_authority.kept_problems(dict(opening, author_role=None), tree(harness=None)), [
-            "the configuration names a Role under issues.intents.open-pull-request, and harness/push.py, every Role's "
-            "push, is missing or cannot be read" + wait])
+        for entry in ({"role": "qa-lead"}, {"role": "dev-lead"}, {}):
+            opening["issues"]["intents"]["open-pull-request"] = entry
+            self.assertEqual(check_authority.kept_problems(dict(opening, author_role=None), tree(harness=None)), [
+                "the configuration names a Role under issues.intents.open-pull-request, and harness/push.py, every "
+                "Role's push, is missing or cannot be read" + wait], entry)
         self.assertEqual(check_authority.kept_problems(opening, tree()), [])
         self.assertEqual(check_authority.kept_problems(named, tree()), [])
         self.assertEqual(check_authority.kept_problems(named, tree(harness="import guards.kept as k\n\nk.refusal()\n")), [])
