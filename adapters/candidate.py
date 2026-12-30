@@ -6,9 +6,9 @@ nothing: the rules are the cut's, and the verdict the eval job's own, `harness.e
 Each fact fails closed. A comparison that cannot be read is not on `main`, read by its branch's ref; a `verify` that cannot be read, or that more
 than one App reports, did not pass. A `verify` counts only as the Kernel's `verify` Lens is read: its check, from
 GitHub Actions, run by the workflow file `.github/workflows/verify.yml` (`config/defaults.json`, P-35), read here by
-the check run's suite's one workflow run; any other workflow's job of that name is no `verify` (decision 0080). The gate reads the eval job's one successful dispatch on the commit, its
-`eval-report` artifact, and the set's manifest at that commit, through the transport, never a file of the checkout. Any
-of them not read whole, and any verdict but `pass`, closes the gate with its code, which `cut.plan` reads as
+the check run's suite's one workflow run; any other workflow's job of that name is no `verify` (decision 0080). The gate
+reads the eval job's newest counted run on the commit, its `eval-report` artifact, and the set's manifest at that
+commit, through the transport, never a file of the checkout. Any of them not read whole, and any verdict but `pass`, closes the gate with its code, which `cut.plan` reads as
 `eval_gate_closed`. A gate set that `config/harness.json` names at the commit is judged instead by every dispatch on it
 that completed, pooled (issue 613): one faulted closes the gate, and none is passed over. Nothing here executes a file
 of the commit."""
@@ -27,10 +27,11 @@ from release import cut
 VERIFY = "verify"                   # the check run `verify.yml`'s job reports, on the merge group main took
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"    # the one workflow whose `verify` counts, as the Kernel's Lens reads it
 EVAL_WORKFLOW = "eval.yml"
+EVAL_EVENTS = ("workflow_dispatch", "schedule")
 REPORT, MEMBER = "eval-report", "eval-report.json"
 SET = "evals/pr-review/cases.json"
 # The configuration at the commit that may name a gate set, whose dispatches the gate pools (issue 613): until it names
-# one, the gate reads SET's newest successful dispatch.
+# one, the gate reads SET's newest successful run.
 CONFIG = "config/harness.json"
 SET_MOST = 1024 * 1024              # bytes the manifest may be; GitHub inlines a file's content to 1 MiB
 REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}")
@@ -143,19 +144,25 @@ def _named(transport, repo: str, commit: str):
 
 
 def _run(transport, repo: str, commit: str):
-    """The GitHub id of the eval job's one successful dispatch on `commit`, or None."""
+    """The GitHub id of the eval job's newest successful run on `commit` that counts, or None."""
     try:
-        answer = transport.send(request("GET", "/repos/%s/actions/workflows/%s/runs?head_sha=%s&event=workflow_dispatch"
-                                               "&status=success&per_page=100" % (repo, EVAL_WORKFLOW, commit)))
+        answer = transport.send(request("GET", "/repos/%s/actions/workflows/%s/runs?head_sha=%s&per_page=100"
+                                               % (repo, EVAL_WORKFLOW, commit)))
     except Unanswered:
         return None
     body = answer["body"]
     runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None
     if not isinstance(runs, list) or body.get("total_count") != len(runs):
         return None
-    done = [r for r in runs if isinstance(r, dict) and r.get("head_sha") == commit and r.get("conclusion") == "success"
-            and r.get("event") == "workflow_dispatch" and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW]
-    if len(done) != len(runs) or not done:
+    listed = [r for r in runs if isinstance(r, dict) and r.get("head_sha") == commit
+              and r.get("event") in EVAL_EVENTS and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW
+              and (r["event"] == "workflow_dispatch" or type(r.get("run_attempt")) is int)]
+    if len(listed) != len(runs):
+        return None
+    # A scheduled run that is no first attempt that succeeded leaves a trace: then none of them counts (issue 2655).
+    timed = all(r["run_attempt"] == 1 and r.get("conclusion") == "success" for r in listed if r["event"] == "schedule")
+    done = [r for r in listed if r.get("conclusion") == "success" and (r["event"] == "workflow_dispatch" or timed)]
+    if not done:
         return None
     ident = max(done, key=lambda r: r.get("run_number") if type(r.get("run_number")) is int else -1).get("id")
     return ident if type(ident) is int and ident > 0 else None
@@ -237,7 +244,7 @@ def intent(transport, repo: str, commit: str):
 def gate(transport, repo: str, commit: str, release: str) -> str:
     """The eval gate's word on `commit` for `release`: `pass`, or the code that keeps it closed. A gate set CONFIG names
     is judged by every dispatch on the commit, `pooled_gate`; until one is named, SET is judged by its newest successful
-    dispatch, so that there a run may still be the best of several (issue 613)."""
+    run, so that there a run may still be the best of several (issue 613)."""
     judged = _judged(transport, repo, commit)
     if judged is None:
         return "eval_set_unreadable"

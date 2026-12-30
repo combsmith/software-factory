@@ -114,8 +114,7 @@ def run_of(commit=D, **change):
 
 def eval_runs(commit=D, runs=None, total=None):
     runs = [run_of(commit)] if runs is None else runs
-    return ex("GET", "/repos/%s/actions/workflows/eval.yml/runs?head_sha=%s&event=workflow_dispatch&status=success"
-                     "&per_page=100" % (REPO, commit), 200,
+    return ex("GET", "/repos/%s/actions/workflows/eval.yml/runs?head_sha=%s&per_page=100" % (REPO, commit), 200,
               {"total_count": len(runs) if total is None else total, "workflow_runs": runs})
 
 
@@ -253,6 +252,7 @@ class Candidate(unittest.TestCase):
             ([config(), manifest(), eval_runs(total=2)], "eval_not_run"),
             ([config(), manifest(), eval_runs(runs=[run_of(conclusion="failure")])], "eval_not_run"),
             ([config(), manifest(), eval_runs(runs=[run_of(event="push")])], "eval_not_run"),
+            ([config(), manifest(), eval_runs(runs=[run_of(event="push", run_attempt=1)])], "eval_not_run"),
             # A dispatch whose id is no GitHub id is none, though a run of that number would answer with a report.
             ([config(), manifest(), eval_runs(runs=[run_of(id=0)])] + report_download(report(), run=0), "eval_not_run"),
             ([config(), manifest(), eval_runs(runs=[run_of(id=True)])] + report_download(report(), run=1), "eval_not_run"),
@@ -298,6 +298,40 @@ class Candidate(unittest.TestCase):
             with self.subTest(commit=commit, repo=repo):
                 facts = candidate.facts(github.Replay([]), repo, commit, VERSION)
                 self.assertEqual((facts["on_main"], facts["verified"], facts["gate"]), (False, False, "report_unreadable"))
+
+    def test_scheduled_evals_count_only_if_each_on_the_commit_succeeded_on_its_first_attempt(self):  # issue 2655
+        def timed(**change):
+            fields = dict(id=1, run_number=9, event="schedule", status="completed", run_attempt=1)
+            return run_of(**dict(fields, **change))
+
+        def said(runs, counted=None):
+            reads = [config(), manifest(), eval_runs(runs=runs)]
+            reads += report_download(report(), run=counted) if counted else []
+            return candidate.gate(github.Replay(reads), REPO, D, VERSION)
+
+        self.assertEqual(said([timed()], counted=1), "pass")
+        self.assertEqual(said([timed(id=1, run_number=8), timed(id=2)], counted=2), "pass")
+        self.assertEqual(said([timed(head_sha="0" * 40)]), "eval_not_run")
+        # A scheduled run that is no first attempt that succeeded leaves a trace: no scheduled run counts beside it, so
+        # a later tick on the commit is never the best of several. The Maintainer's own dispatch still counts.
+        traces = {"tried again": [dict(run_attempt=n) for n in (2, 3, 0)],
+                  "failed": [dict(conclusion=c) for c in ("failure", "cancelled", "timed_out")],
+                  "still running": [dict(status="in_progress", conclusion=None)]}
+        for trace, changes in traces.items():
+            for change in changes:
+                with self.subTest(trace=trace, change=change):
+                    left = timed(id=3, run_number=5, **change)
+                    self.assertEqual(said([left]), "eval_not_run")
+                    self.assertEqual(said([left, timed()]), "eval_not_run")
+                    self.assertEqual(said([run_of(run_number=3), left], counted=EVAL_RUN), "pass")
+        # An attempt not told by its number closes the list, however many runs beside it would count.
+        for attempt in (None, True, "1", 1.0):
+            with self.subTest(attempt=attempt):
+                self.assertEqual(said([run_of(run_number=3), timed(run_attempt=attempt)]), "eval_not_run")
+        # A dispatch's attempt is not asked, and one that failed leaves no trace: a dispatch is the Maintainer's own
+        # (decision 0169).
+        self.assertEqual(said([run_of(run_attempt=2)], counted=EVAL_RUN), "pass")
+        self.assertEqual(said([run_of(id=4, run_number=10, conclusion="failure"), timed()], counted=1), "pass")
 
     def test_a_gate_set_is_judged_by_every_dispatch_on_the_commit(self):  # issue 613
         gate_set = {"schema": "eval-set/1", "role": "pr-review", "intent": "review-change", "gate": True, "count": 40,
