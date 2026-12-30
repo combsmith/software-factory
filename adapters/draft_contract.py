@@ -1,6 +1,6 @@
 """How the acceptance contract stands at the head of the draft the Factory opened for an issue: `contract` of a linked
-pull request in `issue-facts/1`, read only where the issue rule would admit a round on it, its checks failing
-(decision 2632, I-29).
+pull request in `issue-facts/1`, read only where the issue rule would admit a round on it, its checks failing, or mark
+it ready, its checks passing (decisions 2632 and 2646, I-29).
 
 The word is the Kernel's own: `kernel/derive.py`'s `contract_reading` on the draft's reviews, content and contract,
 with the Kernel's configuration. The contract is that of the issue being read, and only for a draft on a work branch
