@@ -1,5 +1,5 @@
 """The facts of a Consumer repo that `controller/consumers.py` holds to its `consumer/1` entry (design section 3.12;
-decisions 0092 and 0224), read with its caller's token (issue 401): the reviewers and CodeRabbit's file are to come.
+decisions 0092 and 0224), read with its caller's token (issue 401).
 
 `read(transport, entry)` gives each fact in `FACTS` as `consumers.missing` takes it, or None where it cannot be read.
 Every file is read at the default branch's head. A file is absent only on GitHub's own 404 for it; a script is present
@@ -17,7 +17,8 @@ from adapters import issues, settings
 from adapters.github import Unanswered, request
 
 FACTS = ("default_branch", "scripts", "code_owners", "workflow_token", "review_rule", "required_checks",
-         "secret_scanning", "push_protection", "fork_approval", "environments", "apps")
+         "secret_scanning", "push_protection", "fork_approval", "environments", "apps", "reviewers",
+         "coderabbit_auto_approvals")
 # A path as `consumer/1` names a file: no empty, dot or dot-dot part.
 FILE = re.compile(r"(?!.*(?:^|/)\.{1,2}(?:/|$))[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 # Where GitHub looks for the code owners, in its order: it uses the first it finds.
@@ -28,6 +29,17 @@ SWITCHES = ("enabled", "disabled")
 SCANNING = ("secret_scanning", "secret_scanning_push_protection")
 # The policies GitHub documents for a first-time contributor's fork run.
 FORK_POLICIES = ("first_time_contributors_new_to_github", "first_time_contributors", "all_external_contributors")
+# The App slug each Advisory reviewer `consumer/1` names is installed as.
+REVIEWERS = {"coderabbit": "coderabbitai", "cubic": "cubic-dev-ai", "gemini-code-assist": "gemini-code-assist",
+             "sonarqube-cloud": "sonarqubecloud"}
+# CodeRabbit's two file names, and the keys down to its approvals switch.
+RABBIT_FILES = (".coderabbit.yaml", ".coderabbit.yml")
+RABBIT_PATH = ("reviews", "auto_approvals", "enabled")
+# A key as CodeRabbit's schema writes one, and its switch's one form.
+KEY = re.compile(r"([a-z][a-z0-9_]*):(?: (.*))?")
+SWITCH = re.compile(r"(true|false)(?: +#.*)?")
+PROPERTIES = re.compile(r"(?:[!&][^\s\"'\[\]{}]*(?:\s+|$))*")
+CLOSED = re.compile(r"""(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|\[[^][{}"']*\]|\{[^][{}"']*\})(?: +#.*)?""")
 
 
 def _file(transport, repo: str, path: str, sha: str):
@@ -131,9 +143,11 @@ def scanning(transport, repo: str) -> tuple:
 def _listed(answer: dict, key: str):
     """The list a 200's object answer holds at `key`, where it is every one its count names on one short page; else None."""
     body = answer["body"]
-    listed = body.get(key) if answer["status"] == 200 and type(body) is dict else None
-    count = body.get("total_count") if type(listed) is list else None
-    if type(count) is not int or count != len(listed) or len(listed) >= settings.PAGE or settings._more(answer):
+    if answer["status"] != 200 or type(body) is not dict:
+        return None
+    listed, count = body.get(key), body.get("total_count")
+    if type(listed) is not list or type(count) is not int or count != len(listed) or len(listed) >= settings.PAGE \
+            or settings._more(answer):
         return None
     return listed
 
@@ -180,23 +194,96 @@ def environments(transport, repo: str):
     return found
 
 
-def apps(transport, repo: str):
-    """`[{"slug", "permissions"}]`, each App installed on the organisation that owns `repo`; or None."""
+def _reviewers(listed: list, names):
+    """`{name: bool}`, whether each reviewer of `names` is installed on all the organisation's repos and not suspended;
+    or None where one is not known."""
+    found = {}
+    for name in names if type(names) is list else [None]:
+        slug = REVIEWERS.get(name) if type(name) is str else None
+        ones = [one for one in listed if one["app_slug"] == slug]
+        if slug is None or len(ones) > 1:
+            return None
+        one = ones[0] if ones else {"suspended_at": ""}
+        suspended, selection = one.get("suspended_at", 0), one.get("repository_selection")
+        # Held to `str` before it is compared, so that no value's own equality runs.
+        if type(suspended) is not str and (suspended is not None or type(selection) is not str or selection != "all"):
+            return None
+        found[name] = suspended is None
+    return found
+
+
+def apps(transport, repo: str, names) -> tuple:
+    """`(apps, reviewers)` from one read of the Apps installed on the organisation that owns `repo`: each App's
+    `{"slug", "permissions"}`, and whether each reviewer of `names` is configured. Each is None where unread."""
     try:
         listed = _listed(transport.send(request("GET", "/orgs/%s/installations?per_page=%d"
                                                 % (repo.split("/")[0], settings.PAGE))), "installations")
     except Unanswered:
-        return None
-    if listed is None:
-        return None
+        return None, None
+    if type(listed) is not list:
+        return None, None
     # An App installed on selected repositories counts as on this one: it may be named missing, never left unseen.
     found = [{"slug": one.get("app_slug"), "permissions": one.get("permissions")} if type(one) is dict else {}
              for one in listed]
     if not all(type(app.get("slug")) is str and type(app.get("permissions")) is dict
                and all(type(key) is str and type(level) is str for key, level in app["permissions"].items())
                for app in found):
+        return None, None
+    return [dict(app, permissions=dict(app["permissions"])) for app in found], _reviewers(listed, names)
+
+
+def _auto_approvals(text: str):
+    """Whether `reviews.auto_approvals.enabled` in CodeRabbit's file `text` is true, as where not given; None where a
+    line is not read. A line under a key off the path is passed over; any other is a plain key."""
+    text = text.replace("\r\n", "\n")
+    # A merge key, or a character not printable such as a BOM or a break YAML may read, is unread.
+    if "<<" in text or any(c not in " \t\n" and not c.isprintable() for c in text):
         return None
-    return [dict(app, permissions=dict(app["permissions"])) for app in found]
+    # Each path key's indent, and each depth's indent and keys.
+    keys, levels, seen, value = [], [0], [set()], True
+    for line in text.splitlines():
+        body = line.lstrip(" \t")
+        if "\t" in line[:len(line) - len(body)]:
+            return None
+        if not body or body.startswith("#"):
+            continue
+        indent = len(line) - len(body)
+        while keys and indent <= keys[-1]:
+            keys, levels, seen = keys[:-1], levels[:-1], seen[:-1]
+        depth = len(keys)
+        if depth == len(RABBIT_PATH):       # a line under the switch goes on its value
+            return None
+        levels[depth] = indent if levels[depth] is None else levels[depth]
+        if indent > levels[depth]:
+            continue
+        found = KEY.fullmatch(body)
+        if indent < levels[depth] or found is None or found.group(1) in seen[depth]:
+            return None
+        key, rest = found.group(1), (found.group(2) or "").strip(" ")
+        seen[depth].add(key)
+        if key != RABBIT_PATH[depth]:
+            # A quote or flow off the path, after any tag or anchor, closes on its line, so no later line is inside it.
+            rest = rest[PROPERTIES.match(rest).end():]
+            if rest and rest[0] in "\"'[{!&" and not CLOSED.fullmatch(rest):
+                return None
+            continue
+        switch = SWITCH.fullmatch(rest) if depth == len(RABBIT_PATH) - 1 else None
+        # A key above the switch holds a mapping alone.
+        if switch is None and (depth == len(RABBIT_PATH) - 1 or rest and not rest.startswith("#")):
+            return None
+        value = switch.group(1) == "true" if switch else value
+        keys, levels, seen = keys + [indent], levels + [None], seen + [set()]
+    return value
+
+
+def coderabbit(transport, repo: str, sha: str):
+    """Whether CodeRabbit approves by itself by its file at commit `sha`, true with none; or None, so too where
+    `.coderabbit.yml` is found, as which it takes is not known."""
+    found = [_file(transport, repo, path, sha) for path in RABBIT_FILES]
+    if found[0] is None or found[1] is not False:
+        return None
+    text = _text(found[0]) if found[0] is not False else ""
+    return _auto_approvals(text) if text is not None else None
 
 
 def read(transport, entry: dict) -> dict:
@@ -210,7 +297,7 @@ def read(transport, entry: dict) -> dict:
     facts["fork_approval"] = settings._field(transport, "/repos/%s/actions/permissions/fork-pr-contributor-approval" % repo,
                                              "approval_policy", FORK_POLICIES)
     facts["environments"] = environments(transport, repo)
-    facts["apps"] = apps(transport, repo)
+    facts["apps"], facts["reviewers"] = apps(transport, repo, entry.get("reviewers"))
     head = issues.default_branch(transport, repo)
     if head is None:
         return facts
@@ -219,5 +306,6 @@ def read(transport, entry: dict) -> dict:
     facts["default_branch"] = branch
     facts["scripts"] = scripts(transport, repo, sha, (verify.get("setup"), verify.get("test")))
     facts["code_owners"] = code_owners(transport, repo, sha)
+    facts["coderabbit_auto_approvals"] = coderabbit(transport, repo, sha)
     facts["review_rule"], facts["required_checks"] = rules(transport, repo, branch)
     return facts
