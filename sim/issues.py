@@ -550,7 +550,8 @@ class IssueWorld:
     def apply_action(self, d: dict):
         """The Controller's act, made only if the Kernel, asked again on what GitHub holds now, still wants it."""
         fresh = issue.decide(self.facts(), self.records(), self.context(), CONFIG, self.now())
-        same = fresh["outcome"] == t.ACT and fresh["action"] == d["action"] and fresh["content_id"] == d["content_id"]
+        same = fresh["outcome"] == t.ACT and all(fresh.get(k) == d.get(k)
+                                                 for k in ("action", "content_id", "pull_request", "branch_head"))
         if d["content_id"] != self.cid() or not same:
             self.note("apply: refused, the issue changed")
             return
@@ -563,6 +564,17 @@ class IssueWorld:
         elif d["action"] == issue.PLACE_HOLD:
             self.label(t.LABEL_HOLD, CONTROLLER)
             self.note("apply: held (%s)" % d["reason"])
+        elif d["action"] == issue.MARK_READY:
+            p = [p for p in self.linked if p["number"] == d["pull_request"]][0]
+            ready = p["draft"] and p.get("checks") == "passing" and p["head"]["sha"] == d["branch_head"]
+            self.check(ready and p.get("contract") in ("approved", "none"),
+                       "I-29 a draft marked ready on checks %s, a contract %s" % (p.get("checks"), p.get("contract")))
+            # GitHub: who_changed_the_draft_flag_is_read
+            # GitHub: a_draft_change_is_timed
+            p["draft"] = False
+            p["draft_events"].append({"action": issue.READIED, "at": self.now()})
+            self.moves()
+            self.note("apply: marked #%d ready" % p["number"])
         self.acts += 1
         self.last_act = d["action"]
         self.caused(FACTORY)
@@ -720,17 +732,8 @@ class IssueWorld:
         roll = self.rng.random()
         if mine and roll < 0.3:
             p = mine[0]
-            if p["draft"]:
-                # Its author marks it ready once its checks pass, and not before.
-                if p.get("checks", "passing") == "passing":
-                    # GitHub: who_changed_the_draft_flag_is_read
-                    # GitHub: a_draft_change_is_timed
-                    p["draft"] = False
-                    p["draft_events"].append({"action": issue.READIED, "at": self.now()})
-                    self.moves()
-                    self.note("#%d marked ready by its author" % p["number"])
-                    self.caused(FACTORY)
-            elif roll < 0.2 and self.true_state == "in_review":
+            # Only the Kernel's act marks the Factory's draft ready (decision 2646), in `apply_action`.
+            if not p["draft"] and roll < 0.2 and self.true_state == "in_review":
                 # The merge queue merges the Factory's pull request, after the Factory's approval and enqueue: the
                 # change in the facts is the platform's, as the pull request's Lifecycle says of a queued merge. Only
                 # while the issue is in review: the Controller dequeues the pull request of an issue a person held or

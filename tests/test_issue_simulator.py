@@ -276,13 +276,18 @@ class IssueSimulation(unittest.TestCase):
             with mock.patch.object(issues.IssueWorld, "approved", at_apply), \
                     self.assertRaisesRegex(world.Broken, "seed 106 broke I-29 an implementing Run applied on a contract not_approved"):
                 run(106)
+            # Nor is a draft marked ready on it, with the rounds' check left out.
+            with mock.patch.object(issues.IssueWorld, "approved", lambda *_: None), \
+                    self.assertRaisesRegex(world.Broken, "seed 158 broke I-29 a draft marked ready on checks passing, "
+                                                         "a contract not_approved"):
+                run(158)
         # A person approving the contract lets the round run at the next pass.
         trace = run(158).trace
         approved = [i for i, line in enumerate(trace) if "contract approved by a person" in line][0]
         self.assertIn("-> admit implement", [line for line in trace[approved:] if "pass:" in line][0], "\n".join(trace))
 
     def test_a_stale_wait_shows_by_the_worlds_own_count(self):  # I-1, issue 165's ruling 8
-        # The Factory's draft waits for its author, and nobody else moves. The world counts the wait itself, from the
+        # The Factory's draft waits for its checks, and nobody else moves. The world counts the wait itself, from the
         # moment the issue last moved and no earlier than the chain of passes began, and each pass holds the Kernel
         # to that count: a lost tick starts the count again.
         w = IssueWorld(2, faults=False, people=False)

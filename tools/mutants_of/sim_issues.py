@@ -82,6 +82,10 @@ MUTANTS = [
      '        if self.faults and mine and self.drafts.random() < 0.05:\n', '        if False:\n', I29),
     ("the issue world's draft never fails its checks", 'sim/issues.py',
      '"failing" if self.drafts.random() < 0.5 else "passing"', '"passing"', I29),
+    # Issue 2635 after decision 2646: nor a draft marked ready on a contract no person approved.
+    ("the issue world marks a draft ready on any contract", 'sim/issues.py',
+     '            self.check(ready and p.get("contract") in ("approved", "none"),\n',
+     '            self.check(True,\n', I29),
     ("the issue world's person never approves a contract", 'sim/issues.py',
      '            mine[0]["contract"] = "approved"\n', '            pass\n', I29),
 ]
