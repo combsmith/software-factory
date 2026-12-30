@@ -2106,6 +2106,32 @@ class Outcomes(unittest.TestCase):
         headless = facts(linked=[dict(bare, head=None, contract="not_approved")])
         self.assertEqual(what(decide(headless, cfg=named)), ("defer", "branch_unreadable", None))
 
+    def test_no_implementing_round_is_admitted_on_a_draft_a_person_took_back(self):  # issue 2645, design 4.1
+        # A person who converted the Factory's failing draft back has taken the work in hand: no round, and nobody is
+        # called, ahead of the Hold a Run's ending, the rounds' brake, a head not told or a contract unapproved give.
+        named = dict(config(), author_role="dev-lead")
+        failing = lambda **over: facts(linked=[agents(**dict({"draft": True, "checks": "failing"}, **over))])
+        back = [("ready_for_review", 3), ("converted_to_draft", 4)]
+        self.assertEqual(what(decide(failing(), cfg=named)), ("admit", "linked_draft", issue.IMPLEMENT))
+        person = dict(run(intent=issue.IMPLEMENT, role="dev-lead", name="p8", minute=8), conclusion="failure",
+                      outcome="person")
+        rounds = [run(intent=issue.IMPLEMENT, role="dev-lead", name="m%d" % n, minute=7 + n)
+                  for n in range(LIMITS["max_implementing_rounds"])]
+        for f, runs in ((failing(drafts=back), []), (failing(drafts=[("converted_to_draft", 4)]), []),
+                        (failing(drafts=back), [person]), (failing(drafts=back), rounds),
+                        (failing(drafts=back, head=None), []), (failing(drafts=back, contract="not_approved"), []),
+                        (failing(drafts=back, contract=None), [])):
+            d = decide(f, runs, cfg=named)
+            self.assertEqual((d["state"], what(d), d["attention"]), ("in_progress", ("nothing", "returned_to_draft", None),
+                                                                     "none"), (f["linked"][0], runs))
+        # Checks not failing or unread, a person's draft, or no author Role, are read as before.
+        self.assertEqual(what(decide(failing(drafts=back, checks=None), cfg=named)), ("defer", "draft_checks_unreadable", None))
+        self.assertEqual(what(decide(failing(drafts=back, checks="pending"), cfg=named)), ("nothing", "linked_draft", None))
+        self.assertEqual(what(decide(failing(drafts=back), cfg=dict(named, author_role=None))),
+                         ("nothing", "linked_draft", None))
+        self.assertEqual(what(decide(failing(drafts=back, **{"class": "maintainer"}), cfg=named)),
+                         ("nothing", "linked_draft", None))
+
     def test_the_factorys_draft_is_marked_ready_once_its_checks_pass_at_a_told_head(self):  # decision 2646
         named = dict(config(), author_role="dev-lead")
         passing = lambda **over: facts(linked=[agents(draft=True, checks="passing", **over)])
