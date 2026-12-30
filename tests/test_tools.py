@@ -2147,6 +2147,59 @@ class Authority(unittest.TestCase):
             self.assertTrue(caught(check_authority.run(config=named), "probe 2440"))
         self.assertEqual(check_authority.contract_problems(config), [])
 
+    def test_no_role_is_named_to_push_until_the_push_calls_the_kept_guard(self):  # issue 838, decision 2642
+        config = json.loads((ROOT / "config" / "defaults.json").read_text())
+        named = dict(copy.deepcopy(config), author_role="dev-lead")
+        said = "the configuration names 'dev-lead' as author_role, and "
+        wait = "; name none until it does (decision 2642)"
+        guard = "def refusal(changes, tree):\n    return None\n"
+        wired = "from guards import judged, kept\n\ndef push(r):\n    return kept.refusal({}, {})\n"
+
+        def tree(guards=guard, harness=wired):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            root = pathlib.Path(folder.name)
+            for part, text in (("guards/kept.py", guards), ("harness/push.py", harness)):
+                (root / part).parent.mkdir(parents=True, exist_ok=True)
+                if text is not None:
+                    (root / part).write_text(text)
+            return root
+        # With no Role named, nothing is read; with one, the guard and its call pass.
+        self.assertEqual(check_authority.kept_problems(config, tree(None, None)), [])
+        # An author_role of "" names one, and so does any entry for open-pull-request with author_role null.
+        self.assertEqual(check_authority.kept_problems(dict(named, author_role=""), tree(harness=None)), [
+            "the configuration names '' as author_role, and harness/push.py, every Role's push, is missing or cannot be "
+            "read" + wait])
+        opening = copy.deepcopy(config)
+        opening["issues"]["intents"]["open-pull-request"] = {"role": "qa-lead"}
+        self.assertEqual(check_authority.kept_problems(dict(opening, author_role=None), tree(harness=None)), [
+            "the configuration names a Role under issues.intents.open-pull-request, and harness/push.py, every Role's "
+            "push, is missing or cannot be read" + wait])
+        self.assertEqual(check_authority.kept_problems(opening, tree()), [])
+        self.assertEqual(check_authority.kept_problems(named, tree()), [])
+        self.assertEqual(check_authority.kept_problems(named, tree(harness="import guards.kept as k\n\nk.refusal()\n")), [])
+        # The reader qa-lead's guard is held by: each part missing is named, the first one first.
+        for guards in (None, "def refusal(:\n"):
+            self.assertEqual(check_authority.kept_problems(named, tree(guards)), [
+                said + "guards/kept.py, every Role's push guard, is missing or cannot be read" + wait])
+        for guards in ("def other():\n    pass\n", guard + "refusal = None\n", guard + "eval('1')\n"):
+            self.assertEqual(check_authority.kept_problems(named, tree(guards)), [
+                said + "guards/kept.py defines no refusal at its top" + wait])
+        self.assertEqual(check_authority.kept_problems(named, tree(harness=None)), [
+            said + "harness/push.py, every Role's push, is missing or cannot be read" + wait])
+        for harness in ("from guards import contracted\n\ncontracted.refusal()\n", "import guards.kept\n\nguards.kept.refusal()\n"):
+            self.assertEqual(check_authority.kept_problems(named, tree(harness=harness)), [
+                said + "harness/push.py does not import guards/kept.py at its top" + wait], harness)
+        self.assertEqual(check_authority.kept_problems(named, tree(harness=wired + "globals()\n")), [
+            said + "harness/push.py names what may rebind a name unseen" + wait])
+        for harness in ("from guards import kept\n\nkept.other()\n", "from guards import kept, contracted\n\ncontracted.refusal()\n"):
+            self.assertEqual(check_authority.kept_problems(named, tree(harness=harness)), [
+                said + "harness/push.py never calls guards/kept.py's refusal" + wait], harness)
+        # run() asks it, and this repo's own files pass it.
+        with mock.patch.object(check_authority, "kept_problems", return_value=["probe 2642"]):
+            self.assertTrue(caught(check_authority.run(config=config), "probe 2642"))
+        self.assertEqual(check_authority.kept_problems(config), [])
+
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
         self.assertTrue(caught(check_authority.run(self.table), "max_rounds differs"))
