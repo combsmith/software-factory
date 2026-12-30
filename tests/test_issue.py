@@ -3338,9 +3338,16 @@ class StillMarked(unittest.TestCase):
         for part, bad in (("pull_request", True), ("pull_request", 0), ("pull_request", "11"), ("content_id", ""),
                           ("branch_head", "5c1e2d3"), ("branch_head", DRAFT_HEAD["sha"].upper()),
                           ("item", dict(decided["item"], type="pull_request")), ("item", dict(decided["item"], number=True)),
-                          ("item", dict(decided["item"], repo="")), ("item", None)):
+                          ("item", dict(decided["item"], repo="")), ("item", dict(decided["item"], number=0)),
+                          ("item", None), ("outcome", "defer"), ("action", "accept")):
             broken = dict(decided, **{part: bad})
             self.assertIs(self.asked(broken, broken), False, (part, bad))
+        # Asked again, an answer in no shape matches none, though Python counts True and 1.0 as 1.
+        first = dict(decided, pull_request=1, item=dict(decided["item"], number=1))
+        self.assertIs(self.asked(first, dict(first)), True)
+        for again in (dict(first, pull_request=True), dict(first, pull_request=1.0),
+                      dict(first, item=dict(first["item"], number=True))):
+            self.assertIs(self.asked(first, again), False, again)
         for broken in (None, [], "act", 1, {}):
             self.assertIs(self.asked(broken, decided), False, broken)
             self.assertIs(self.asked(decided, broken), False, broken)

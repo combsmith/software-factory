@@ -1408,17 +1408,22 @@ def still_admitted(admitted: dict, again: dict) -> bool:
 
 def still_marked(decided: dict, again: dict) -> bool:
     """Whether the ready step may write (decision 2646): asked again without its own Run (I-38), the Kernel still marks
-    the same draft ready at the same head, for the same issue and content. One named in part matches nothing."""
-    if not isinstance(decided, dict) or not isinstance(again, dict):
+    the same draft ready at the same head, issue and content. One named in part, either side, matches none."""
+    if not _a_whole_mark(decided) or not _a_whole_mark(again):
         return False
-    item, number, content = decided.get("item"), decided.get("pull_request"), decided.get("content_id")
-    whole = (isinstance(item, dict) and item.get("type") == WORK_ITEM and isinstance(item.get("repo"), str)
-             and bool(item.get("repo")) and type(item.get("number")) is int and item.get("number") > 0
-             and decided.get("outcome") == t.ACT and decided.get("action") == MARK_READY
-             and isinstance(content, str) and bool(content) and type(number) is int and number > 0
-             and is_commit(decided.get("branch_head")))
-    return whole and all(again.get(part) == decided.get(part)
-                         for part in ("item", "outcome", "action", "content_id", "pull_request", "branch_head"))
+    return all(again[part] == decided[part]
+               for part in ("item", "outcome", "action", "content_id", "pull_request", "branch_head"))
+
+
+def _a_whole_mark(d) -> bool:
+    if not isinstance(d, dict):
+        return False
+    item, number, content = d.get("item"), d.get("pull_request"), d.get("content_id")
+    return (isinstance(item, dict) and item.get("type") == WORK_ITEM and isinstance(item.get("repo"), str)
+            and bool(item.get("repo")) and type(item.get("number")) is int and item.get("number") > 0
+            and d.get("outcome") == t.ACT and d.get("action") == MARK_READY
+            and isinstance(content, str) and bool(content) and type(number) is int and number > 0
+            and is_commit(d.get("branch_head")))
 
 
 def _but_base(admit: dict) -> dict:
