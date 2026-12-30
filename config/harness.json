@@ -59,8 +59,8 @@
       "model": "global.moonshotai.kimi-k3.1",
       "api": "chat",
       "effort": {
-        "critical": "max",
-        "elsewhere": "xhigh"
+        "critical": "xhigh",
+        "elsewhere": "high"
       },
       "output_tokens": 64000,
       "prompt_characters": 190000,
@@ -95,8 +95,8 @@
       "model": "Kimi-K3.1",
       "api": "chat",
       "effort": {
-        "critical": "max",
-        "elsewhere": "xhigh"
+        "critical": "xhigh",
+        "elsewhere": "high"
       },
       "output_tokens": 61130,
       "prompt_characters": 190000,
