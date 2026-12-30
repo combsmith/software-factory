@@ -203,7 +203,7 @@ def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, 
     """`(the pull request as issue-facts/1 lists it, whether its timeline was whole, whether it was cut at its bound)`,
     from `read`, `join` and `spans`, each pull request's keyword spans as the pass records give them. Where `kernel`
     names an author Role, the Factory's open draft carries its `checks` (decision 0217) and `head` (issue 1059); where
-    they fail, its `contract` for issue `issue` (decision 2632)."""
+    they fail or pass, its `contract` for issue `issue`."""
     number = read["number"]
     own, _ = pull.own(read, identities)
     # Bounded as the issue's own is: past the bound not whole, and the issue's facts say a timeline was cut, so it
@@ -223,8 +223,7 @@ def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, 
         nodes = {}
         made["checks"] = draft_checks.read(transport, read, kernel, nodes)
         made["head"] = draft_checks.head(read)
-        # Only failing checks admit a round, so only then is the contract read (decision 2632).
-        if made["checks"] == "failing":
+        if made["checks"] in ("failing", "passing"):
             made["contract"] = draft_contract.read(transport, read, issue, made["head"], events, whole, accounts, own,
                                                    kernel, nodes)
     return made, whole, cut
