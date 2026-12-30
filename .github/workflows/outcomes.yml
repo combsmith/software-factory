@@ -1,0 +1,46 @@
+# The outcome read, called by outcomes-daily.yml at the Release's channel (issue 2004, decision 2578). Its one job
+# checks out the Release and reads each due date's close-stage lines under the job's own token, granted four reads,
+# with no key and no secret. It reads the dates its caller gives, by the step's env, or the three days ending
+# yesterday, and writes the handoff, kept 90 days, the longest an artifact is kept. The upload runs under `if:
+# always()`, since a date skipped for a fault fails the step and still leaves its handoff. tools/check_workflows.py
+# holds this file word for word but for its comments (OUTCOMES_FILE), and only outcomes-daily.yml calls it.
+name: sf-outcomes
+on:
+  workflow_call:
+    inputs:
+      first:
+        required: false
+        type: string
+      last:
+        required: false
+        type: string
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Read the close-stage outcomes of the dates due
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.first }}
+          LAST: ${{ inputs.last }}
+        timeout-minutes: 25
+        run: python3 -m adapters.outcome_step
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 1
+        with:
+          name: outcome-handoff
+          path: outcome-handoff.json
+          if-no-files-found: ignore
+          retention-days: 90

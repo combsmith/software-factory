@@ -6684,6 +6684,35 @@ class Workflows(unittest.TestCase):
             "    uses: combsmith/software-factory/.github/workflows/mutants-all.yml@factory/v0-next\n", local)),
             "only mutants-daily.yml calls the full"))
 
+    def test_the_daily_outcome_read_is_held_word_for_word_and_only_its_shim_calls_it(self):  # issue 2004
+        # outcomes-daily.yml is a shim held by its hash that calls outcomes.yml at the channel, granting reads alone;
+        # outcomes.yml is OUTCOMES_FILE word for word, and no other workflow calls it.
+        live = ROOT / ".github" / "workflows"
+        shim, read = (live / check_workflows.OUTCOMES_SHIM).read_text(), (live / check_workflows.OUTCOMES).read_text()
+        self.assertEqual(check_workflows.shim_problems(check_workflows.OUTCOMES_SHIM, shim), [])
+        self.assertEqual(hashlib.sha256(check_workflows.PIN.sub("@PIN", shim).encode()).hexdigest(),
+                         check_workflows.SHIMS[check_workflows.OUTCOMES_SHIM])
+        self.assertIn("    uses: combsmith/software-factory/.github/workflows/outcomes.yml@factory/v0-next\n", shim)
+        self.assertEqual((check_workflows.lint(shim), check_workflows.lint(read)), ([], []))
+        self.assertEqual(check_workflows.shim_problems(check_workflows.OUTCOMES, read), [])
+        self.assertEqual(check_workflows.shim_problems(check_workflows.OUTCOMES, "# A note.\n" + read), [])
+        broken = {
+            "a write": read.replace("      contents: read\n", "      contents: write\n"),
+            "a secret": read.replace("${{ github.token }}", "${{ secrets.CONTROLLER_APP_KEY }}"),
+            "the upload only on success": read.replace("      - if: always()\n        uses: actions/upload", "      - uses: actions/upload"),
+            "kept a day": read.replace("retention-days: 90", "retention-days: 1"),
+            "a second job": read + "  other:\n    runs-on: ubuntu-24.04\n",
+        }
+        for why, changed in broken.items():
+            self.assertNotEqual(changed, read, why)
+            self.assertTrue(caught(check_workflows.shim_problems(check_workflows.OUTCOMES, changed), "not the outcome read"), why)
+        # Only the daily shim calls it, at the channel or by a local path.
+        caller = shim.replace("name: sf-outcomes-daily", "name: other")
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", caller), "only outcomes-daily.yml calls"))
+        local = caller.replace("combsmith/software-factory/.github/workflows/outcomes.yml@factory/v0-next",
+                               "./.github/workflows/outcomes.yml")
+        self.assertTrue(caught(check_workflows.shim_problems("other.yml", local), "only outcomes-daily.yml calls"))
+
     def test_the_pollers_shim_stands_as_its_template_and_its_hash(self):  # issue 196's plan, PR B
         # poller.yml is on main as ruling 4 gives it, with record 0115's amendments: POLLER_SHIM word for word but for
         # its comments, calling the pass, and its bytes the hash SHIMS records.
@@ -7558,7 +7587,8 @@ class Workflows(unittest.TestCase):
                         or workflows._lines(text) == workflows._lines(workflows.SHIM))
         self.assertIsNone(workflows.refusal_at(files, listed, "main", home))
         self.assertEqual([p[len(".github/workflows/"):] for p in passed],
-                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
+                         ["approve-job.yml", "approve.yml", "eval.yml", "mutants-all.yml", "mutants-daily.yml", "outcomes-daily.yml", "outcomes.yml",
+                          "pass.yml", "poller.yml", "queue-job.yml", "queue.yml",
                           "release.yml", "run-jobs.yml", "run.yml"])
 
         def checks_out_an_item(text):

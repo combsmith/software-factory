@@ -88,6 +88,24 @@ class OutcomeStep(unittest.TestCase):
                 self.assertEqual((code, written, tokens, hub.walked), (2, None, [], []))
                 self.assertTrue(printed.startswith("usage: "))
 
+    def test_with_no_arguments_it_reads_the_dates_its_environment_gives(self):
+        # A workflow's step runs the module bare, so a dispatch's dates come by FIRST and LAST; arguments given win.
+        token = {outcome_step.TOKEN: "the job's token"}
+        hub = Hub({"2026-12-01": [], "2026-12-02": []})
+        self.assertEqual(self.run_step(hub, environ=dict(token, FIRST="2026-12-01", LAST="2026-12-02"))[0], 0)
+        self.assertEqual(hub.walked, [("combsmith/software-factory", ["2026-12-01", "2026-12-02"])])
+        hub = Hub({})
+        self.run_step(hub, ["2026-12-02", "2026-12-02"], dict(token, FIRST="2026-12-01", LAST="2026-12-01"))
+        self.assertEqual(hub.walked, [("combsmith/software-factory", ["2026-12-02"])])
+        hub = Hub(dict.fromkeys(("2026-12-03", "2026-12-04", "2026-12-05"), []))
+        self.assertEqual(self.run_step(hub, environ=dict(token, FIRST="", LAST=""))[0], 0)
+        self.assertEqual(hub.walked, [("combsmith/software-factory", ["2026-12-03", "2026-12-04", "2026-12-05"])])
+        for given in ({"FIRST": "2026-12-01"}, {"LAST": "2026-12-01"}, {"FIRST": "2026-12-01", "LAST": "x"}):
+            with self.subTest(given=given):
+                hub = Hub({})
+                code, printed, written, tokens = self.run_step(hub, environ=dict(token, **given))
+                self.assertEqual((code, written, tokens, hub.walked), (2, None, [], []))
+
     def test_a_date_past_the_bound_in_its_last_days_fails_the_step_with_its_code(self):  # decision 2033
         first = "2026-09-15"     # on its day 82 at NOW
         self.assertTrue(days.expiring(first, NOW))

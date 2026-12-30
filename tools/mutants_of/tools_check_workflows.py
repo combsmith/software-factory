@@ -7,6 +7,7 @@ SUPERSEDED_TESTS = ("tests.test_tools.Workflows.test_only_a_superseded_pull_requ
 RUN_RULES_TESTS = ("tests.test_tools.Workflows.test_a_rule_with_no_counter_example_is_caught",)
 LEGS_TESTS = ("tests.test_tools.Workflows.test_the_legs_of_make_verify_are_told_their_place_and_count_by_the_matrix",)
 FULL_RUN_TESTS = ("tests.test_tools.Workflows.test_the_daily_full_mutant_run_runs_every_mutant_on_a_schedule_and_its_shim_is_held",)
+OUTCOMES_TESTS = ("tests.test_tools.Workflows.test_the_daily_outcome_read_is_held_word_for_word_and_only_its_shim_calls_it",)
 UNTESTED_HELD = ("tests.test_tools.Workflows.test_the_advisory_checks_verdict_runs_none_of_the_heads_code",)
 LIMITED = ("tests.test_tools.Workflows.test_each_run_step_stops_under_a_limit_of_its_own_below_its_jobs",)
 
@@ -1217,7 +1218,16 @@ MUTANTS = [
     ("the full mutant run's job is not held as the required check's", 'tools/check_workflows.py',
      '    return whys + ["the full mutant run " + why for why in _shards(entries, jobs)]', '    return whys', FULL_RUN_TESTS),
     ("the daily shim is held by no hash", 'tools/check_workflows.py',
-     '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d"}', '}', FULL_RUN_TESTS),
+     '         "mutants-daily.yml": "569044975a076e11f00863a51bc8123cf4abdd4f334b9a21b705adfada653d1d",\n', '', FULL_RUN_TESTS),
+    # Issue 2004: the daily outcome read and its shim.
+    ("the outcome read is held to nothing", 'tools/check_workflows.py',
+     '    if name == OUTCOMES:\n        problems += outcomes_problems(text)\n', '', OUTCOMES_TESTS),
+    ("the outcome read is held to no template", 'tools/check_workflows.py',
+     '    if _held(text) != _held(OUTCOMES_FILE):\n', '    if False:\n', OUTCOMES_TESTS),
+    ("any workflow may call the outcome read", 'tools/check_workflows.py',
+     '    if name != OUTCOMES_SHIM and any(', '    if False and any(', OUTCOMES_TESTS),
+    ("the outcome read's shim is held by no hash", 'tools/check_workflows.py',
+     '         "outcomes-daily.yml": "4c15594b8767181d8aa12f4e75ba626a7563e0dd5caf6a7474ac6eb7797036cd"}', '}', OUTCOMES_TESTS),
     # Issue 1612.
     ("the mutant shards may run with the checkout ahead of the standard library", 'tools/check_workflows.py',
      'SHARDED = "python3 -I -S tools/mutants.py"', 'SHARDED = "python3 -m tools.mutants"', SHARDS_TESTS),
