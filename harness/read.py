@@ -27,7 +27,7 @@ them, marked by the Runs read: its open threads that gate. Each is the Task's te
 the ids are the Task's Findings, so that the review rules on each (issue 856). One whose words are not the Lens's own,
 an edited comment among them, is listed and given no text: `run` then asks nothing and ends as the item's own,
 `findings_not_shown`, and the thread gates on. A read GitHub did not answer stops the step, `finding_texts_unreadable`.
-Of issue Runs, `opening` reads one. Not read yet, by the stories that hold them: any other thread's text; the
+`opening` and `implementing` read issue Runs. Not read yet, by the stories that hold them: any other thread's text; the
 Finding records a Decision names (`harness/apply.py` writes them, `adapters/applied.py` reads them for threads alone)."""
 from __future__ import annotations
 
@@ -90,8 +90,9 @@ def wanted(config: dict) -> dict:
     return identity.granted(config["app"], config["needs"], names, "read")
 
 
-def asked(name: str, item: str, pass_id: str, home: str) -> dict:
-    """The run-name read, held to the item and the home repo it was dispatched with; Stop otherwise."""
+def asked(name: str, item: str, pass_id: str, home: str, author=None) -> dict:
+    """The run-name read, held to the item and the home repo it was dispatched with; Stop otherwise. Of issue Runs, the
+    contract writer's opening, and `author`'s implementing Run where the Kernel names an author not the writer."""
     parts = records.named(name)
     if parts is None:
         raise Stop("run_name_unreadable")
@@ -100,8 +101,10 @@ def asked(name: str, item: str, pass_id: str, home: str) -> dict:
         raise Stop("item_not_the_run_names")
     if parts["item"]["repo"] != home:
         raise Stop("item_not_home")
-    if parts["item"]["type"] != "pull_request" and (parts["item"]["type"], parts["intent"], parts["role"]) != \
-            ("issue", task.OPENING, contracted.ROLE):
+    # No Role in a run-name is None or empty, so an author the Kernel does not name matches none.
+    implements = ("issue", t.IMPLEMENT, author) if author != contracted.ROLE else None
+    if parts["item"]["type"] != "pull_request" and (parts["item"]["type"], parts["intent"], parts["role"]) not in \
+            (("issue", task.OPENING, contracted.ROLE), implements):
         raise Stop("issue_not_built")     # an issue's Run of another Role or Intent
     if not isinstance(pass_id, str) or not passes.PASS_ID.fullmatch(pass_id):
         raise Stop("pass_unreadable")
@@ -158,6 +161,8 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
+    if parts["item"]["type"] == "issue" and parts["intent"] == t.IMPLEMENT:
+        return implementing(transport, config, parts, record, admit, who, clock)
     if parts["item"]["type"] == "issue":
         return opening(transport, config, parts, record, admit, who, clock)
     # Its creation less a Run's life, or now less `BEHIND` if earlier, is the floor of the run list's read, none where it
@@ -227,16 +232,24 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
             "head": (head, tarred, tree)}
 
 
-def opening(transport, config: dict, parts: dict, record: dict, admit: dict, who, clock) -> dict:
-    """Each file the step writes for the contract writer's opening: the issue's facts as the pass reads them, its body,
-    no diff or Finding, and where it may push, the commit admitted (decision 0226), all of the content admitted."""
-    home, number = config["controller"]["home"]["repo"], parts["item"]["number"]
+def issue_read(transport, config: dict, number: int, record: dict, admit: dict, who, clock, contracts=None) -> tuple:
+    """`(facts, said)`: the issue's facts as the pass reads them, the admitting record the one before, and its body, both
+    of the content admitted; `contracts` keeps its drafts' approved contracts from that one read."""
+    home = config["controller"]["home"]["repo"]
     with reading(None, "issue_moved"):
-        facts = work.facts_of(transport, config, number, clock(), clock, record)[0]
+        facts = work.facts_of(transport, config, number, clock(), clock, record, contracts=contracts)[0]
     with reading("issue_text", "issue_moved"):
         said, content = texts.issue(transport, home, number, who)
     if not facts["content_id"] == content == admit["content_id"]:
         raise Stop("content_moved")
+    return facts, said
+
+
+def opening(transport, config: dict, parts: dict, record: dict, admit: dict, who, clock) -> dict:
+    """Each file the step writes for the contract writer's opening: the issue's facts as the pass reads them, its body,
+    no diff or Finding, and where it may push, the commit admitted (decision 0226), all of the content admitted."""
+    home = config["controller"]["home"]["repo"]
+    facts, said = issue_read(transport, config, parts["item"]["number"], record, admit, who, clock)
     role = steps.read_json(steps.ROOT, os.path.join("roles", "%s.json" % admit["role"]))
     found = None
     if any(i.get("name") == admit["intent"] and task.PUSH in task.permitted(admit, i) for i in role["intents"]):
@@ -245,8 +258,34 @@ def opening(transport, config: dict, parts: dict, record: dict, admit: dict, who
             found = (sha, head_.fetch(transport, home, sha), head_.tree(transport, home, sha))
         except head_.Refused:
             raise Stop("head_unreadable") from None
+    return issue_files(parts, record, facts, said, role, found)
+
+
+def implementing(transport, config: dict, parts: dict, record: dict, admit: dict, who, clock) -> dict:
+    """The files of the author Role's implementing Run: its manifest first, its issue read as an opening's, no diff or
+    Finding, and its draft's head as that one read told it. The contract is the head's own file (I-29)."""
+    home, number = config["controller"]["home"]["repo"], parts["item"]["number"]
+    role = steps.read_json(steps.ROOT, os.path.join("roles", "%s.json" % admit["role"]))
+    kept = {}
+    facts, said = issue_read(transport, config, number, record, admit, who, clock, kept)
+    # The Decision's item, which `decided` held to the run-name's.
+    found = work.chosen(work.drafts(facts, kept), dict(admit, item=parts["item"]), admit["role"], config)
+    if found is None:
+        raise Stop("issue_moved")
+    sha = found[0]["sha"]
+    if sha != admit["branch_head"]:
+        raise Stop("head_moved")
+    try:
+        head = (sha, head_.fetch(transport, home, sha), head_.tree(transport, home, sha))
+    except head_.Refused:
+        raise Stop("head_unreadable") from None
+    return issue_files(parts, record, facts, said, role, head)
+
+
+def issue_files(parts: dict, record: dict, facts: dict, said: list, role: dict, head) -> dict:
+    """An issue Run's files: its facts and texts, no diff or Finding, and `head`, the commit it may push on, or None."""
     return {"record.json": record, "run": (parts["run"] + "\n").encode(), "facts.json": facts, "diff": b"",
-            "texts.json": said, "role.json": role, "findings.json": [], "head": found}
+            "texts.json": said, "role.json": role, "findings.json": [], "head": head}
 
 
 def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
@@ -255,7 +294,7 @@ def step(argv: list, environ: dict, base, clock=time.time, connect=Live) -> str:
         raise Stop("usage: python3 -m harness.read NAME ITEM PASS OUT")
     name, item, pass_id, out = argv
     config = configuration.load(steps.ROOT, None, APP)
-    parts = asked(name, item, pass_id, config["controller"]["home"]["repo"])
+    parts = asked(name, item, pass_id, config["controller"]["home"]["repo"], config["kernel"].get("author_role"))
     folder = steps.new_folder(base, out)
     commit = steps.commit()     # the commit this job checked out and hands on, read before any key is
     try:

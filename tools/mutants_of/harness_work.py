@@ -112,10 +112,10 @@ MUTANTS = [
      'next(iter(drafts.values()), None)', IMPLEMENTING),
     ("what is no draft's number names a draft", 'harness/work.py', ' and type(number) is int else', ' else',
      IMPLEMENTING),
-    ("the contract writer implements", 'harness/work.py', 'if role["name"] == contracted.ROLE or role["name"] != author',
-     'if role["name"] != author', IMPLEMENTING),
+    ("the contract writer implements", 'harness/work.py', 'if role_name == contracted.ROLE or role_name != author',
+     'if role_name != author', IMPLEMENTING),
     ("a Role the Kernel names no author implements", 'harness/work.py',
-     ' or role["name"] != author or ', ' or ', IMPLEMENTING),
+     ' or role_name != author or ', ' or ', IMPLEMENTING),
     ("another Intent on a draft is given work", 'harness/work.py',
      ' or admit.get("intent") != rule.IMPLEMENT:', ':', IMPLEMENTING),
 ]

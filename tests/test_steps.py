@@ -317,7 +317,7 @@ class Reader(unittest.TestCase):
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
            refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None,
-           opened=OPENED, asked=ASKED):
+           opened=OPENED, asked=ASKED, kept=None, author=None, manifest=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -380,9 +380,25 @@ class Reader(unittest.TestCase):
             calls["opened_role"].append(role)
             return made
 
-        def issue_facts(transport, config, number, now, clock, record):
+        def issue_facts(transport, config, number, now, clock, record=None, contracts=None):
             calls.setdefault("issue_facts", []).append((transport, number, now == clock(), record))
+            calls.setdefault("contracts", []).append(contracts)
+            if isinstance(contracts, dict):
+                contracts.update(copy.deepcopy(kept or {}))
             return copy.deepcopy(opened), tc.listed([]), "factory-work/issue-7-1"
+
+        # `kept` is what the issue's read keeps of its drafts' contracts, `author` the Kernel's author Role, and
+        # `manifest` that Role's manifest, which the repo holds none of yet.
+        loaded, read_json = read.configuration.load, read.steps.read_json
+
+        def load(*a):
+            config = loaded(*a)
+            return config if author is None else dict(config, kernel=dict(config["kernel"], author_role=author))
+
+        def role_read(base, path):
+            calls.setdefault("roles", []).append(path)
+            return copy.deepcopy(manifest) if manifest and path == "roles/%s.json" % manifest["name"] else \
+                read_json(base, path)
 
         def issue_text(transport, repo, number, who):
             calls.setdefault("issue_text", []).append((transport, repo, number, isinstance(who, read.timeline.Accounts)))
@@ -409,6 +425,8 @@ class Reader(unittest.TestCase):
                 contextlib.ExitStack() as more:
             more.enter_context(unittest.mock.patch.object(read.work, "facts_of", issue_facts))
             more.enter_context(unittest.mock.patch.object(read.texts, "issue", issue_text))
+            more.enter_context(unittest.mock.patch.object(read.configuration, "load", load))
+            more.enter_context(unittest.mock.patch.object(read.steps, "read_json", role_read))
             if raising is not None:
                 module, name, error = raising
 
@@ -527,6 +545,67 @@ class Reader(unittest.TestCase):
             name = "sf %s#7 %s %s %s r_000007A" % (HOME, intent, role, ASKED)
             code, printed, files, _, calls = self.go(argv=[name, "%s#7" % HOME, PASS, "task"])
             self.assertEqual((code, printed, files, calls["minted"]), (1, "issue_not_built\n", None, []), (role, intent))
+
+    # The author Role's implementing Run on issue 7's draft 11 (I-29): the draft's head as the issue's read told it, and
+    # the contract a person approved as that read kept it from the issue's own file.
+    DRAFT = "d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0"
+    LINKED = dict(OPENED["linked"][0], number=11, contract="approved",
+                  head={"sha": DRAFT, "ref": "factory-work/issue-7-1"})
+    IMPLEMENTED = dict(OPENED, linked=[LINKED])
+    KEPT = {11: ({"schema": "contract/1", "item": OPENED["item"]}, "acceptance/7.json")}
+    DEV_LEAD = {"name": "dev-lead", "intents": []}
+
+    def implement(self, record=None, opened=IMPLEMENTED, kept=KEPT, author="dev-lead", manifest=DEV_LEAD, **over):
+        record, name = record or an_opening("dev-lead", "implement", pull_request=11, branch_head=self.DRAFT)
+        return self.go(record=record, argv=[name, "%s#7" % HOME, record["pass"], "task"], opened=opened, kept=kept,
+                       author=author, manifest=manifest, **over)
+
+    def test_the_reader_reads_an_implementing_runs_draft_at_its_head(self):  # I-29
+        code, printed, files, kept, calls = self.implement()
+        self.assertEqual((code, files), (0, sorted(read.FILES + ("head",))), printed)
+        # The issue read once, as an opening's, the admitting record the one before, its contracts kept by that read.
+        record = json.loads(kept["record.json"])
+        self.assertEqual((calls["issue_facts"], calls["contracts"]),
+                         ([("the reader's transport", 7, True, record)], [self.KEPT]))
+        self.assertEqual(calls["issue_text"], [("the reader's transport", HOME, 7, True)])
+        self.assertEqual((json.loads(kept["facts.json"]), json.loads(kept["texts.json"])), (self.IMPLEMENTED, [ISSUE_TEXT]))
+        # No diff, no Finding, no pull request read, and no contract text: the model reads the head's own, which the
+        # Kernel held to the one a person approved.
+        self.assertEqual((kept["diff"], json.loads(kept["findings.json"]), calls["pulls"], calls["listed"]),
+                         (b"", [], [], []))
+        self.assertEqual((json.loads(kept["role.json"]), kept["run"]), (self.DEV_LEAD, b"r_000007A\n"))
+        self.assertEqual(calls["roles"], ["roles/dev-lead.json"])
+        # The head is the draft's, the commit the Run was admitted for, held to its tree.
+        self.assertEqual((calls["tarballs"], calls["trees"], calls["head"]),
+                         ([("the reader's transport", HOME, self.DRAFT)], [("the reader's transport", HOME, self.DRAFT)],
+                          ["README.md"]))
+        self.assertEqual((calls["revoked"], printed), (1, "read 7 files and the head for run r_000007A\n"))
+        # An issue that asks no contract has none kept, and is read the same.
+        code, printed, files, _, _ = self.implement(opened=dict(OPENED, linked=[dict(self.LINKED, contract="none")]),
+                                                    kept={})
+        self.assertEqual((code, files), (0, sorted(read.FILES + ("head",))), printed)
+
+    def test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task(self):  # I-29
+        # Only the author Role the Kernel names, never the contract writer, before a key is read.
+        for author, role in ((None, "dev-lead"), ("qa-lead", "qa-lead"), ("dev-lead", "pr-review")):
+            record, name = an_opening(role, "implement", pull_request=11, branch_head=self.DRAFT)
+            code, printed, files, _, calls = self.implement(record=(record, name), author=author)
+            self.assertEqual((code, printed, files, calls["minted"]), (1, "issue_not_built\n", None, []), author)
+        # The Role's manifest is read first: with none, the issue is never read.
+        code, printed, files, _, calls = self.implement(manifest=None)
+        self.assertEqual((code, printed, files, calls.get("issue_facts")), (1, "file_unreadable\n", [], None))
+        # A draft the one read did not tell, or not as admitted, is an issue that moved; its head elsewhere, a head moved.
+        other = lambda **k: dict(OPENED, linked=[dict(self.LINKED, **k)])
+        for over, want in (({"kept": {}}, "issue_moved"), ({"opened": other(number=12)}, "issue_moved"),
+                           ({"opened": other(contract="changed")}, "issue_moved"),
+                           ({"opened": other(head={"sha": self.DRAFT, "ref": "factory-work/issue-8-1"})}, "issue_moved"),
+                           ({"opened": other(head={"sha": "e" * 40, "ref": "factory-work/issue-7-1"})}, "head_moved"),
+                           ({"asked": "sha256:" + "0" * 64}, "content_moved"),
+                           ({"raising": (read.work, "facts_of", read.facts_.Moved("moved"))}, "issue_moved"),
+                           ({"raising": (read.head_, "fetch", read.head_.Refused("no"))}, "head_unreadable"),
+                           ({"raising": (read.head_, "tree", read.head_.Refused("no"))}, "head_unreadable")):
+            code, printed, files, _, calls = self.implement(**over)
+            self.assertEqual((code, printed, files, calls["revoked"]), (1, want + "\n", [], 1), over)
 
     def test_the_reader_hands_a_review_its_lenss_open_findings_and_what_it_said(self):  # issue 856
         # A review rules on a Finding only if it is shown it. The reader lists each open thread of the Run's own Lens
