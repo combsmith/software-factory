@@ -244,4 +244,9 @@ MUTANTS = [
      '        contracts.update(approved)\n', '        pass\n', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
     ("the snapshot hands acceptance nothing to keep into", 'adapters/facts.py',
      'reviewed, ran, approved)', 'reviewed, ran)', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
+    ("the snapshot keeps the approved contract before its schema is checked", 'adapters/facts.py',
+     '    problems = validate(facts, SCHEMA)\n',
+     '    problems = validate(facts, SCHEMA)\n    contracts is not None and contracts.update(approved)\n', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
+    ("a snapshot asked to keep the contract drops its acceptance", 'adapters/facts.py',
+     '"acceptance": contract,', '"acceptance": contract if contracts is None else None,', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
 ]

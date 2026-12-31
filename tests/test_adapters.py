@@ -6269,17 +6269,19 @@ class Snapshot(unittest.TestCase):
     def test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole(self):  # issue 2572
         # A fix Run's push is held to the contract its acceptance read kept, never one in the facts or in the head.
         kept = ({"schema": "acceptance/1"}, "acceptance/36.json")
+        answer = Results.acceptance(a_contract(), [])
+        answer["approved"]["by"] = {"kind": "human", "name": "don-petry", "can_write": True}
 
         def keeping(transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None):
             if contracts is not None:
                 contracts["approved"] = kept
-            return None, True, False, False
+            return answer, True, False, False
         seq = [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
 
-        def snap(contracts, unchanged=pull.unchanged):
+        def snap(contracts, unchanged=pull.unchanged, checked=facts.validate):
             router = Router(github.Replay(copy.deepcopy(seq)), {"don-petry": "admin"})
             with mock.patch.object(facts.acceptance, "bounded", keeping), \
-                    mock.patch.object(facts.pull, "unchanged", unchanged):
+                    mock.patch.object(facts.pull, "unchanged", unchanged), mock.patch.object(facts, "validate", checked):
                 return facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
                                       True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED,
                                       contracts=contracts)
@@ -6287,11 +6289,15 @@ class Snapshot(unittest.TestCase):
         got, _ = snap(contracts)
         self.assertEqual(contracts, {"approved": kept})
         self.assertNotIn("acceptance/36.json", json.dumps(got))
-        self.assertEqual(got, snap(None)[0])
-        # A snapshot refused after its acceptance read, the pull request moved under it, keeps nothing.
+        self.assertEqual((got["acceptance"], got), (answer, snap(None)[0]))
+        # A snapshot refused after its acceptance read, the pull request moved under it or its facts out of facts/1,
+        # keeps nothing.
         contracts = {}
         with self.assertRaises(facts.Moved):
             snap(contracts, unchanged=lambda *a: False)
+        self.assertEqual(contracts, {})
+        with self.assertRaises(facts.Unanswered):
+            snap(contracts, checked=lambda *a: ["out of facts/1"])
         self.assertEqual(contracts, {})
 
     def test_a_snapshot_hands_its_acceptance_read_the_check_runs_it_read(self):  # issue 2570
