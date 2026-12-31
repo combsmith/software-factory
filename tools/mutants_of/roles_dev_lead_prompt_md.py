@@ -35,4 +35,8 @@ MUTANTS = [
     ("the implementing Run may mark its draft ready", P, 'marked ready by the Factory, never by you.', 'marked ready by you.', (PUSH,)),
     ("a pushed round is not completed", P, '`completed` with reason null when you pushed the round\'s change.', '`completed` when you are sure it passes.', (PUSH,)),
     ("the implementing Run refuses when texts were left out", P, '`omitted` names texts\n  left out, write what you are asked from what you were given.', '`omitted` names texts\n  left out, refuse.', (PUSH,)),
+    # A round with nothing to change refuses by dev-lead's own code (issue 2571).
+    ("dev-lead refuses by the review's code", P, 'reason `round_changes_nothing` and no Effect', 'reason `task_not_a_review` and no Effect', (PUSH,)),
+    ("dev-lead is not told when a round has nothing to change", P, "Where, from the contract's tests and the code they reach as you read them, the head leaves the round nothing to\n  change,", 'Where you see fit,', (PUSH,)),
+    ("dev-lead's refusal reads as a verdict", P, " This is no verdict on\n  a criterion: the draft's checks still decide.", '', (PUSH,)),
 ]

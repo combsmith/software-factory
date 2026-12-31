@@ -507,7 +507,7 @@ class Apply(unittest.TestCase):
     def test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give(self):  # issue 567
         model = [(s, r) for s, rs in engine.MODEL_REASONS.items() for r in rs]
         self.assertEqual(model, [("incomplete", "change_not_reviewed_whole"), ("refused", "task_not_a_review"),
-                                 ("refused", "issue_asks_nothing")])
+                                 ("refused", "issue_asks_nothing"), ("refused", "round_changes_nothing")])
         for status, reason in model:
             self.assertEqual(refused(res=result(status=status, reason=reason)), ("item", reason), reason)
             self.assertEqual(refused(res=result(status=status, reason=None)), ("item", status), status)
@@ -534,7 +534,7 @@ class Apply(unittest.TestCase):
         handed = engine.handed(the_task())["properties"]["reason"]
         # A review is handed the review's refusal alone, never the author's (issue 2434).
         self.assertEqual(handed, {"type": ["string", "null"],
-                                  "enum": [None] + [r for _, r in model if r != "issue_asks_nothing"]})
+                                  "enum": [None] + [r for s, r in model if r == "task_not_a_review" or s != "refused"]})
 
     def test_a_findings_lines_are_held_last_and_left_out_only_when_asked(self):  # issue 573
         # A Finding's lines are the last check, the one that needs the diff: a Result another check refuses is refused

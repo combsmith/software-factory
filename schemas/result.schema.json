@@ -46,6 +46,7 @@
         "change_not_reviewed_whole",
         "task_not_a_review",
         "issue_asks_nothing",
+        "round_changes_nothing",
         "credential_missing",
         "engine_version",
         "engine_model",

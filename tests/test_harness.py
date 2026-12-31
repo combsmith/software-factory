@@ -130,6 +130,13 @@ def writing(**over) -> dict:
     return built(record=record(admit=dict(REVIEW, intent="fix-findings")), role=role, **over)
 
 
+def implementing(effects=("push_commits",)) -> dict:
+    """The Task of an implementing round, whatever else its Intent permits (issue 2571)."""
+    role = manifest(effects=effects, tier="deep")
+    role["intents"][0]["name"] = "implement"
+    return built(record=record(admit=dict(REVIEW, intent="implement")), role=role)
+
+
 def pushed(body=PATCH, **push) -> dict:
     """What the Engine writes for it: one push, its patch's text, and no bundle."""
     return judged(findings=[], effects={"push_commits": [dict({"id": "e1", "patch": {"body": body}}, **push)]})
@@ -1424,6 +1431,13 @@ class Engine(unittest.TestCase):
         for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
             self.assertEqual(engine.handed(opening_task(example))["properties"]["reason"]["enum"],
                              [None, "change_not_reviewed_whole", "issue_asks_nothing"], example)
+        # An implementing round's is dev-lead's own, told by its Intent before any Effect it is permitted; a review that
+        # pushes keeps the review's (issue 2571).
+        for given, code in ((implementing(), "round_changes_nothing"),
+                            (implementing(("push_commits", "open_pull_request")), "round_changes_nothing"),
+                            (writing(), "task_not_a_review")):
+            self.assertEqual(engine.handed(given)["properties"]["reason"]["enum"],
+                             [None, "change_not_reviewed_whole", code], given["intent"])
 
     def test_a_review_is_handed_no_push_and_no_patch(self):  # issue 880
         # `effect/1` holds a push and its patch, and a review's Task permits no push: the schema its CLI is handed
@@ -1710,6 +1724,17 @@ class Engine(unittest.TestCase):
                              ("task_not_a_review", ("failed", "result_invalid"))):
             said = answer(result=judged(run=opening["run"], status="refused", reason=reason, findings=[], effects={}))
             r = engined(CLI(said=said), opening)
+            self.assertEqual((r["status"], r["reason"]), want, reason)
+        rounds = judged(status="refused", reason="round_changes_nothing", findings=[], effects={})
+        self.assertEqual(engined(CLI(said=answer(result=rounds)))["reason"], "result_invalid")
+        said = answer(result=dict(rounds, run=opening["run"]))
+        self.assertEqual(engined(CLI(said=said), opening)["reason"], "result_invalid")
+        round_ = implementing()
+        for reason, want in (("round_changes_nothing", ("refused", "round_changes_nothing")),
+                             ("task_not_a_review", ("failed", "result_invalid")),
+                             ("issue_asks_nothing", ("failed", "result_invalid"))):
+            said = answer(result=judged(run=round_["run"], status="refused", reason=reason, findings=[], effects={}))
+            r = engined(CLI(said=said), round_)
             self.assertEqual((r["status"], r["reason"]), want, reason)
 
     def test_an_answer_python_cannot_parse_or_a_call_it_refuses_is_the_engines(self):  # decision 0131

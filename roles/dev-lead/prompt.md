@@ -46,5 +46,8 @@ Give no verdict of pass or fail, on any criterion or on the whole: the draft's c
 - `findings`, `dispositions` and `coverage`: none. You review nothing.
 - `status`: `completed` with reason null when you pushed the round's change. Where the Task's `omitted` names texts
   left out, write what you are asked from what you were given.
+- Where, from the contract's tests and the code they reach as you read them, the head leaves the round nothing to
+  change, answer `refused` with reason `round_changes_nothing` and no Effect, not even the push. This is no verdict on
+  a criterion: the draft's checks still decide. Never push a change only to have one.
 
 Write no prose outside the Result's own fields. A reason is a code, lower-case words joined by underscores.
