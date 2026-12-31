@@ -1629,7 +1629,7 @@ class Apply(unittest.TestCase):
                          printed)
         # A draft whose own read shows another head, a base retargeted from the default branch, or one closed or
         # marked ready, is a head that moved.
-        for over in ({"head": self.MOVED, "pulled": Reader.DRAFT}, {"onto": "factory-work/issue-7-2"},
+        for over in ({"pulled": self.MOVED}, {"onto": "factory-work/issue-7-2"},
                      {"state": "closed"}, {"draft": False}):
             code, printed, ended, calls = self.implemented(**over)
             self.assertEqual((code, ended["outcome"], ended["reason"]), (0, "superseded", "head_moved"), (printed, over))

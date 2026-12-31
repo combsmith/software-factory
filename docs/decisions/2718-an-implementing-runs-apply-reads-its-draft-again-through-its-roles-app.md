@@ -13,9 +13,9 @@ Status: accepted. 2026-12-31, the Solution Architect; I-29's apply half, issue 2
 | The read again | `harness/work.py`'s `issue`, once, keeping the drafts' approved contracts |
 | The work | `work.implementing`'s: the chosen draft's branch, head and `judged`, all from that one read; none for a draft not chosen, refused `work_not_given` (decision 2625) |
 | The parent | The chosen draft's head; one not the admission's `branch_head` is `opening_branch_elsewhere` (issue 2169) |
-| The hold | The list at the draft's base, read through the read token at the head the one read told, an open draft on the default branch; never at that head, which a Role pushed |
+| The hold | The list at the draft's base, read through the read token at the head the one read told, an open draft on the default branch; never at that Role-pushed head |
 | The bundle | From the Run's own result folder, as an opening's (decision 2533) |
-| A draft or issue that moved | `superseded`: `head_moved` for a draft at another head, retargeted, closed or marked ready, `issue_moved` for the issue |
+| A draft or issue that moved | `superseded`: `head_moved` for a draft its hold reads at another head, retargeted, closed or marked ready, `issue_moved` for the issue |
 
 Record 2716's third Limit and decision 2708's first are met.
 
