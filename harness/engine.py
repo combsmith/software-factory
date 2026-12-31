@@ -44,6 +44,7 @@ import re
 import subprocess
 
 from harness import draft, shared
+from kernel.issue import IMPLEMENT
 from tools.jsonschema_lite import validate
 
 ENGINE = "claude-cli"
@@ -65,9 +66,8 @@ ENGINE_WRITES = ["completed", "incomplete", "refused"]
 OPENING = "open_pull_request"
 # The reason a Result that did not complete gives, one of these codes and never another (decision 0146): the model's,
 # by the status it writes, and the Harness's, with the `failed` Result it writes whole, here or in `harness/run.py`.
-MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",), "refused": ("task_not_a_review", "issue_asks_nothing")}
-# The one refusal each Task is handed: an opening's is the author's, any other's the review's (issue 2434).
-REFUSAL = {True: "issue_asks_nothing", False: "task_not_a_review"}
+MODEL_REASONS = {"incomplete": ("change_not_reviewed_whole",),
+                 "refused": ("task_not_a_review", "issue_asks_nothing", "round_changes_nothing")}
 HARNESS_REASONS = ("credential_missing", "engine_version", "engine_model", "task_too_large", "engine_failed",
                    "engine_rate_limited", "engine_timeout", "no_answer", "result_invalid", "diff_not_whole", "head_unreadable", "rubric_unreadable",
                    "findings_not_shown", "issue_not_whole")
@@ -139,6 +139,14 @@ def resolved(schema, schemas: dict, here: dict):
     return {k: resolved(v, schemas, here) for k, v in schema.items() if k not in ("$schema", "$defs")}
 
 
+def refusal(task: dict) -> str:
+    """The one refusal `task` is handed (decision 2438, issue 2571). An implementing round's is told by its Intent first,
+    since its Task may push as a fixing review's may; an opening's is the author's; any other's is the review's."""
+    if task["intent"] == IMPLEMENT:
+        return "round_changes_nothing"
+    return "issue_asks_nothing" if OPENING in task["permitted_effects"] else "task_not_a_review"
+
+
 def handed(task: dict) -> dict:
     """`result/1` as the CLI is handed it for this Task (decision 0038)."""
     schemas = shared.SCHEMAS
@@ -149,8 +157,8 @@ def handed(task: dict) -> dict:
     schema["properties"]["status"] = {"enum": list(ENGINE_WRITES)}
     # The model's codes as result/1 lists them: narrowed from it, never a copy of it that could drift (decision 0146).
     model = {r for s in ENGINE_WRITES for r in MODEL_REASONS.get(s, ())}
-    # The refusal of the other kind of Task is not this one's to write.
-    model.discard(REFUSAL[OPENING not in task["permitted_effects"]])
+    # The refusal of another kind of Task is not this one's to write.
+    model.difference_update(set(MODEL_REASONS["refused"]) - {refusal(task)})
     reason = schema["properties"]["reason"]
     schema["properties"]["reason"] = dict(reason, enum=[r for r in reason["enum"] if r is None or r in model])
     schema["properties"]["run"] = {"const": task["run"]}

@@ -91,6 +91,10 @@ MUTANTS = [
     ("result/1 holds no author's refusal", 'schemas/result.schema.json',
      '        "task_not_a_review",\n        "issue_asks_nothing",\n',
      '        "task_not_a_review",\n', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
+    # Issue 2571: dev-lead's refusal of a round with nothing to change.
+    ("result/1 holds no implementing refusal", 'schemas/result.schema.json',
+     '        "issue_asks_nothing",\n        "round_changes_nothing",\n',
+     '        "issue_asks_nothing",\n', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
     ("result/1 holds no code for an issue left out", 'schemas/result.schema.json',
      '        "findings_not_shown",\n        "issue_not_whole"\n',
      '        "findings_not_shown"\n', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),

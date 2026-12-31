@@ -3727,10 +3727,14 @@ class EvalJob(unittest.TestCase):
                      "Where the Task's `omitted` names texts left out, write what you are asked from what you were "
                      "given."):
             self.assertIn(said, prompt)
-        # It names no refusal: the code a non-opening Task is handed is the review's, and none of its own exists yet.
+        # A round with nothing to change refuses by dev-lead's own code, and by neither the review's nor the opening's.
+        self.assertIn("Where, from the contract's tests and the code they reach as you read them, the head leaves the "
+                      "round nothing to change, answer `refused` with reason `round_changes_nothing` and no Effect, not "
+                      "even the push.", prompt)
+        self.assertIn("This is no verdict on a criterion: the draft's checks still decide.", prompt)
         from harness import engine
-        self.assertEqual(engine.REFUSAL[False], "task_not_a_review")
-        for unsaid in ("task_not_a_review", "issue_asks_nothing", "`refused`"):
+        self.assertIn("round_changes_nothing", engine.MODEL_REASONS["refused"])
+        for unsaid in ("task_not_a_review", "issue_asks_nothing"):
             self.assertNotIn(unsaid, prompt)
 
     def test_the_review_reads_the_head_places_a_finding_where_a_fix_goes_and_cites_what_it_raises(self):  # 0138
