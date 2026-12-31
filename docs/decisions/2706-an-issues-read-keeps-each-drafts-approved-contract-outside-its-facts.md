@@ -1,6 +1,6 @@
-# 9999. An issue's read keeps each draft's approved contract outside its facts
+# 2706. An issue's read keeps each draft's approved contract outside its facts
 
-Status: accepted. 2026-12-31, the Solution Architect; I-29's work half, part one, issue 2571, pull request 9999. Extends decisions 0234 and 2641.
+Status: accepted. 2026-12-31, the Solution Architect; I-29's work half, part one, issue 2571, pull request 2706. Extends decisions 0234 and 2641.
 
 ## Decision
 
