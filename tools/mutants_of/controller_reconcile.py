@@ -670,4 +670,7 @@ MUTANTS = [
      '    known = known and HAND not in found\n', UNSHOWN_KEY),
     ("a write of any kind whose App was not shown is matched to a check run's key", 'controller/reconcile.py',
      'short = short or w["kind"] != "check_run" or w["key"]', 'short = short or w["key"]', UNSHOWN_KEY),
+    ("a recorded check run whose App was not shown makes whole a pass one before it left short", 'controller/reconcile.py',
+     '            short = short or w["kind"] != "check_run" or w["key"] not in',
+     '            short = w["kind"] != "check_run" or w["key"] not in', UNSHOWN_KEY),
 ]
