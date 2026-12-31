@@ -15,9 +15,9 @@ import unittest
 import zipfile
 from unittest import mock
 
-from adapters import artifacts, candidate, deployments, evidence, github, records, tags
+from adapters import artifacts, candidate, deployments, evidence, github, records, releases, tags
 from harness import eval as eval_gate
-from release import cut, move, promote
+from release import cut, move, notes, promote
 from tools.jsonschema_lite import validate
 
 REPO = "combsmith/software-factory"
@@ -718,8 +718,31 @@ class Evidence(unittest.TestCase):
         self.assertEqual((found["whole"], len(self.asked)), (False, evidence.MOST))
 
 
-def cut_reads(document=None, version=VERSION):
-    """Every exchange of a cut of version at D, from the first read of the tags to the Deployment."""
+INDEX = "\nThe records' index.\n"     # what the step is given as the index of the decision records
+SUBJECTS = ["release: publish the notes (#2658) (#2700)", "a subject in no plain form"]
+PUBLISHED = 88      # the GitHub Release's id
+
+
+def compare_page(previous, new, subjects=SUBJECTS, page=1, total=None, code=200, **change):
+    body = dict({"status": "ahead", "behind_by": 0, "total_commits": len(subjects) if total is None else total,
+                 "commits": [{"sha": D, "commit": {"message": s + "\n\nIts body."}} for s in subjects]}, **change)
+    return ex("GET", "/repos/%s/compare/%s...%s?per_page=100&page=%d" % (REPO, previous, new, page), code, body)
+
+
+def release_made(version, body, status=201, **change):
+    return ex("POST", "/repos/%s/releases" % REPO, status, dict({"id": PUBLISHED, "tag_name": version, "draft": False},
+                                                                **change),
+              sent={"tag_name": version, "target_commitish": D, "name": version, "body": body, "draft": False,
+                    "prerelease": False, "generate_release_notes": False})
+
+
+def notes_reads(version=VERSION, previous="factory/v0.2.0", index=INDEX):
+    body = notes.notes(SUBJECTS, version, previous) + "\n## Decision records\n" + index
+    return [compare_page(previous, version), release_made(version, body)]
+
+
+def cut_reads(document=None, version=VERSION, notes=True):
+    """Every exchange of a cut of version at D, from the first read of the tags to the Deployment, then its notes."""
     after_create = dict(REFS, **{version: D})
     after_move = dict(after_create, **{NEXT: D})
     return ([refs_read(REFS)] + facts_reads(D, document if document is not None else report(release=version))
@@ -733,7 +756,8 @@ def cut_reads(document=None, version=VERSION):
                         "environment": "factory-next", "description": version, "transient_environment": False,
                         "production_environment": False}),
                ex("POST", "/repos/%s/deployments/77/statuses" % REPO, 201, {"state": "success"},
-                  sent={"state": "success", "environment": "factory-next"})])
+                  sent={"state": "success", "environment": "factory-next"})]
+            + (notes_reads(version) if notes else []))
 
 
 def accounted(account):
@@ -772,14 +796,14 @@ class Step(unittest.TestCase):
         def connect(token):
             tokens.append(token)
             return Kept()
-        done, code = move.run(environ, connect, **given)
+        done, code = move.run(environ, connect, **dict({"index": INDEX}, **given))
         return done, code, tokens, replay
 
     def test_a_cut_creates_the_release_moves_next_reads_each_back_and_records_the_deployment(self):
         env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "the token"}
         done, code, tokens, replay = self.run_step(env, cut_reads())
         self.assertEqual((done, code, tokens), ({"writes": [["create", VERSION, D], ["move", NEXT, D]],
-                                                 "deployments": [77]}, None, ["the token"]))
+                                                 "deployments": [77], "published": PUBLISHED}, None, ["the token"]))
         self.assertEqual(replay._left, [])
 
     def test_a_cut_asked_with_no_version_is_of_the_next_patch(self):
@@ -837,7 +861,7 @@ class Step(unittest.TestCase):
         refused[refused.index(refs_read(dict(REFS, **{VERSION: D}))) - 1]["response"]["status"] = 422
         done, code, _, _ = self.run_step(env, refused[:len(facts_reads()) + 2])
         self.assertEqual((done, code), ({"writes": [], "deployments": []}, "write_unanswered"))
-        undeployed = cut_reads()[:-1]
+        undeployed = cut_reads(notes=False)[:-1]
         undeployed[-1] = dict(undeployed[-1], response=dict(undeployed[-1]["response"], status=500))
         done, code, _, _ = self.run_step(env, undeployed)
         self.assertEqual((done["writes"], code), ([["create", VERSION, D], ["move", NEXT, D]], "deployment_unrecorded"))
@@ -879,9 +903,10 @@ class Step(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = move.main([], environ={"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION,
                                           "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "the token"},
-                             connect=lambda token: github.Replay(cut_reads()))
+                             connect=lambda token: github.Replay(cut_reads()), index=INDEX)
         self.assertEqual((code, json.loads(out.getvalue())),
-                         (0, {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77]}))
+                         (0, {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77],
+                              "published": PUBLISHED}))
         # Any other argument is no step.
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -1077,9 +1102,10 @@ class Step(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = move.main(["step"], environ={"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION,
                                                 "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "the token"},
-                             connect=lambda token: github.Replay(cut_reads()))
+                             connect=lambda token: github.Replay(cut_reads()), index=INDEX)
         self.assertEqual((code, json.loads(out.getvalue())),
-                         (0, {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77]}))
+                         (0, {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77],
+                              "published": PUBLISHED}))
         self.assertNotIn("the token", out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -1101,6 +1127,105 @@ class Step(unittest.TestCase):
             code = move.main(["step"], rings=pathlib.Path("/nonexistent/rings.json"),
                              environ={"RELEASE_COMMAND": "rollback", "RELEASE_TOKEN": "t"}, connect=broken)
         self.assertEqual((code, json.loads(out.getvalue())["refused"]), (1, cut.STEP_UNREADABLE))
+
+
+class Notes(unittest.TestCase):
+    """A cut's notes, published as its tag's GitHub Release by the step once the cut was read back (issue 2658)."""
+
+    def cut(self, answers, **given):
+        env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "t"}
+        return move.run(env, lambda token: github.Replay(answers), **dict({"index": INDEX}, **given))
+
+    def test_a_cut_publishes_its_notes_since_the_release_before_with_the_index_under_them(self):
+        done, code = self.cut(cut_reads())
+        self.assertEqual((done["published"], code), (PUBLISHED, None))
+        body = notes_reads()[1]["request"]["body"]["body"]
+        self.assertTrue(body.startswith("## %s\n\n2 changes since factory/v0.2.0." % VERSION))
+        self.assertTrue(body.endswith("\n\n## Decision records\n" + INDEX))
+        # The index the step prints by itself is the checkout's own, under the body's heading and not its own.
+        self.assertEqual(move._index(), records_index().split("\n", 1)[1])
+
+    def test_a_failure_never_changes_the_cut(self):
+        cutting = cut_reads(notes=False)
+        made = {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77]}
+        failing = {
+            "subjects_unread": cutting + [compare_page("factory/v0.2.0", VERSION, code=500)],
+            "notes_refused": cutting + [compare_page("factory/v0.2.0", VERSION, subjects=[""])],
+            "publish_unanswered": cutting + notes_reads()[:1] + [dict(notes_reads()[1], response={
+                "status": 422, "headers": {}, "body": {"message": "Validation Failed"}})],
+        }
+        for said, answers in failing.items():
+            with self.subTest(said=said):
+                self.assertEqual(self.cut(answers), (dict(made, unpublished=said), None))
+        # Whatever raises on the way, the cut stands and no traceback is printed.
+        with mock.patch.object(releases, "publish", side_effect=RecursionError("what GitHub answered")):
+            self.assertEqual(self.cut(cutting + notes_reads()[:1]), (dict(made, unpublished="notes_failed"), None))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = move.main([], environ={"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D,
+                                          "RELEASE_TOKEN": "t"}, connect=lambda token: github.Replay(cutting), index=INDEX)
+        self.assertEqual((code, json.loads(out.getvalue())), (0, dict(made, unpublished="subjects_unread")))
+
+    def test_the_first_release_publishes_nothing_and_asks_nothing(self):
+        self.assertEqual(move.published(github.Replay([]), REPO, "factory/v0.1.0", A, {"factory/v0.1.0": A, NEXT: A}),
+                         {"unpublished": "no_previous"})
+
+    def test_an_index_that_would_pass_the_cap_or_cannot_be_printed_is_left_out(self):
+        alone = notes.notes(SUBJECTS, VERSION, "factory/v0.2.0")
+        refs = dict(REFS, **{VERSION: D, NEXT: D})
+        for said, index, kept in (("index_too_large", "x" * move.BODY_MOST, alone),
+                                  (None, "x" * (move.BODY_MOST - len(alone) - len("\n## Decision records\n")),
+                                   None)):
+            whole = kept or alone + "\n## Decision records\n" + index
+            answers = [compare_page("factory/v0.2.0", VERSION), release_made(VERSION, whole)]
+            with self.subTest(said=said):
+                shown = move.published(github.Replay(answers), REPO, VERSION, D, refs, index)
+                self.assertEqual(shown, dict({"published": PUBLISHED}, **({"index_left_out": said} if said else {})))
+        with mock.patch.object(move, "_index", side_effect=OSError("a record cannot be read")):
+            answers = [compare_page("factory/v0.2.0", VERSION), release_made(VERSION, alone)]
+            self.assertEqual(move.published(github.Replay(answers), REPO, VERSION, D, refs),
+                             {"published": PUBLISHED, "index_left_out": "index_unreadable"})
+
+    def test_the_subjects_are_read_whole_from_every_page_or_not_at_all(self):
+        first, second = ["area: change %d (#1) (#%d)" % (n, n) for n in range(1, 101)], ["area: last (#1) (#101)"]
+        paged = [compare_page(A, B, first, total=101), compare_page(A, B, second, page=2, total=101)]
+        self.assertEqual(releases.subjects(github.Replay(paged), REPO, A, B), first + second)
+        bad = {
+            "a page lost": paged[:1],
+            "a count that changed": [compare_page(A, B, first, total=150), compare_page(A, B, second, page=2, total=101)],
+            "an empty page short of the count": [paged[0], compare_page(A, B, [], page=2, total=101)],
+            "a history behind": [compare_page(A, B, behind_by=1)],
+            "a history diverged": [compare_page(A, B, status="diverged")],
+            "no count": [compare_page(A, B, total="2")],
+            "no commits": [compare_page(A, B, commits=None)],
+            "a message not text": [compare_page(A, B, total=1, commits=[{"commit": {"message": None}},
+                                                                        {"commit": {"message": "a"}}])],
+            "a commit not an object": [compare_page(A, B, total=1, commits=[{"commit": "x"}, {"commit": {"message": "a"}}])],
+            "no history": [compare_page(A, B, [])],
+            "a refusal": [compare_page(A, B, code=404)],
+        }
+        for said, answers in bad.items():
+            with self.subTest(said=said):
+                self.assertIsNone(releases.subjects(github.Replay(answers), REPO, A, B))
+        # More than five pages are never read whole, though the sixth would end it.
+        many = [compare_page(A, B, first, page=n, total=501) for n in range(1, 6)]
+        many.append(compare_page(A, B, second, page=6, total=501))
+        self.assertIsNone(releases.subjects(github.Replay(many), REPO, A, B))
+
+    def test_a_release_counts_as_published_only_as_made_on_its_tag(self):
+        self.assertEqual(releases.publish(github.Replay([release_made(VERSION, "b")]), REPO, VERSION, D, "b"), PUBLISHED)
+        for said, answer in (("another tag", release_made(VERSION, "b", tag_name="factory/v0.3.1")),
+                             ("a draft", release_made(VERSION, "b", draft=True)),
+                             ("no id", release_made(VERSION, "b", id=0)),
+                             ("refused", release_made(VERSION, "b", status=422))):
+            with self.subTest(said=said):
+                self.assertIsNone(releases.publish(github.Replay([answer]), REPO, VERSION, D, "b"))
+        self.assertIsNone(releases.publish(github.Replay([]), REPO, VERSION, D, "b"))
+
+
+def records_index():
+    from tools import records as index
+    return index.render(ROOT)
 
 
 if __name__ == "__main__":

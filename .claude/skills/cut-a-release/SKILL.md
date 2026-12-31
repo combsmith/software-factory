@@ -26,7 +26,8 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   spend, is his.
 - **A session never** mints a credential, runs `gh auth token` or anything with `--show-token`, opens the App's key,
   writes or deletes a tag, or dispatches the release workflow. It reads, plans, and hands the Maintainer the one command.
-- **A cut's notes** are the session's to write and the Maintainer's to publish, by the line under Release notes.
+- **A cut's notes** are the release step's to publish (decision 9999). Where the step could not, the Maintainer
+  publishes them by the line under Release notes.
 
 ## Before anything runs
 
@@ -128,9 +129,14 @@ file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 
 ## Release notes
 
-Once a cut's read-back is done, the session hands the Maintainer one more line, for the repo's main checkout after
-`git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the decision
-records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
+The release step publishes a cut's notes itself, once the cut is read back (decision 9999). It makes the tag's
+GitHub Release with the release App's token, and puts the index of the decision records under the notes, in the body
+rather than as an attached file. Read `published` in the step's last line. `unpublished` and its code say the notes
+are not out, and the cut still stands. `index_left_out` says the notes went out without the index.
+
+Where the step printed `unpublished`, the session hands the Maintainer one more line, for the repo's main checkout
+after `git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the
+decision records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
 ("release: a Release carries no index of the decision records"):
 
 ```

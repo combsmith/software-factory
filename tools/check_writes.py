@@ -53,7 +53,7 @@ CALLERS = {
                         "adapters.push:make_branch", "adapters.push:move_branch"},
     "harness/queue.py": {"adapters.queue:enqueue", "adapters.queue:dequeue", "adapters.queue:resolve"},
     "harness/queue_step.py": {"adapters.queue:enqueue", "adapters.queue:dequeue", "adapters.queue:resolve"},
-    "release/move.py": {"adapters.tags:write", "adapters.deployments:record"},
+    "release/move.py": {"adapters.tags:write", "adapters.deployments:record", "adapters.releases:publish"},
 }
 # The transport's own: each checks again a request `request` built, whatever its method, and builds none of its own.
 TRANSPORT = {(GITHUB, "Live.send"), (GITHUB, "Replay.send")}

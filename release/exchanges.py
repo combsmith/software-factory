@@ -36,7 +36,7 @@ FIELDS = frozenset({
     "completed_at", "id", "workflow_runs", "path", "event", "run_attempt", "created_at", "updated_at", "check_suite_id",
     "artifacts", "size_in_bytes", "expired", "workflow_run",
     "environment", "task", "description", "state", "auto_merge", "required_contexts", "transient_environment",
-    "production_environment",
+    "production_environment", "tag_name", "target_commitish", "draft", "prerelease",
     "message", "documentation_url",
 })
 # The headers kept: those a trial's fixture keeps, but a redirect's address, which can carry a signature.

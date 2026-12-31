@@ -31,7 +31,7 @@ import json
 import pathlib
 import sys
 
-from release import current, cut, exchanges, promote
+from release import current, cut, exchanges, notes, promote
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RINGS = ROOT / "release" / "rings.json"
@@ -40,6 +40,8 @@ USAGE = "usage: python3 -m release.move plan < READS, or python3 -m release.move
 COMMANDS = ("cut", "move", "rollback", "promote", "rollback-stable")
 ON_STABLE = ("promote", "rollback-stable")
 READ = object()       # read the Release's own file
+BODY_MOST = 125000    # the characters GitHub keeps of a Release's body
+INDEX = "## Decision records"
 
 
 def _json(path: pathlib.Path):
@@ -108,7 +110,44 @@ def _named(after, write, released) -> bool:
     return after is not None and after.get(write[1]) == write[2] and current.resolve(write[2], after) == released
 
 
-def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
+def _index() -> str:
+    """The index of the decision records, as the checkout, the cut's commit, holds them, under the body's own heading."""
+    from tools import records
+    return records.render(ROOT).split("\n", 1)[1]
+
+
+def published(transport, repo: str, released: str, commit: str, refs: dict, index=READ) -> dict:
+    """`{"published": id}` for the notes of `released`, cut at `commit`, published as its GitHub Release, with
+    `index_left_out` where the index is not under them; or `{"unpublished": code}`. It never raises (decision 9999)."""
+    from adapters import releases
+    try:
+        below = [v for v in cut.releases(refs) if v < current.version(released)]
+        if not below:
+            return {"unpublished": "no_previous"}
+        previous = cut.releases(refs)[max(below)]
+        subjects = releases.subjects(transport, repo, previous, released)
+        if subjects is None:
+            return {"unpublished": "subjects_unread"}
+        try:
+            body = notes.notes(subjects, released, previous)
+        except ValueError:
+            return {"unpublished": "notes_refused"}
+        left = None
+        try:
+            whole = body + "\n" + INDEX + "\n" + (_index() if index is READ else index)
+        except Exception:      # an index that cannot be printed leaves the notes to stand alone
+            whole, left = body, "index_unreadable"
+        if len(whole) > BODY_MOST:
+            whole, left = body, left or "index_too_large"
+        ident = releases.publish(transport, repo, released, commit, whole)
+        if ident is None:
+            return {"unpublished": "publish_unanswered"}
+        return {"published": ident, "index_left_out": left} if left else {"published": ident}
+    except Exception:      # the cut stands whatever went wrong here, and no traceback says what GitHub answered
+        return {"unpublished": "notes_failed"}
+
+
+def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tuple:
     """`(done, None)` for the step the environment asks, sent and read back, or `(done, code)` with what was done before
     the code that stopped it. `connect` makes the transport from the token."""
     from adapters import candidate, deployments, evidence, facts as facts_, tags
@@ -177,10 +216,12 @@ def run(environ: dict, connect, rings=READ, controller=READ) -> tuple:
             if ident is None:
                 return done, "deployment_unrecorded"
             done["deployments"].append(ident)
+    if step["command"] == "cut":
+        done.update(published(transport, repo, released, writes[0][2], refs, index))
     return done, None
 
 
-def main(argv, stdin=None, rings=RINGS, environ=None, connect=None) -> int:
+def main(argv, stdin=None, rings=RINGS, environ=None, connect=None, index=READ) -> int:
     if list(argv) in ([], ["step"]):
         if connect is None:
             from adapters.github import Live
@@ -198,7 +239,7 @@ def main(argv, stdin=None, rings=RINGS, environ=None, connect=None) -> int:
             recording.inner = transport
             return recording
         try:
-            done, refused = run(environ, made, _json(rings))
+            done, refused = run(environ, made, _json(rings), index=index)
         except Exception:      # one code, and no traceback, which could quote what GitHub answered
             done, refused = {"writes": [], "deployments": []}, "step_failed"
         finally:

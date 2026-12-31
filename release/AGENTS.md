@@ -13,7 +13,7 @@ read by `adapters/tags.py`; `fixtures/` keeps what GitHub answered a Release's r
 | A rollback passes no gate and only moves back, by default one Release | `tests/test_release.py::test_a_rollback_passes_no_gate_and_never_moves_forward`, `tests/test_release.py::test_a_rollback_by_default_takes_the_greatest_release_below_the_one_next_is_on` |
 | A commit's Release is its one Release tag; a Channel never is one, and two are none | `tests/test_release.py::test_a_commit_with_no_release_or_two_resolves_to_none` |
 | The rules import nothing but each other | `tools/check_release.py` |
-| A Release's notes list each squash subject once: under its area, in the order merged, or as it is under its own heading | `tests/test_release.py::test_the_notes_list_each_subject_once_under_its_area_in_the_order_merged` |
+| Notes list each subject once by area, in merge order; publishing never fails a cut | `tests/test_release.py::test_the_notes_list_each_subject_once_under_its_area_in_the_order_merged`, `tests/test_release_step.py::Notes.test_a_failure_never_changes_the_cut` |
 | `cutover.py` cuts a family over to `stable` alone, paused, with its eval set, if no line serves it | `tests/test_release.py::Cutover.test_each_rule_refuses_with_its_own_code` |
 | No repo and Intent family is served by two Channels | `examples/invalid/rings.a-repo-on-two-channels.json` |
 | `stable` moves forward only on Runs behind the Release, each Effect read back, and every family's eval | `examples/invalid/rings.promotion-with-no-runs.json`, `tests/test_release.py::test_each_rule_of_a_promotion_refuses_with_its_own_code` |

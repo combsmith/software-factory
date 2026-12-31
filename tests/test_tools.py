@@ -17695,7 +17695,7 @@ class Writes(unittest.TestCase):
         self.assertTrue(caught(problems, "harness/queue.py reaches adapters.effects:_check, adapters.effects:_comment, "
                                          "adapters.effects:_review, adapters.queue:dequeue, adapters.queue:enqueue, "
                                          "adapters.queue:resolve, and CALLERS lists adapters.queue:dequeue"), problems)
-        self.assertTrue(caught(problems, "release/move.py reaches adapters.tags:write, and CALLERS lists adapters.deployments:record, "
+        self.assertTrue(caught(problems, "release/move.py reaches adapters.tags:write, and CALLERS lists adapters.deployments:record, adapters.releases:publish, "
                                          "adapters.tags:write"), problems)
         self.assertTrue(caught(problems, "harness/apply_step.py reaches no write, and CALLERS lists adapters.effects:_check"), problems)
         with mock.patch.dict(check_writes.CALLERS, {"harness/gone.py": {"adapters.tags:write"}}):

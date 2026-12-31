@@ -16,7 +16,7 @@ import unittest
 
 from adapters import github
 from release import exchanges, move
-from tests.test_release_step import D, NEXT, SET, STORE, VERSION, cut_reads
+from tests.test_release_step import D, INDEX, NEXT, SET, STORE, VERSION, cut_reads
 from tests.test_tools import SHAPED
 from tools.jsonschema_lite import validate
 
@@ -244,7 +244,7 @@ class TheStep(unittest.TestCase):
     def run_main(self, environ, connect) -> tuple:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = move.main([], environ=environ, connect=connect)
+            code = move.main([], environ=environ, connect=connect, index=INDEX)
         return code, out.getvalue()
 
     def test_a_cut_keeps_each_exchange_and_prints_what_it_printed_before(self):
