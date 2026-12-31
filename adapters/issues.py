@@ -262,7 +262,8 @@ def read(transport, repo: str, number: int, accounts: timeline.Accounts, clock=f
 
 
 def told(transport, repo: str, number: int, accounts: timeline.Accounts, clock=facts._utc, *, identities: dict,
-         earlier, controller=None, kernel=None, base_head=None, opener=None, runs=None, role=None) -> tuple:
+         earlier, controller=None, kernel=None, base_head=None, opener=None, runs=None, role=None,
+         contracts=None) -> tuple:
     """`(facts, title, branch)`: `issue-facts/1` for one issue of `repo`, held to its schema, its title beside the facts,
     never in them, for the view alone. `accounts` tells who acted, the Factory's Apps among them, `identities` the class's
     accounts of a pull request that closes it (`adapters/pull.own`), `earlier` the pass records before this pass, oldest
@@ -294,8 +295,10 @@ def told(transport, repo: str, number: int, accounts: timeline.Accounts, clock=f
     writer = timeline.since_writer(events, accounts)
     apps, said = comments(events, accounts)
     # Read whatever the timeline's bound did: a record not whole still opens a span for each keyword it read (0186).
+    # `contracts` keeps each linked draft's contract a person approved, outside the facts (`harness/work.py`).
     closing, closing_whole, linked_cut, broken = linked.read(transport, repo, number, edited["updated_at"],
-                                                     lived["life_started_at"], identities, accounts, earlier, kernel)
+                                                     lived["life_started_at"], identities, accounts, earlier, kernel,
+                                                     contracts)
     branch_head, branch_whole, branch = branches.work_head(transport, repo, number, opener)
     pushed = None
     if branch_head is not None:

@@ -4943,6 +4943,22 @@ class ApprovedContract(unittest.TestCase):
                 raise github.Unanswered("refused")
         self.assertEqual(contract.read(Refusing({}), "o/r", 36, [a_review()], AT_HEAD), (None, False))
 
+    def test_a_whole_read_keeps_the_contract_a_person_approved_at_its_commit(self):  # issue 2571
+        # The `judged` an implementing Run's push is held to: the approved commit's contract, never the head's.
+        approved, pushed = a_contract("test"), a_contract("test", "human")
+        files = {**held_at(AT_APPROVED, approved), **held_at(AT_HEAD, pushed)}
+        contracts = {}
+        got, whole = contract.read(Files(files), "o/r", 36, [a_review()], AT_HEAD, None, contracts)
+        self.assertTrue(whole)
+        self.assertEqual(contracts, {"approved": (approved, CONTRACT_AT)})
+        # With no approval nothing is kept; nor from a read not whole, even one short only at the head's results.
+        same = {**held_at(AT_APPROVED, approved), **held_at(AT_HEAD, approved)}
+        for reviews, given, ran in (([], files, None), ([a_review()], {**files, (AT_HEAD, "config/x.json"): 502}, None),
+                                    ([a_review()], same, ([], False, "sha256:" + "0" * 64))):
+            contracts = {}
+            contract.read(Files(given), "o/r", 36, reviews, AT_HEAD, ran, contracts)
+            self.assertEqual(contracts, {}, (reviews, ran))
+
     def test_a_protected_path_that_names_more_than_one_file_is_not_whole(self):
         # Each path is read as one file: a pattern for more than one is not read whole (Limits).
         for paths in (["tests/*.py"], ["tests/**"], ["tests/"],
@@ -11594,8 +11610,10 @@ class DraftContract(unittest.TestCase):
         bad["reviews"][0]["submitted_at"] = None
         self.assertIsNone(draft_contract.word(bad, kernel))
 
-    def reading(self, asks=(True, True, False), reviewed=None, diffed=True, found=None, head=None, fails=None):
-        """`draft_contract.read` of the draft on issue 41, each port it calls answering as given; with what each was asked."""
+    def reading(self, asks=(True, True, False), reviewed=None, diffed=True, found=None, head=None, fails=None,
+                contracts=None, kept=None):
+        """`draft_contract.read` of the draft on issue 41, each port it calls answering as given, the contract's port
+        keeping `kept`; with what each was asked."""
         f, asked = self.drafted(), []
         reviewed = (f["reviews"], True, False) if reviewed is None else reviewed
         found = (f["acceptance"], True) if found is None else found
@@ -11606,6 +11624,8 @@ class DraftContract(unittest.TestCase):
                 asked.append((name,) + args[1:])
                 if name == fails:
                     raise github.Unanswered(name)
+                if name == "contract" and kept is not None:
+                    args[-1]["approved"] = kept
                 return answer
             return call
         pull = {"number": 5, "head": dict(head, repo={"id": 1}), "base": {"repo": {"id": 1, "full_name": "o/r"}}}
@@ -11618,7 +11638,8 @@ class DraftContract(unittest.TestCase):
                                                                               "complete": diffed})), \
                 mock.patch.object(contract, "read", port("contract", found)):
             own = {"class": "agent", "author": CONTROLLER_APP[0]}
-            return draft_contract.read(None, pull, 41, head, [], True, "accounts", own, self.kernel(), nodes), asked
+            return draft_contract.read(None, pull, 41, head, [], True, "accounts", own, self.kernel(), nodes,
+                                       contracts), asked
 
     def test_the_contract_read_is_the_issues_own_at_the_drafts_head(self):
         f = self.drafted()
@@ -11627,7 +11648,17 @@ class DraftContract(unittest.TestCase):
         self.assertEqual(asked, [("labelled", "o/r", 41), ("asks", "o/r", 41, True, "accounts"), ("base", asked[2][1]),
                                  ("reviews", asked[3][1], [], "accounts", "b" * 40, None, True),
                                  ("diff", asked[4][1], "b" * 40),
-                                 ("contract", "o/r", 41, f["reviews"], "a" * 40, (["run"], True, f["content_id"]))])
+                                 ("contract", "o/r", 41, f["reviews"], "a" * 40, (["run"], True, f["content_id"]), {})])
+        # The contract the read kept, as the one a person approved, is kept under the draft's number, outside its word.
+        approved = ({"schema": "acceptance/1"}, "acceptance/41.json")
+        contracts = {}
+        self.assertEqual(self.reading(contracts=contracts, kept=approved)[0], "approved")
+        self.assertEqual(contracts, {5: approved})
+        # A read that kept nothing keeps nothing; one that stops short of its word keeps nothing either.
+        for over in ({}, {"asks": (False, True, False)}, {"fails": "diff"}, {"diffed": False}):
+            contracts = {}
+            self.assertEqual(self.reading(contracts=contracts, **over)[0], self.reading(**over)[0], over)
+            self.assertEqual(contracts, {}, over)
         # An issue that asks for no contract reads none and needs no diff; its reviews must still be read.
         word, asked = self.reading(asks=(False, True, False))
         self.assertEqual((word, [a[0] for a in asked]), ("none", ["labelled", "asks", "base", "reviews"]))
@@ -11652,15 +11683,16 @@ class DraftContract(unittest.TestCase):
             self.assertEqual((word, asked[-1][0]), (None, name))
 
     def test_only_a_failing_or_passing_drafts_contract_is_read(self):  # issue 2644
-        given, asked = self.kernel(), []
+        given, asked, kept = self.kernel(), [], {}
 
         def checks_read(transport, got, kernel, nodes):
             nodes["check_runs"] = (["run"], True)
             return verdict
 
-        def contract_read(transport, got, issue, head, events, whole, accounts, own, kernel, nodes):
+        def contract_read(transport, got, issue, head, events, whole, accounts, own, kernel, nodes, contracts):
             asked.append((got["number"], issue, head, whole, own["class"], nodes))
             self.assertIs(kernel, given)
+            self.assertIs(contracts, kept)
             return "approved"
         exchanges = [linked_read(ref(5, 6)), pull_read(5, user=CONTROLLER_APP, draft=True), pull_timeline(5),
                      pull_read(6, draft=True), pull_timeline(6)]
@@ -11669,7 +11701,7 @@ class DraftContract(unittest.TestCase):
             for verdict, want in (("failing", "approved"), ("passing", "approved"), ("pending", "none"), (None, "none")):
                 transport = Router(github.Replay(copy.deepcopy(exchanges)), {"don-petry": "admin"})
                 found = linked.listing(transport, "o/r", 41, UPDATED, CREATED, IDENTITIES, Linked().accounts(transport),
-                                       {}, given)[0]
+                                       {}, given, kept)[0]
                 self.assertEqual([p.get("contract", "none") for p in found], [want, "none"], verdict)
         self.assertEqual(asked, [(5, 41, {"sha": "a" * 40, "ref": self.WORK}, True, "agent",
                                   {"check_runs": (["run"], True)})] * 2)
@@ -11687,7 +11719,15 @@ class DraftContract(unittest.TestCase):
             nodes["check_runs"] = (["run"], True)
             return "passing"
 
+        approved, contracts = ({"schema": "acceptance/1"}, "acceptance/41.json"), {}
+
+        def kept_read(*args):
+            args[-1]["approved"] = approved
+            return f["acceptance"], True
+
         def decided(reviewed=(f["reviews"], True, False), fails=None):
+            contracts.clear()
+
             def refused(*args):
                 raise github.Unanswered("diff")
             diff = refused if fails else lambda *args: {"content_id": f["content_id"], "complete": True}
@@ -11699,12 +11739,14 @@ class DraftContract(unittest.TestCase):
                     mock.patch.object(draft_contract.pulls, "base", lambda *args: {"head": "b" * 40}), \
                     mock.patch.object(timeline, "reviews", lambda *args: reviewed), \
                     mock.patch.object(draft_contract.pulls, "diff", diff), \
-                    mock.patch.object(contract, "read", lambda *args: (f["acceptance"], True)):
-                got = issues.read(transport, "o/r", 41, accounts, lambda: Issues.NOW, identities=IDENTITIES, earlier=[],
-                                  kernel=given)[0]
+                    mock.patch.object(contract, "read", kept_read):
+                got = issues.told(transport, "o/r", 41, accounts, lambda: Issues.NOW, identities=IDENTITIES, earlier=[],
+                                  kernel=given, contracts=contracts)[0]
             d = issue.decide(got, [], context(), given, Issues.NOW)
             return got["linked"][0].get("contract"), d["reason"], d.get("action"), d.get("pull_request"), d.get("branch_head")
         self.assertEqual(decided(), ("approved", "ready_due", issue.MARK_READY, 5, "a" * 40))
+        # The issue's one read keeps the draft's approved contract beside its facts, never in them.
+        self.assertEqual(contracts, {5: approved})
         # A read not whole, cut at its bound or refused leaves the contract null, and the mark ready defers.
         for over in ({"reviewed": (f["reviews"], False, False)}, {"reviewed": (f["reviews"], True, True)}, {"fails": True}):
             self.assertEqual(decided(**over), (None, "draft_contract_unreadable", None, None, None), over)

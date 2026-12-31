@@ -202,7 +202,7 @@ def _when(value):
 
 
 def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, join: dict, spans: dict,
-          kernel=None, issue=None) -> tuple:
+          kernel=None, issue=None, contracts=None) -> tuple:
     """`(the pull request as issue-facts/1 lists it, whether its timeline was whole, whether it was cut at its bound)`,
     from `read`, `join` and `spans`, each pull request's keyword spans as the pass records give them. Where `kernel`
     names an author Role, the Factory's open draft carries its `checks` (decision 0217) and `head` (issue 1059); where
@@ -227,8 +227,9 @@ def entry(transport, read: dict, identities: dict, accounts: timeline.Accounts, 
         made["checks"] = draft_checks.read(transport, read, kernel, nodes)
         made["head"] = draft_checks.head(read)
         if made["checks"] in ("failing", "passing"):
+            # `contracts` keeps the contract a person approved, for `harness/work.py`.
             made["contract"] = draft_contract.read(transport, read, issue, made["head"], events, whole, accounts, own,
-                                                   kernel, nodes)
+                                                   kernel, nodes, contracts)
     return made, whole, cut
 
 
@@ -249,7 +250,7 @@ def on_default(read: dict) -> bool:
 
 
 def listing(transport, repo: str, number: int, updated_at: str, began: str, identities: dict,
-            accounts: timeline.Accounts, spans: dict, kernel=None) -> tuple:
+            accounts: timeline.Accounts, spans: dict, kernel=None, contracts=None) -> tuple:
     """`(linked, whole, named, cut)` for issue `number`: each pull request listed, by number; whether every part was
     read whole; whether a pull request names the issue, before any is left out, or anything but an issue
     cross-references it or a commit references it; and whether the read was cut at a bound: more than `CANDIDATES` to
@@ -273,7 +274,7 @@ def listing(transport, repo: str, number: int, updated_at: str, began: str, iden
             whole = whole and candidate not in present and candidate not in spans \
                 and not linked_now(join["links"].get(candidate, []))
             continue
-        made, read_whole, bounded = entry(transport, got, identities, accounts, join, spans, kernel, number)
+        made, read_whole, bounded = entry(transport, got, identities, accounts, join, spans, kernel, number, contracts)
         found.append((made, got.get("merge_commit_sha")))
         whole, cut = whole and read_whole, cut or bounded
     # A commit closer of the present life is a listed pull request's merge: its close, unless one of this life is earlier.
@@ -289,7 +290,7 @@ def listing(transport, repo: str, number: int, updated_at: str, began: str, iden
 
 
 def read(transport, repo: str, number: int, updated_at: str, began: str, identities: dict,
-         accounts: timeline.Accounts, earlier, kernel=None) -> tuple:
+         accounts: timeline.Accounts, earlier, kernel=None, contracts=None) -> tuple:
     """`(linked, whole, cut, broken)`, as `listing` reads them with the spans the pass records `earlier` give: whole
     where the list was read whole and the spans were too, or, where the records break the chain of spans, where they
     give no span and nothing names the issue; whether a listed pull request's timeline was cut at its bound; and whether
@@ -297,6 +298,6 @@ def read(transport, repo: str, number: int, updated_at: str, began: str, identit
     `earlier` is the pass records before this pass, oldest first, or None."""
     spans, read_whole = keyword_spans.read(earlier, {"repo": repo, "type": "issue", "number": number})
     linked, whole, named, cut = listing(transport, repo, number, updated_at, began,
-                                        identities, accounts, spans, kernel)
+                                        identities, accounts, spans, kernel, contracts)
     broken = read_whole is None and named
     return linked, whole and (read_whole is True or read_whole is None and not named and not spans), cut, broken

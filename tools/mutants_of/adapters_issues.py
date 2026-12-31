@@ -124,7 +124,7 @@ MUTANTS = [
      '"timeline_bounded": cut or linked_cut,', '"timeline_bounded": linked_cut,', F849_PORT),
     # Decision 0217's row, issue 878: a linked draft the Factory opened carries its head's required checks.
     ("the issues port hands the linked read no configuration", 'adapters/issues.py',
-     'identities, accounts, earlier, kernel)', 'identities, accounts, earlier, None)', ("tests.test_adapters.DraftChecks.test_only_the_factorys_open_draft_with_an_author_role_named_has_its_checks_read",)),
+     'identities, accounts, earlier, kernel,\n', 'identities, accounts, earlier, None,\n', ("tests.test_adapters.DraftChecks.test_only_the_factorys_open_draft_with_an_author_role_named_has_its_checks_read",)),
     ("a linked pull request's timeline cut leaves the issue unbounded", 'adapters/issues.py',
      '"timeline_bounded": cut or linked_cut,', '"timeline_bounded": cut,', F849_PORT),
     # Decision 0233: the tracking issue no record numbers is told at its own read, by its opener and its body.
@@ -230,8 +230,12 @@ MUTANTS = [
      '"linked": closing_whole, "runs": True',
      '"linked": False, "runs": True', ISSUE_OWN),
     ("the issues port hands the linked read no pass records", 'adapters/issues.py',
-     'identities, accounts, earlier, kernel)',
-     'identities, accounts, [], kernel)', ISSUE_OWN + S3_RIVAL),
+     'identities, accounts, earlier, kernel,\n',
+     'identities, accounts, [], kernel,\n', ISSUE_OWN + S3_RIVAL),
+    # Issue 2571: the issue's one read keeps each linked draft's approved contract, outside its facts.
+    ("the issues port keeps no draft's contract", 'adapters/issues.py',
+     'earlier, kernel,\n                                                     contracts)',
+     'earlier, kernel,\n                                                     None)', ("tests.test_adapters.DraftContract.test_a_passing_draft_on_an_approved_contract_is_marked_ready_and_one_read_short_defers",)),
     ("an issue's linked pull requests are not handed on", 'adapters/issues.py',
      '"linked": closing,',
      '"linked": [],', S3_RIVAL),

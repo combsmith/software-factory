@@ -54,4 +54,13 @@ MUTANTS = [
     ("the head's files are not kept for the results", 'adapters/contract.py',
      '        if entries is not None:\n            entries[path] = found\n', '',
      UNBOUND),
+    # Issue 2571: a whole read keeps the contract a person approved, at its commit, for an implementing Run's push.
+    ("a contract is kept from a read not whole", 'adapters/contract.py',
+     '    paths, entries = _paths(held, at), {}\n',
+     '    paths, entries = _paths(held, at), {}\n    if contracts is not None:\n        contracts["approved"] = (held, at)\n',
+     ("tests.test_adapters.ApprovedContract.test_a_whole_read_keeps_the_contract_a_person_approved_at_its_commit",)),
+    ("a whole read keeps no contract", 'adapters/contract.py', '        contracts["approved"] = (held, at)\n    return',
+     '        pass\n    return', ("tests.test_adapters.ApprovedContract.test_a_whole_read_keeps_the_contract_a_person_approved_at_its_commit",)),
+    ("the port keeps into nothing", 'adapters/contract.py', '_read(transport, repo, issue, reviews, head, ran, contracts)',
+     '_read(transport, repo, issue, reviews, head, ran)', ("tests.test_adapters.ApprovedContract.test_a_whole_read_keeps_the_contract_a_person_approved_at_its_commit",)),
 ]

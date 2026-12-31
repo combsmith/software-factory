@@ -39,4 +39,13 @@ MUTANTS = [
      'nodes["check_runs"] + (content,)', 'nodes["check_runs"] + (None,)', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
     ("the reviews are read against the pull request's base", 'adapters/draft_contract.py',
      'accounts, branch["head"], None,', 'accounts, pull["base"].get("sha"), None,', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
+    # Issue 2571: the contract a person approved, as the read kept it, is kept under the draft's number.
+    ("the contract read keeps into nothing", 'adapters/draft_contract.py',
+     'nodes["check_runs"] + (content,), kept)', 'nodes["check_runs"] + (content,), {})', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
+    ("the draft's kept contract is not handed on", 'adapters/draft_contract.py',
+     '        if contracts is not None and "approved" in kept:\n', '        if False:\n', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
+    ("a draft whose read kept nothing keeps under its number", 'adapters/draft_contract.py',
+     'if contracts is not None and "approved" in kept:', 'if contracts is not None:', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
+    ("the draft's contract is kept under another number", 'adapters/draft_contract.py',
+     'contracts[pull["number"]] = kept["approved"]', 'contracts[number] = kept["approved"]', ("tests.test_adapters.DraftContract.test_the_contract_read_is_the_issues_own_at_the_drafts_head",)),
 ]
