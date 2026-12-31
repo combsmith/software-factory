@@ -1,4 +1,4 @@
-# 9999. dev-lead refuses a round that changes nothing by its own code
+# 2720. dev-lead refuses a round that changes nothing by its own code
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2571. Extends decisions 2438 and 2627, and meets 2627's second Limit.
 
