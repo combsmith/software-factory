@@ -5,7 +5,7 @@ of its Intents with its tier, permitted Effects, budget class and eval set (desi
 is the review Role, the owner of every model-judged category, writing through its own App. `pr-review/prompt.md` is its instructions.
 `qa-lead.json` is the author of the acceptance contract, through its own App; it reviews nothing, so its Lens has no scope.
 `qa-lead/prompt.md` is its instructions. qa-lead's manifest, its own files and the mutants of its manifest are protected (record 2422).
-`dev-lead/prompt.md` is the instructions of the implementing author, `implement`; its manifest waits on its App (record 2627). A manifest is a model Lens's
+`dev-lead/prompt.md` is the instructions of the implementing author, for `implement` and `fix-findings` (records 2627 and 9999); its manifest waits on its App. A manifest is a model Lens's
 input: once the Factory reviews this repo, a change to one needs a second person's approval (decision 0052).
 `pr-review/checklist.json`, `checklist/1`, is the fault kinds each criterion covers, told only when a private replay switches it on (issue 581, "The review Role's recall on planted faults").
 
