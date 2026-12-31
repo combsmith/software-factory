@@ -1,6 +1,6 @@
-# 9999. An implementing Run's Task is read from its issue and its draft's head
+# 2716. An implementing Run's Task is read from its issue and its draft's head
 
-Status: accepted. 2026-12-31, the Solution Architect; I-29's read half, issue 2571, pull request 9999. Extends decisions 0219, 0226, 0242, 2618, 2627, 2632, 2706 and 2708.
+Status: accepted. 2026-12-31, the Solution Architect; I-29's read half, issue 2571, pull request 2716. Extends decisions 0219, 0226, 0242, 2618, 2627, 2632, 2706 and 2708.
 
 ## Decision
 
