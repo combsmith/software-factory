@@ -19,6 +19,7 @@ HAND_CARRIED = ('tests.test_reconcile.HandApproval.test_a_carried_hand_approval_
 HAND_SHORT = ('tests.test_reconcile.HandApproval.test_a_head_is_taken_by_any_approval_and_none_is_read_from_a_short_read_or_a_tie',)
 HAND_CARRY = ('tests.test_reconcile.HandApproval.test_hand_and_taken_are_carried_until_the_window_passes_their_leaving',)
 HAND_PASS = ('tests.test_controller.Record.test_a_hand_approval_merged_between_passes_stays_information',)
+UNSHOWN_KEY = ("tests.test_reconcile.Matching.test_a_check_run_whose_app_is_not_shown_is_matched_only_by_a_key_a_run_recorded",)
 TARGETS = ("controller/reconcile.py",)
 MUTANTS = [
     # Issues 328 and 329: what reconciliation left whole, or alarmed on, that it should not have.
@@ -80,8 +81,8 @@ MUTANTS = [
      '({"hand_unmatched"} if any(u["by"] == HAND for u in found["unmatched"]) else set())',
      '({"hand_unmatched"} if found["unmatched"] else set())', ('tests.test_reconcile.Hand.test_a_hands_resolution_of_a_roles_thread_is_matched_to_the_act_the_last_pass_named',)),
     ('a Role named as a hand is told from a person', 'controller/reconcile.py',
-     '    known = known and HAND not in found\n',
-     '', ('tests.test_reconcile.Hand.test_a_hands_resolution_of_a_roles_thread_is_matched_to_the_act_the_last_pass_named',)),
+     '    known = known and HAND not in found and UNSHOWN not in found\n',
+     '    known = known and UNSHOWN not in found\n', ('tests.test_reconcile.Hand.test_a_hands_resolution_of_a_roles_thread_is_matched_to_the_act_the_last_pass_named',)),
     ("a matched hand's resolution is not carried", 'controller/reconcile.py',
      '    held["hands"] = [e for e in held.get("hands", []) if e["key"] not in matched] + [\n        {"key": thread, "at": now} for thread in sorted(matched)]',
      '    held["hands"] = held.get("hands", [])', ('tests.test_reconcile.Hand.test_a_hands_resolution_once_matched_is_carried_while_it_is_seen',)),
@@ -657,4 +658,14 @@ MUTANTS = [
     ("the queue App's merge matches its enqueue", 'controller/reconcile.py',
      '"dequeue": (APPLIED, "dequeue")},', '"dequeue": (APPLIED, "dequeue"), "merge": (APPLIED, "enqueue")},',
      ('tests.test_reconcile.Matching.test_a_merge_or_a_close_by_the_queue_app_that_is_seen_is_unmatched',)),
+    # Decision 0000: a check run whose App the Controller was not shown is matched by a key a Run recorded, or short.
+    ("a check run whose App was not shown and no Run recorded leaves reconciliation whole", 'controller/reconcile.py',
+     '            short = short or w["kind"] != "check_run" or w["key"] not in keys.get((APPLIED, "create_check_run"), set())\n',
+     '', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),
+    ("a check run whose App was not shown is matched to any key recorded", 'controller/reconcile.py',
+     'w["key"] not in keys.get((APPLIED, "create_check_run"), set())\n',
+     'w["key"] not in set().union(*keys.values())\n', UNSHOWN_KEY),
+    ("a Role named as what reads an App not shown is told from one", 'controller/reconcile.py',
+     '    known = known and HAND not in found and UNSHOWN not in found\n',
+     '    known = known and HAND not in found\n', UNSHOWN_KEY),
 ]

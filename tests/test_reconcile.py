@@ -99,20 +99,43 @@ class Matching(unittest.TestCase):
             # A write whose key cannot be read is matched to nothing, whatever was recorded on its item.
             self.assertEqual(kinds(check(seen(dict(write, key=None)), recorded([done]))), [(write["by"], write["kind"])])
 
-    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decision 0224
-        write = wrote("pr-review", "check_run", "CR_a")
+    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decisions 0224, 0000
+        # The Controller is not shown a Lens's check run's App (decision 0181).
+        write = wrote(seen_.UNSHOWN, "check_run", "CR_a")
         for code in ("shown", "token_not_revoked"):
             done = dict(applied(), advisory=[{"lens": "kimi", "code": "advice_missing"},
                                              {"lens": "astra", "code": code, "key": "CR_a"}])
             found = check(seen(write), recorded([done]))
             self.assertEqual((found["unmatched"], found["short"]), ([], False), code)
         # A Lens shown under another key, recorded with none, a key beside a code of no check run read back, or a
-        # record of no advisory part, matches nothing.
+        # record of no advisory part, matches nothing, and is short.
         for advisory in ([{"lens": "astra", "code": "shown", "key": "CR_b"}], [{"lens": "astra", "code": "not_written"}],
                          [{"lens": "astra", "code": "token_not_revoked"}],
                          [{"lens": "astra", "code": "not_written", "key": "CR_a"}], None):
             done = applied() if advisory is None else dict(applied(), advisory=advisory)
-            self.assertEqual(kinds(check(seen(write), recorded([done]))), [("pr-review", "check_run")], advisory)
+            found = check(seen(write), recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"]), ([], True), advisory)
+        # One shown as a Role's alarms where nothing matches.
+        role = wrote("pr-review", "check_run", "CR_a")
+        self.assertEqual(kinds(check(seen(role), recorded([applied()]))), [("pr-review", "check_run")])
+
+    def test_a_check_run_whose_app_is_not_shown_is_matched_only_by_a_key_a_run_recorded(self):  # decision 0000
+        # A Role's landed Effect's key matches; the Controller's status, another key or type, or no landing, is short.
+        write = wrote(seen_.UNSHOWN, "check_run", "CR_c")
+        for done in (applied(("create_check_run", "CR_c", "applied")),
+                     applied(("create_check_run", "CR_c", "already_applied"))):
+            found = check(seen(write), recorded([done]))
+            self.assertEqual((found["unmatched"], found["short"], reconcile.alerts(found)), ([], False, []), done)
+        for other in (recorded(), recorded([applied(("create_check_run", "CR_d", "applied"))]),
+                      recorded([applied(("create_check_run", "CR_c", "failed"))]),
+                      recorded([applied(("submit_review", "CR_c", "applied"))]),
+                      recorded(written_=[written(("status_on_item", ITEM, None, "CR_c", "applied"))])):
+            found = check(seen(write), other)
+            self.assertEqual((found["unmatched"], found["short"]), ([], True), other)
+            self.assertEqual(reconcile.alerts(found), ["reconciliation_unreadable"])
+        # A Role named so could not be told from one: no identity is known.
+        named = dict(KNOWN, roles=dict(KNOWN["roles"], **{seen_.UNSHOWN: {"id": 5000004, "type": "Bot"}}))
+        self.assertEqual(reconcile._identities(named)[1], False)
 
     def test_a_resolution_is_the_queue_apps_matched_to_the_act_the_pass_recorded(self):  # issue 389, decision 1966
         # No Role resolves a thread: the queue App does, as the Kernel's act, which its own Run records. Its resolution
@@ -1918,9 +1941,10 @@ class SeenPort(unittest.TestCase):
                            "totalCount": 2, "pageInfo": {"hasNextPage": False}, "nodes": []}}}}}},
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 2, "check_runs": []}},
-                       # A check run whose App GitHub gives no id for, null or absent (decision 0181).
+                       # A check run whose App GitHub gives no id for, null or absent (decision 0181); a null one
+                       # is handed on (decision 0000).
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
-                           "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": None}]}},
+                           "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": {"id": None}}]}},
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT}]}},
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
@@ -1936,6 +1960,25 @@ class SeenPort(unittest.TestCase):
             self.assertIs(seen_.read(GitHub({**answers, **change}), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False,
                           change)
 
+    def test_a_check_run_whose_app_is_not_shown_is_whole_only_by_a_key_a_run_recorded(self):  # decision 0000
+        # A null App (decision 0181), in the window, is handed on by its key: whole where a Run recorded it.
+        hidden = dict(check_run(5364144, "CR_a"), checkSuite={"app": None})
+        writes, _, whole = port(kept(check_runs=[hidden]))
+        self.assertEqual((writes, whole), ([wrote(seen_.UNSHOWN, "check_run", "CR_a", at=AT)], True))
+        shown = dict(applied(), advisory=[{"lens": "astra", "code": "shown", "key": "CR_a"}])
+        for done, short in ((shown, False), (applied(), True)):
+            self.assertIs(check(seen_.seen([(writes, [], whole)], SINCE), recorded([done]))["short"], short, done)
+        # One begun before the window was judged before, as a shown App's is.
+        self.assertEqual(port(kept(check_runs=[dict(hidden, startedAt=EARLY)]))[::2], ([], True))
+        # Over REST, for a pull request that left, only a null App is one not shown.
+        close = {("GET", ISSUE + "/timeline?per_page=100"): [{"event": "closed", "actor": CONTROLLER, "created_at": AT}]}
+        path = "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], "c0ffee" + "0" * 34)
+        for app, outcome in ((None, ([("unshown", "CR_l")], True)), ({"id": None}, ([], False))):
+            runs = {("GET", path): {"total_count": 1, "check_runs": [{"node_id": "CR_l", "started_at": AT, "app": app}]}}
+            writes, _, whole = seen_.read(GitHub({**LEFT_ANSWERS, **close, **runs}), ITEM, seen_.LEFT, IDENTITIES, APPS,
+                                          SINCE)
+            self.assertEqual(([(w["by"], w["key"]) for w in writes if w["kind"] == "check_run"], whole), outcome, app)
+
     def test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short(self):  # ruling 5
         self.assertIs(port()[2], True)
         bad = {"reviews": [{"user": ROLE, "state": "COMMENTED", "node_id": "P", "submitted_at": "yesterday"}],
@@ -1948,8 +1991,9 @@ class SeenPort(unittest.TestCase):
                       dict(kept(), reviews=([], False)), dict(kept(), check_runs=([], False)),
                       dict(kept(), threads=([], False)),
                       kept(threads=[{"id": "PRRT_u", "isResolved": True, "resolvedBy": {"login": "x"}}]),
-                      # A check run whose App GitHub did not show the reading token (decision 0181).
-                      kept(check_runs=[dict(check_run(5364144, "CR_h"), checkSuite={"app": None})]),
+                      # An App of no id (decision 0181); one not shown, of no time or key (decision 0000).
+                      kept(check_runs=[dict(check_run(5364144, "CR_h", at=None), checkSuite={"app": None})]),
+                      kept(check_runs=[dict(check_run(5364144, "CR h"), checkSuite={"app": None})]),
                       kept(check_runs=[check_run(False, "CR_h")]), kept(check_runs=[check_run(None, "CR_h")])] \
                 + [kept(**{name: value}) for name, value in bad.items()] \
                 + [kept(**{name: value}) for name, value in keyless.items()]:
