@@ -158,8 +158,9 @@ MUTANTS = [
     ("a fix is told a branch of another repo", 'harness/reread.py',
      ' and (ref.get("repo") or {}).get("full_name") == home', '', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
     ("a fix is told another head than the snapshot's", 'harness/reread.py',
-     '"branch_head": head, "runs": listed,', '"branch_head": ref.get("sha") if same else None, "runs": listed,', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
+     '"branch_head": head, "facts"', '"branch_head": ref.get("sha") if same else None, "facts"', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
     ("a fix is told the Runs of no read", 'harness/reread.py', '"runs": listed,', '"runs": {},', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
     ("a fix's read tells nothing", 'harness/reread.py',
-     '        told.update(told_of(pulled, head, home, number, listed, contracts))\n', '        pass\n', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
+     '        told.update(told_of(pulled, facts, head, home, number, listed, contracts))\n', '        pass\n', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
+    ("a fix is told no facts of its read", 'harness/reread.py', '"facts": facts, "runs"', '"facts": {}, "runs"', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
 ]

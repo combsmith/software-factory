@@ -246,14 +246,15 @@ class Fixing(unittest.TestCase):
     ITEM = {"repo": HOME, "type": "pull_request", "number": 9}
     FIX = {"run": "r_01JA7X", "item": dict(ITEM), "role": "dev-lead", "intent": "fix-findings"}
     TOLD = {"branch": BRANCH, "branch_head": SHA, "runs": tc.listed([]), "judged": Work.DRAFT["judged"]}
-    FACTS = {"opened_for": 838, "acceptance": {"approved": "sha256:" + "a" * 64, "head": "sha256:" + "a" * 64}}
+    FACTS = {"opened_for": 838, "acceptance": {"approved": "sha256:" + "a" * 64, "head": "sha256:" + "a" * 64},
+             "complete": {"acceptance": True}}
 
     def fixing(self, told=None, facts=None, admit=None, role="dev-lead", **conf):
         """`work.fixing` of dev-lead's fix Run on pull request 9, which the Factory opened for issue 838."""
         conf_ = dict(config(), **dict({"app": {"name": "combsmith-sf-dev-lead"}}, **conf))
         conf_["kernel"] = dict(conf_["kernel"], author_role="dev-lead")
-        return work.fixing(self.TOLD if told is None else told, self.FACTS if facts is None else facts,
-                           self.FIX if admit is None else admit, {"name": role}, conf_, READER)
+        told = dict(self.TOLD if told is None else told, facts=self.FACTS if facts is None else facts)
+        return work.fixing(told, self.FIX if admit is None else admit, {"name": role}, conf_, READER)
 
     def test_a_fix_is_given_its_pull_requests_branch_and_the_contract_a_person_approved(self):  # issue 2572
         given = self.fixing()
@@ -267,6 +268,9 @@ class Fixing(unittest.TestCase):
         contract, at = Work.DRAFT["judged"]
         for told, facts in ((dict(self.TOLD, judged=None), self.FACTS),
                             (self.TOLD, dict(self.FACTS, acceptance=None)),
+                            (dict(self.TOLD, judged=None), dict(self.FACTS, acceptance=None, complete={})),
+                            (dict(self.TOLD, judged=None),
+                             dict(self.FACTS, acceptance=None, complete={"acceptance": False})),
                             (self.TOLD, dict(self.FACTS, acceptance=dict(self.FACTS["acceptance"], approved=None))),
                             (self.TOLD, dict(self.FACTS, acceptance="approved")),
                             (dict(self.TOLD, judged=(contract, "acceptance/839.json")), self.FACTS),
@@ -274,7 +278,7 @@ class Fixing(unittest.TestCase):
                             (dict(self.TOLD, judged=(dict(contract, item=dict(ISSUE, number=839)),
                                                      "acceptance/839.json")), self.FACTS),
                             (dict(self.TOLD, judged=[contract, at]), self.FACTS)):
-            self.assertIsNone(self.fixing(told, facts), (told["judged"], facts["acceptance"]))
+            self.assertIsNone(self.fixing(told, facts), (told["judged"], facts["acceptance"], facts["complete"]))
 
     def test_a_fix_is_given_only_the_work_branch_of_the_issue_its_pull_request_was_opened_for(self):  # issue 2572
         for told, facts in ((dict(self.TOLD, branch="factory-work/issue-839-1"), self.FACTS),
@@ -298,15 +302,21 @@ class Fixing(unittest.TestCase):
                                   (self.FIX, "dev-lead", {"app": {"name": ""}}),
                                   (self.FIX, "dev-lead", {"app": None})):
             self.assertIsNone(self.fixing(admit=admit, role=role, **conf), (admit, role, conf))
-        self.assertIsNone(self.fixing(told=["x"]))
+        conf = dict(config(), app={"name": "combsmith-sf-dev-lead"})
+        conf["kernel"] = dict(conf["kernel"], author_role="dev-lead")
+        # What the one read did not tell, or told with no facts, is no work.
+        for told in (["x"], None, self.TOLD, dict(self.TOLD, facts=None), dict(self.TOLD, facts=["x"])):
+            self.assertIsNone(work.fixing(told, self.FIX, {"name": "dev-lead"}, conf, READER), told)
+        self.assertIsNotNone(work.fixing(dict(self.TOLD, facts=self.FACTS), self.FIX, {"name": "dev-lead"}, conf,
+                                         READER))
         conf = dict(config(), app={"name": "combsmith-sf-qa-lead"})
         # Neither a Kernel that names no author Role nor the contract writer named the author fixes.
         for author in (None, "qa-lead"):
             conf["kernel"] = dict(conf["kernel"], author_role=author)
             role = author or "dev-lead"
-            self.assertIsNone(work.fixing(self.TOLD, self.FACTS, dict(self.FIX, role=role), {"name": role}, conf,
-                                          READER), author)
-        self.assertIsNone(work.fixing(self.TOLD, self.FACTS, dict(self.FIX, role=None), {}, conf, READER))
+            self.assertIsNone(work.fixing(dict(self.TOLD, facts=self.FACTS), dict(self.FIX, role=role),
+                                          {"name": role}, conf, READER), author)
+        self.assertIsNone(work.fixing(dict(self.TOLD, facts=self.FACTS), dict(self.FIX, role=None), {}, conf, READER))
 
 if __name__ == "__main__":
     unittest.main()

@@ -116,14 +116,14 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
         with shared.staged("pause"):
             raise _parted(Unanswered("the Pause cannot be read"), unread[0])
     if told is not None:
-        told.update(told_of(pulled, head, home, number, listed, contracts))
+        told.update(told_of(pulled, facts, head, home, number, listed, contracts))
     return facts, head, runs, context
 
 
-def told_of(pulled: dict, head: str, home: str, number: int, listed: dict, contracts: dict) -> dict:
+def told_of(pulled: dict, facts: dict, head: str, home: str, number: int, listed: dict, contracts: dict) -> dict:
     """A fix's work from the one read: the head's branch, None unless `pulled`, the floor's read, was this pull
-    request at the snapshot's head in the home repo; that head; the run list; the approved contract kept, or None."""
+    request at the snapshot's head in the home repo; that head; the facts; the run list; the contract kept, or None."""
     ref = pulled.get("head") if pulled.get("number") == number else None
     same = isinstance(ref, dict) and ref.get("sha") == head and (ref.get("repo") or {}).get("full_name") == home
-    return {"branch": ref.get("ref") if same else None, "branch_head": head, "runs": listed,
+    return {"branch": ref.get("ref") if same else None, "branch_head": head, "facts": facts, "runs": listed,
             "judged": contracts.get("approved")}

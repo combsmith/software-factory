@@ -167,12 +167,13 @@ def chosen(drafts, admit: dict, role_name, config: dict):
     return head, judged
 
 
-def fixing(told, facts: dict, admit: dict, role: dict, config: dict, reader):
+def fixing(told, admit: dict, role: dict, config: dict, reader):
     """The author Role's fix Run's work on a pull request the Factory opened: the branch and head
-    `harness/reread.item` told, on its issue's work branch, and the approved contract that read kept, or None where
-    none is asked. Else None."""
+    `harness/reread.item` told, on its issue's work branch, and the approved contract kept, or None where its facts
+    ask none. Else None."""
     author = (config.get("kernel") or {}).get("author_role")
-    if not isinstance(told, dict) or role.get("name") in (None, contracted.ROLE) or role["name"] != author \
+    facts = told.get("facts") if isinstance(told, dict) else None
+    if not isinstance(facts, dict) or role.get("name") in (None, contracted.ROLE) or role["name"] != author \
             or admit.get("role") != author or admit.get("intent") != FIX \
             or (admit.get("item") or {}).get("type") != "pull_request":
         return None
@@ -180,10 +181,11 @@ def fixing(told, facts: dict, admit: dict, role: dict, config: dict, reader):
     if login is None or type(number) is not int or not rule.work_branch_of(told.get("branch"), number) \
             or not rule.is_commit(told.get("branch_head")):
         return None
-    # The facts the Kernel admitted on and the contract the push is held to come from one read: one approved needs a
-    # contract kept from the issue's own file, one not asked needs none kept.
+    # The facts the Kernel decides on again and the contract the push is held to come from one read: one approved
+    # needs a contract kept from the issue's own file, one not asked, read whole, needs none kept.
     asked, judged = facts.get("acceptance"), told.get("judged")
-    if not (judged is None if asked is None else isinstance(asked, dict) and asked.get("approved") is not None
+    whole = (facts.get("complete") or {}).get("acceptance") is True
+    if not (judged is None and whole if asked is None else isinstance(asked, dict) and asked.get("approved") is not None
             and _judges(judged, dict(admit["item"], type="issue", number=number))):
         return None
     return {"reader": reader, "branch": told["branch"], "branch_head": told["branch_head"], "login": login,

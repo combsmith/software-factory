@@ -2216,7 +2216,8 @@ class Reread(unittest.TestCase):
                     unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
                 reread.item("t", config, 42, support.NOW, lambda: support.NOW, told=got)
             return got
-        self.assertEqual(told(), {"branch": branch, "branch_head": HEAD, "runs": tc.listed([]), "judged": kept})
+        self.assertEqual(told(), {"branch": branch, "branch_head": HEAD, "facts": support.facts(), "runs": tc.listed([]),
+                                  "judged": kept})
         self.assertIsNone(told(keeps=False)["judged"])
         # A branch read of another pull request, at another head, from another repo, or not read, is told as none.
         for head in ({"ref": branch, "sha": "a" * 40, "repo": {"full_name": HOME}},
