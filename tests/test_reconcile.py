@@ -116,9 +116,9 @@ class Matching(unittest.TestCase):
             done = applied() if advisory is None else dict(applied(), advisory=advisory)
             found = check(seen(write), recorded([done]))
             self.assertEqual((found["unmatched"], found["short"]), ([], True), advisory)
-        # One shown as a Role's alarms where nothing matches.
-        role = wrote("pr-review", "check_run", "CR_a")
-        self.assertEqual(kinds(check(seen(role), recorded([applied()]))), [("pr-review", "check_run")])
+            # One shown as a Role's alarms where nothing matches.
+            role = wrote("pr-review", "check_run", "CR_a")
+            self.assertEqual(kinds(check(seen(role), recorded([done]))), [("pr-review", "check_run")], advisory)
 
     def test_a_check_run_whose_app_is_not_shown_is_matched_only_by_a_key_a_run_recorded(self):  # decision 2707
         # A Role's landed Effect's key matches; the Controller's status, another key or type, or no landing, is short.
