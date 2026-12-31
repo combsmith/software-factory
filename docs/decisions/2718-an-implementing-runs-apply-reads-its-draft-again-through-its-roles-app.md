@@ -1,6 +1,6 @@
-# 0000. An implementing Run's apply reads its draft again through its Role's App
+# 2718. An implementing Run's apply reads its draft again through its Role's App
 
-Status: accepted. 2026-12-31, the Solution Architect; I-29's apply half, issue 2571, pull request 0000. Extends decisions 0188, 0219, 0242, 2625, 2708 and 2716.
+Status: accepted. 2026-12-31, the Solution Architect; I-29's apply half, issue 2571, pull request 2718. Extends decisions 0188, 0219, 0242, 2625, 2708 and 2716.
 
 ## Decision
 
