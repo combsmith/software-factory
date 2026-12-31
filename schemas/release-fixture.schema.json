@@ -58,6 +58,9 @@
             "writes": {"type": "array", "items": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9/._-]+$"}}},
             "deployments": {"type": "array", "items": {"type": "integer", "minimum": 1}},
             "refused": {"type": "string", "pattern": "^[a-z][a-z_]*$"},
+            "published": {"type": "integer", "minimum": 1},
+            "unpublished": {"type": "string", "pattern": "^[a-z][a-z_]*$"},
+            "index_left_out": {"type": "string", "pattern": "^[a-z][a-z_]*$"},
             "sent": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9/._-]+$"}}
           }
         },
