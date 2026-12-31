@@ -258,11 +258,11 @@ def read(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened
 
 
 def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, opened=None, reviewed=None,
-            ran=None) -> tuple:
+            ran=None, contracts=None) -> tuple:
     """`(acceptance, whole, cut, named)`: as `read`, with the asking issue's contract read from `reviewed` and
-    `ran`, and whether an issue's timeline was cut at its bound, the fact `acceptance_bounded`, deferred on its own
-    code (decision 0234). Every issue is read, so a cut one is said to be whatever another gave: one that asks, or
-    one read short. `named` says whether a bound pull request's closing references name another issue, the fact
+    `ran`, its approved one kept into `contracts`, and whether an issue's timeline was cut at its bound, the fact
+    `acceptance_bounded`, deferred on its own code (decision 0234). Every issue is read, so a cut one is taken as
+    whatever another gave. `named` says whether a bound pull request's closing references name another issue, the fact
     `closes_another_issue`."""
     found, issue, whole, named = _serving(transport, pull, opener, opened)
     repo = pull["base"]["repo"]["full_name"] if issue is not None or found else None
@@ -275,13 +275,13 @@ def bounded(transport, pull: dict, accounts: timeline.Accounts, opener=None, ope
         ended, cut = ended or asked or not read_whole, cut or past
         asking, short = asking + [number] * asked, short or not read_whole
     if whole and asking and not short:
-        return _asked(transport, repo, pull, asking, reviewed, ran) + (cut, named)
+        return _asked(transport, repo, pull, asking, reviewed, ran, contracts) + (cut, named)
     return None, whole and not ended, cut, named
 
 
-def _asked(transport, repo, pull: dict, asking: list, reviewed, ran) -> tuple:
+def _asked(transport, repo, pull: dict, asking: list, reviewed, ran, contracts=None) -> tuple:
     """`(acceptance, whole)` of the one issue that asks, `adapters/contract.py`'s read from `reviewed`, the snapshot's
     reviews and whether they were read whole, and from `ran`, its check runs."""
     if len(asking) != 1 or reviewed is None or reviewed[1] is not True:
         return None, False
-    return contract.read(transport, repo, asking[0], reviewed[0], pull["head"]["sha"], ran)
+    return contract.read(transport, repo, asking[0], reviewed[0], pull["head"]["sha"], ran, contracts)

@@ -55,27 +55,29 @@ def _named(err: Exception, part: str) -> Exception:
 
 
 def snapshot(transport, repo: str, number: int, identities: dict, accounts: timeline.Accounts, runs_whole: bool,
-             clock=_utc, kept=None, with_head: bool = False, opener=None, *, recorded: tuple, opened: dict) -> tuple:
+             clock=_utc, kept=None, with_head: bool = False, opener=None, *, recorded: tuple, opened: dict,
+             contracts=None) -> tuple:
     """`(facts/1, title)` for one pull request, or `(facts/1, title, head)` `with_head`: the head commit its first read
     gave, which the snapshot is held to, beside the facts and never in them (#193's ruling 10). `identities` gives the class's accounts (`adapters/pull.own`),
     `accounts` who acted, `runs_whole` whether the pass read the run records whole, `recorded` what the pull request's
     Lenses recorded (`adapters/applied.recorded`), `opened` what the opening Runs recorded of the pull requests they
     opened (`adapters/applied.opened`, issue 342), and `clock` the time after the last
-    read. `kept`, where given, is filled with what GitHub gave the timeline, reviews, threads and check runs reads,
-    each with whether it was whole, once the snapshot is whole: reconciliation reads them, so no read is made twice
-    (`adapters/seen.py`, decision 0061)."""
+    read. `kept`, where given, gets the timeline, reviews, threads and check runs reads, each with whether it was
+    whole, once the snapshot is whole, so no read is made twice (`adapters/seen.py`, decision 0061); `contracts`
+    likewise the approved contract."""
     part = ["pull"]     # the read under way, which names a refusal (`_named`)
     try:
         return _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, kept, with_head, opener,
-                         recorded, opened, part)
+                         recorded, opened, part, contracts)
     except Exception as err:
         raise _named(err, part[0])
 
 
 def _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, kept, with_head, opener, recorded,
-              opened, part: list) -> tuple:
+              opened, part: list, contracts=None) -> tuple:
     """`snapshot`'s reads, in order, each naming itself in `part` before it starts."""
     raw = {}
+    approved = {}
     first = pull.read(transport, repo, number)
     own, title = pull.own(first, identities)
     part[0] = "base"
@@ -103,7 +105,7 @@ def _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, 
     part[0] = "acceptance"
     reviewed = (reviews, reviews_whole)
     ran = raw["check_runs"] + (content["content_id"],)
-    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)
+    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran, approved)
     part[0] = "threads"
     found, threads_whole = applied.held(*threads.read(transport, first, accounts, raw), recorded, content["content_id"])
     part[0] = "edits"
@@ -153,6 +155,8 @@ def _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, 
         raise Unanswered("the snapshot does not hold to facts/1: %s" % problems[0])
     if kept is not None:
         kept.update(raw)
+    if contracts is not None:
+        contracts.update(approved)
     return (facts, title, str(first["head"]["sha"])) if with_head else (facts, title)
 
 
