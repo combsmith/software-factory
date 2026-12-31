@@ -11,6 +11,9 @@ REFUSED = ("tests.test_work.Work.test_anything_but_the_contract_writers_opening_
 DRAFTS = ("tests.test_work.Read.test_each_drafts_head_word_and_approved_contract_come_from_the_one_read",)
 IMPLEMENTING = ("tests.test_work.Work.test_an_implementing_run_is_given_the_contract_a_person_approved",)
 FACTS = ("tests.test_work.Read.test_the_readers_step_reads_the_facts_alone",)
+FIXING = ("tests.test_work.Fixing.test_a_fix_is_given_its_pull_requests_branch_and_the_contract_a_person_approved",)
+FIX_BRANCH = ("tests.test_work.Fixing.test_a_fix_is_given_only_the_work_branch_of_the_issue_its_pull_request_was_opened_for",)
+FIX_ROLE = ("tests.test_work.Fixing.test_only_the_author_roles_fix_on_a_pull_request_is_given_work",)
 
 TARGETS = ("harness/work.py",)
 MUTANTS = [
@@ -80,7 +83,8 @@ MUTANTS = [
      ' \\\n            or (admit.get("item") or {}).get("type") != "issue":', ':', REFUSED),
     ("an App with no name is given a login", 'harness/work.py', '    if login is None:\n        return None\n', '',
      REFUSED),
-    ("an opening's work names no branch", 'harness/work.py', '"branch": told["branch"],', '"branch": None,', GIVEN),
+    ("an opening's work names no branch", 'harness/work.py', '"branch": told["branch"], "branch_head": told["branch_head"], "login": login,\n            "judged": None,',
+     '"branch": None, "branch_head": told["branch_head"], "login": login,\n            "judged": None,', GIVEN),
     ("an opening is told a contract judged", 'harness/work.py', '"judged": None,', '"judged": [],', GIVEN),
     ("the login is the App's name alone", 'harness/work.py', 'name + "[bot]" if', 'name if', GIVEN),
     # Issue 838: the reader's step takes the facts alone, and the branch they tell.
@@ -118,4 +122,41 @@ MUTANTS = [
      ' or role_name != author or ', ' or ', IMPLEMENTING),
     ("another Intent on a draft is given work", 'harness/work.py',
      ' or admit.get("intent") != rule.IMPLEMENT:', ':', IMPLEMENTING),
+    # Issue 2572: a fix's work is its pull request's branch and the contract a person approved, from one read.
+    ("a fix is given another Intent's work", 'harness/work.py', ' or admit.get("intent") != FIX ', ' ', FIX_ROLE),
+    ("a fix is given work on an issue", 'harness/work.py',
+     '            or (admit.get("item") or {}).get("type") != "pull_request":\n        return None\n    login, number',
+     '            or False:\n        return None\n    login, number', FIX_ROLE),
+    ("the contract writer fixes", 'harness/work.py', 'role.get("name") in (None, contracted.ROLE) or',
+     'role.get("name") is None or', FIX_ROLE),
+    ("a Role the Kernel names no author fixes", 'harness/work.py', ' or role["name"] != author \\\n',
+     ' \\\n', FIX_ROLE),
+    ("a fix admitted for another Role is given work", 'harness/work.py',
+     '            or admit.get("role") != author or ', '            or ', FIX_ROLE),
+    ("a fix with no App is given work", 'harness/work.py', '    if login is None or type(number)',
+     '    if type(number)', FIX_ROLE),
+    ("a fix is given work told of nothing", 'harness/work.py', '    if not isinstance(told, dict) or role.get(',
+     '    if role.get(', FIX_ROLE),
+    ("a fix on a pull request opened for no issue is given work", 'harness/work.py',
+     ' or type(number) is not int or ', ' or ', FIX_BRANCH),
+    ("a fix is given another issue's branch", 'harness/work.py',
+     'not rule.work_branch_of(told.get("branch"), number)', 'not isinstance(told.get("branch"), str)', FIX_BRANCH),
+    ("a fix is given a head that is no commit", 'harness/work.py',
+     '\\\n            or not rule.is_commit(told.get("branch_head")):', ':', FIX_BRANCH),
+    ("a fix is judged by no contract", 'harness/work.py', '"judged": judged, "runs": told["runs"]}',
+     '"judged": None, "runs": told["runs"]}', FIXING),
+    ("a fix's contract the read did not keep is read past", 'harness/work.py',
+     '    if not (judged is None if asked is None else', '    if not (True if asked is None else', FIXING),
+    ("a fix's approved contract is not asked to be kept", 'harness/work.py',
+     ' and asked.get("approved") is not None\n            and _judges(', ' and judged is None\n            or _judges(',
+     FIXING),
+    ("a fix on an unapproved contract is given work", 'harness/work.py',
+     ' and asked.get("approved") is not None\n', '\n', FIXING),
+    ("another issue's contract judges a fix", 'harness/work.py',
+     '_judges(judged, dict(admit["item"], type="issue", number=number))',
+     '_judges(judged, dict(judged[0]["item"]) if type(judged) is tuple and type(judged[0]) is dict else {})', FIXING),
+    ("a fix's branch is not the one the read told", 'harness/work.py',
+     '"branch": told["branch"], "branch_head": told["branch_head"], "login": login,\n            "judged": judged',
+     '"branch": "factory-work/issue-%d-1" % number, "branch_head": told["branch_head"], "login": login,\n            "judged": judged',
+     FIXING),
 ]

@@ -2197,6 +2197,35 @@ class Reread(unittest.TestCase):
         self.assertIsNone(self.floor_told(made, {"context": None}))
         self.assertIsNone(self.floor_told(made, None))
 
+    def test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read(self):  # issue 2572
+        from controller import configuration
+        config = configuration.load(ROOT, RELEASE, "pr-review")
+        branch, kept = "factory-work/issue-41-2", ({"schema": "acceptance/1"}, "acceptance/41.json")
+        made = {"number": 42, "created_at": "2026-10-10T00:00:00Z",
+                "head": {"ref": branch, "sha": HEAD, "repo": {"full_name": HOME}}}
+
+        def told(answer=made, keeps=True):
+            def snapshot(*a, **k):
+                if keeps:
+                    k["contracts"]["approved"] = kept
+                return support.facts(), "t", HEAD
+            got = {}
+            with unittest.mock.patch.object(reread.pull, "read", lambda *a: copy.deepcopy(answer)), \
+                    unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: tc.listed([])), \
+                    unittest.mock.patch.object(reread.facts_, "snapshot", snapshot), \
+                    unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
+                reread.item("t", config, 42, support.NOW, lambda: support.NOW, told=got)
+            return got
+        self.assertEqual(told(), {"branch": branch, "branch_head": HEAD, "runs": tc.listed([]), "judged": kept})
+        self.assertIsNone(told(keeps=False)["judged"])
+        # A branch read of another pull request, at another head, from another repo, or not read, is told as none.
+        for head in ({"ref": branch, "sha": "a" * 40, "repo": {"full_name": HOME}},
+                     {"ref": branch, "sha": HEAD, "repo": {"full_name": "someone/fork"}},
+                     {"ref": branch, "sha": HEAD, "repo": None}, {"ref": branch, "sha": HEAD}, None):
+            self.assertEqual([told(dict(made, head=head))[k] for k in ("branch", "branch_head")], [None, HEAD], head)
+        self.assertIsNone(told(dict(made, number=43))["branch"])
+        self.assertIsNone(told(["x"])["branch"])
+
     def test_a_factory_pull_request_is_told_how_its_issue_stands_at_the_act(self):  # decision 0232, issue 964
         # The read again joins the issue a pull request the Factory opened was opened for, as the pass does: its state
         # and own label events by the issues port, through the read's own transport, told by the account reader the
@@ -2302,8 +2331,8 @@ class Reread(unittest.TestCase):
         whole = []
 
         def snapshot(transport, repo, number, identities, who, runs_whole, clock, with_head=False, opener=None, *,
-                     recorded, opened):
-            whole.append((runs_whole, recorded))
+                     recorded, opened, contracts):
+            whole.append((runs_whole, recorded, contracts))
             return facts, "t", HEAD
         from controller import configuration
         config = configuration.load(ROOT, RELEASE, "pr-review")
@@ -2351,7 +2380,8 @@ class Reread(unittest.TestCase):
                 reread.item("t", config, 42, support.NOW, lambda: support.NOW)
             self.assertEqual(getattr(raised.exception, "stage", None), want, name)
         # A list read short holds the threads to nothing recorded, and they are not whole (issue 338).
-        self.assertEqual(whole, [(False, ({}, False, [])), (False, ({}, False, []))])
+        # A fresh dict keeps the approved contract, outside the facts (issue 2572).
+        self.assertEqual(whole, [(False, ({}, False, []), {}), (False, ({}, False, []), {})])
         asked_ = []
         with unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: copy.deepcopy(listed)), \
                 recorded_spy(reread, asked_), \
