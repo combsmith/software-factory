@@ -134,4 +134,10 @@ MUTANTS = [
      ('tests.test_release_step.Notes.test_a_cut_publishes_its_notes_since_the_release_before_with_the_index_under_them',)),
     ('the release is published on the tag of the cut before', 'release/move.py', 'published(transport, repo, released, writes[0][2], refs, index)', 'published(transport, repo, released, writes[0][1], refs, index)',
      ('tests.test_release_step.Notes.test_a_cut_publishes_its_notes_since_the_release_before_with_the_index_under_them',)),
+    ('the subjects are compared by tag name', 'release/move.py', 'releases.subjects(transport, repo, refs[previous], commit)',
+     'releases.subjects(transport, repo, previous, released)',
+     ('tests.test_release_step.Notes.test_a_cut_publishes_its_notes_since_the_release_before_with_the_index_under_them',)),
+    ('a mention in the index notifies', 'release/move.py', 'notes.MENTION.sub("@\\u2060", _index() if index is READ else index)',
+     '(_index() if index is READ else index)',
+     ('tests.test_release_step.Notes.test_a_cut_publishes_its_notes_since_the_release_before_with_the_index_under_them',)),
 ]

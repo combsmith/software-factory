@@ -19,7 +19,7 @@ The index is in the body, not attached as the file decision-records.md that issu
 
 Limits:
 - A history of more than 500 commits is not read, and publishes nothing.
-- A Release already published on the tag is refused by GitHub, `publish_unanswered`.
+- A Release already on the tag is refused by GitHub, `publish_unanswered`, as is one made but not answered: the cut skill looks before the Maintainer's line.
 - A step re-run publishes nothing more: the cut is refused before it.
 
 ## Why

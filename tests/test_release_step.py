@@ -724,21 +724,23 @@ PUBLISHED = 88      # the GitHub Release's id
 
 
 def compare_page(previous, new, subjects=SUBJECTS, page=1, total=None, code=200, **change):
+    """One page of GitHub's comparison of commit `previous` to `new`, each commit on it its own."""
     body = dict({"status": "ahead", "behind_by": 0, "total_commits": len(subjects) if total is None else total,
-                 "commits": [{"sha": D, "commit": {"message": s + "\n\nIts body."}} for s in subjects]}, **change)
+                 "commits": [{"sha": "%04d%036d" % (page, n), "commit": {"message": s + "\n\nIts body."}}
+                             for n, s in enumerate(subjects)]}, **change)
     return ex("GET", "/repos/%s/compare/%s...%s?per_page=100&page=%d" % (REPO, previous, new, page), code, body)
 
 
 def release_made(version, body, status=201, **change):
-    return ex("POST", "/repos/%s/releases" % REPO, status, dict({"id": PUBLISHED, "tag_name": version, "draft": False},
-                                                                **change),
+    return ex("POST", "/repos/%s/releases" % REPO, status,
+              dict({"id": PUBLISHED, "tag_name": version, "draft": False, "prerelease": False}, **change),
               sent={"tag_name": version, "target_commitish": D, "name": version, "body": body, "draft": False,
                     "prerelease": False, "generate_release_notes": False})
 
 
 def notes_reads(version=VERSION, previous="factory/v0.2.0", index=INDEX):
     body = notes.notes(SUBJECTS, version, previous) + "\n## Decision records\n" + index
-    return [compare_page(previous, version), release_made(version, body)]
+    return [compare_page(B, D), release_made(version, body)]
 
 
 def cut_reads(document=None, version=VERSION, notes=True):
@@ -1144,13 +1146,18 @@ class Notes(unittest.TestCase):
         self.assertTrue(body.endswith("\n\n## Decision records\n" + INDEX))
         # The index the step prints by itself is the checkout's own, under the body's heading and not its own.
         self.assertEqual(move._index(), records_index().split("\n", 1)[1])
+        # A mention in it notifies no one, as none in the notes does.
+        refs, sent = dict(REFS, **{VERSION: D, NEXT: D}), notes_reads(index="\nBy @someone.\n")
+        sent[1]["request"]["body"]["body"] = sent[1]["request"]["body"]["body"].replace("@", "@\u2060")
+        self.assertEqual(move.published(github.Replay(sent), REPO, VERSION, D, refs, "\nBy @someone.\n"),
+                         {"published": PUBLISHED})
 
     def test_a_failure_never_changes_the_cut(self):
         cutting = cut_reads(notes=False)
         made = {"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77]}
         failing = {
-            "subjects_unread": cutting + [compare_page("factory/v0.2.0", VERSION, code=500)],
-            "notes_refused": cutting + [compare_page("factory/v0.2.0", VERSION, subjects=[""])],
+            "subjects_unread": cutting + [compare_page(B, D, code=500)],
+            "notes_refused": cutting + [compare_page(B, D, subjects=[""])],
             "publish_unanswered": cutting + notes_reads()[:1] + [dict(notes_reads()[1], response={
                 "status": 422, "headers": {}, "body": {"message": "Validation Failed"}})],
         }
@@ -1177,12 +1184,12 @@ class Notes(unittest.TestCase):
                                   (None, "x" * (move.BODY_MOST - len(alone) - len("\n## Decision records\n")),
                                    None)):
             whole = kept or alone + "\n## Decision records\n" + index
-            answers = [compare_page("factory/v0.2.0", VERSION), release_made(VERSION, whole)]
+            answers = [compare_page(B, D), release_made(VERSION, whole)]
             with self.subTest(said=said):
                 shown = move.published(github.Replay(answers), REPO, VERSION, D, refs, index)
                 self.assertEqual(shown, dict({"published": PUBLISHED}, **({"index_left_out": said} if said else {})))
         with mock.patch.object(move, "_index", side_effect=OSError("a record cannot be read")):
-            answers = [compare_page("factory/v0.2.0", VERSION), release_made(VERSION, alone)]
+            answers = [compare_page(B, D), release_made(VERSION, alone)]
             self.assertEqual(move.published(github.Replay(answers), REPO, VERSION, D, refs),
                              {"published": PUBLISHED, "index_left_out": "index_unreadable"})
 
@@ -1190,7 +1197,14 @@ class Notes(unittest.TestCase):
         first, second = ["area: change %d (#1) (#%d)" % (n, n) for n in range(1, 101)], ["area: last (#1) (#101)"]
         paged = [compare_page(A, B, first, total=101), compare_page(A, B, second, page=2, total=101)]
         self.assertEqual(releases.subjects(github.Replay(paged), REPO, A, B), first + second)
+        # A message is read to its first line, as git reads it, though it ends its lines as Windows does.
+        crlf = compare_page(A, B, total=1, commits=[{"sha": D, "commit": {"message": "area: x (#1)\r\n\r\nIts body."}}])
+        self.assertEqual(releases.subjects(github.Replay([crlf]), REPO, A, B), ["area: x (#1)"])
+        again = paged[0]["response"]["body"]["commits"]
         bad = {
+            "a commit given twice": [compare_page(A, B, first, total=200), compare_page(A, B, page=2, total=200, commits=again)],
+            "a commit with no sha": [compare_page(A, B, total=1, commits=[{"commit": {"message": "a"}}])],
+            "a count that is true": [compare_page(A, B, ["area: x (#1)"], total=True)],
             "a page lost": paged[:1],
             "a count that changed": [compare_page(A, B, first, total=150), compare_page(A, B, second, page=2, total=101)],
             "an empty page short of the count": [paged[0], compare_page(A, B, [], page=2, total=101)],
@@ -1198,9 +1212,10 @@ class Notes(unittest.TestCase):
             "a history diverged": [compare_page(A, B, status="diverged")],
             "no count": [compare_page(A, B, total="2")],
             "no commits": [compare_page(A, B, commits=None)],
-            "a message not text": [compare_page(A, B, total=1, commits=[{"commit": {"message": None}},
-                                                                        {"commit": {"message": "a"}}])],
-            "a commit not an object": [compare_page(A, B, total=1, commits=[{"commit": "x"}, {"commit": {"message": "a"}}])],
+            "a message not text": [compare_page(A, B, total=1, commits=[{"sha": A, "commit": {"message": None}},
+                                                                        {"sha": B, "commit": {"message": "a"}}])],
+            "a commit not an object": [compare_page(A, B, total=1, commits=[{"sha": A, "commit": "x"},
+                                                                            {"sha": B, "commit": {"message": "a"}}])],
             "no history": [compare_page(A, B, [])],
             "a refusal": [compare_page(A, B, code=404)],
         }
@@ -1216,6 +1231,8 @@ class Notes(unittest.TestCase):
         self.assertEqual(releases.publish(github.Replay([release_made(VERSION, "b")]), REPO, VERSION, D, "b"), PUBLISHED)
         for said, answer in (("another tag", release_made(VERSION, "b", tag_name="factory/v0.3.1")),
                              ("a draft", release_made(VERSION, "b", draft=True)),
+                             ("a pre-release", release_made(VERSION, "b", prerelease=True)),
+                             ("an id that is true", release_made(VERSION, "b", id=True)),
                              ("no id", release_made(VERSION, "b", id=0)),
                              ("refused", release_made(VERSION, "b", status=422))):
             with self.subTest(said=said):

@@ -125,7 +125,7 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
         if not below:
             return {"unpublished": "no_previous"}
         previous = cut.releases(refs)[max(below)]
-        subjects = releases.subjects(transport, repo, previous, released)
+        subjects = releases.subjects(transport, repo, refs[previous], commit)      # by commit: a branch may share a name
         if subjects is None:
             return {"unpublished": "subjects_unread"}
         try:
@@ -134,7 +134,7 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
             return {"unpublished": "notes_refused"}
         left = None
         try:
-            whole = body + "\n" + INDEX + "\n" + (_index() if index is READ else index)
+            whole = body + "\n" + INDEX + "\n" + notes.MENTION.sub("@\u2060", _index() if index is READ else index)
         except Exception:      # an index that cannot be printed leaves the notes to stand alone
             whole, left = body, "index_unreadable"
         if len(whole) > BODY_MOST:

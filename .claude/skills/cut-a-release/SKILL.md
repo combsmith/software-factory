@@ -134,6 +134,11 @@ GitHub Release with the release App's token, and puts the index of the decision 
 rather than as an attached file. Read `published` in the step's last line. `unpublished` and its code say the notes
 are not out, and the cut still stands. `index_left_out` says the notes went out without the index.
 
+Before handing on the line below, the session runs `gh release view factory/vNEW --repo combsmith/software-factory`.
+A Release already there, a draft or one GitHub made but did not answer, is the Maintainer's to edit or delete, not to
+create again. After `index_left_out`, the Maintainer runs the line's steps as far as the index and ends with
+`gh release upload factory/vNEW --repo combsmith/software-factory "$SCRATCH/decision-records.md"` instead.
+
 Where the step printed `unpublished`, the session hands the Maintainer one more line, for the repo's main checkout
 after `git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the
 decision records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
