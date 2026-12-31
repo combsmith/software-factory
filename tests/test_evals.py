@@ -1428,8 +1428,8 @@ class EvalJob(unittest.TestCase):
 
         (self.root / "config").mkdir()
         configs = {'{"gate_set": "gate"}': "gate_set_named", '{"gate_set": null}': "gate_set_named",
-                   "[]": "config_unreadable", "[1]": "config_unreadable", "{": "config_unreadable",
-                   None: "config_unreadable"}
+                   "[]": "config_unreadable", "[1]": "config_unreadable", '"settings"': "config_unreadable",
+                   "{": "config_unreadable", None: "config_unreadable"}
         for text, code in configs.items():
             with self.subTest(text=text):
                 if text is None:
@@ -1438,6 +1438,14 @@ class EvalJob(unittest.TestCase):
                     (self.root / "config" / "harness.json").write_text(text)
                 self.assertEqual(self.step(job.plan, connect, env=timer), code)
                 self.assertEqual((given, list(self.temp.iterdir())), ([], []))
+        # An empty object names no gate set, so the timer goes on to its token.
+        from adapters import github
+
+        def unanswered(token):
+            given.append(token)
+            raise github.Unanswered("no answer")
+        (self.root / "config" / "harness.json").write_text("{}")
+        self.assertEqual((self.step(job.plan, unanswered, env=timer), given), ("token_unreadable", ["job-token"]))
         # A dispatch on the same commit is planned as before: the pool counts it.
         (self.root / "config" / "harness.json").write_text('{"gate_set": "gate"}')
         self.assertEqual(self.step(job.plan, connect, env=dict(timer, GITHUB_EVENT_NAME="workflow_dispatch")),
