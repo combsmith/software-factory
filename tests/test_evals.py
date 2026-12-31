@@ -1352,6 +1352,8 @@ class EvalJob(unittest.TestCase):
         from harness import eval as job
         from tests.test_release_step import D, REPO, eval_runs, refs_read, run_of
         (self.root / "release").mkdir()
+        (self.root / "config").mkdir()
+        (self.root / "config" / "harness.json").write_text(json.dumps({"engine": {"model": "claude-opus"}}))
         # Rings of major 0, whatever major `next` is on (issue 2678).
         (self.root / "release" / "rings.json").write_text(json.dumps({"schema": "rings/1", "channels": {
             "next": {"tag": "factory/v0-next"}, "stable": {"tag": "factory/v0-stable"}}}))
@@ -1412,6 +1414,46 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(said([], github.Live, EVAL_TOKEN=""), "token_unreadable")
         (self.root / "release" / "rings.json").unlink()
         self.assertEqual(said([refs_read(refs), eval_runs(runs=[own])]), "release_unreadable")
+
+    def test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set(self):  # issue 2661
+        from harness import eval as job
+        from tests.test_release_step import D, REPO
+        timer = {"GITHUB_EVENT_NAME": "schedule", "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": D, "GITHUB_RUN_ID": "77",
+                 "EVAL_TOKEN": "job-token"}
+        given = []
+
+        def connect(token):
+            given.append(token)
+            raise AssertionError("no credential is used")
+
+        (self.root / "config").mkdir()
+        configs = {'{"gate_set": "gate"}': "gate_set_named", '{"gate_set": null}': "gate_set_named",
+                   "[]": "config_unreadable", "[1]": "config_unreadable", '"settings"': "config_unreadable",
+                   "{": "config_unreadable", b"\xff": "config_unreadable", "[" * 100000: "config_unreadable",
+                   None: "config_unreadable"}
+        for text, code in configs.items():
+            with self.subTest(text=text[:9] if text else text):
+                if text is None:
+                    (self.root / "config" / "harness.json").unlink()
+                elif isinstance(text, bytes):
+                    (self.root / "config" / "harness.json").write_bytes(text)
+                else:
+                    (self.root / "config" / "harness.json").write_text(text)
+                self.assertEqual(self.step(job.plan, connect, env=timer), code)
+                self.assertEqual((given, list(self.temp.iterdir())), ([], []))
+        # An empty object names no gate set, so the timer goes on to its token.
+        from adapters import github
+
+        def unanswered(token):
+            given.append(token)
+            raise github.Unanswered("no answer")
+        (self.root / "config" / "harness.json").write_text("{}")
+        self.assertEqual((self.step(job.plan, unanswered, env=timer), given), ("token_unreadable", ["job-token"]))
+        # A dispatch on the same commit is planned as before: the pool counts it.
+        (self.root / "config" / "harness.json").write_text('{"gate_set": "gate"}')
+        self.assertEqual(self.step(job.plan, connect, env=dict(timer, GITHUB_EVENT_NAME="workflow_dispatch")),
+                         "planned 2 cases")
+        self.assertEqual(json.loads((self.temp / "heldout" / "plan.json").read_text())["release"], "factory/v0.1.0")
 
     def step_at(self, step, work):
         from harness import eval as job
