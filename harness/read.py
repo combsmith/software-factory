@@ -50,9 +50,8 @@ from release import current, cut
 APP = "reader"
 KEY = "READER_APP_KEY"
 ITEM = re.compile(r"([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})#([1-9][0-9]{0,8})")
-# The author's fix (decision 0216), and the reasons no fix is built for yet: a person's words go unread (2572), and a
+# The reasons the author's fix (decision 0216) is not built for yet: a person's words go unread (2572), and a
 # conflict is a person's (2723).
-FIX = "fix-findings"
 NOT_BUILT = {"human_finding": "human_finding_not_built", "conflict": "conflict_not_built"}
 FILES = ("record.json", "run", "facts.json", "diff", "texts.json", "role.json", "findings.json")
 
@@ -166,7 +165,7 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
     fix = task.decision_of(record, parts["run"])["decision"] if parts["item"]["type"] == "pull_request" \
-        and admit["intent"] == FIX and admit["role"] == config["kernel"].get("author_role") else None
+        and admit["intent"] == task.FIX and admit["role"] == config["kernel"].get("author_role") else None
     if fix is not None and fix["reason"] in NOT_BUILT:
         raise Stop(NOT_BUILT[fix["reason"]])
     if parts["item"]["type"] == "issue" and parts["intent"] == t.IMPLEMENT:
@@ -227,6 +226,8 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
             # A thread in a shape the Kernel's own reading does not take, one resolved by an account the port cannot
             # type among them: the item's own state, made since the Run was admitted. No Finding is listed, as before
             # a review was shown any; `apply` asks the Kernel again, which defers on such a thread and writes nothing.
+            if fix is not None:
+                raise Stop("pull_moved") from None
             shown = []
         for fid, thread, lens in shown if len(shown) <= texts.THREADS else ():
             try:
@@ -243,7 +244,7 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
 
 def fixes(facts: dict, decision: dict, kernel: dict) -> list:
     """`[(finding id, thread id, Lens)]`: each gate a fix's Decision names, as the facts now hold it; none for a failed
-    check or criterion. A gate gone stops `pull_moved`; a person's, `human_finding_not_built`."""
+    check or criterion. A gate gone, or facts it cannot read, stop `pull_moved`; a person's, `human_finding_not_built`."""
     if decision["reason"] != "findings_open":
         return []
     found, out = gate.gates(facts, kernel), []

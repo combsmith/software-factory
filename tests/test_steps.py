@@ -723,6 +723,10 @@ class Reader(unittest.TestCase):
         later["item"] = dict(later["item"], number=42)
         code, printed, files, kept, calls = self.fix(evidence=["PRRT_kw15"], threads=threads + [silent], runs=[later])
         self.assertEqual((code, json.loads(kept["findings.json"])), (0, [fid("pr-review", "PRRT_kw15")]), printed)
+        # Facts the Kernel's reading does not take show a fix nothing it could mend: the item moved.
+        unread = dict(support.thread("PRRT_kw7"), resolved=True, resolved_by=None)
+        code, printed, files, kept, calls = self.fix(threads=[unread] + threads[1:])
+        self.assertEqual((code, printed, files), (1, "pull_moved\n", []))
         # A fix for a failing check or criterion is shown no Finding, and asks the port for none.
         for reason, evidence in (("check_failed", ["checks"]), ("acceptance_failed", ["AC-1"])):
             code, printed, files, kept, calls = self.fix(reason, evidence, threads=threads)
