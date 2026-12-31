@@ -1428,7 +1428,8 @@ class EvalJob(unittest.TestCase):
 
         (self.root / "config").mkdir()
         configs = {'{"gate_set": "gate"}': "gate_set_named", '{"gate_set": null}': "gate_set_named",
-                   "[]": "config_unreadable", "{": "config_unreadable", None: "config_unreadable"}
+                   "[]": "config_unreadable", "[1]": "config_unreadable", "{": "config_unreadable",
+                   None: "config_unreadable"}
         for text, code in configs.items():
             with self.subTest(text=text):
                 if text is None:
