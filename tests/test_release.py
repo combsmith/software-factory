@@ -1511,7 +1511,7 @@ class Rings(unittest.TestCase):
         self.assertEqual(len(check_release.ring_problems(cased)), 1)
         other = dict(rings, serves=rings["serves"] + [dict(rings["serves"][0], family="other-family", channel="stable")])
         self.assertEqual(check_release.ring_problems(other), [])
-        majors = dict(rings, channels=dict(rings["channels"], stable={"tag": "factory/v1-stable"}))
+        majors = dict(rings, channels={"next": {"tag": NEXT}, "stable": {"tag": "factory/v1-stable"}})
         self.assertEqual(len(check_release.ring_problems(majors)), 1)
         # What the schema refuses is said there; this rule reads it without failing.
         for odd in ({"serves": ["x"], "channels": {"next": "x"}}, {"serves": None, "channels": []}, {}):
