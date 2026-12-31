@@ -140,7 +140,9 @@ def implementing(told, admit: dict, role: dict, config: dict, reader, login: str
     drafts = told.get("drafts")
     number = admit["pull_request"]
     draft = drafts.get(number) if isinstance(drafts, dict) and type(number) is int else None
-    head = draft.get("head") if isinstance(draft, dict) else None
+    if not isinstance(draft, dict):
+        return None
+    head = draft.get("head")
     if not rule.draft_head({"head": head}, admit["item"]["number"]):
         return None
     # The word the Kernel admits on and the contract the push is held to agree, from one read: approved with a contract
