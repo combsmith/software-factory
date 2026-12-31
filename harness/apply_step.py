@@ -55,11 +55,12 @@ def change_at(transport, repo: str, number: int, head: str) -> bytes:
     return pull.change(transport, first, pull.base(transport, first)["head"])
 
 
-def base_at(transport, repo: str, number: int, head: str, default=False) -> str:
-    """The base commit of pull request `number`, read at `head`, the commit its facts were read at, and with `default` on
-    the default branch, or Moved: what a push may not touch is read there, never where a head names (issue 139)."""
+def base_at(transport, repo: str, number: int, head: str, draft=False) -> str:
+    """The base commit of pull request `number`, read at `head`, its facts' commit, and with `draft` an open draft on the
+    default branch, or Moved: what a push may not touch is read there, never where a head names (issue 139)."""
     first = pull.read(transport, repo, number)
-    if str(first["head"]["sha"]) != head or default and not linked.on_default(first):
+    if str(first["head"]["sha"]) != head or draft and not (linked.on_default(first) and first.get("state") == "open"
+                                                           and first.get("draft") is True):
         raise Moved("the pull request moved between its facts and its base")
     return str((first.get("base") or {}).get("sha"))
 
@@ -305,7 +306,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             if implementing:
                 # At its draft's base, never at that head, which a Role pushed, nor at a branch it was retargeted to
                 # since it was listed (decision 0188).
-                at = base_at(reading, home, admit["pull_request"], held["item"][1], default=True)
+                at = base_at(reading, home, admit["pull_request"], held["item"][1], draft=True)
                 return bundle.held(asked, at, reading, home, fetch)
             if issue_run:
                 return bundle.held(asked, work.admitted_at(admit), reading, home, fetch)

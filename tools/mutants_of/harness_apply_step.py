@@ -135,7 +135,8 @@ MUTANTS = [
      'utc(), held=holding, work=given)\n',
      'utc(), work=given)\n', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     ("a push's base is read at any head", 'harness/apply_step.py',
-     '    if str(first["head"]["sha"]) != head or default and not linked.on_default(first):\n'
+     '    if str(first["head"]["sha"]) != head or draft and not (linked.on_default(first) and first.get("state") == "open"\n'
+     '                                                           and first.get("draft") is True):\n'
      '        raise Moved("the pull request moved between its facts and its base")\n',
      '', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     ("a push's list is read at the head", 'harness/apply_step.py',
@@ -332,7 +333,7 @@ MUTANTS = [
     ("an implementing Run is given no work", 'harness/apply_step.py',
      'given = held["work"] if implementing else', 'given = None if implementing else', IMPLEMENTS),
     ("an implementing push is held at the draft's head", 'harness/apply_step.py',
-     '                at = base_at(reading, home, admit["pull_request"], held["item"][1], default=True)\n'
+     '                at = base_at(reading, home, admit["pull_request"], held["item"][1], draft=True)\n'
      '                return bundle.held(asked, at, reading, home, fetch)',
      '                return bundle.held(asked, held["item"][1], reading, home, fetch)', IMPLEMENTS),
     ("an implementing push is judged by no contract", 'harness/apply_step.py',
@@ -345,7 +346,11 @@ MUTANTS = [
     ("a moved draft is an issue that moved", 'harness/apply_step.py',
      'not (implementing and "told" in held)', 'not False', MOVES),
     ("a retargeted draft's push is held at its new base", 'harness/apply_step.py',
-     'held["item"][1], default=True)', 'held["item"][1])', MOVES),
+     'not (linked.on_default(first) and first.get', 'not (first.get', MOVES),
+    ("a closed draft's push is held as an open one's", 'harness/apply_step.py',
+     'and first.get("state") == "open"', '', MOVES),
+    ("a draft marked ready is pushed to as a draft", 'harness/apply_step.py',
+     'and first.get("draft") is True', '', MOVES),
     ("an implementing push's bundle is fetched from no folder", 'harness/apply_step.py',
      'return bundle.held(asked, at, reading, home, fetch)', 'return bundle.held(asked, at, reading, home)', IMPLEMENTS),
 ]

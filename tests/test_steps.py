@@ -1544,15 +1544,16 @@ class Apply(unittest.TestCase):
     PUSH = {"push_commits": [{"bundle": {"artifact": shared.BUNDLE_ARTIFACT,
                                          "digest": "sha256:" + hashlib.sha256(BUNDLE).hexdigest()}}]}
 
-    def implemented(self, head=None, pulled=None, raised=None, ref="factory-work/issue-7-1", onto="main"):
+    def implemented(self, head=None, pulled=None, raised=None, ref="factory-work/issue-7-1", onto="main", state="open",
+                    draft=True):
         """The Run applied, its issue read again telling draft 11 at `head` on `ref`, or raising `raised`, the draft's
-        own read giving `pulled` as its head and `onto` as its base, with what each read was asked."""
+        own read giving `pulled`, `onto`, `state` and `draft`, with what each read was asked."""
         record, name = an_opening("dev-lead", "implement", pull_request=11, branch_head=Reader.DRAFT)
         data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
         drafts = {11: {"head": {"sha": head or Reader.DRAFT, "ref": ref}, "contract": "approved",
                        "judged": Reader.KEPT[11]}}
         told = {"branch": "factory-work/issue-7-1", "branch_head": None, "runs": {"runs": []}, "drafts": drafts}
-        asked, seen = {"issue": [], "pulls": [], "listed": []}, []
+        asked, seen = {"issue": [], "pulls": [], "listed": [], "folders": []}, []
         loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
         manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
         manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
@@ -1573,7 +1574,7 @@ class Apply(unittest.TestCase):
 
         def pull_read(transport, repo, number):
             asked["pulls"].append((transport, repo, number))
-            return {"head": {"sha": pulled or head or Reader.DRAFT},
+            return {"head": {"sha": pulled or head or Reader.DRAFT}, "state": state, "draft": draft,
                     "base": {"sha": BASE_HEAD, "ref": onto, "repo": {"default_branch": "main"}}}
 
         def listed_at(transport, repo, sha):
@@ -1585,6 +1586,10 @@ class Apply(unittest.TestCase):
             seen.append(read_())
             seen.append(held(self.PUSH))
             return apply_step._ended(admit["run"], admit["release"], (None, None))
+
+        def fetched_from(base, folder):
+            asked["folders"].append(folder)
+            return lambda artifact, digest: self.BUNDLE
         environ = {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
         with unittest.mock.patch.object(apply_step.work, "issue", issue), \
                 unittest.mock.patch.object(apply_step.configuration, "load", load), \
@@ -1592,7 +1597,7 @@ class Apply(unittest.TestCase):
                                            if path == "roles/dev-lead.json" else read_json(root, path)), \
                 unittest.mock.patch.object(apply_step.pull, "read", pull_read), \
                 unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at), \
-                unittest.mock.patch.object(apply_step.bundle, "fetched_from", lambda base, folder: lambda a, d: self.BUNDLE):
+                unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from):
             code, printed, ended, calls = self.go(environ, record=record, run_name=name, item=HOME + "#7", result=data,
                                                   a_job=a_job)
         return code, printed, ended, dict(calls, seen=seen, **asked)
@@ -1609,7 +1614,7 @@ class Apply(unittest.TestCase):
         self.assertEqual((work["login"], work["reader"], work["branch"], work["branch_head"], work["judged"]),
                          ("combsmith-sf-dev-lead[bot]", "the read transport", "factory-work/issue-7-1", Reader.DRAFT,
                           Reader.KEPT[11]))
-        self.assertEqual(work["fetch"]("result", "any"), self.BUNDLE)
+        self.assertEqual((work["fetch"]("result", "any"), calls["folders"]), (self.BUNDLE, ["result"]))
         # The push's parent is the draft's head; it is held to the list at the draft's base, never at that head.
         facts, head, runs, context, diff = calls["seen"][0]
         self.assertEqual((head, diff()), (Reader.DRAFT, b""))
@@ -1622,12 +1627,14 @@ class Apply(unittest.TestCase):
         code, printed, ended, calls = self.implemented(head=self.MOVED)
         self.assertEqual((code, calls["seen"][0][1], calls["work"][0]["branch_head"]), (0, self.MOVED, self.MOVED),
                          printed)
-        # A draft whose own read shows another head, or a base retargeted from the default branch, is a head that moved.
-        for over in ({"head": self.MOVED, "pulled": Reader.DRAFT}, {"onto": "factory-work/issue-7-2"}):
+        # A draft whose own read shows another head, a base retargeted from the default branch, or one closed or
+        # marked ready, is a head that moved.
+        for over in ({"head": self.MOVED, "pulled": Reader.DRAFT}, {"onto": "factory-work/issue-7-2"},
+                     {"state": "closed"}, {"draft": False}):
             code, printed, ended, calls = self.implemented(**over)
             self.assertEqual((code, ended["outcome"], ended["reason"]), (0, "superseded", "head_moved"), (printed, over))
         # One the read did not choose, or read short, is given no work, which `job` refuses (decision 2625).
-        code, printed, ended, calls = self.implemented(ref="factory-work/issue-8-1")
+        code, printed, ended, calls = self.implemented(head=self.MOVED, pulled=Reader.DRAFT, ref="factory-work/issue-8-1")
         self.assertEqual((code, ended["outcome"], calls["work"], calls["seen"][0][1]), (0, None, [None], Reader.DRAFT),
                          printed)
         # An issue that moved under its own read stays one.
