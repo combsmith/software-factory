@@ -291,7 +291,7 @@ def timed(env: dict, root: pathlib.Path, connect) -> str:
         raise Stop("commit_unreadable")
     if not (isinstance(own, str) and RUN_ID.fullmatch(own)):
         raise Stop("run_unreadable")
-    # A gate set's pool counts dispatches alone (decision 9999).
+    # A gate set's pool counts dispatches alone (decision 2717).
     try:
         config = json.loads((root / "config" / "harness.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):

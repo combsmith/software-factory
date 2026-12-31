@@ -1,4 +1,4 @@
-# 9999. A gate set's commit is evaluated by dispatch alone, never on the timer
+# 2717. A gate set's commit is evaluated by dispatch alone, never on the timer
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2661. Extends decisions 2662 and 2676; decision 0169's pool stays dispatches only.
 
