@@ -341,9 +341,9 @@ remedies. Issue and pull-request numbers are in combsmith/.github-private.
 **Check.** `tests/test_evals.py::test_a_fault_of_the_engine_or_the_factory_is_not_the_reviewers`, `tests/test_evals.py::test_the_canary_is_red_unless_the_cli_answered`
 
 ### L-64 Closing and reopening was taken to clear a failed check
-**Failure.** On 2026-12-30 a required check failed on "kernel: count only a person's convert to draft as taken back" (pull request 2691, in this repo), and the pull request was closed and reopened to run it again. The reopening started a second run at the same head. The failed run stayed beside it, both were read, and the check stayed failed until a new head was pushed.
-**Rule.** A failed check is cleared by a push or by a re-run of its own job, never by closing and reopening. Every check of one name at a head is read, and any that failed fails it.
-**Check.** `tests/test_decide.py::test_every_check_a_lens_reports_from_its_own_app_is_read`
+**Failure.** On 2026-12-30 a required check failed on "kernel: count only a person's convert to draft as taken back" (pull request 2691), and the pull request was closed and reopened to run it again. The reopening started a second run at the same head. GitHub kept the failed run beside it, and the check stayed failed until a new head was pushed. This repo's own failure.
+**Rule.** Closing and reopening clears no failed check. Every check under a Lens's name from its own App at a head is read, and one that failed fails it, save one from a run stopped before it judged. Only a push, or a re-run of the failed job in its own run, which GitHub puts in place of the old one, leaves it behind.
+**Check.** `tests/test_decide.py::test_every_check_a_lens_reports_from_its_own_app_is_read`, `tests/test_decide.py::test_a_cancelled_runs_checks_are_superseded_by_another_run_of_the_lens_on_the_head`
 
 ## Not carried over
 
