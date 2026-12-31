@@ -1124,7 +1124,9 @@ MUTANTS = [
     ("a scheduled run reads a configuration of no object", 'harness/eval/__init__.py',
      '    if not isinstance(config, dict):\n        raise Stop("config_unreadable")', '    if config is None:\n        raise Stop("config_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
     ("a scheduled run reads a scalar as a configuration", 'harness/eval/__init__.py',
-     '    if not isinstance(config, dict):\n        raise Stop("config_unreadable")', '    if not config or isinstance(config, list):\n        raise Stop("config_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
-    ("a scheduled run reads a non-empty list as a configuration", 'harness/eval/__init__.py',
-     '    if not isinstance(config, dict):\n        raise Stop("config_unreadable")', '    if not config:\n        raise Stop("config_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
+     '    if not isinstance(config, dict):\n        raise Stop("config_unreadable")', '    if not isinstance(config, (dict, str)):\n        raise Stop("config_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
+    ("a scheduled run crashes on an undecodable configuration", 'harness/eval/__init__.py',
+     '    except (OSError, ValueError, RecursionError):\n        config = None', '    except (OSError, json.JSONDecodeError):\n        config = None', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
+    ("a scheduled run reads a list as a configuration", 'harness/eval/__init__.py',
+     '    if not isinstance(config, dict):\n        raise Stop("config_unreadable")', '    if not isinstance(config, (dict, list)):\n        raise Stop("config_unreadable")', ('tests.test_evals.EvalJob.test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set',)),
 ]

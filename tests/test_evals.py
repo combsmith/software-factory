@@ -1429,11 +1429,14 @@ class EvalJob(unittest.TestCase):
         (self.root / "config").mkdir()
         configs = {'{"gate_set": "gate"}': "gate_set_named", '{"gate_set": null}': "gate_set_named",
                    "[]": "config_unreadable", "[1]": "config_unreadable", '"settings"': "config_unreadable",
-                   "{": "config_unreadable", None: "config_unreadable"}
+                   "{": "config_unreadable", b"\xff": "config_unreadable", "[" * 100000: "config_unreadable",
+                   None: "config_unreadable"}
         for text, code in configs.items():
-            with self.subTest(text=text):
+            with self.subTest(text=text[:9] if text else text):
                 if text is None:
                     (self.root / "config" / "harness.json").unlink()
+                elif isinstance(text, bytes):
+                    (self.root / "config" / "harness.json").write_bytes(text)
                 else:
                     (self.root / "config" / "harness.json").write_text(text)
                 self.assertEqual(self.step(job.plan, connect, env=timer), code)
