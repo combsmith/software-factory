@@ -1435,6 +1435,7 @@ class Engine(unittest.TestCase):
         # pushes keeps the review's (issue 2571).
         for given, code in ((implementing(), "round_changes_nothing"),
                             (implementing(("push_commits", "open_pull_request")), "round_changes_nothing"),
+                            (implementing(("open_pull_request",)), "round_changes_nothing"),
                             (writing(), "task_not_a_review")):
             self.assertEqual(engine.handed(given)["properties"]["reason"]["enum"],
                              [None, "change_not_reviewed_whole", code], given["intent"])
@@ -1726,9 +1727,10 @@ class Engine(unittest.TestCase):
             r = engined(CLI(said=said), opening)
             self.assertEqual((r["status"], r["reason"]), want, reason)
         rounds = judged(status="refused", reason="round_changes_nothing", findings=[], effects={})
-        self.assertEqual(engined(CLI(said=answer(result=rounds)))["reason"], "result_invalid")
-        said = answer(result=dict(rounds, run=opening["run"]))
-        self.assertEqual(engined(CLI(said=said), opening)["reason"], "result_invalid")
+        r = engined(CLI(said=answer(result=rounds)))
+        self.assertEqual((r["status"], r["reason"]), ("failed", "result_invalid"))
+        r = engined(CLI(said=answer(result=dict(rounds, run=opening["run"]))), opening)
+        self.assertEqual((r["status"], r["reason"]), ("failed", "result_invalid"))
         round_ = implementing()
         for reason, want in (("round_changes_nothing", ("refused", "round_changes_nothing")),
                              ("task_not_a_review", ("failed", "result_invalid")),

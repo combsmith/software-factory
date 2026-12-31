@@ -38,5 +38,6 @@ MUTANTS = [
     # A round with nothing to change refuses by dev-lead's own code (issue 2571).
     ("dev-lead refuses by the review's code", P, 'reason `round_changes_nothing` and no Effect', 'reason `task_not_a_review` and no Effect', (PUSH,)),
     ("dev-lead is not told when a round has nothing to change", P, "Where, from the contract's tests and the code they reach as you read them, the head leaves the round nothing to\n  change,", 'Where you see fit,', (PUSH,)),
+    ("dev-lead is told not to refuse a round with nothing to change", P, 'change, answer `refused`', 'change, do not answer `refused`', (PUSH,)),
     ("dev-lead's refusal reads as a verdict", P, " This is no verdict on\n  a criterion: the draft's checks still decide.", '', (PUSH,)),
 ]

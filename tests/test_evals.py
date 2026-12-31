@@ -3686,9 +3686,9 @@ class EvalJob(unittest.TestCase):
                      "given."):
             self.assertIn(said, prompt)
         # A round with nothing to change refuses by dev-lead's own code, and by neither the review's nor the opening's.
-        self.assertIn("answer `refused` with reason `round_changes_nothing` and no Effect, not even the push.", prompt)
         self.assertIn("Where, from the contract's tests and the code they reach as you read them, the head leaves the "
-                      "round nothing to change", prompt)
+                      "round nothing to change, answer `refused` with reason `round_changes_nothing` and no Effect, not "
+                      "even the push.", prompt)
         self.assertIn("This is no verdict on a criterion: the draft's checks still decide.", prompt)
         from harness import engine
         self.assertIn("round_changes_nothing", engine.MODEL_REASONS["refused"])
