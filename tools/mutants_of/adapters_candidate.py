@@ -209,6 +209,12 @@ MUTANTS = [
      ' for r in runs if r["id"] != own])', ' for r in runs])', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
     ("a list of eval runs without the run itself is read", 'adapters/candidate.py',
      '    if own not in [r["id"] for r in runs]:\n', '    if False:\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    # Issue 2678: the count is a number, and each run is listed once.
+    ("a list of eval runs whose count is no number is read", 'adapters/candidate.py',
+     '    if type(body["total_count"]) is not int or len(', '    if len(', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
+    ("a list of eval runs naming one twice is read", 'adapters/candidate.py',
+     ' or len({r["id"] for r in runs}) != len(runs):\n        return None\n    if own',
+     ':\n        return None\n    if own', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),
     ("a list of eval runs answered with no 200 is read", 'adapters/candidate.py',
      '    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n',
      '    runs = body.get("workflow_runs") if isinstance(body, dict) else None\n    if not isinstance(runs, list) or body.get("total_count") != len(runs):\n        return None\n    if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int\n', ('tests.test_evals.EvalJob.test_a_scheduled_run_names_the_next_patch_and_stops_on_a_commit_released_or_evaluated',)),

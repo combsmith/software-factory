@@ -1352,7 +1352,9 @@ class EvalJob(unittest.TestCase):
         from harness import eval as job
         from tests.test_release_step import D, REPO, eval_runs, refs_read, run_of
         (self.root / "release").mkdir()
-        (self.root / "release" / "rings.json").write_text((ROOT / "release" / "rings.json").read_text())
+        # Rings of major 0, whatever major `next` is on (issue 2678).
+        (self.root / "release" / "rings.json").write_text(json.dumps({"schema": "rings/1", "channels": {
+            "next": {"tag": "factory/v0-next"}, "stable": {"tag": "factory/v0-stable"}}}))
         timer = {"GITHUB_EVENT_NAME": "schedule", "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": D, "GITHUB_RUN_ID": "77",
                  "EVAL_TOKEN": "job-token", "RELEASE": "", "EVAL_SET": ""}
         own = run_of(id=77, event="schedule", status="in_progress", conclusion=None, run_attempt=1)
@@ -1395,6 +1397,9 @@ class EvalJob(unittest.TestCase):
                    "runs_unreadable"),
                   ([refs_read(refs), eval_runs(runs=[own, run_of(id="5")])], {}, "runs_unreadable"),
                   ([refs_read(refs), eval_runs(runs=[own, None])], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own, own])], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own], total=True)], {}, "runs_unreadable"),
+                  ([refs_read(refs), eval_runs(runs=[own], total=1.0)], {}, "runs_unreadable"),
                   ([refs_read(refs, status=500)], {}, "refs_unreadable"),
                   ([refs_read(dict(refs, **{"factory/v1.0.0": "c" * 40})), eval_runs(runs=[own])], {}, "release_unreadable"),
                   ([], {"GITHUB_SHA": "d" * 39}, "commit_unreadable"),

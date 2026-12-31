@@ -185,6 +185,9 @@ def runs_beside(transport, repo: str, commit: str, own: int):
     if not all(isinstance(r, dict) and r.get("head_sha") == commit and type(r.get("id")) is int
                and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW for r in runs):
         return None
+    # Its count is a number, and no run is listed twice (issue 2678).
+    if type(body["total_count"]) is not int or len({r["id"] for r in runs}) != len(runs):
+        return None
     if own not in [r["id"] for r in runs]:
         return None
     return len([r for r in runs if r["id"] != own])
