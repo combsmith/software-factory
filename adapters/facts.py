@@ -63,8 +63,8 @@ def snapshot(transport, repo: str, number: int, identities: dict, accounts: time
     Lenses recorded (`adapters/applied.recorded`), `opened` what the opening Runs recorded of the pull requests they
     opened (`adapters/applied.opened`, issue 342), and `clock` the time after the last
     read. `kept`, where given, gets the timeline, reviews, threads and check runs reads, each with whether it was
-    whole, once the snapshot is whole, so no read is made twice (`adapters/seen.py`, decision 0061); `contracts`
-    likewise the approved contract."""
+    whole, once the snapshot is whole, for reconciliation (`adapters/seen.py`, decision 0061); `contracts`, a fresh
+    dict, likewise any approved contract."""
     part = ["pull"]     # the read under way, which names a refusal (`_named`)
     try:
         return _snapshot(transport, repo, number, identities, accounts, runs_whole, clock, kept, with_head, opener,
