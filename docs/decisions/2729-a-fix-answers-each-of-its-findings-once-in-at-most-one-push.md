@@ -1,4 +1,4 @@
-# 9999. A fix answers each of its Findings once, in at most one push
+# 2729. A fix answers each of its Findings once, in at most one push
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2572. Extends decisions 0216 and 2627.
 
