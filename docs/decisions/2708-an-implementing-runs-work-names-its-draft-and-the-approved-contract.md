@@ -1,6 +1,6 @@
-# 9999. An implementing Run's work names its draft and the approved contract
+# 2708. An implementing Run's work names its draft and the approved contract
 
-Status: accepted. 2026-12-31, the Solution Architect; I-29's work half, issue 2571, pull request 9999. Extends decisions 0219, 0242, 2615, 2627, 2632, 2641 and 2706.
+Status: accepted. 2026-12-31, the Solution Architect; I-29's work half, issue 2571, pull request 2708. Extends decisions 0219, 0242, 2615, 2627, 2632, 2641 and 2706.
 
 ## Decision
 
