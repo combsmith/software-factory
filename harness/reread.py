@@ -52,7 +52,7 @@ def held(record) -> dict:
     return {"kept": records.known([record]), "engines": records.engines([record])}
 
 
-def floor(transport, home: str, number: int, now: str, record=None):
+def floor(transport, home: str, number: int, now: str, record=None, pulled=None):
     """Where this item's read of the run list may stop (issue 1742): the earliest of its creation less `LIFE`, now less
     `BEHIND`, and the unnamed Runs' creations `record` lists, as they are (decisions 1794, 1822). None where any is
     unread."""
@@ -60,6 +60,8 @@ def floor(transport, home: str, number: int, now: str, record=None):
         made = pull.read(transport, home, number)
     except Unanswered:
         return None
+    if pulled is not None and isinstance(made, dict):
+        pulled.update(made)
     created, seen = made.get("created_at") if isinstance(made, dict) and made.get("number") == number else None, []
     if record is not None:
         valid = isinstance(record, dict) and not shared.errors(record, "pass")
@@ -69,16 +71,18 @@ def floor(transport, home: str, number: int, now: str, record=None):
     return records.floor([created], now, [u.get("created_at") if isinstance(u, dict) else None for u in seen])
 
 
-def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None) -> tuple:
+def item(transport, config: dict, number: int, now: str, clock, name_pause: bool = False, record=None,
+         told=None) -> tuple:
     """`(facts, head, runs, context)` of pull request `number` of the home repo, read through `transport`. `config` is
     `controller/configuration.load`'s; `clock` gives the facts' `read_at`, `now` the time the context is built at. With
     `name_pause`, a Pause that is unreadable because the port could not read a scope is raised, named by that scope's
     part, the org's before the repo's; a scope that pauses, or a value that is no Pause, is the context's as before.
-    `record`, the pass record that admitted the Run, gives the outcomes it read, which are not read again (`held`)."""
+    `record`, the admitting pass record, gives the outcomes it read, not read again (`held`); `told`, `told_of`'s."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
+    pulled, contracts = {}, {}
     with shared.staged("pull"):     # its own read, named apart from the run list's (decision 0187)
-        bottom = floor(transport, home, number, now, {} if record is None else record)
+        bottom = floor(transport, home, number, now, {} if record is None else record, pulled)
     with shared.staged("run_records"):
         listed = records.runs(transport, home, branch, facts_.run_files_of(controller), facts_.dispatcher_of(controller),
                               began={}, on={"repo": home, "type": "pull_request", "number": number}, **held(record),
@@ -93,7 +97,7 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     with shared.staged("snapshot"):
         facts, _, head = facts_.snapshot(transport, home, number, identities, who, listed.get("complete") is True, clock,
                                          with_head=True, opener=facts_.opener_of(controller, config["kernel"], config["apps"]),
-                                         recorded=found[number], opened=opened)
+                                         recorded=found[number], opened=opened, contracts=contracts)
     with shared.staged("issue_stood"):    # one not answered gives null; a fault of its own code is named (0187)
         facts = issue_stood(transport, config, home, facts, who)
     unread = []
@@ -111,4 +115,15 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
     if unread and context["paused"] is None:
         with shared.staged("pause"):
             raise _parted(Unanswered("the Pause cannot be read"), unread[0])
+    if told is not None:
+        told.update(told_of(pulled, facts, head, home, number, listed, contracts))
     return facts, head, runs, context
+
+
+def told_of(pulled: dict, facts: dict, head: str, home: str, number: int, listed: dict, contracts: dict) -> dict:
+    """A fix's work from the one read: the head's branch, None unless `pulled`, the floor's read, was this pull
+    request at the snapshot's head in the home repo; that head; the facts; the run list; the contract kept, or None."""
+    ref = pulled.get("head") if pulled.get("number") == number else None
+    same = isinstance(ref, dict) and ref.get("sha") == head and (ref.get("repo") or {}).get("full_name") == home
+    return {"branch": ref.get("ref") if same else None, "branch_head": head, "facts": facts, "runs": listed,
+            "judged": contracts.get("approved")}

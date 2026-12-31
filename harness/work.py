@@ -5,7 +5,8 @@ the Runs on it, held to the pass record that admitted the Run (`harness/reread.h
 the branch they tell, the Pause, and the context with no records before. That record is the one before for the
 closing references' spans; with none, they are unread and the Kernel defers. `admitted_at` is the commit a push lands
 on, from the admission, never from this read (decision 0226). `work` names the branch the one read told (decision
-1208). `harness/read.py` calls `facts_of`, `drafts` and `chosen`; `harness/apply_step.py` the rest."""
+1208). `harness/read.py` calls `facts_of`, `drafts` and `chosen`; `harness/apply_step.py` the rest. `fixing` gives a fix's
+work on a pull request the Factory opened, from `harness/reread.item`'s one read."""
 from __future__ import annotations
 
 from adapters import facts as facts_, issues as issues_, pause as pause_, records
@@ -14,6 +15,8 @@ from controller import __main__ as entry, pass_, reads as reads_
 from guards import contracted
 from harness import apply, reread, shared
 from kernel import issue as rule
+
+FIX = "fix-findings"     # the author Role's Intent on a pull request the Factory opened (decision 0216)
 
 
 def floor(transport, home: str, number: int, now: str, record):
@@ -162,3 +165,28 @@ def chosen(drafts, admit: dict, role_name, config: dict):
     if not (judged is None if word == "none" else word == "approved" and _judges(judged, admit["item"])):
         return None
     return head, judged
+
+
+def fixing(told, admit: dict, role: dict, config: dict, reader):
+    """The author Role's fix Run's work on a pull request the Factory opened: the branch and head
+    `harness/reread.item` told, on its issue's work branch, and the approved contract kept, or None where its facts
+    ask none. Else None."""
+    author = (config.get("kernel") or {}).get("author_role")
+    facts = told.get("facts") if isinstance(told, dict) else None
+    if not isinstance(facts, dict) or role.get("name") in (None, contracted.ROLE) or role["name"] != author \
+            or admit.get("role") != author or admit.get("intent") != FIX \
+            or (admit.get("item") or {}).get("type") != "pull_request":
+        return None
+    login, number = _login(config), facts.get("opened_for")
+    if login is None or type(number) is not int or not rule.work_branch_of(told.get("branch"), number) \
+            or not rule.is_commit(told.get("branch_head")):
+        return None
+    # The facts the Kernel decides on again and the contract the push is held to come from one read: one approved
+    # needs a contract kept from the issue's own file, one not asked, read whole, needs none kept.
+    asked, judged = facts.get("acceptance"), told.get("judged")
+    whole = (facts.get("complete") or {}).get("acceptance") is True
+    if not (judged is None and whole if asked is None else isinstance(asked, dict) and asked.get("approved") is not None
+            and _judges(judged, dict(admit["item"], type="issue", number=number))):
+        return None
+    return {"reader": reader, "branch": told["branch"], "branch_head": told["branch_head"], "login": login,
+            "judged": judged, "runs": told["runs"]}
