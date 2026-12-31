@@ -33,6 +33,7 @@ SKILL = ROOT / ".claude" / "skills" / "cut-a-release" / "SKILL.md"
 CANNOT_APPROVE_SHA256 = "56da0259997aece1f9d98a1902ba4552bc21ee64c4459e9594083f4e6d678a78"
 REPO = "combsmith/software-factory"
 A, B, C, D = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
+# The v0 channels the recorded fixtures hold; the two tests that pin the live ring file to them move with the major.
 NEXT, STABLE = "factory/v0-next", "factory/v0-stable"
 # Two Releases, `next` on the later; a commit D on main, verified, with the eval gate open for the version cut.
 REFS = {"factory/v0.1.0": A, "factory/v0.2.0": B, NEXT: B}
@@ -120,6 +121,7 @@ class Cut(unittest.TestCase):
         self.assertEqual(plan(v1, REFS, dict(OPEN, release="factory/v1.0.0")), ([], cut.NOT_A_CHANNEL))
         self.assertEqual(plan(cutting(), REFS, OPEN, frozenset()), ([], cut.NOT_A_CHANNEL))
         self.assertEqual(plan(cutting(), REFS, OPEN, [NEXT]), ([], cut.STEP_UNREADABLE))
+        # The live file is pinned to v0 on purpose: the pull request that moves the major edits this line.
         rings = json.loads((ROOT / "release" / "rings.json").read_text())
         self.assertEqual(move.channels(rings), CHANNELS)
         for odd in (None, [], {"channels": []}, {"channels": {"next": "factory/v0-next"}}):
@@ -576,7 +578,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual((first["asked"]["command"], first["asked"]["version"]), ("cut", fixture["version"]))
         self.assertEqual(first["printed"], {"writes": [], "deployments": [], "refused": cut.EVAL_GATE_CLOSED})
         self.assertEqual(first["conclusion"], "failure")
-        for tag in (fixture["version"], move.next_channel(json.loads(move.RINGS.read_text()))):
+        for tag in (fixture["version"], NEXT):
             with self.subTest(tag=tag):
                 self.assertEqual(self.answered(first, "/repos/%s/git/ref/tags/%s" % (REPO, tag))["status"], 404)
         deployed = self.answered(first, "/repos/%s/deployments?environment=factory-next" % REPO)
@@ -590,7 +592,7 @@ class Fixture(unittest.TestCase):
         fixture = json.loads(self.CUT.read_text())
         self.assertEqual(check_release.fixture_problems(fixture, "cut.v0-1-0.json"), [])
         made = self.item(fixture, "cut_and_move_of_next")
-        commit, channel = made["asked"]["cut_commit"], move.next_channel(json.loads(move.RINGS.read_text()))
+        commit, channel = made["asked"]["cut_commit"], NEXT
         self.assertEqual((made["conclusion"], made["printed"]["writes"]),
                          ("success", [["create", fixture["version"], commit], ["move", channel, commit]]))
         for tag in (fixture["version"], channel):
@@ -702,7 +704,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(check_release.fixture_problems(fixture, path.name), [])
         self.a_page_of_deployments_keeps_no_link(fixture)
         made = self.item(fixture, "cut_and_move_of_next")
-        commit, channel = made["asked"]["cut_commit"], move.next_channel(json.loads(move.RINGS.read_text()))
+        commit, channel = made["asked"]["cut_commit"], NEXT
         self.assertEqual((made["asked"]["command"], made["asked"]["version"]), ("cut", fixture["version"]))
         self.assertEqual((made["conclusion"], made["printed"]["writes"]),
                          ("success", [["create", fixture["version"], commit], ["move", channel, commit]]))
@@ -1113,8 +1115,7 @@ class Fixture(unittest.TestCase):
         self.a_page_of_deployments_keeps_no_link(fixture)
         self.assertEqual([item["item"] for item in fixture["items"]], ["rollback", "move_forward_again"])
         back, on = self.item(fixture, "rollback"), self.item(fixture, "move_forward_again")
-        rings = json.loads(move.RINGS.read_text())
-        channel, left = move.next_channel(rings), fixture["version"]
+        channel, left = NEXT, fixture["version"]
         body = lambda item, path: (lambda answer: self.assertEqual(answer["status"], 200, path) or answer["body"])(
             self.answered(item, path))
         at = lambda text: datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
@@ -1136,7 +1137,7 @@ class Fixture(unittest.TestCase):
         older = refs[earlier]
         self.assertNotEqual(older, target)
         step = move.asked({"RELEASE_" + k.upper(): v for k, v in back["asked"].items()}, channel)
-        self.assertEqual(cut.plan(step, refs, {}, move.channels(rings)), ([("move", channel, older)], None))
+        self.assertEqual(cut.plan(step, refs, {}, CHANNELS), ([("move", channel, older)], None))
         self.assertEqual(back["printed"]["writes"], [["move", channel, older]])
         # One action, timed (FR-49): dispatched, it moved `next`, read it back and recorded the Deployment inside the
         # run, which ended within 15 minutes of being asked.
@@ -1173,8 +1174,8 @@ class Fixture(unittest.TestCase):
         step = move.asked({"RELEASE_" + k.upper(): v for k, v in on["asked"].items()}, channel)
         between = dict(refs, **{channel: older})
         facts = {"commit": target, "on_main": True, "verified": True, "gate": cut.PASS, "release": left}
-        self.assertEqual(cut.plan(step, between, facts, move.channels(rings)), ([("move", channel, target)], None))
-        self.assertEqual(cut.plan(step, between, dict(facts, gate="report_unreadable"), move.channels(rings)),
+        self.assertEqual(cut.plan(step, between, facts, CHANNELS), ([("move", channel, target)], None))
+        self.assertEqual(cut.plan(step, between, dict(facts, gate="report_unreadable"), CHANNELS),
                          ([], cut.EVAL_GATE_CLOSED))
         self.assertEqual(on["printed"]["writes"], [["move", channel, target]])
         judged = [e["response"]["body"] for e in on["exchanges"]
@@ -1267,7 +1268,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(event["merged"]["at"], pull["merged_at"])
         # One Release, on `next`, at every step, and cut before the change existed (FR-50).
         self.assertEqual({s["release"] for s in steps}, {event["release"]})
-        channel = move.next_channel(json.loads(move.RINGS.read_text()))
+        channel = NEXT
         for tag in (channel, event["release"]):
             ref = body("%s/git/ref/tags/%s" % (api, tag))
             self.assertEqual((ref["ref"], ref["object"]["type"], ref["object"]["sha"]),
@@ -1355,8 +1356,7 @@ class Fixture(unittest.TestCase):
         fixture = json.loads(self.ROLLBACK.read_text())
         self.assertEqual(check_release.fixture_problems(fixture, "rollback.refused.json"), [])
         refused = self.item(fixture, "refused_rollback_with_no_earlier_release")
-        rings = json.loads(move.RINGS.read_text())
-        channel = move.next_channel(rings)
+        channel = NEXT
         self.assertEqual((refused["asked"]["command"], refused["asked"]["version"], refused["asked"]["to"]),
                          ("rollback", "", ""))
         self.assertEqual((refused["conclusion"], refused["printed"]),
@@ -1371,7 +1371,7 @@ class Fixture(unittest.TestCase):
                 ref = self.answered(refused, "/repos/%s/git/ref/tags/%s" % (REPO, tag))
                 self.assertEqual((ref["status"], ref["body"]["object"]["sha"]), (200, commit))
         step = move.asked({"RELEASE_" + k.upper(): v for k, v in refused["asked"].items()}, channel)
-        self.assertEqual(cut.plan(step, refs, {}, move.channels(rings)), ([], cut.NO_EARLIER_RELEASE))
+        self.assertEqual(cut.plan(step, refs, {}, CHANNELS), ([], cut.NO_EARLIER_RELEASE))
         run = self.answered(refused, "/repos/%s/actions/runs/%d" % (REPO, refused["run"]))["body"]
         made = self.item(json.loads(self.CUT.read_text()), "cut_and_move_of_next")
         # Each read is GitHub's answer, 200: a read it refused would show nothing of what the run left.
@@ -1458,11 +1458,19 @@ class Fixture(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def planned(self, reads, rings=move.RINGS):
+    def planned(self, reads, rings=None):
         out = io.StringIO()
         text = reads if isinstance(reads, str) else json.dumps(reads)
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            code = move.main(["plan"], io.StringIO(text), rings)
+        with tempfile.TemporaryDirectory() as scratch:
+            if rings is None:
+                # The ring file with v0's channels, whatever major the live one names.
+                v0 = json.loads(move.RINGS.read_text())
+                v0["channels"] = {"next": dict(v0["channels"]["next"], tag=NEXT),
+                                  "stable": dict(v0["channels"]["stable"], tag=STABLE)}
+                rings = pathlib.Path(scratch) / "rings.json"
+                rings.write_text(json.dumps(v0))
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = move.main(["plan"], io.StringIO(text), rings)
         return code, out.getvalue()
 
     def test_the_plan_is_printed_from_what_was_read_and_nothing_is_written(self):
@@ -1485,6 +1493,7 @@ class Plan(unittest.TestCase):
 
 class Rings(unittest.TestCase):
     def test_next_serves_this_repo_and_stable_serves_nothing(self):
+        # The live file is pinned to v0 on purpose: the pull request that moves the major edits this test.
         rings = json.loads((ROOT / "release" / "rings.json").read_text())
         self.assertEqual({k: v["tag"] for k, v in rings["channels"].items()}, {"next": NEXT, "stable": STABLE})
         self.assertEqual({(s["repo"], s["channel"]) for s in rings["serves"]}, {(REPO, "next")})
@@ -1502,7 +1511,7 @@ class Rings(unittest.TestCase):
         self.assertEqual(len(check_release.ring_problems(cased)), 1)
         other = dict(rings, serves=rings["serves"] + [dict(rings["serves"][0], family="other-family", channel="stable")])
         self.assertEqual(check_release.ring_problems(other), [])
-        majors = dict(rings, channels=dict(rings["channels"], stable={"tag": "factory/v1-stable"}))
+        majors = dict(rings, channels={"next": {"tag": NEXT}, "stable": {"tag": "factory/v1-stable"}})
         self.assertEqual(len(check_release.ring_problems(majors)), 1)
         # What the schema refuses is said there; this rule reads it without failing.
         for odd in ({"serves": ["x"], "channels": {"next": "x"}}, {"serves": None, "channels": []}, {}):
