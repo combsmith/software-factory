@@ -136,6 +136,10 @@ class Matching(unittest.TestCase):
             self.assertEqual(reconcile.alerts(found), ["reconciliation_unreadable"])
         found = check(seen(wrote(seen_.UNSHOWN, "review", "CR_c")), recorded([applied(("create_check_run", "CR_c", "applied"))]))
         self.assertEqual((found["unmatched"], found["short"]), ([], True))
+        # A check run no Run recorded, before one a Run did, keeps the pass short (issue 2709).
+        found = check(seen(dict(write, key="CR_d"), write), recorded([applied(("create_check_run", "CR_c", "applied"))]))
+        self.assertEqual((found["unmatched"], found["short"]), ([], True))
+        self.assertEqual(reconcile.alerts(found), ["reconciliation_unreadable"])
         # A Role named so could not be told from one: no identity is known.
         named = dict(KNOWN, roles=dict(KNOWN["roles"], **{seen_.UNSHOWN: {"id": 5000004, "type": "Bot"}}))
         self.assertEqual(reconcile._identities(named)[1], False)
