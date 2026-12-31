@@ -151,7 +151,7 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
 
 def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tuple:
     """`(done, None)` for the step the environment asks, sent and read back, or `(done, code)` with what was done before
-    the code that stopped it. `connect` makes the transport from the token."""
+    the code that stopped it, and a cut's notes once read back. `connect` makes the transport from the token."""
     from adapters import candidate, deployments, evidence, facts as facts_, tags
     rings = _json(RINGS) if rings is READ else rings
     controller = _json(CONTROLLER) if controller is READ else controller
