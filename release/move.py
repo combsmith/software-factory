@@ -119,8 +119,8 @@ def _index() -> str:
 def published(transport, repo: str, released: str, commit: str, refs: dict, index=READ) -> dict:
     """`{"published": id}` for the notes of `released`, cut at `commit`, published as its GitHub Release, with
     `index_left_out` where the index is not under them; or `{"unpublished": code}`. It never raises (decision 2728)."""
-    from adapters import releases
     try:
+        from adapters import releases      # inside the guard: a module that cannot load leaves the cut standing
         below = [v for v in cut.releases(refs) if v < current.version(released)]
         if not below:
             return {"unpublished": "no_previous"}
@@ -139,6 +139,8 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
             whole, left = body, "index_unreadable"
         if len(whole) > BODY_MOST:
             whole, left = body, left or "index_too_large"
+        if len(whole) > BODY_MOST:
+            return {"unpublished": "notes_too_large"}
         ident = releases.publish(transport, repo, released, commit, whole)
         if ident is None:
             return {"unpublished": "publish_unanswered"}
@@ -193,6 +195,7 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
     # The Release every write is of: the version cut, or the one the Channel moves to, by the refs read before.
     released = writes[0][1] if writes[0][0] == "create" else current.resolve(writes[0][2], refs)
     planned = refs        # the refs the plan was made of, which a move's Channel is held to, whatever was written since
+    stopped = None
     for write in writes:
         if write[0] == "move":
             now = tags.read(transport, repo)
@@ -214,11 +217,12 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
             ident = deployments.record(transport, repo, write[2], released,
                                        deployments.ENVIRONMENTS[current.channel(write[1])[1]])
             if ident is None:
-                return done, "deployment_unrecorded"
+                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes
+                break
             done["deployments"].append(ident)
     if step["command"] == "cut":
         done.update(published(transport, repo, released, writes[0][2], refs, index))
-    return done, None
+    return done, stopped
 
 
 def main(argv, stdin=None, rings=RINGS, environ=None, connect=None, index=READ) -> int:

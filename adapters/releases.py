@@ -28,6 +28,8 @@ def subjects(transport, repo: str, previous: str, new: str):
         if total is not None and body["total_commits"] != total:
             return None
         total = body["total_commits"]
+        if total > MOST * PAGES:
+            return None      # refused at the first page, before any more is asked
         for item in body["commits"]:
             message = item.get("commit", {}).get("message") if isinstance(item, dict) \
                 and isinstance(item.get("commit"), dict) else None

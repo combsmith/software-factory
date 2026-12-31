@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import pathlib
+import sys
 import unittest
 import zipfile
 from unittest import mock
@@ -1172,6 +1173,39 @@ class Notes(unittest.TestCase):
             code = move.main([], environ={"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D,
                                           "RELEASE_TOKEN": "t"}, connect=lambda token: github.Replay(cutting), index=INDEX)
         self.assertEqual((code, json.loads(out.getvalue())), (0, dict(made, unpublished="subjects_unread")))
+        # A module the notes need that cannot load is a notes failure too, never the step's.
+        with mock.patch.dict(sys.modules, {"adapters.releases": None}), mock.patch.dict(vars(sys.modules["adapters"])):
+            del vars(sys.modules["adapters"])["releases"]
+            self.assertEqual(self.cut(cutting), (dict(made, unpublished="notes_failed"), None))
+
+    def test_a_cut_whose_deployment_went_unrecorded_still_publishes_its_notes(self):
+        undeployed = cut_reads()
+        deploying = len(cut_reads(notes=False)) - 2
+        undeployed[deploying] = dict(undeployed[deploying], response=dict(undeployed[deploying]["response"], status=500))
+        del undeployed[deploying + 1]
+        replay = github.Replay(undeployed)
+        done, code = move.run({"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D,
+                               "RELEASE_TOKEN": "t"}, lambda token: replay, index=INDEX)
+        self.assertEqual((done, code, replay._left), ({"writes": [["create", VERSION, D], ["move", NEXT, D]],
+                                                        "deployments": [], "published": PUBLISHED},
+                                                       "deployment_unrecorded", []))
+        # The writes planned after that Deployment are still never made: the notes are read next, not the tags.
+        twice = [("create", VERSION, D), ("move", NEXT, D), ("move", NEXT, D)]
+        replay = github.Replay(undeployed)
+        with mock.patch.object(cut, "plan", return_value=(twice, None)):
+            done, code = move.run({"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D,
+                                   "RELEASE_TOKEN": "t"}, lambda token: replay, index=INDEX)
+        self.assertEqual((done["writes"], code, replay._left),
+                         ([["create", VERSION, D], ["move", NEXT, D]], "deployment_unrecorded", []))
+
+    def test_notes_alone_past_the_cap_are_never_sent(self):
+        refs = dict(REFS, **{VERSION: D, NEXT: D})
+        for size, said in ((move.BODY_MOST + 1, {"unpublished": "notes_too_large"}),
+                           (move.BODY_MOST, {"published": PUBLISHED, "index_left_out": "index_too_large"})):
+            with self.subTest(size=size), mock.patch.object(notes, "notes", return_value="x" * size):
+                replay = github.Replay([compare_page(B, D), release_made(VERSION, "x" * size)])
+                self.assertEqual(move.published(replay, REPO, VERSION, D, refs, INDEX), said)
+                self.assertEqual(len(replay._left), 1 if said.get("unpublished") else 0)
 
     def test_the_first_release_publishes_nothing_and_asks_nothing(self):
         self.assertEqual(move.published(github.Replay([]), REPO, "factory/v0.1.0", A, {"factory/v0.1.0": A, NEXT: A}),
@@ -1225,7 +1259,12 @@ class Notes(unittest.TestCase):
         # More than five pages are never read whole, though the sixth would end it.
         many = [compare_page(A, B, first, page=n, total=501) for n in range(1, 6)]
         many.append(compare_page(A, B, second, page=6, total=501))
-        self.assertIsNone(releases.subjects(github.Replay(many), REPO, A, B))
+        replay = github.Replay(many)
+        self.assertIsNone(releases.subjects(replay, REPO, A, B))
+        # It is refused at the first page, which says the count, and no other page is asked.
+        self.assertEqual(len(replay._left), 5)
+        whole = [compare_page(A, B, first, page=n, total=500) for n in range(1, 6)]
+        self.assertEqual(len(releases.subjects(github.Replay(whole), REPO, A, B)), 500)
 
     def test_a_release_counts_as_published_only_as_made_on_its_tag(self):
         self.assertEqual(releases.publish(github.Replay([release_made(VERSION, "b")]), REPO, VERSION, D, "b"), PUBLISHED)
