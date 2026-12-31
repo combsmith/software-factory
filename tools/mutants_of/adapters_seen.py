@@ -722,7 +722,7 @@ MUTANTS = [
      'queued = _queued(parts["events"], identities)',
      'queued = _queued([e if _at(_object(e).get("created_at"), since) else {} for e in parts["events"]], identities)',
      ('tests.test_adapters.QueueMerge.test_an_enqueue_before_the_window_on_a_page_read_still_stands',)),
-    # Decision 0000: a check run whose App was not shown is handed on by its key, in the window, and is read so over REST.
+    # Decision 2707: a check run whose App was not shown is handed on by its key, in the window, and is read so over REST.
     ("a check run whose App was not shown is handed on from before the window", 'adapters/seen.py',
      '        at = _at(r.get("startedAt"), since) if by is not None else None\n',
      '        at = _at(r.get("startedAt"), "" if hidden else since) if by is not None else None\n', UNSHOWN_SEEN),

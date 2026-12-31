@@ -40,7 +40,7 @@ LEFT = "left"      # what `kept` is for an item the pass before served that is n
 # What `kept` is for a pull request a pass before read as left, inside the window: read as one that left, its close
 # already read, so a close older than the window still stands (issue 787).
 GONE = "gone"
-# Who a check run is by whose App this token was not shown, a Factory App's among them (decision 0000).
+# Who a check run is by whose App this token was not shown, a Factory App's among them (decision 2707).
 UNSHOWN = "unshown"
 # GitHub's periods of a repo's activity, each by its days, shortest first: the one asked covers the window.
 PERIODS = (("day", 1), ("week", 7), ("month", 28), ("quarter", 89), ("year", 364))
@@ -599,7 +599,7 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
     for r in map(_object, parts["check_runs"]):
         suite = _object(r.get("checkSuite"))
         app = _object(suite.get("app")).get("databaseId")
-        # One whose App was not shown is handed on by its key, for reconciliation to match (decision 0000); one whose
+        # One whose App was not shown is handed on by its key, for reconciliation to match (decision 2707); one whose
         # App gave no id that can be read leaves what was seen short, never silent (decision 0181).
         hidden = "app" in suite and suite["app"] is None
         whole &= hidden or _positive(app)

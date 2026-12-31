@@ -1,4 +1,4 @@
-# 0000. A check run whose App is not shown is matched by a key a Run recorded
+# 2707. A check run whose App is not shown is matched by a key a Run recorded
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2705. Amends the Reconciliation row of decision 0181.
 

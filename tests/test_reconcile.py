@@ -99,7 +99,7 @@ class Matching(unittest.TestCase):
             # A write whose key cannot be read is matched to nothing, whatever was recorded on its item.
             self.assertEqual(kinds(check(seen(dict(write, key=None)), recorded([done]))), [(write["by"], write["kind"])])
 
-    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decisions 0224, 0000
+    def test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded(self):  # decisions 0224, 2707
         # The Controller is not shown a Lens's check run's App (decision 0181).
         write = wrote(seen_.UNSHOWN, "check_run", "CR_a")
         for code in ("shown", "token_not_revoked"):
@@ -119,7 +119,7 @@ class Matching(unittest.TestCase):
         role = wrote("pr-review", "check_run", "CR_a")
         self.assertEqual(kinds(check(seen(role), recorded([applied()]))), [("pr-review", "check_run")])
 
-    def test_a_check_run_whose_app_is_not_shown_is_matched_only_by_a_key_a_run_recorded(self):  # decision 0000
+    def test_a_check_run_whose_app_is_not_shown_is_matched_only_by_a_key_a_run_recorded(self):  # decision 2707
         # A Role's landed Effect's key matches; the Controller's status, another key or type, or no landing, is short.
         write = wrote(seen_.UNSHOWN, "check_run", "CR_c")
         for done in (applied(("create_check_run", "CR_c", "applied")),
@@ -1944,7 +1944,7 @@ class SeenPort(unittest.TestCase):
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 2, "check_runs": []}},
                        # A check run whose App GitHub gives no id for, null or absent (decision 0181); a null one
-                       # is handed on (decision 0000).
+                       # is handed on (decision 2707).
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
                            "total_count": 1, "check_runs": [{"node_id": "CR_h", "started_at": AT, "app": {"id": None}}]}},
                        {("GET", "/repos/%s/commits/%s/check-runs?filter=all&per_page=100" % (ITEM["repo"], head)): {
@@ -1962,7 +1962,7 @@ class SeenPort(unittest.TestCase):
             self.assertIs(seen_.read(GitHub({**answers, **change}), ITEM, seen_.LEFT, IDENTITIES, APPS, SINCE)[2], False,
                           change)
 
-    def test_a_check_run_whose_app_is_not_shown_is_whole_only_by_a_key_a_run_recorded(self):  # decision 0000
+    def test_a_check_run_whose_app_is_not_shown_is_whole_only_by_a_key_a_run_recorded(self):  # decision 2707
         # A null App (decision 0181), in the window, is handed on by its key: whole where a Run recorded it.
         hidden = dict(check_run(5364144, "CR_a"), checkSuite={"app": None})
         writes, _, whole = port(kept(check_runs=[hidden]))
@@ -1993,7 +1993,7 @@ class SeenPort(unittest.TestCase):
                       dict(kept(), reviews=([], False)), dict(kept(), check_runs=([], False)),
                       dict(kept(), threads=([], False)),
                       kept(threads=[{"id": "PRRT_u", "isResolved": True, "resolvedBy": {"login": "x"}}]),
-                      # An App of no id (decision 0181); one not shown, of no time or key (decision 0000).
+                      # An App of no id (decision 0181); one not shown, of no time or key (decision 2707).
                       kept(check_runs=[dict(check_run(5364144, "CR_h", at=None), checkSuite={"app": None})]),
                       kept(check_runs=[dict(check_run(5364144, "CR h"), checkSuite={"app": None})]),
                       kept(check_runs=[dict(check_run(5364144, "CR_h"), checkSuite={})]),

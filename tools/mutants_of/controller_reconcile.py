@@ -658,7 +658,7 @@ MUTANTS = [
     ("the queue App's merge matches its enqueue", 'controller/reconcile.py',
      '"dequeue": (APPLIED, "dequeue")},', '"dequeue": (APPLIED, "dequeue"), "merge": (APPLIED, "enqueue")},',
      ('tests.test_reconcile.Matching.test_a_merge_or_a_close_by_the_queue_app_that_is_seen_is_unmatched',)),
-    # Decision 0000: a check run whose App the Controller was not shown is matched by a key a Run recorded, or short.
+    # Decision 2707: a check run whose App the Controller was not shown is matched by a key a Run recorded, or short.
     ("a check run whose App was not shown and no Run recorded leaves reconciliation whole", 'controller/reconcile.py',
      '            short = short or w["kind"] != "check_run" or w["key"] not in keys.get((APPLIED, "create_check_run"), set())\n',
      '', ('tests.test_reconcile.Matching.test_an_advisory_lenss_check_run_is_matched_to_the_key_its_run_recorded',)),

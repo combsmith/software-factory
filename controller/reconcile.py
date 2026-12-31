@@ -478,7 +478,7 @@ def reconcile(seen, effects, runs, before, accounts) -> dict:
                 unmatched.append(told)
             continue
         if w["by"] == UNSHOWN:
-            # It is a Factory App's only by a key a Run recorded (decision 0224); any other is short (decision 0000).
+            # It is a Factory App's only by a key a Run recorded (decision 0224); any other is short (decision 2707).
             short = short or w["kind"] != "check_run" or w["key"] not in keys.get((APPLIED, "create_check_run"), set())
             continue
         kind = identities.get(w["by"])
