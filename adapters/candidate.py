@@ -170,7 +170,7 @@ def _run(transport, repo: str, commit: str):
 
 def runs_beside(transport, repo: str, commit: str, own: int):
     """How many eval runs on `commit` there are beside `own`, of any event or conclusion; None where the list is not
-    read whole, holds another commit's or workflow's, or lacks `own`."""
+    read whole, holds another commit's or workflow's, names a run twice, counts by no int, or lacks `own`."""
     if not _repo(repo):
         return None
     try:
