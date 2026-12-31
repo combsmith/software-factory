@@ -1353,7 +1353,7 @@ class EvalJob(unittest.TestCase):
         from tests.test_release_step import D, REPO, eval_runs, refs_read, run_of
         (self.root / "release").mkdir()
         (self.root / "config").mkdir()
-        (self.root / "config" / "harness.json").write_text("{}")
+        (self.root / "config" / "harness.json").write_text(json.dumps({"engine": {"model": "claude-opus"}}))
         # Rings of major 0, whatever major `next` is on (issue 2678).
         (self.root / "release" / "rings.json").write_text(json.dumps({"schema": "rings/1", "channels": {
             "next": {"tag": "factory/v0-next"}, "stable": {"tag": "factory/v0-stable"}}}))

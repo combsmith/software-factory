@@ -14,7 +14,7 @@ A scheduled eval run stops before any credential where the commit's configuratio
 | The cut | A person dispatches a gate set's eval three times on the commit, as the release skill says; a person's dispatch is the override (ruling 4′ on issue 197). |
 
 Limits:
-- A gate set's evidence is never unattended: a person dispatches each of its runs.
+- A gate set's evidence never comes from the timer; that a person starts each dispatch is the release skill's practice, which no check holds.
 - Each weekday tick on such a commit still starts and fails a run: a red run of minutes, with no model spend.
 - Several timed runs per commit would need the Maintainer's ruling.
 
