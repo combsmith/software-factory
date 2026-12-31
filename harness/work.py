@@ -5,7 +5,7 @@ the Runs on it, held to the pass record that admitted the Run (`harness/reread.h
 the branch they tell, the Pause, and the context with no records before. That record is the one before for the
 closing references' spans; with none, they are unread and the Kernel defers. `admitted_at` is the commit a push lands
 on, from the admission, never from this read (decision 0226). `work` names the branch the one read told (decision
-1208). `harness/read.py` calls `facts_of`; `harness/apply_step.py` the rest."""
+1208). `harness/read.py` calls `facts_of`, `drafts` and `chosen`; `harness/apply_step.py` the rest."""
 from __future__ import annotations
 
 from adapters import facts as facts_, issues as issues_, pause as pause_, records
@@ -134,10 +134,20 @@ def _judges(judged, item: dict) -> bool:
 def implementing(told, admit: dict, role: dict, config: dict, reader, login: str):
     """The author Role's implementing Run's work: its draft's branch and head as the one read told them, and `judged`,
     the contract a person approved as that read kept it, or None where none is asked. Else None (I-29)."""
-    author = (config.get("kernel") or {}).get("author_role")
-    if role["name"] == contracted.ROLE or role["name"] != author or admit.get("intent") != rule.IMPLEMENT:
+    found = chosen(told.get("drafts"), admit, role["name"], config)
+    if found is None:
         return None
-    drafts = told.get("drafts")
+    head, judged = found
+    return {"reader": reader, "branch": head["ref"], "branch_head": head["sha"], "login": login, "judged": judged,
+            "runs": told["runs"]}
+
+
+def chosen(drafts, admit: dict, role_name, config: dict):
+    """`(head, judged)` of the draft an implementing Run of the author Role was admitted on, from `drafts` as one read
+    told them, or None. `harness/read.py` reads its Task by it, `implementing` its work."""
+    author = (config.get("kernel") or {}).get("author_role")
+    if role_name == contracted.ROLE or role_name != author or admit.get("intent") != rule.IMPLEMENT:
+        return None
     number = admit["pull_request"]
     draft = drafts.get(number) if isinstance(drafts, dict) and type(number) is int else None
     if not isinstance(draft, dict):
@@ -151,5 +161,4 @@ def implementing(told, admit: dict, role: dict, config: dict, reader, login: str
     word = draft.get("contract")
     if not (judged is None if word == "none" else word == "approved" and _judges(judged, admit["item"])):
         return None
-    return {"reader": reader, "branch": head["ref"], "branch_head": head["sha"], "login": login, "judged": judged,
-            "runs": told["runs"]}
+    return head, judged

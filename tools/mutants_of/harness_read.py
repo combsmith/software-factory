@@ -4,6 +4,8 @@ TARGETS = ("harness/read.py",)
 OPENING = ('tests.test_steps.Reader.test_the_reader_reads_the_contract_writers_opening',)
 OPENING_SHORT = ('tests.test_steps.Reader.test_an_opening_read_short_or_moved_builds_no_task',)
 OPENING_ALONE = ('tests.test_steps.Reader.test_an_issues_run_is_read_for_the_contract_writers_opening_alone',)
+IMPLEMENTING = ('tests.test_steps.Reader.test_the_reader_reads_an_implementing_runs_draft_at_its_head',)
+IMPLEMENTING_SHORT = ('tests.test_steps.Reader.test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task',)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("the Run's read reads no Role's opening Runs", 'harness/read.py',
@@ -176,7 +178,7 @@ MUTANTS = [
     ("an opening is read as a pull request's", 'harness/read.py',
      '    if parts["item"]["type"] == "issue":\n        return opening(', '    if False:\n        return opening(', OPENING),
     ("an opening's facts are read with no record before", 'harness/read.py',
-     'work.facts_of(transport, config, number, clock(), clock, record)', 'work.facts_of(transport, config, number, clock(), clock)',
+     'clock(), clock, record, contracts=contracts)', 'clock(), clock, contracts=contracts)',
      OPENING),
     ("an opening that moved is read as one not answered", 'harness/read.py',
      '    with reading(None, "issue_moved"):', '    with reading(None):', OPENING_SHORT),
@@ -200,8 +202,41 @@ MUTANTS = [
     ("a Task with no head is unpacked one", 'harness/read.py',
      '    if found["head"] is not None:\n        sha, tarred', '    if True:\n        sha, tarred', OPENING),
     ("an opening's head that cannot be read is the step's fault", 'harness/read.py',
-     '        except head_.Refused:\n            raise Stop("head_unreadable") from None\n    return {"record.json"',
-     '        except ValueError:\n            raise Stop("head_unreadable") from None\n    return {"record.json"', OPENING_SHORT),
+     '        except head_.Refused:\n            raise Stop("head_unreadable") from None\n    return issue_files(',
+     '        except ValueError:\n            raise Stop("head_unreadable") from None\n    return issue_files(', OPENING_SHORT),
+    # I-29: the author Role's implementing Run is read from its issue and its draft's head, as that one read told it.
+    ("the contract writer's implementing Run is read", 'harness/read.py',
+     ' if author != contracted.ROLE else None', ' if author else None', IMPLEMENTING_SHORT),
+    ("another Role's implementing Run is read", 'harness/read.py',
+     '("issue", t.IMPLEMENT, author)', '("issue", t.IMPLEMENT, parts["role"])', IMPLEMENTING_SHORT),
+    ("the author's Run of another Intent is read", 'harness/read.py',
+     '("issue", t.IMPLEMENT, author)', '("issue", parts["intent"], author)', IMPLEMENTING_SHORT),
+    ("an implementing Run is read as an opening", 'harness/read.py',
+     '    if parts["item"]["type"] == "issue" and parts["intent"] == t.IMPLEMENT:\n        return implementing(',
+     '    if False:\n        return implementing(', IMPLEMENTING),
+    ("an implementing Run's issue is read before its manifest", 'harness/read.py',
+     '    role = steps.read_json(steps.ROOT, os.path.join("roles", "%s.json" % admit["role"]))\n    kept = {}\n'
+     '    facts, said = issue_read(transport, config, number, record, admit, who, clock, kept)\n',
+     '    kept = {}\n    facts, said = issue_read(transport, config, number, record, admit, who, clock, kept)\n'
+     '    role = steps.read_json(steps.ROOT, os.path.join("roles", "%s.json" % admit["role"]))\n', IMPLEMENTING_SHORT),
+    ("an implementing Run's read keeps no contract", 'harness/read.py',
+     'issue_read(transport, config, number, record, admit, who, clock, kept)',
+     'issue_read(transport, config, number, record, admit, who, clock, {})', IMPLEMENTING),
+    ("an implementing Run's drafts are told no contract kept", 'harness/read.py',
+     'work.chosen(work.drafts(facts, kept),', 'work.chosen(work.drafts(facts, {}),', IMPLEMENTING),
+    ("a draft not chosen is read", 'harness/read.py',
+     '    if found is None:\n        raise Stop("issue_moved")\n', '', IMPLEMENTING_SHORT),
+    ("an implementing Run's head is the admission's, not the draft's", 'harness/read.py',
+     '    sha = found[0]["sha"]', '    sha = admit["branch_head"]', IMPLEMENTING_SHORT),
+    ("a draft's head that moved is read", 'harness/read.py',
+     '    if sha != admit["branch_head"]:\n        raise Stop("head_moved")\n', '', IMPLEMENTING_SHORT),
+    ("an implementing Run's head that cannot be read is the step's fault", 'harness/read.py',
+     '    except head_.Refused:\n        raise Stop("head_unreadable") from None\n    return issue_files(',
+     '    except ValueError:\n        raise Stop("head_unreadable") from None\n    return issue_files(',
+     IMPLEMENTING_SHORT),
+    ("an implementing Run is given no head", 'harness/read.py',
+     'return issue_files(parts, record, facts, said, role, head)', 'return issue_files(parts, record, facts, said, role, None)',
+     IMPLEMENTING),
     # Issue 295: a pull request the Factory opens is bound to its issue by its branch, never its body.
     ('the reader tells no snapshot the opener', 'harness/read.py',
      'with_head=True,\n                                         opener=opener, recorded',
