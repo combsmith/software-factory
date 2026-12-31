@@ -56,6 +56,7 @@ LANDED = ("applied", "already_applied")
 # The codes of an advisory Lens whose check run was read back, the only ones whose key is matched (decision 0224).
 KEYED = ("shown", "token_not_revoked")
 HAND = "hand"           # who a person's resolution of a thread a Role opened is by, as `adapters/seen.py` reads it
+UNSHOWN = "unshown"     # who a check run is by whose App the Controller was not shown
 # The waits for a person alone (decisions 0052, 0200, 0207), under which an unmatched approval may be a hand's (0241).
 PERSON_WAITS = ("model_lens_input_needs_person", "path_needs_person")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -75,7 +76,7 @@ def _identities(accounts) -> tuple:
     found = {c: c for c in codes}
     found.update({name: "role" for name in (roles if isinstance(roles, dict) else {})})
     # A Role named as a hand's writes are could not be told from a person: no identity is known then.
-    known = known and HAND not in found
+    known = known and HAND not in found and UNSHOWN not in found
     # A Lens's thread is the facts' by the Lens's account, and a hand's by its Role's (`adapters/seen.py`): where the
     # two are not one account, a person's resolution of that Lens's thread is read as no write, so none is known.
     lenses = accounts.get("lenses")
@@ -475,6 +476,10 @@ def reconcile(seen, effects, runs, before, accounts) -> dict:
                 waved.append(told)
             elif not _is_hands(w) or w["key"] not in hands:
                 unmatched.append(told)
+            continue
+        if w["by"] == UNSHOWN:
+            # It is a Factory App's only by a key a Run recorded (decision 0224); any other is short (decision 2707).
+            short = short or w["kind"] != "check_run" or w["key"] not in keys.get((APPLIED, "create_check_run"), set())
             continue
         kind = identities.get(w["by"])
         if w["by"] == "unattributed":

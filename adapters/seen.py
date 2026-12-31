@@ -40,6 +40,8 @@ LEFT = "left"      # what `kept` is for an item the pass before served that is n
 # What `kept` is for a pull request a pass before read as left, inside the window: read as one that left, its close
 # already read, so a close older than the window still stands (issue 787).
 GONE = "gone"
+# Who a check run is by whose App this token was not shown, a Factory App's among them (decision 2707).
+UNSHOWN = "unshown"
 # GitHub's periods of a repo's activity, each by its days, shortest first: the one asked covers the window.
 PERIODS = (("day", 1), ("week", 7), ("month", 28), ("quarter", 89), ("year", 364))
 MARGIN = 1 / 24     # a day's hour: a period is asked only if it covers the window an hour over, for clocks apart
@@ -394,8 +396,10 @@ def _check_runs(transport, item: dict) -> tuple:
         suites = _object(answer.get("body")).get("total_count") if answer.get("status") == 200 else None
     except Unanswered:
         pass        # what was read is short of every count given, or none was given
+    # A null App stays null, as the rollup gives it.
     kept = [{"id": _object(r).get("node_id"), "startedAt": _object(r).get("started_at"),
-             "checkSuite": {"app": {"databaseId": _object(_object(r).get("app")).get("id")}}} for r in runs]
+             "checkSuite": {"app": None if "app" in _object(r) and r["app"] is None else
+                            {"databaseId": _object(_object(r).get("app")).get("id")}}} for r in runs]
     ids = [run["id"] for run in kept]
     return kept, counts == {len(runs)} and all(size == PAGE for size in sizes[:-1]) and sizes[-1:] <= [PAGE] \
         and all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids) \
@@ -593,11 +597,13 @@ def read(transport, item: dict, kept, identities: dict, apps: dict, since: str, 
         whole &= _key(t.get("id")) is not None
         add(by, "resolution", _key(t.get("id")), None)
     for r in map(_object, parts["check_runs"]):
-        app = _object(_object(r.get("checkSuite")).get("app")).get("databaseId")
-        # A check run whose App GitHub did not show this token, or gave no id that can be read, could be any App's, a
-        # Factory one's among them: what was seen is short, never silent (decision 0181).
-        whole &= _positive(app)
-        by = apps.get(app) if isinstance(app, int) and not isinstance(app, bool) else None
+        suite = _object(r.get("checkSuite"))
+        app = _object(suite.get("app")).get("databaseId")
+        # One whose App was not shown is handed on by its key, for reconciliation to match (decision 2707); one whose
+        # App gave no id that can be read leaves what was seen short, never silent (decision 0181).
+        hidden = "app" in suite and suite["app"] is None
+        whole &= hidden or _positive(app)
+        by = UNSHOWN if hidden else apps.get(app) if isinstance(app, int) and not isinstance(app, bool) else None
         at = _at(r.get("startedAt"), since) if by is not None else None
         if by is None or at is None:
             continue

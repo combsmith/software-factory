@@ -4,6 +4,7 @@ from tools.mutants_of.common import WIRE_ENTRY
 
 SEEN_COMMIT = ('tests.test_reconcile.SeenPort.test_an_approval_carries_the_commit_it_approved_and_null_where_none_can_be_read',)
 
+UNSHOWN_SEEN = ("tests.test_reconcile.SeenPort.test_a_check_run_whose_app_is_not_shown_is_whole_only_by_a_key_a_run_recorded",)
 TARGETS = ("adapters/seen.py",)
 MUTANTS = [
     # Issues 328 and 329: what reconciliation left whole, or alarmed on, that it should not have.
@@ -266,7 +267,7 @@ MUTANTS = [
      '        whole &= _key(t.get("id")) is not None\n',
      '', ("tests.test_reconcile",)),
     ('a check run of any App is seen', 'adapters/seen.py',
-     '        by = apps.get(app) if isinstance(app, int) and not isinstance(app, bool) else None',
+     '        by = UNSHOWN if hidden else apps.get(app) if isinstance(app, int) and not isinstance(app, bool) else None',
      '        by = "controller"', ("tests.test_reconcile",)),
     ('a check run of a time that cannot be read is whole', 'adapters/seen.py',
      '        whole &= at is not False and _key(r.get("id")) is not None\n        add(by, "check_run"',
@@ -329,12 +330,12 @@ MUTANTS = [
     ('an account of no id is read', 'adapters/seen.py',
      '        and actor["id"] > 0 and ',
      '        and ', ("tests.test_reconcile",)),
-    # Decision 0181, pull request 688's second dry run: a check's App another App's token is not shown reads as null.
+    # Decision 0181: an App of no id that can be read leaves what was seen short; the second names 0181's old rule.
     ("a check run whose App id cannot be read leaves what was seen whole", 'adapters/seen.py',
-     '        whole &= _positive(app)\n', '        whole &= app is not None\n',
+     '        whole &= hidden or _positive(app)\n', '        whole &= hidden or app is not None\n',
      ("tests.test_reconcile.SeenPort.test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short",)),
     ("a check run whose App is not shown leaves what was seen whole", 'adapters/seen.py',
-     '        whole &= _positive(app)\n', '',
+     '        whole &= hidden or _positive(app)\n', '',
      ("tests.test_reconcile.SeenPort.test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short",)),
     # No mutant drops FITS_ITEM from carried(): written/1 holds an item's repo to the pass record's own alphabet (issue
     # 913), so no write it admits has an item too wide to carry, and the guard is left for a schema that widens again.
@@ -721,4 +722,18 @@ MUTANTS = [
      'queued = _queued(parts["events"], identities)',
      'queued = _queued([e if _at(_object(e).get("created_at"), since) else {} for e in parts["events"]], identities)',
      ('tests.test_adapters.QueueMerge.test_an_enqueue_before_the_window_on_a_page_read_still_stands',)),
+    # Decision 2707: a check run whose App was not shown is handed on by its key, in the window, and is read so over REST.
+    ("a check run whose App was not shown is handed on from before the window", 'adapters/seen.py',
+     '        at = _at(r.get("startedAt"), since) if by is not None else None\n',
+     '        at = _at(r.get("startedAt"), "" if hidden else since) if by is not None else None\n', UNSHOWN_SEEN),
+    ("a left item's check run whose App is null is read as one of no id", 'adapters/seen.py',
+     '"checkSuite": {"app": None if "app" in _object(r) and r["app"] is None else\n',
+     '"checkSuite": {"app": None if False else\n', UNSHOWN_SEEN),
+    ("a left item's check run with no App is read as one not shown", 'adapters/seen.py',
+     '"app": None if "app" in _object(r) and r["app"] is None else',
+     '"app": None if _object(r).get("app") is None else',
+     ("tests.test_reconcile.SeenPort.test_an_item_that_left_the_open_list_has_its_timeline_read_here",)),
+    ("a check run of no suite or App field is one whose App was not shown", 'adapters/seen.py',
+     '        hidden = "app" in suite and suite["app"] is None\n', '        hidden = suite.get("app") is None\n',
+     ("tests.test_reconcile.SeenPort.test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short",)),
 ]
