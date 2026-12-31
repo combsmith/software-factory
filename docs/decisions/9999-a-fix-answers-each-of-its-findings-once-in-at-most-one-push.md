@@ -14,17 +14,17 @@ Status: accepted. 2026-12-31, the Solution Architect; issue 2572. Extends decisi
 | A person's gate | A text labelled by its writer's trust; answered by the push alone, no Disposition; the person closes it |
 | What it answers | One proposal each listed Finding, none for another; no decision, Finding or coverage |
 | Its push | At most one, of one commit, through the author Role's App, never the opener's (decision 0005) |
-| What binds it | The round's rules: the contract, its tests and its protected paths are not its own |
+| What binds it | The round's rules: the contract, its tests and protected paths are not its |
 | The set | `dev-lead`, `fix-findings`, count 0, no `gate`: a development set (decision 0164) |
 
 Limits:
 - No field of `task/1` carries the Decision's reason and evidence yet; the fix Task of `harness/read.py` adds it.
 - No Harness code builds or pushes a fix, and no manifest names dev-lead.
+- A fix for a failing check lists no Finding, and mends from the contract's tests alone.
 - The fix has no refusal of its own yet.
-- A conflict with the base ends at the read step as a person's, never a fix's (issue 2723).
+- Until issue 2723, a conflict with the base is to end at the read step as a person's.
 - Nothing says which person's gate a push meant to answer.
-- A rejected proposal does not yet give the turn back to the author (issue 2724).
-- `harness/run.py` loads one prompt a Role, so a round reads the fix's section too.
+- A review's later rejection does not yet give the turn back to the author (issue 2724).
 
 ## Why
 
