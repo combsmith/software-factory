@@ -1352,6 +1352,8 @@ class EvalJob(unittest.TestCase):
         from harness import eval as job
         from tests.test_release_step import D, REPO, eval_runs, refs_read, run_of
         (self.root / "release").mkdir()
+        (self.root / "config").mkdir()
+        (self.root / "config" / "harness.json").write_text("{}")
         # Rings of major 0, whatever major `next` is on (issue 2678).
         (self.root / "release" / "rings.json").write_text(json.dumps({"schema": "rings/1", "channels": {
             "next": {"tag": "factory/v0-next"}, "stable": {"tag": "factory/v0-stable"}}}))
@@ -1412,6 +1414,32 @@ class EvalJob(unittest.TestCase):
         self.assertEqual(said([], github.Live, EVAL_TOKEN=""), "token_unreadable")
         (self.root / "release" / "rings.json").unlink()
         self.assertEqual(said([refs_read(refs), eval_runs(runs=[own])]), "release_unreadable")
+
+    def test_a_scheduled_run_stops_where_the_configuration_names_a_gate_set(self):  # issue 2661
+        from harness import eval as job
+        from tests.test_release_step import D, REPO
+        timer = {"GITHUB_EVENT_NAME": "schedule", "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": D, "GITHUB_RUN_ID": "77",
+                 "EVAL_TOKEN": "job-token"}
+        given = []
+
+        def connect(token):
+            given.append(token)
+            raise AssertionError("no credential is used")
+
+        (self.root / "config").mkdir()
+        configs = {'{"gate_set": "gate"}': "gate_set_named", '{"gate_set": null}': "gate_set_named",
+                   "[]": "config_unreadable", "{": "config_unreadable", None: "config_unreadable"}
+        for text, code in configs.items():
+            with self.subTest(text=text):
+                if text is None:
+                    (self.root / "config" / "harness.json").unlink()
+                else:
+                    (self.root / "config" / "harness.json").write_text(text)
+                self.assertEqual(self.step(job.plan, connect, env=timer), code)
+                self.assertEqual((given, list(self.temp.iterdir())), ([], []))
+        # A dispatch on the same commit is planned as before: the pool counts it.
+        (self.root / "config" / "harness.json").write_text('{"gate_set": "gate"}')
+        self.assertEqual(self.step(job.plan, connect, env={"GITHUB_EVENT_NAME": "workflow_dispatch"}), "planned 2 cases")
 
     def step_at(self, step, work):
         from harness import eval as job

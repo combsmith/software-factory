@@ -291,6 +291,15 @@ def timed(env: dict, root: pathlib.Path, connect) -> str:
         raise Stop("commit_unreadable")
     if not (isinstance(own, str) and RUN_ID.fullmatch(own)):
         raise Stop("run_unreadable")
+    # A gate set's pool counts dispatches alone (decision 9999).
+    try:
+        config = json.loads((root / "config" / "harness.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        config = None
+    if not isinstance(config, dict):
+        raise Stop("config_unreadable")
+    if "gate_set" in config:
+        raise Stop("gate_set_named")
     try:
         transport = connect(env.get("EVAL_TOKEN"))
     except github.Unanswered:

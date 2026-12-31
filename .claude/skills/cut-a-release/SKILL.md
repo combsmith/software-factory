@@ -44,7 +44,7 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   commit replaces that dispatch as the run read. Scheduled runs count only while each on the commit succeeded on its
   first attempt; one failed, running or tried again leaves dispatches alone to count (issue 2655). Once `config/harness.json` names a gate set, `gate_set`, the
   gate pools every dispatch of it on the commit instead: have it dispatched three times on the commit, nothing between
-  them. One cancelled, or stopped by the Engine or the Factory, closes the gate for that commit (decision 0169). Each
+  them. The timer then never evaluates the commit, `gate_set_named`, so a gate set's cut is dispatched by hand. One cancelled, or stopped by the Engine or the Factory, closes the gate for that commit (decision 0169). Each
   asks the set's preflight first, and one it stopped, `preflight_failed`, closes it too: mend the pipeline before a
   dispatch on a new commit (decision 0170, the preflight).
 - **The release key's environment.** Only `factory-release`'s deployment branches keep the App's key from another ref's copy
