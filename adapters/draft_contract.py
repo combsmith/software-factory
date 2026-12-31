@@ -6,7 +6,7 @@ The word is the Kernel's own: `kernel/derive.py`'s `contract_reading` on the dra
 with the Kernel's configuration. The contract is that of the issue being read, and only for a draft on a work branch
 of that issue, as `kernel/issue.py`'s `draft_head` holds it (decision 2641). A read not whole or
 cut, a diff read short, a review that cannot be read, or any reading but the four words, leaves it null, and the
-Kernel defers.
+Kernel defers. `contracts` keeps by the draft's number the approved commit's contract, whatever the word.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def word(facts: dict, kernel: dict):
 
 
 def read(transport, pull: dict, number: int, head, events: list, whole: bool, accounts: timeline.Accounts, own: dict,
-         kernel: dict, nodes: dict):
+         kernel: dict, nodes: dict, contracts=None):
     """The draft's `contract` for issue `number`, from REST's read of it, `pull`, its `head` as
     `adapters/draft_checks.head` tells it, its timeline `events`, whether read `whole`, and `nodes`, the check runs its
     checks were read with; else None."""
@@ -49,17 +49,20 @@ def read(transport, pull: dict, number: int, head, events: list, whole: bool, ac
                                                                whole)
         if not reviews_whole or reviews_cut:
             return None
-        found, found_whole, content = None, True, None
+        found, found_whole, content, kept = None, True, None, {}
         if asked:
             diffed = pulls.diff(transport, pull, branch["head"])
             if diffed["complete"] is not True:
                 return None
             content = diffed["content_id"]
             found, found_whole = contract.read(transport, repo, number, reviews, head["sha"],
-                                               nodes["check_runs"] + (content,))
+                                               nodes["check_runs"] + (content,), kept)
         facts = {"class": own["class"], "author": own["author"], "acceptance": found, "reviews": reviews,
                  "content_id": content, "last_reopened_at": timeline.reopened_at(events),
                  "complete": {"acceptance": found_whole, "reviews": reviews_whole}}
-        return word(facts, kernel)
+        said = word(facts, kernel)
+        if contracts is not None and "approved" in kept:
+            contracts[pull["number"]] = kept["approved"]
+        return said
     except (Unanswered, KeyError, TypeError, AttributeError):
         return None

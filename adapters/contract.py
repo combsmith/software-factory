@@ -100,16 +100,16 @@ def _paths(held: dict, at: str):
     return paths
 
 
-def read(transport, repo: str, issue: int, reviews: list, head: str, ran=None) -> tuple:
+def read(transport, repo: str, issue: int, reviews: list, head: str, ran=None, contracts=None) -> tuple:
     """`(acceptance, whole)` for `issue` of `repo`, which asks, given its pull request's `reviews`, trusted `head`,
     and `ran`: its check runs, whether read whole, and its content's id, or None to read no result."""
     try:
-        return _read(transport, repo, issue, reviews, head, ran), True
+        return _read(transport, repo, issue, reviews, head, ran, contracts), True
     except _Short:
         return None, False
 
 
-def _read(transport, repo, issue, reviews, head, ran) -> dict:
+def _read(transport, repo, issue, reviews, head, ran, contracts=None) -> dict:
     review = _approving(reviews)
     at = contracted.FOLDER + str(issue) + contracted.SUFFIX
     found = _entry(transport, repo, at, review["commit"]) if review is not None else ABSENT
@@ -132,6 +132,10 @@ def _read(transport, repo, issue, reviews, head, ran) -> dict:
         found, whole = bound.read(held, entries, ran[0], ran[2])
         if not (whole and ran[1] is True):
             raise _Short()
+    # `contracts` keeps `(contract, its path)` decoded at the approved commit, the `judged` an implementing Run's push
+    # is held to, outside `facts/1`: only once the read is whole, never before a part that may still fall short.
+    if contracts is not None:
+        contracts["approved"] = (held, at)
     return {"approved": {"digest": approved, "commit": review["commit"], "by": review["by"],
                          "criteria": [{"id": c["id"], "kind": c["check"]["kind"]} for c in held["criteria"]]},
             "head": at_head, "results": found}
