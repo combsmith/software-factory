@@ -606,7 +606,7 @@ def select(head: str, diff: str, room: int, bodies: bool = False, at: int = None
         return _none(room)
     paths, parsed, data = tuple(sorted(changed)), {}, {}
     index = _Paths(paths)
-    read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # nor the root a link
+    read = {"root": os.open(head, FOLDER, dir_fd=at), "bytes": structure.BYTES, "tokens": structure.TOKENS}    # NOSONAR confined by run.job's realpath check or a held folder; opened O_NOFOLLOW
     cut = False
     try:
         try:
