@@ -105,8 +105,9 @@ class Matching(unittest.TestCase):
         for code in ("shown", "token_not_revoked"):
             done = dict(applied(), advisory=[{"lens": "kimi", "code": "advice_missing"},
                                              {"lens": "astra", "code": code, "key": "CR_a"}])
-            found = check(seen(write), recorded([done]))
-            self.assertEqual((found["unmatched"], found["short"]), ([], False), code)
+            for by in (seen_.UNSHOWN, "pr-review"):
+                found = check(seen(dict(write, by=by)), recorded([done]))
+                self.assertEqual((found["unmatched"], found["short"]), ([], False), (code, by))
         # A Lens shown under another key, recorded with none, a key beside a code of no check run read back, or a
         # record of no advisory part, matches nothing, and is short.
         for advisory in ([{"lens": "astra", "code": "shown", "key": "CR_b"}], [{"lens": "astra", "code": "not_written"}],
