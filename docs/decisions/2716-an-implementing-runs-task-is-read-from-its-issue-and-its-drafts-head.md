@@ -17,10 +17,10 @@ Status: accepted. 2026-12-31, the Solution Architect; I-29's read half, issue 25
 | The files | The same seven, the diff empty and no Finding |
 
 Limits:
-- No manifest of dev-lead exists yet: each implementing Run stops `file_unreadable` (decision 2627).
-- `config/defaults.json` names no `author_role` yet.
+- `config/defaults.json` names no `author_role` yet: each implementing Run is `issue_not_built`.
+- With an author configured, its missing manifest is `file_unreadable` (decision 2627).
 - `harness/apply_step.py` gives an implementing Run no work yet.
-- The head's contract is not read again here; a push since the pass is `head_moved`.
+- The head is fetched at the commit the one read chose; a push after that read is not seen.
 - The one text is the issue's body; no thread or comment is read.
 - Decision 2708's Limits on a dismissed or newer approval stand.
 
@@ -34,6 +34,7 @@ An implementing Run needs the code it changes and the contract it is judged by; 
 |---|---|
 | The contract writer never implements | `tests/test_steps.py::Reader.test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task`, `harness/read.py`; mutant: "the contract writer's implementing Run is read" |
 | Only the author Role implements | `tests/test_steps.py::Reader.test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task`, `harness/read.py`; mutant: "another Role's implementing Run is read" |
+| The author's other Intents are not implementing Runs | `tests/test_steps.py::Reader.test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task`, `harness/read.py`; mutant: "the author's Run of another Intent is read" |
 | An implementing Run is read as its draft's | `tests/test_steps.py::Reader.test_the_reader_reads_an_implementing_runs_draft_at_its_head`, `harness/read.py`; mutant: "an implementing Run is read as an opening" |
 | The manifest is read before the issue | `tests/test_steps.py::Reader.test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task`, `harness/read.py`; mutant: "an implementing Run's issue is read before its manifest" |
 | The one read keeps the contracts | `tests/test_steps.py::Reader.test_the_reader_reads_an_implementing_runs_draft_at_its_head`, `harness/read.py`; mutant: "an implementing Run's read keeps no contract" |

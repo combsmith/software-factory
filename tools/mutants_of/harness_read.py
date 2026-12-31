@@ -209,6 +209,8 @@ MUTANTS = [
      ' if author != contracted.ROLE else None', ' if author else None', IMPLEMENTING_SHORT),
     ("another Role's implementing Run is read", 'harness/read.py',
      '("issue", t.IMPLEMENT, author)', '("issue", t.IMPLEMENT, parts["role"])', IMPLEMENTING_SHORT),
+    ("the author's Run of another Intent is read", 'harness/read.py',
+     '("issue", t.IMPLEMENT, author)', '("issue", parts["intent"], author)', IMPLEMENTING_SHORT),
     ("an implementing Run is read as an opening", 'harness/read.py',
      '    if parts["item"]["type"] == "issue" and parts["intent"] == t.IMPLEMENT:\n        return implementing(',
      '    if False:\n        return implementing(', IMPLEMENTING),

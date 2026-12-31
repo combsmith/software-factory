@@ -322,7 +322,7 @@ class Reader(unittest.TestCase):
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
         raises `error` in place of its stand-in."""
-        calls = {"minted": [], "revoked": 0, "tags": [], "tarballs": [], "trees": []}
+        calls = {"minted": [], "revoked": 0, "tags": [], "tarballs": [], "trees": [], "keyed": 0}
 
         def fetched(transport, repo, sha):
             calls["tarballs"].append((transport, repo, sha))
@@ -337,6 +337,7 @@ class Reader(unittest.TestCase):
             return copy.deepcopy(refs)
 
         def from_key(app, repo, wanted, key, now, connect):
+            calls["keyed"] += 1
             if not key:
                 raise identity.Refused("key_unreadable")
             calls["minted"].append((app["name"], repo, wanted, key))
@@ -587,10 +588,13 @@ class Reader(unittest.TestCase):
 
     def test_an_implementing_run_not_the_authors_or_its_draft_moved_builds_no_task(self):  # I-29
         # Only the author Role the Kernel names, never the contract writer, before a key is read.
-        for author, role in ((None, "dev-lead"), ("qa-lead", "qa-lead"), ("dev-lead", "pr-review")):
-            record, name = an_opening(role, "implement", pull_request=11, branch_head=self.DRAFT)
-            code, printed, files, _, calls = self.implement(record=(record, name), author=author)
-            self.assertEqual((code, printed, files, calls["minted"]), (1, "issue_not_built\n", None, []), author)
+        # The author's own Run of another Intent is none of these.
+        for author, role, intent in ((None, "dev-lead", "implement"), ("qa-lead", "qa-lead", "implement"),
+                                     ("dev-lead", "pr-review", "implement"), ("dev-lead", "dev-lead", "open-pull-request")):
+            drafted = {"pull_request": 11, "branch_head": self.DRAFT} if intent == "implement" else {}
+            code, printed, files, _, calls = self.implement(record=an_opening(role, intent, **drafted), author=author)
+            self.assertEqual((code, printed, files, calls["keyed"], calls["minted"]),
+                             (1, "issue_not_built\n", None, 0, []), (author, intent))
         # The Role's manifest is read first: with none, the issue is never read.
         code, printed, files, _, calls = self.implement(manifest=None)
         self.assertEqual((code, printed, files, calls.get("issue_facts")), (1, "file_unreadable\n", [], None))
