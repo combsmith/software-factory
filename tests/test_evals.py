@@ -1440,6 +1440,7 @@ class EvalJob(unittest.TestCase):
         # A dispatch on the same commit is planned as before: the pool counts it.
         (self.root / "config" / "harness.json").write_text('{"gate_set": "gate"}')
         self.assertEqual(self.step(job.plan, connect, env={"GITHUB_EVENT_NAME": "workflow_dispatch"}), "planned 2 cases")
+        self.assertEqual(json.loads((self.temp / "heldout" / "plan.json").read_text())["release"], "factory/v0.1.0")
 
     def step_at(self, step, work):
         from harness import eval as job
