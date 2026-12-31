@@ -13,6 +13,7 @@ from adapters.github import Unanswered
 from controller import __main__ as entry, pass_, reads as reads_
 from guards import contracted
 from harness import apply, reread, shared
+from kernel import issue as rule
 
 
 def floor(transport, home: str, number: int, now: str, record):
@@ -32,9 +33,9 @@ def floor(transport, home: str, number: int, now: str, record):
                                                          for u in seen])
 
 
-def facts_of(transport, config: dict, number: int, now: str, clock, record=None) -> tuple:
+def facts_of(transport, config: dict, number: int, now: str, clock, record=None, contracts=None) -> tuple:
     """`(facts, listed, branch)`: `issue`'s read of the issues port's facts, the run list they were read with, and the
-    branch they tell, or None, with no Pause. A failed read raises, named by its stage."""
+    branch they tell, or None, with no Pause; `contracts` keeps the drafts' approved contracts. A failed read raises."""
     controller = config["controller"]
     home, branch = controller["home"]["repo"], controller["home"]["branch"]
     valid = isinstance(record, dict) and not shared.errors(record, "pass")
@@ -56,7 +57,7 @@ def facts_of(transport, config: dict, number: int, now: str, clock, record=None)
                 kernel=config["kernel"], base_head=issues_.default_head(transport, home),
                 opener=facts_.opener_of(controller, config["kernel"], config["apps"]), runs=listed,
                 role=facts_.opener_role(config["kernel"]),
-                controller=(own_app["id"], own_app["type"]) if own_app else None)
+                controller=(own_app["id"], own_app["type"]) if own_app else None, contracts=contracts)
         except issues_.Tracking:
             # The Controller's tracking issue is no Work item: a read not answered, the Factory's, never the item's.
             raise Unanswered("the issue is the Controller's tracking issue") from None
@@ -65,10 +66,10 @@ def facts_of(transport, config: dict, number: int, now: str, clock, record=None)
 
 def issue(transport, config: dict, number: int, now: str, clock, record=None) -> tuple:
     """`(facts, runs, context, told)` of issue `number` of the home repo, read through `transport` with
-    `controller/configuration.load`'s `config`. `told` is that one read's `{branch, branch_head, runs}`, or None where
-    no branch was told. A failed read raises, named by its stage."""
-    home = config["controller"]["home"]["repo"]
-    facts, listed, named = facts_of(transport, config, number, now, clock, record)
+    `config`. `told` is that one read's `{branch, branch_head, runs, drafts}`, or None where no branch was
+    told. A failed read raises, named by its stage."""
+    home, contracts = config["controller"]["home"]["repo"], {}
+    facts, listed, named = facts_of(transport, config, number, now, clock, record, contracts)
     with shared.staged("pause"):
         paused = pause_.read(transport, home.split("/")[0], [home])
     with shared.staged("context"):
@@ -77,8 +78,16 @@ def issue(transport, config: dict, number: int, now: str, clock, record=None) ->
     if not listed_:
         with shared.staged("run_records"):
             raise Unanswered("the run records cannot be read")
-    told = None if named is None else {"branch": named, "branch_head": facts["branch_head"], "runs": listed}
+    told = None if named is None else {"branch": named, "branch_head": facts["branch_head"], "runs": listed,
+                                       "drafts": drafts(facts, contracts)}
     return facts, runs, context, told
+
+
+def drafts(facts: dict, contracts: dict) -> dict:
+    """Each linked draft whose head the read told, by number: that head, its contract's word, and the contract a person
+    approved that the same read kept, or None. The contract stays out of the facts."""
+    return {p["number"]: {"head": p["head"], "contract": p.get("contract"), "judged": contracts.get(p["number"])}
+            for p in facts["linked"] if "head" in p}
 
 
 def admitted_at(admit: dict):
@@ -92,14 +101,53 @@ def admitted_at(admit: dict):
 
 
 def work(told, admit: dict, role: dict, config: dict, reader):
-    """`job`'s `work` for the contract writer's own opening: `reader`, the branch and head `told` gives, the Role's
-    App's login, the Runs as listed, and no contract judged. None for anything else, which `job` refuses."""
-    if not isinstance(told, dict) or "pull_request" in admit or role.get("name") != contracted.ROLE:
+    """`job`'s `work`. An implementing Run's is `implementing`'s. The contract writer's opening's is `reader`, the
+    branch and head `told` gives, the Role's App's login, the Runs as listed, and no contract judged. Else None."""
+    if not isinstance(told, dict) or not role.get("name") or admit.get("role") != role["name"] \
+            or (admit.get("item") or {}).get("type") != "issue":
         return None
-    if admit.get("role") != role["name"] or (admit.get("item") or {}).get("type") != "issue":
+    login = _login(config)
+    if login is None:
         return None
-    name = config["app"].get("name") if isinstance(config.get("app"), dict) else None
-    if not (isinstance(name, str) and name):
+    if "pull_request" in admit:
+        return implementing(told, admit, role, config, reader, login)
+    if role["name"] != contracted.ROLE:
         return None
-    return {"reader": reader, "branch": told["branch"], "branch_head": told["branch_head"], "login": name + "[bot]",
+    return {"reader": reader, "branch": told["branch"], "branch_head": told["branch_head"], "login": login,
             "judged": None, "runs": told["runs"]}
+
+
+def _login(config: dict):
+    """The login of the Role's own App, its name and `[bot]`, or None where no App is named (dev-lead's until the
+    Maintainer registers it)."""
+    name = config["app"].get("name") if isinstance(config.get("app"), dict) else None
+    return name + "[bot]" if isinstance(name, str) and name else None
+
+
+def _judges(judged, item: dict) -> bool:
+    """Whether `judged` is `(contract, at)` of `item`, read from that issue's own contract file."""
+    if type(judged) is not tuple or len(judged) != 2 or type(judged[0]) is not dict:
+        return False
+    return judged[1] == contracted.FOLDER + str(item["number"]) + contracted.SUFFIX and judged[0].get("item") == item
+
+
+def implementing(told, admit: dict, role: dict, config: dict, reader, login: str):
+    """The author Role's implementing Run's work: its draft's branch and head as the one read told them, and `judged`,
+    the contract a person approved as that read kept it, or None where none is asked. Else None (I-29)."""
+    author = (config.get("kernel") or {}).get("author_role")
+    if role["name"] == contracted.ROLE or role["name"] != author or admit.get("intent") != rule.IMPLEMENT:
+        return None
+    drafts = told.get("drafts")
+    number = admit["pull_request"]
+    draft = drafts.get(number) if isinstance(drafts, dict) and type(number) is int else None
+    head = draft.get("head") if isinstance(draft, dict) else None
+    if not rule.draft_head({"head": head}, admit["item"]["number"]):
+        return None
+    # The word the Kernel admits on and the contract the push is held to agree, from one read: approved with a contract
+    # of the admitted issue kept from its own file, none with nothing kept.
+    judged = draft.get("judged")
+    word = draft.get("contract")
+    if not (judged is None if word == "none" else word == "approved" and _judges(judged, admit["item"])):
+        return None
+    return {"reader": reader, "branch": head["ref"], "branch_head": head["sha"], "login": login, "judged": judged,
+            "runs": told["runs"]}

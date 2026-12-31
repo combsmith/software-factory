@@ -9,7 +9,6 @@ import unittest.mock
 from adapters import github
 from harness import apply, work
 from tests import support
-from tests.support import pending
 from tests import test_controller as tc
 from tests.test_apply import READER, a_work
 from tests.test_steps import HOME, RECORD, RELEASE, ROOT
@@ -26,12 +25,13 @@ def config() -> dict:
 
 
 def issue_facts(**over) -> dict:
-    return dict({"item": dict(ISSUE), "branch_head": SHA, "complete": {"branch": True}}, **over)
+    return dict({"item": dict(ISSUE), "branch_head": SHA, "linked": [], "complete": {"branch": True}}, **over)
 
 
 class Read(unittest.TestCase):
-    def read(self, record=RECORD, made=None, told=None, fail=None, listed=None, call=None):
-        """`work.issue` through stand-ins, and what each was asked: `fail` names the one that raises, and what."""
+    def read(self, record=RECORD, made=None, told=None, fail=None, listed=None, call=None, kept=None):
+        """`work.issue` through stand-ins, and what each was asked: `fail` names the one that raises, and what; the
+        issues port keeps `kept` as the approved contracts it read."""
         asked = {}
         listed = tc.listed([]) if listed is None else listed
 
@@ -40,6 +40,8 @@ class Read(unittest.TestCase):
                 asked.setdefault(name, []).append((a, k))
                 if fail is not None and fail[0] == name:
                     raise fail[1]
+                if name == "told" and kept:
+                    k["contracts"].update(kept)
                 return copy.deepcopy(answer)
             return call
         made = {"number": 838, "created_at": "2026-10-10T00:00:00Z"} if made is None else made
@@ -55,7 +57,7 @@ class Read(unittest.TestCase):
     def test_the_issue_is_read_again_as_the_pass_reads_it(self):
         (facts, runs, context, told), asked = self.read()
         self.assertEqual((facts, runs, context["paused"]), (issue_facts(), [], False))
-        self.assertEqual(told, {"branch": BRANCH, "branch_head": SHA, "runs": tc.listed([])})
+        self.assertEqual(told, {"branch": BRANCH, "branch_head": SHA, "runs": tc.listed([]), "drafts": {}})
         # The Runs on this issue alone, and the facts as the pass reads them: the admitting record the one before.
         _, kwargs = asked["runs"][0]
         self.assertEqual((kwargs["on"], kwargs["began"]), ({"repo": HOME, "type": "issue", "number": 838}, {}))
@@ -77,6 +79,18 @@ class Read(unittest.TestCase):
         # With no pass record, the spans have none before, and the Kernel defers on them.
         self.assertIsNone(self.read(record=None)[1]["told"][0][1]["earlier"])
         self.assertIsNone(self.read(record=dict(RECORD, schema="act/1"))[1]["told"][0][1]["earlier"])
+
+    def test_each_drafts_head_word_and_approved_contract_come_from_the_one_read(self):  # I-29
+        head = {"sha": BASE, "ref": "factory-work/issue-838-1"}
+        linked = [{"number": 9, "head": head, "contract": "approved"}, {"number": 7, "head": None},
+                  {"number": 5}, {"number": 4, "head": head, "contract": "none"}]
+        judged = ({"schema": "acceptance/1"}, "acceptance/838.json")
+        # The port keeps the approved contract in the dict `issue` handed it, outside the facts.
+        (_, _, _, told), asked = self.read(told=(issue_facts(linked=linked), "t", BRANCH), kept={9: judged})
+        self.assertEqual(asked["told"][0][1]["contracts"], {9: judged})
+        self.assertEqual(told["drafts"], {9: {"head": head, "contract": "approved", "judged": judged},
+                                          7: {"head": None, "contract": None, "judged": None},
+                                          4: {"head": head, "contract": "none", "judged": None}})
 
     def test_the_readers_step_reads_the_facts_alone(self):  # issue 838
         # The reader's step takes the facts, as `issue` reads them, and reads no Pause: its App is granted none.
@@ -144,13 +158,54 @@ class Work(unittest.TestCase):
         self.assertEqual(set(given), set(a_work(b"")) - {"fetch"})
         self.assertTrue(apply._given(given, ISSUE))
 
-    @pending
-    def test_an_implementing_run_is_given_the_contract_a_person_approved(self):  # decision 0025, I-30
-        # Not built: an implementing Run's work (stories S8 and S9) names the approved contract its push may not touch.
-        admit = dict(OPENING, role="dev-lead", intent="implement", pull_request=9)
-        given = work.work(self.TOLD, admit, {"name": "dev-lead"}, dict(config(), app={"name": "combsmith-sf-dev-lead"}),
-                          READER)
-        self.assertIsNotNone(given["judged"])
+    def implementing(self, draft=None, **over):
+        """`work.work` of dev-lead's implementing Run on draft 9, its contract approved as the one read kept it."""
+        draft = dict(self.DRAFT, **over) if draft is None else draft
+        told = dict(self.TOLD, drafts={9: draft})
+        conf = dict(config(), app={"name": "combsmith-sf-dev-lead"})
+        conf["kernel"] = dict(conf["kernel"], author_role="dev-lead")
+        return work.work(told, self.IMPLEMENTING, {"name": "dev-lead"}, conf, READER), told, conf
+
+    DRAFT = {"head": {"sha": BASE, "ref": "factory-work/issue-838-1"}, "contract": "approved",
+             "judged": ({"schema": "acceptance/1", "item": dict(ISSUE)}, "acceptance/838.json")}
+    IMPLEMENTING = dict(OPENING, role="dev-lead", intent="implement", pull_request=9, branch_head=BASE)
+
+    def test_an_implementing_run_is_given_the_contract_a_person_approved(self):  # decision 0025, I-29
+        given, told, conf = self.implementing()
+        self.assertEqual(given, {"reader": READER, "branch": "factory-work/issue-838-1", "branch_head": BASE,
+                                 "login": "combsmith-sf-dev-lead[bot]", "judged": self.DRAFT["judged"],
+                                 "runs": tc.listed([])})
+        self.assertTrue(apply._given(given, ISSUE))
+        # An issue that asks no contract holds the push to none but the base's list.
+        self.assertIsNone(self.implementing(contract="none", judged=None)[0]["judged"])
+        # The word and the contract disagree, or the contract is not the admitted issue's own: no work.
+        contract, at = self.DRAFT["judged"]
+        for over in ({"contract": "none"}, {"judged": None}, {"judged": (contract,)}, {"judged": [contract, at]},
+                     {"judged": (contract, "acceptance/839.json")}, {"judged": (contract, "838.json")},
+                     {"judged": (dict(contract, item=dict(ISSUE, number=839)), at)}, {"judged": ([], at)},
+                     {"judged": (dict(contract, item=None), at)}):
+            self.assertIsNone(self.implementing(**over)[0], over)
+        # Any other word, or a draft not told on the issue's work branch, is no work.
+        for over in ({"contract": "changed"}, {"contract": "not_approved"}, {"contract": None},
+                     {"contract": "changed", "judged": None}, {"head": None},
+                     {"head": {"sha": BASE, "ref": "factory-work/issue-839-1"}}, {"head": {"sha": "B" * 40,
+                                                                                         "ref": BRANCH}}):
+            self.assertIsNone(self.implementing(**over)[0], over)
+        _, told, conf = self.implementing()
+        for drafts in ({}, {8: self.DRAFT}, None, {9: None}):
+            self.assertIsNone(work.work(dict(told, drafts=drafts), self.IMPLEMENTING, {"name": "dev-lead"}, conf,
+                                        READER), drafts)
+        # Only the author Role the Kernel names implements, never the contract writer, and only for `implement`.
+        unnamed = dict(conf, kernel=dict(conf["kernel"], author_role=None))
+        for admit, role, conf_ in ((self.IMPLEMENTING, "dev-lead", unnamed),
+                                   (dict(self.IMPLEMENTING, role="qa-lead"), "qa-lead",
+                                    dict(conf, kernel=dict(conf["kernel"], author_role="qa-lead"))),
+                                   (dict(self.IMPLEMENTING, intent="open-pull-request"), "dev-lead", conf),
+                                   (dict(self.IMPLEMENTING, pull_request=[9]), "dev-lead", conf),
+                                   (dict(self.IMPLEMENTING, pull_request=9.0), "dev-lead", conf),
+                                   (self.IMPLEMENTING, "dev-lead", dict(conf, app={"name": ""})),
+                                   (self.IMPLEMENTING, "dev-lead", dict(conf, app=None))):
+            self.assertIsNone(work.work(told, admit, {"name": role}, conf_, READER), (admit["role"], role))
 
     def test_anything_but_the_contract_writers_opening_is_given_no_work(self):
         for told, admit, role, conf in ((None, OPENING, "qa-lead", config()),
@@ -163,6 +218,10 @@ class Work(unittest.TestCase):
                                         (self.TOLD, OPENING, "qa-lead", dict(config(), app={"name": ""})),
                                         (self.TOLD, OPENING, "qa-lead", dict(config(), app=None))):
             self.assertIsNone(work.work(told, admit, {"name": role}, conf, READER), (told, admit, role))
+        # A Role with no name, admitted for none, is refused, never raised on.
+        nameless = {k: v for k, v in OPENING.items() if k != "role"}
+        for admit in (nameless, dict(nameless, pull_request=9)):
+            self.assertIsNone(work.work(self.TOLD, admit, {}, config(), READER), admit)
 
 
 if __name__ == "__main__":
