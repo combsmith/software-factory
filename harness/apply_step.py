@@ -21,7 +21,7 @@ import re
 import sys
 import time
 
-from adapters import advice as advice_, effects, identity, passes, pull
+from adapters import advice as advice_, effects, identity, linked, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
 from controller import configuration, pass_
@@ -55,11 +55,11 @@ def change_at(transport, repo: str, number: int, head: str) -> bytes:
     return pull.change(transport, first, pull.base(transport, first)["head"])
 
 
-def base_at(transport, repo: str, number: int, head: str) -> str:
-    """The base commit of pull request `number`, from a read of it at `head`, the commit its facts were read at, or Moved:
-    what a push may not touch is read at that commit, never at one the head names (issue 139)."""
+def base_at(transport, repo: str, number: int, head: str, default=False) -> str:
+    """The base commit of pull request `number`, read at `head`, the commit its facts were read at, and with `default` on
+    the default branch, or Moved: what a push may not touch is read there, never where a head names (issue 139)."""
     first = pull.read(transport, repo, number)
-    if str(first["head"]["sha"]) != head:
+    if str(first["head"]["sha"]) != head or default and not linked.on_default(first):
         raise Moved("the pull request moved between its facts and its base")
     return str((first.get("base") or {}).get("sha"))
 
@@ -283,11 +283,10 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                                                          record=record)
                 held["told"], head = told_, work.admitted_at(admit)
                 if implementing:
-                    # The draft's branch, head and contract, from that one read alone.
+                    # Its parent and its contract from that one read, so they agree; none for a draft it did not choose,
+                    # which `job` refuses `work_not_given`, as an opening's (decision 2625).
                     held["work"] = work.work(told_, admit, role, config, reading)
-                    if held["work"] is None:
-                        raise Moved("the draft the Run was admitted on is not the one its issue tells")
-                    head = held["work"]["branch_head"]
+                    head = head if held["work"] is None else held["work"]["branch_head"]
                 held["item"] = (facts, head, runs, context, lambda: b"")
                 return held["item"]
             facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
@@ -304,8 +303,9 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
             # A push is held to the base's list, read through the read token, before anything is minted (issue 139); an
             # opening's at the commit admitted, its bundle from its own folder (decision 2533).
             if implementing:
-                # At its draft's base, never at that head, which a Role pushed (decision 0188).
-                at = base_at(reading, home, admit["pull_request"], held["item"][1])
+                # At its draft's base, never at that head, which a Role pushed, nor at a branch it was retargeted to
+                # since it was listed (decision 0188).
+                at = base_at(reading, home, admit["pull_request"], held["item"][1], default=True)
                 return bundle.held(asked, at, reading, home, fetch)
             if issue_run:
                 return bundle.held(asked, work.admitted_at(admit), reading, home, fetch)
@@ -348,6 +348,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding, work=given)
             except Moved:
                 # The item changed while it was read again: a change under the Run, never the environment's.
+                # A draft read again at another head or base than its issue's one read told is a head that moved.
                 moved = "issue_moved" if issue_run and not (implementing and "told" in held) else "head_moved"
                 done = _ended(parts["run"], release, ("superseded", moved))
             except Unanswered as err:

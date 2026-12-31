@@ -135,7 +135,8 @@ MUTANTS = [
      'utc(), held=holding, work=given)\n',
      'utc(), work=given)\n', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     ("a push's base is read at any head", 'harness/apply_step.py',
-     '    if str(first["head"]["sha"]) != head:\n        raise Moved("the pull request moved between its facts and its base")\n',
+     '    if str(first["head"]["sha"]) != head or default and not linked.on_default(first):\n'
+     '        raise Moved("the pull request moved between its facts and its base")\n',
      '', ('tests.test_steps.Apply.test_apply_holds_a_push_to_the_list_at_the_base_its_pull_request_was_read_at',)),
     ("a push's list is read at the head", 'harness/apply_step.py',
      '    return str((first.get("base") or {}).get("sha"))\n',
@@ -331,14 +332,20 @@ MUTANTS = [
     ("an implementing Run is given no work", 'harness/apply_step.py',
      'given = held["work"] if implementing else', 'given = None if implementing else', IMPLEMENTS),
     ("an implementing push is held at the draft's head", 'harness/apply_step.py',
-     '                at = base_at(reading, home, admit["pull_request"], held["item"][1])\n'
+     '                at = base_at(reading, home, admit["pull_request"], held["item"][1], default=True)\n'
      '                return bundle.held(asked, at, reading, home, fetch)',
      '                return bundle.held(asked, held["item"][1], reading, home, fetch)', IMPLEMENTS),
     ("an implementing push is judged by no contract", 'harness/apply_step.py',
      'held["work"] = work.work(told_, admit, role, config, reading)',
      'held["work"] = dict(work.work(told_, admit, role, config, reading) or {}, judged=None)', IMPLEMENTS),
     ("an implementing push's parent is the admission's, not the one read's", 'harness/apply_step.py',
-     'head = held["work"]["branch_head"]', 'head = head', MOVES),
+     'head = head if held["work"] is None else held["work"]["branch_head"]', 'head = head', MOVES),
+    ("a draft not chosen has no parent", 'harness/apply_step.py',
+     'head = head if held["work"] is None else', 'head = None if held["work"] is None else', MOVES),
     ("a moved draft is an issue that moved", 'harness/apply_step.py',
      'not (implementing and "told" in held)', 'not False', MOVES),
+    ("a retargeted draft's push is held at its new base", 'harness/apply_step.py',
+     'held["item"][1], default=True)', 'held["item"][1])', MOVES),
+    ("an implementing push's bundle is fetched from no folder", 'harness/apply_step.py',
+     'return bundle.held(asked, at, reading, home, fetch)', 'return bundle.held(asked, at, reading, home)', IMPLEMENTS),
 ]
