@@ -10,8 +10,8 @@ and the Run ends `environment`, `run_failed` or `verify_failed`. Otherwise, with
 mints a token of reads alone for the home repo, finds the pass record by PASS, holds the Result
 to the Decision of the Run the run-name names and to the digest `run` reported, `RUN_DIGEST`, and hands `apply` the
 item read again through that token (`harness/reread.py`, diffed at the head read; an opening's, undiffed,
-`harness/work.py` at its admitted commit), and a mint of the write token its Effects need, and a third to show
-advice. Each is revoked before the step ends.
+`harness/work.py` at its admitted commit; an implementing Run's, at its draft's head as that one read told it), and a
+mint of the write token its Effects need, and a third to show advice. Each is revoked before the step ends.
 OUT holds `applied.json` and `outcome.json`, which the job's last step uploads."""
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from adapters.github import Live, Unanswered
 from controller import configuration, pass_
 from harness import apply, bundle, read as read_, reread, run as run_, shared, steps, task, work
 from harness.steps import Stop
-from kernel.issue import WORK_ITEM as ISSUE
+from kernel.issue import IMPLEMENT, WORK_ITEM as ISSUE
 
 ENVIRONMENT = "factory-apply"     # the one environment the apply job holds keys of (decision 0035)
 REVIEWING = "review-change"   # the one Intent whose Run the advisory Lenses read (decision 0224)
@@ -212,9 +212,10 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     # Loaded for the home repo alone: the Run's App is its Role's.
     config = configuration.load(steps.ROOT, release, "controller")
     home = config["controller"]["home"]["repo"]
-    parts = read_.asked(name, item, pass_id, home)
-    # The one issue's Run `read_.asked` passes is an opening (issue 838).
-    opening = parts["item"]["type"] == ISSUE
+    parts = read_.asked(name, item, pass_id, home, config["kernel"].get("author_role"))
+    # An issue's Run `read_.asked` passes is the contract writer's opening (issue 838) or the author's implementing Run.
+    issue_run = parts["item"]["type"] == ISSUE
+    implementing = issue_run and parts["intent"] == IMPLEMENT
     why = needs_met(environ.get("NEEDS"))
     if why is not None:
         done = _ended(parts["run"], release, why)
@@ -236,7 +237,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     try:
         reading, revoke = identity.from_key(config["app"], home,
                                             identity.granted(config["app"], config["needs"],
-                                                             apply.ISSUE_READS if opening else apply.READS, "read"),
+                                                             apply.ISSUE_READS if issue_run else apply.READS, "read"),
                                             key, now, connect)
     except identity.Refused as err:
         return _ended(parts["run"], release, ("environment", str(err)))
@@ -277,10 +278,18 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
         def read():
             if "item" in held:
                 return held["item"]
-            if opening:
+            if issue_run:
                 facts, runs, context, told_ = work.issue(reading, config, parts["item"]["number"], utc(), utc,
                                                          record=record)
-                held["told"], held["item"] = told_, (facts, work.admitted_at(admit), runs, context, lambda: b"")
+                held["told"], head = told_, work.admitted_at(admit)
+                if implementing:
+                    # Its draft's branch, head and judged contract, all from that one read: the head is the push's
+                    # parent, and a draft not chosen is one that moved.
+                    held["work"] = work.work(told_, admit, role, config, reading)
+                    if held["work"] is None:
+                        raise Moved("the draft the Run was admitted on is not the one its issue tells")
+                    head = held["work"]["branch_head"]
+                held["item"] = (facts, head, runs, context, lambda: b"")
                 return held["item"]
             facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
             # The diff is read when `apply` asks, once every check that needs no diff let the Result through (decision
@@ -294,8 +303,12 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
 
         def holding(asked):
             # A push is held to the base's list, read through the read token, before anything is minted (issue 139); an
-            # opening's at the commit admitted, its bundle from its own folder (decision 2533).
-            if opening:
+            # opening's at the commit admitted, its bundle from its own folder (decision 2533). An implementing Run's
+            # is at its draft's base, read at the head its issue told, never at that head, a Role's (decision 0188).
+            if implementing:
+                at = base_at(reading, home, admit["pull_request"], held["item"][1])
+                return bundle.held(asked, at, reading, home, fetch)
+            if issue_run:
                 return bundle.held(asked, work.admitted_at(admit), reading, home, fetch)
             at = base_at(reading, home, parts["item"]["number"], held["item"][1])
             return bundle.held(asked, at, reading, home)
@@ -328,15 +341,17 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
         if admit is not None:
             try:
                 given = None
-                if opening and result is not None:
+                if issue_run and result is not None:
                     # The branch its issue's one read told (issue 838).
                     read()
-                    given = work.work(held["told"], admit, role, config, reading)
+                    given = held["work"] if implementing else work.work(held["told"], admit, role, config, reading)
                     given = given if given is None else dict(given, fetch=fetch)
                 done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding, work=given)
             except Moved:
                 # The item changed while it was read again: a change under the Run, never the environment's.
-                done = _ended(parts["run"], release, ("superseded", "issue_moved" if opening else "head_moved"))
+                # An implementing Run's draft that moved, once its issue was read, is a head that moved.
+                moved = "issue_moved" if issue_run and not (implementing and "told" in held) else "head_moved"
+                done = _ended(parts["run"], release, ("superseded", moved))
             except Unanswered as err:
                 done = _ended(parts["run"], release, ("environment", shared.unread(err)))
             if shown is not None:

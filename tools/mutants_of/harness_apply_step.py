@@ -3,6 +3,8 @@
 TARGETS = ("harness/apply_step.py",)
 ASKED = ('tests.test_apply.Apply.test_an_issues_run_is_asked_again_with_the_kernel_the_pass_asked',)
 OPENS = 'tests.test_steps.Apply.test_an_openings_push_goes_through_its_roles_own_app_on_the_branch_its_issue_told'
+IMPLEMENTS = ('tests.test_steps.Apply.test_an_implementing_runs_push_lands_on_its_draft_held_at_the_drafts_base',)
+MOVES = ('tests.test_steps.Apply.test_an_implementing_run_whose_draft_or_issue_moved_is_told_apart',)
 MUTANTS = [
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("apply hands its read again no pass record", 'harness/apply_step.py',
@@ -120,7 +122,7 @@ MUTANTS = [
      '        elif False:', ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     # #196 PR 2b-2: each step's workflow form.
     ('a pull request that moved under apply is the environment', 'harness/apply_step.py',
-     '("superseded", "issue_moved" if opening else "head_moved")',
+     '("superseded", moved)',
      '("environment", "facts_unreadable")',
      ('tests.test_steps.Apply.test_apply_reads_with_reads',)),
     # #196 PR 2b-2: the Release a step runs as, read from its checkout's one Release tag.
@@ -291,18 +293,18 @@ MUTANTS = [
      ('tests.test_steps.Apply.test_apply_reads_the_rubric_only_for_a_reviewing_run',)),
     # Issue 838: an opening's apply reads its issue again through qa-lead's own App, and gives `job` its work.
     ("an opening's read token is a pull request's reads", 'harness/apply_step.py',
-     'apply.ISSUE_READS if opening else apply.READS', 'apply.READS', (OPENS,)),
+     'apply.ISSUE_READS if issue_run else apply.READS', 'apply.READS', (OPENS,)),
     ("an opening is read again as a pull request", 'harness/apply_step.py',
-     '            if opening:\n                facts, runs, context, told_', '            if False:\n                facts, runs, context, told_',
+     '            if issue_run:\n                facts, runs, context, told_', '            if False:\n                facts, runs, context, told_',
      (OPENS,)),
     ("an opening is read again at no commit admitted", 'harness/apply_step.py',
-     '(facts, work.admitted_at(admit), runs, context, lambda: b"")', '(facts, None, runs, context, lambda: b"")', (OPENS,)),
+     'held["told"], head = told_, work.admitted_at(admit)', 'held["told"], head = told_, None', (OPENS,)),
     ("an opening's issue is read again for each ask", 'harness/apply_step.py',
      '            if "item" in held:\n                return held["item"]\n', '', (OPENS,)),
     ("an opening is given no work", 'harness/apply_step.py',
-     'given = work.work(held["told"], admit, role, config, reading)', 'given = None', (OPENS,)),
+     'else work.work(held["told"], admit, role, config, reading)', 'else None', (OPENS,)),
     ("an opening's work reads through no token", 'harness/apply_step.py',
-     'given = work.work(held["told"], admit, role, config, reading)', 'given = work.work(held["told"], admit, role, config, None)',
+     'else work.work(held["told"], admit, role, config, reading)', 'else work.work(held["told"], admit, role, config, None)',
      (OPENS,)),
     ("an opening's work fetches from no folder", 'harness/apply_step.py',
      'given if given is None else dict(given, fetch=fetch)', 'given', (OPENS,)),
@@ -313,11 +315,30 @@ MUTANTS = [
      'bundle.held(asked, work.admitted_at(admit), reading, home, fetch)', 'bundle.held(asked, work.admitted_at(admit), reading, home)',
      (OPENS,)),
     ("an opening with no Result reads its issue", 'harness/apply_step.py',
-     'if opening and result is not None:', 'if opening:', ('tests.test_steps.Apply.test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told',)),
+     'if issue_run and result is not None:', 'if issue_run:', ('tests.test_steps.Apply.test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told',)),
     ("a pull request's Run is given work", 'harness/apply_step.py',
-     'if opening and result is not None:', 'if result is not None:',
+     'if issue_run and result is not None:', 'if result is not None:',
      ('tests.test_steps.Apply.test_an_opening_is_given_no_work_where_it_has_no_result_or_no_branch_told',)),
     ("an issue that moved is a head that moved", 'harness/apply_step.py',
-     '"issue_moved" if opening else "head_moved"', '"head_moved"',
+     '"issue_moved" if issue_run and not', '"head_moved" if issue_run and not',
      ('tests.test_steps.Apply.test_an_opening_whose_issue_moved_or_went_unread_is_told_apart',)),
+    # I-29: an implementing Run's apply reads its draft again through its author's App.
+    ("apply asks with no author", 'harness/apply_step.py',
+     'read_.asked(name, item, pass_id, home, config["kernel"].get("author_role"))',
+     'read_.asked(name, item, pass_id, home)', IMPLEMENTS),
+    ("an implementing Run's read token is a pull request's reads", 'harness/apply_step.py',
+     'apply.ISSUE_READS if issue_run else', 'apply.ISSUE_READS if issue_run and not implementing else', IMPLEMENTS),
+    ("an implementing Run is given no work", 'harness/apply_step.py',
+     'given = held["work"] if implementing else', 'given = None if implementing else', IMPLEMENTS),
+    ("an implementing push is held at the draft's head", 'harness/apply_step.py',
+     '                at = base_at(reading, home, admit["pull_request"], held["item"][1])\n'
+     '                return bundle.held(asked, at, reading, home, fetch)',
+     '                return bundle.held(asked, held["item"][1], reading, home, fetch)', IMPLEMENTS),
+    ("an implementing push is judged by no contract", 'harness/apply_step.py',
+     'held["work"] = work.work(told_, admit, role, config, reading)',
+     'held["work"] = dict(work.work(told_, admit, role, config, reading) or {}, judged=None)', IMPLEMENTS),
+    ("an implementing push's parent is the admission's, not the one read's", 'harness/apply_step.py',
+     'head = held["work"]["branch_head"]', 'head = head', MOVES),
+    ("a moved draft is an issue that moved", 'harness/apply_step.py',
+     'not (implementing and "told" in held)', 'not False', MOVES),
 ]

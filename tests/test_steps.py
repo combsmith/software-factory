@@ -1536,6 +1536,100 @@ class Apply(unittest.TestCase):
             code, printed, ended, calls = self.opened(raised=raised)
             self.assertEqual((code, ended["outcome"], ended["reason"], calls["job"]), (0,) + want + ([],), printed)
 
+    # The author Role's implementing Run on issue 7's draft 11 (I-29), its issue's one read telling the draft's head, and
+    # the contract a person approved as that read kept it.
+    MOVED = "0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3"
+    BUNDLE = ("diff --git a/held/x.py b/held/x.py\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n"
+              "+++ b/held/x.py\n@@ -0,0 +1 @@\n+x\n").encode()
+    PUSH = {"push_commits": [{"bundle": {"artifact": shared.BUNDLE_ARTIFACT,
+                                         "digest": "sha256:" + hashlib.sha256(BUNDLE).hexdigest()}}]}
+
+    def implemented(self, head=None, pulled=None, raised=None, ref="factory-work/issue-7-1"):
+        """The Run applied, its issue read again telling draft 11 at `head` on `ref`, or raising `raised`, the draft's
+        own read giving `pulled` as its head, with what each read was asked."""
+        record, name = an_opening("dev-lead", "implement", pull_request=11, branch_head=Reader.DRAFT)
+        data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
+        drafts = {11: {"head": {"sha": head or Reader.DRAFT, "ref": ref}, "contract": "approved",
+                       "judged": Reader.KEPT[11]}}
+        told = {"branch": "factory-work/issue-7-1", "branch_head": None, "runs": {"runs": []}, "drafts": drafts}
+        asked, seen = {"issue": [], "pulls": [], "listed": []}, []
+        loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
+        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
+        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
+                        intents=[dict(manifest["intents"][0], name="implement", permitted_effects=["push_commits"])])
+
+        def load(*a):
+            config = loaded(*a)
+            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
+                       key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
+            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
+                        kernel=dict(config["kernel"], author_role="dev-lead"))
+
+        def issue(transport, config, number, now, clock, record=None):
+            asked["issue"].append((transport, number))
+            if raised is not None:
+                raise raised
+            return copy.deepcopy(OPENED), [], {"paused": None}, copy.deepcopy(told)
+
+        def pull_read(transport, repo, number):
+            asked["pulls"].append((transport, repo, number))
+            return {"head": {"sha": pulled or head or Reader.DRAFT}, "base": {"sha": BASE_HEAD}}
+
+        def listed_at(transport, repo, sha):
+            # The base holds the pushed path on its list; the draft's head, which a Role pushed, does not.
+            asked["listed"].append((transport, repo, sha))
+            return (["held/**"] if sha == BASE_HEAD else ["elsewhere/**"]), None
+
+        def a_job(admit, result, read_, write, mint, role, config, now, held=None):
+            seen.append(read_())
+            seen.append(held(self.PUSH))
+            return apply_step._ended(admit["run"], admit["release"], (None, None))
+        environ = {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
+        with unittest.mock.patch.object(apply_step.work, "issue", issue), \
+                unittest.mock.patch.object(apply_step.configuration, "load", load), \
+                unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
+                                           if path == "roles/dev-lead.json" else read_json(root, path)), \
+                unittest.mock.patch.object(apply_step.pull, "read", pull_read), \
+                unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at), \
+                unittest.mock.patch.object(apply_step.bundle, "fetched_from", lambda base, folder: lambda a, d: self.BUNDLE):
+            code, printed, ended, calls = self.go(environ, record=record, run_name=name, item=HOME + "#7", result=data,
+                                                  a_job=a_job)
+        return code, printed, ended, dict(calls, seen=seen, **asked)
+
+    def test_an_implementing_runs_push_lands_on_its_draft_held_at_the_drafts_base(self):  # I-29, decision 0188
+        code, printed, ended, calls = self.implemented()
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
+        # Through the author's own App, granted the issue's reads, and its issue read once for all of it.
+        self.assertEqual(([n for n, _ in calls["minted"]], calls["granted"]),
+                         (["combsmith-sf-dev-lead"], [(apply_step.apply.ISSUE_READS, "read")]))
+        self.assertEqual(calls["issue"], [("the read transport", 7)])
+        # Its work is the draft's branch, head and approved contract as that one read told them.
+        work, = calls["work"]
+        self.assertEqual((work["login"], work["reader"], work["branch"], work["branch_head"], work["judged"]),
+                         ("combsmith-sf-dev-lead[bot]", "the read transport", "factory-work/issue-7-1", Reader.DRAFT,
+                          Reader.KEPT[11]))
+        self.assertEqual(work["fetch"]("result", "any"), self.BUNDLE)
+        # The push's parent is the draft's head; it is held to the list at the draft's base, never at that head.
+        facts, head, runs, context, diff = calls["seen"][0]
+        self.assertEqual((head, diff()), (Reader.DRAFT, b""))
+        self.assertEqual((calls["pulls"], calls["listed"]),
+                         ([("the read transport", HOME, 11)], [("the read transport", HOME, BASE_HEAD)]))
+        self.assertEqual(calls["seen"][1], ("item", "push_protected"))
+
+    def test_an_implementing_run_whose_draft_or_issue_moved_is_told_apart(self):  # I-29
+        # The parent is the head the one read told, even where it moved from the one admitted, which `job` refuses.
+        code, printed, ended, calls = self.implemented(head=self.MOVED)
+        self.assertEqual((code, calls["seen"][0][1], calls["work"][0]["branch_head"]), (0, self.MOVED, self.MOVED),
+                         printed)
+        # A draft whose own read shows another head, or one the read did not choose, is a head that moved.
+        for over in ({"head": self.MOVED, "pulled": Reader.DRAFT}, {"ref": "factory-work/issue-8-1"}):
+            code, printed, ended, calls = self.implemented(**over)
+            self.assertEqual((code, ended["outcome"], ended["reason"]), (0, "superseded", "head_moved"), (printed, over))
+        # An issue that moved under its own read stays one.
+        code, printed, ended, calls = self.implemented(raised=reread.facts_.Moved("moved"))
+        self.assertEqual((code, ended["outcome"], ended["reason"], calls["listed"]),
+                         (0, "superseded", "issue_moved", []), printed)
+
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()
         self.assertEqual((code, ended["outcome"]), (0, None), printed)
