@@ -496,4 +496,8 @@ MUTANTS = [
     ("the dev-lead set is not held", 'tools/check_examples.py',
      '        "evals/dev-lead/cases.json": "eval-set", "evals/context/task.json"', '        "evals/context/task.json"',
      ('tests.test_evals.TheSet.test_the_manifest_counts_its_cases_and_holds_no_case',)),
+    # Issue 2572: dev-lead's development set of `fix-findings` is held as every other set is.
+    ("the dev-lead fix-findings set is not held", 'tools/check_examples.py',
+     '        "evals/dev-lead-fix-findings/cases.json": "eval-set",\n', '',
+     ('tests.test_evals.TheSet.test_the_manifest_counts_its_cases_and_holds_no_case',)),
 ]

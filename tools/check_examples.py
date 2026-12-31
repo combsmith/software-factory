@@ -21,6 +21,7 @@ LIVE = {"lifecycle/pull_request.json": "lifecycle", "lifecycle/issue.json": "lif
         "config/hooks.json": "hooks", "config/feed.json": "feed", "config/controller.json": "controller", "config/harness.json": "harness",
         "config/rulesets.json": "rulesets", "config/credential-ages.json": "credential-ages", "config/machine-user.json": "machine-user",
         "evals/pr-review/cases.json": "eval-set", "evals/qa-lead/cases.json": "eval-set",
+        "evals/dev-lead-fix-findings/cases.json": "eval-set",
         "evals/dev-lead/cases.json": "eval-set", "evals/context/task.json": "context-eval", "release/rings.json": "rings",
         "release/decision-points.json": "decision-points"}
 # What a coverage example is judged against beyond its schema (decision 0029): the review's rubric, the Finding of
