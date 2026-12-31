@@ -317,7 +317,7 @@ class Reader(unittest.TestCase):
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
            refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None,
-           opened=OPENED, asked=ASKED, kept=None, author=None, manifest=None):
+           opened=OPENED, asked=ASKED, kept=None, author=None, manifest=None, models=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -394,6 +394,9 @@ class Reader(unittest.TestCase):
 
         def load(*a):
             config = loaded(*a)
+            if models is not None:      # the model Lenses the Kernel requires
+                lenses = dict(config["kernel"]["required_lenses"], model=list(models))
+                config = dict(config, kernel=dict(config["kernel"], required_lenses=lenses))
             return config if author is None else dict(config, kernel=dict(config["kernel"], author_role=author))
 
         def role_read(base, path):
@@ -687,6 +690,58 @@ class Reader(unittest.TestCase):
             code, printed, files, kept, calls = self.go(threads=threads_, raising=raising, said=said)
             self.assertEqual((code, files, calls["revoked"]), (1, [], 1), printed)
             self.assertIn("finding_texts_unreadable", printed)
+
+    def fix(self, reason="findings_open", evidence=("PRRT_kw14", "PRRT_kw8"), author="dev-lead", intent="fix-findings",
+            **over):
+        """The author Role's Run on pull request 42, admitted for `intent` on `reason` and `evidence`."""
+        record = copy.deepcopy(RECORD)
+        decision = record["pull_requests"][0]["decision"]
+        decision.update(state="addressing", reason=reason, evidence=list(evidence), attention="working")
+        decision["admit"] = dict(decision["admit"], role="dev-lead", intent=intent)
+        assert not shared.errors(record, "pass"), shared.errors(record, "pass")
+        name = "sf %s#42 %s dev-lead %s %s" % (HOME, intent, CONTENT, RUN)
+        return self.go(record=record, argv=[name, ITEM, PASS, "task"], author=author,
+                       manifest={"name": "dev-lead", "intents": []}, models=("pr-review", "qa-review"), **over)
+
+    def test_the_reader_hands_a_fix_the_lens_findings_its_decision_names(self):  # decision 2729
+        # A fix is shown each gate the Kernel named for its author, in that order, security ones too: each a Lens's
+        # Finding by its `f_` id, and what that thread's own Lens said on it, not the fix's Role.
+        fid = lambda lens, key: read.apply.finding_id(lens, {"type": "thread", "key": key})
+        threads = [support.thread("PRRT_kw7"), support.thread("PRRT_kw8", category="security"),
+                   support.thread("PRRT_kw14", name="qa-review")]
+        code, printed, files, kept, calls = self.fix(threads=threads)
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(calls["findings"], [("the reader's transport", True, True, "qa-review", ["PRRT_kw14"]),
+                                             ("the reader's transport", True, True, "pr-review", ["PRRT_kw8"])])
+        self.assertEqual(json.loads(kept["findings.json"]), [fid("qa-review", "PRRT_kw14"), fid("pr-review", "PRRT_kw8")])
+        self.assertEqual([t["id"] for t in json.loads(kept["texts.json"])],
+                         ["finding:" + fid("qa-review", "PRRT_kw14"), "finding:" + fid("pr-review", "PRRT_kw8"), "issue:7"])
+        self.assertEqual(json.loads(kept["role.json"])["name"], "dev-lead")
+        # Its gates are the Kernel's as it reads them: an arriving mark is no fact (issue 1971).
+        silent = dict(support.thread("PRRT_kw15", resolved=True, ruling=None, at="2026-10-11T11:00:00Z"), superseded=True)
+        later = support.run(content=CONTENT, at="2026-10-11T12:30:00Z")
+        later["item"] = dict(later["item"], number=42)
+        code, printed, files, kept, calls = self.fix(evidence=["PRRT_kw15"], threads=threads + [silent], runs=[later])
+        self.assertEqual((code, json.loads(kept["findings.json"])), (0, [fid("pr-review", "PRRT_kw15")]), printed)
+        # A fix for a failing check or criterion is shown no Finding, and asks the port for none.
+        for reason, evidence in (("check_failed", ["checks"]), ("acceptance_failed", ["AC-1"])):
+            code, printed, files, kept, calls = self.fix(reason, evidence, threads=threads)
+            self.assertEqual((code, json.loads(kept["findings.json"]), "findings" in calls), (0, [], False), printed)
+        # A gate that holds no more is an item that moved; a person's, a fix not built yet, and so is any fix admitted
+        # for a person's Finding or a conflict, before the pull request is read.
+        for reason, evidence, want in (("findings_open", ["PRRT_kw14", "PRRT_kw99"], "pull_moved"),
+                                       ("findings_open", ["PRRT_kw14", "PRRT_kw9"], "human_finding_not_built"),
+                                       ("human_finding", ["PRRT_kw9"], "human_finding_not_built"),
+                                       ("conflict", [], "conflict_not_built")):
+            code, printed, files, kept, calls = self.fix(reason, evidence, threads=threads + [
+                support.thread("PRRT_kw9", kind="human", name="don-petry")])
+            self.assertEqual((code, printed, files, calls["revoked"]), (1, want + "\n", [], 1), reason)
+            self.assertEqual(calls["pulls"] == [], reason != "findings_open", reason)
+        # Not the author's fix, the Kernel naming none, or the author's other Intent: read as before, each the Run's
+        # own Lens's Findings, of which dev-lead has none.
+        for author, intent in ((None, "fix-findings"), ("qa-lead", "fix-findings"), ("dev-lead", "adjudicate-findings")):
+            code, printed, files, kept, calls = self.fix("human_finding", ["PRRT_kw9"], author, intent, threads=threads)
+            self.assertEqual((code, json.loads(kept["findings.json"])), (0, []), (author, intent, printed))
 
     def test_a_head_that_cannot_be_read_or_unpacked_whole_builds_no_task(self):
         # Decision 0138: the review reads the head, so a head the reader cannot read, or an archive it will not write,

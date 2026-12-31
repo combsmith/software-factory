@@ -44,12 +44,16 @@ from controller import configuration
 from guards import contracted
 from harness import apply, approve, head as head_, reread, shared, steps, task, work
 from harness.steps import Stop
-from kernel import derive, terms as t
+from kernel import derive, gate, terms as t
 from release import current, cut
 
 APP = "reader"
 KEY = "READER_APP_KEY"
 ITEM = re.compile(r"([A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100})#([1-9][0-9]{0,8})")
+# The author's fix (decision 0216), and the reasons no fix is built for yet: a person's words go unread (2572), and a
+# conflict is a person's (2723).
+FIX = "fix-findings"
+NOT_BUILT = {"human_finding": "human_finding_not_built", "conflict": "conflict_not_built"}
 FILES = ("record.json", "run", "facts.json", "diff", "texts.json", "role.json", "findings.json")
 
 
@@ -161,6 +165,10 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
     identities, approver, lenses, factory = facts_.accounts_of(controller)
     who = timeline.Accounts(transport, home, approver, lenses, factory, facts_.queue_of(controller))
     number = parts["item"]["number"]
+    fix = task.decision_of(record, parts["run"])["decision"] if parts["item"]["type"] == "pull_request" \
+        and admit["intent"] == FIX and admit["role"] == config["kernel"].get("author_role") else None
+    if fix is not None and fix["reason"] in NOT_BUILT:
+        raise Stop(NOT_BUILT[fix["reason"]])
     if parts["item"]["type"] == "issue" and parts["intent"] == t.IMPLEMENT:
         return implementing(transport, config, parts, record, admit, who, clock)
     if parts["item"]["type"] == "issue":
@@ -213,23 +221,42 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
         except (AttributeError, KeyError, TypeError):
             marked = unmarked(facts)
         try:
-            shown = apply.shown(marked, role, config["kernel"])
+            shown = [(fid, th, role["name"]) for fid, th in apply.shown(marked, role, config["kernel"])] if fix is None \
+                else fixes(marked, fix, config["kernel"])
         except (AttributeError, KeyError, TypeError):
             # A thread in a shape the Kernel's own reading does not take, one resolved by an account the port cannot
             # type among them: the item's own state, made since the Run was admitted. No Finding is listed, as before
             # a review was shown any; `apply` asks the Kernel again, which defers on such a thread and writes nothing.
             shown = []
-        for fid, thread in shown if len(shown) <= texts.THREADS else ():
+        for fid, thread, lens in shown if len(shown) <= texts.THREADS else ():
             try:
-                said = texts.findings(transport, first, who, role["name"], [thread])
+                said = texts.findings(transport, first, who, lens, [thread])
             except texts.NotOwn:
                 continue
             if len(said) != 1:
                 raise Unanswered("a thread's text was not answered as one text")
             raised.append(dict(said[0], id=shared.FINDING_TEXT + fid))
     return {"record.json": record, "run": (parts["run"] + "\n").encode(), "facts.json": facts, "diff": change,
-            "texts.json": raised + issues, "role.json": role, "findings.json": [fid for fid, _ in shown],
+            "texts.json": raised + issues, "role.json": role, "findings.json": [fid for fid, _, _ in shown],
             "head": (head, tarred, tree)}
+
+
+def fixes(facts: dict, decision: dict, kernel: dict) -> list:
+    """`[(finding id, thread id, Lens)]`: each gate a fix's Decision names, as the facts now hold it; none for a failed
+    check or criterion. A gate gone stops `pull_moved`; a person's, `human_finding_not_built`."""
+    if decision["reason"] != "findings_open":
+        return []
+    found, out = gate.gates(facts, kernel), []
+    for ident in decision["evidence"]:
+        # A person's request gates under a login a thread's id may be (2150).
+        held = [g for g in found if g["id"] == ident]
+        if not held:
+            raise Stop("pull_moved")
+        if any(g["by"]["kind"] != "lens" for g in held):
+            raise Stop(NOT_BUILT["human_finding"])
+        lens = held[0]["by"]["name"]
+        out.append((apply.finding_id(lens, {"type": "thread", "key": ident}), ident, lens))
+    return out
 
 
 def issue_read(transport, config: dict, number: int, record: dict, admit: dict, who, clock, contracts=None) -> tuple:
