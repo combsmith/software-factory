@@ -26,7 +26,7 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   spend, is his.
 - **A session never** mints a credential, runs `gh auth token` or anything with `--show-token`, opens the App's key,
   writes or deletes a tag, or dispatches the release workflow. It reads, plans, and hands the Maintainer the one command.
-- **A cut's notes** are the release step's to publish (decision 9999). Where the step could not, the Maintainer
+- **A cut's notes** are the release step's to publish (decision 2728). Where the step could not, the Maintainer
   publishes them by the line under Release notes.
 
 ## Before anything runs
@@ -129,7 +129,7 @@ file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 
 ## Release notes
 
-The release step publishes a cut's notes itself, once the cut is read back (decision 9999). It makes the tag's
+The release step publishes a cut's notes itself, once the cut is read back (decision 2728). It makes the tag's
 GitHub Release with the release App's token, and puts the index of the decision records under the notes, in the body
 rather than as an attached file. Read `published` in the step's last line. `unpublished` and its code say the notes
 are not out, and the cut still stands. `index_left_out` says the notes went out without the index.

@@ -118,7 +118,7 @@ def _index() -> str:
 
 def published(transport, repo: str, released: str, commit: str, refs: dict, index=READ) -> dict:
     """`{"published": id}` for the notes of `released`, cut at `commit`, published as its GitHub Release, with
-    `index_left_out` where the index is not under them; or `{"unpublished": code}`. It never raises (decision 9999)."""
+    `index_left_out` where the index is not under them; or `{"unpublished": code}`. It never raises (decision 2728)."""
     from adapters import releases
     try:
         below = [v for v in cut.releases(refs) if v < current.version(released)]

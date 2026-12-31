@@ -1,4 +1,4 @@
-# 9999. A cut's notes are published by the release step, never changing the cut
+# 2728. A cut's notes are published by the release step, never changing the cut
 
 Status: accepted. 2026-12-31, the Solution Architect and the Factory Builder; issue 2658, part 5 of issue 2654. Extends decision 0076.
 
