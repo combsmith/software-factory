@@ -133,6 +133,8 @@ class Matching(unittest.TestCase):
             found = check(seen(write), other)
             self.assertEqual((found["unmatched"], found["short"]), ([], True), other)
             self.assertEqual(reconcile.alerts(found), ["reconciliation_unreadable"])
+        found = check(seen(wrote(seen_.UNSHOWN, "review", "CR_c")), recorded([applied(("create_check_run", "CR_c", "applied"))]))
+        self.assertEqual((found["unmatched"], found["short"]), ([], True))
         # A Role named so could not be told from one: no identity is known.
         named = dict(KNOWN, roles=dict(KNOWN["roles"], **{seen_.UNSHOWN: {"id": 5000004, "type": "Bot"}}))
         self.assertEqual(reconcile._identities(named)[1], False)
@@ -1994,6 +1996,8 @@ class SeenPort(unittest.TestCase):
                       # An App of no id (decision 0181); one not shown, of no time or key (decision 0000).
                       kept(check_runs=[dict(check_run(5364144, "CR_h", at=None), checkSuite={"app": None})]),
                       kept(check_runs=[dict(check_run(5364144, "CR h"), checkSuite={"app": None})]),
+                      kept(check_runs=[dict(check_run(5364144, "CR_h"), checkSuite={})]),
+                      kept(check_runs=[dict(check_run(5364144, "CR_h"), checkSuite=None)]),
                       kept(check_runs=[check_run(False, "CR_h")]), kept(check_runs=[check_run(None, "CR_h")])] \
                 + [kept(**{name: value}) for name, value in bad.items()] \
                 + [kept(**{name: value}) for name, value in keyless.items()]:

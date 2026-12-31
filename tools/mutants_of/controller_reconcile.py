@@ -668,4 +668,6 @@ MUTANTS = [
     ("a Role named as what reads an App not shown is told from one", 'controller/reconcile.py',
      '    known = known and HAND not in found and UNSHOWN not in found\n',
      '    known = known and HAND not in found\n', UNSHOWN_KEY),
+    ("a write of any kind whose App was not shown is matched to a check run's key", 'controller/reconcile.py',
+     'short = short or w["kind"] != "check_run" or w["key"]', 'short = short or w["key"]', UNSHOWN_KEY),
 ]

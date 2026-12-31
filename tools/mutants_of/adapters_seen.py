@@ -330,7 +330,7 @@ MUTANTS = [
     ('an account of no id is read', 'adapters/seen.py',
      '        and actor["id"] > 0 and ',
      '        and ', ("tests.test_reconcile",)),
-    # Decision 0181, pull request 688's second dry run: a check's App another App's token is not shown reads as null.
+    # Decision 0181: an App of no id that can be read leaves what was seen short; the second names 0181's old rule.
     ("a check run whose App id cannot be read leaves what was seen whole", 'adapters/seen.py',
      '        whole &= hidden or _positive(app)\n', '        whole &= hidden or app is not None\n',
      ("tests.test_reconcile.SeenPort.test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short",)),
@@ -733,4 +733,7 @@ MUTANTS = [
      '"app": None if "app" in _object(r) and r["app"] is None else',
      '"app": None if _object(r).get("app") is None else',
      ("tests.test_reconcile.SeenPort.test_an_item_that_left_the_open_list_has_its_timeline_read_here",)),
+    ("a check run of no suite or App field is one whose App was not shown", 'adapters/seen.py',
+     '        hidden = "app" in suite and suite["app"] is None\n', '        hidden = suite.get("app") is None\n',
+     ("tests.test_reconcile.SeenPort.test_a_list_that_cannot_be_read_whole_leaves_what_was_seen_short",)),
 ]
