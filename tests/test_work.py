@@ -87,7 +87,8 @@ class Read(unittest.TestCase):
         judged = ({"schema": "acceptance/1"}, "acceptance/838.json")
         # The port keeps the approved contract in the dict `issue` handed it, outside the facts.
         (_, _, _, told), asked = self.read(told=(issue_facts(linked=linked), "t", BRANCH), kept={9: judged})
-        self.assertEqual(asked["told"][0][1]["contracts"], {9: judged})
+        (_, k), = asked["told"]
+        self.assertEqual(k["contracts"], {9: judged})
         self.assertEqual(told["drafts"], {9: {"head": head, "contract": "approved", "judged": judged},
                                           7: {"head": None, "contract": None, "judged": None},
                                           4: {"head": head, "contract": "none", "judged": None}})
@@ -166,8 +167,12 @@ class Work(unittest.TestCase):
         conf["kernel"] = dict(conf["kernel"], author_role="dev-lead")
         return work.work(told, self.IMPLEMENTING, {"name": "dev-lead"}, conf, READER), told, conf
 
+    CRITERION = {"id": "AC-1", "statement": "A draft is given its contract.", "priority": "P0",
+                 "check": {"kind": "test", "ref": "tests/acceptance/test_work.py::test_given"}}
     DRAFT = {"head": {"sha": BASE, "ref": "factory-work/issue-838-1"}, "contract": "approved",
-             "judged": ({"schema": "acceptance/1", "item": dict(ISSUE)}, "acceptance/838.json")}
+             "judged": ({"schema": "acceptance/1", "item": dict(ISSUE), "criteria": [CRITERION],
+                         "protected_paths": ["acceptance/838.json", "tests/acceptance/test_work.py"]},
+                        "acceptance/838.json")}
     IMPLEMENTING = dict(OPENING, role="dev-lead", intent="implement", pull_request=9, branch_head=BASE)
 
     def test_an_implementing_run_is_given_the_contract_a_person_approved(self):  # decision 0025, I-29
@@ -206,6 +211,18 @@ class Work(unittest.TestCase):
                                    (self.IMPLEMENTING, "dev-lead", dict(conf, app={"name": ""})),
                                    (self.IMPLEMENTING, "dev-lead", dict(conf, app=None))):
             self.assertIsNone(work.work(told, admit, {"name": role}, conf_, READER), (admit["role"], role))
+
+    def test_an_implementing_run_is_given_the_draft_it_was_admitted_on(self):  # I-29
+        other = {"head": {"sha": SHA, "ref": "factory-work/issue-838-3"}, "contract": "approved",
+                 "judged": (dict(self.DRAFT["judged"][0], criteria=[dict(self.CRITERION, id="AC-2")],
+                                 protected_paths=["acceptance/838.json"]), "acceptance/838.json")}
+        _, told, conf = self.implementing()
+        told = dict(told, drafts={4: other, 9: self.DRAFT})
+        for number, draft in ((9, self.DRAFT), (4, other)):
+            admit = dict(self.IMPLEMENTING, pull_request=number, branch_head=draft["head"]["sha"])
+            given = work.work(told, admit, {"name": "dev-lead"}, conf, READER)
+            self.assertEqual((given["branch"], given["branch_head"], given["judged"]),
+                             (draft["head"]["ref"], draft["head"]["sha"], draft["judged"]), number)
 
     def test_anything_but_the_contract_writers_opening_is_given_no_work(self):
         for told, admit, role, conf in ((None, OPENING, "qa-lead", config()),
