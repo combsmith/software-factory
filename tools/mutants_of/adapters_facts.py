@@ -6,14 +6,14 @@ TARGETS = ("adapters/facts.py",)
 MUTANTS = [
     # Issue 2570: the contract a person approved is read from the snapshot's own reviews.
     ("the snapshot hands acceptance no reviews", 'adapters/facts.py',
-     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)', 'acceptance.bounded(transport, first, accounts, opener, opened, ran=ran)',
+     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran, approved)', 'acceptance.bounded(transport, first, accounts, opener, opened, ran=ran, contracts=approved)',
      ('tests.test_adapters.Snapshot.test_a_snapshot_hands_its_acceptance_read_the_reviews_it_read',)),
     ("the snapshot hands acceptance no check runs", 'adapters/facts.py',
-     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)', 'acceptance.bounded(transport, first, accounts, opener, opened, reviewed)',
+     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran, approved)', 'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, contracts=approved)',
      ('tests.test_adapters.Snapshot.test_a_snapshot_hands_its_acceptance_read_the_check_runs_it_read',)),
     # Issue 342: a pull request the Factory opens is bound to its issue by the Run that opened it, as well as its branch.
     ("the snapshot hands acceptance no opening Runs", 'adapters/facts.py',
-     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)', 'acceptance.bounded(transport, first, accounts, opener, reviewed=reviewed, ran=ran)', ('tests.test_adapters',)),
+     'acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran, approved)', 'acceptance.bounded(transport, first, accounts, opener, reviewed=reviewed, ran=ran, contracts=approved)', ('tests.test_adapters',)),
     ("no Role opens pull requests whatever the configuration", 'adapters/facts.py',
      '    return intent["role"] if isinstance(intent, dict) else None', '    return None', ('tests.test_adapters',)),
     # Issue 346: a Lens review whose applied/1 is past retention on an open pull request is asked for again.
@@ -74,8 +74,8 @@ MUTANTS = [
      '        "last_push_at": pushed_at or now,\n',
      '        "last_push_at": pushed_at or "1970-01-01T00:00:00Z",\n', ('tests.test_adapters',)),
     ("the snapshot's time is taken before its reads", 'adapters/facts.py',
-     'runs_whole, clock, kept, with_head, opener, recorded,\n              opened, part: list) -> tuple:\n',
-     'runs_whole, clock, kept, with_head, opener, recorded,\n              opened, part: list) -> tuple:\n    stamp = clock()\n    clock = lambda: stamp\n',
+     'runs_whole, clock, kept, with_head, opener, recorded,\n              opened, part: list, contracts=None) -> tuple:\n',
+     'runs_whole, clock, kept, with_head, opener, recorded,\n              opened, part: list, contracts=None) -> tuple:\n    stamp = clock()\n    clock = lambda: stamp\n',
      ('tests.test_adapters',)),
     ('a snapshot outside facts/1 is kept', 'adapters/facts.py',
      '    if problems:\n',
@@ -163,8 +163,8 @@ MUTANTS = [
      '    if not isinstance(err, Moved):\n', '    if True:\n', ('tests.test_adapters.Snapshot.test_a_snapshot_names_the_part_github_did_not_answer',)),
     # Issue 295: a pull request the Factory opens is bound to its issue by its branch, never its body.
     ('the snapshot is not told the opener', 'adapters/facts.py',
-     '    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran)\n',
-     '    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opened=opened, reviewed=reviewed, ran=ran)\n', ('tests.test_adapters.Snapshot.test_a_snapshot_reads_the_ask_of_the_openers_pull_request_by_its_branch',)),
+     '    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opener, opened, reviewed, ran, approved)\n',
+     '    contract, contract_whole, contract_cut, contract_other = acceptance.bounded(transport, first, accounts, opened=opened, reviewed=reviewed, ran=ran, contracts=approved)\n', ('tests.test_adapters.Snapshot.test_a_snapshot_reads_the_ask_of_the_openers_pull_request_by_its_branch',)),
     ('an untold opener is read as none', 'adapters/facts.py',
      '        return acceptance.UNTOLD\n', '        return None\n', ('tests.test_controller.Entry.test_the_app_that_opens_pull_requests_is_read_from_the_configuration_by_its_role',)),
     ("another App's account is the opener's", 'adapters/facts.py',
@@ -237,4 +237,11 @@ MUTANTS = [
      '        "closes_another_issue": contract_other,\n', '', ('tests.test_adapters.Snapshot.test_a_snapshot_says_whether_closing_references_name_another_issue',)),
     ("the snapshot says no other issue is named", 'adapters/facts.py',
      '"closes_another_issue": contract_other,', '"closes_another_issue": False,', ('tests.test_adapters.Snapshot.test_a_snapshot_says_whether_closing_references_name_another_issue',)),
+    # Issue 2572: a fix Run's push is held to the approved contract the snapshot keeps beside its facts, once whole.
+    ("the snapshot keeps the approved contract before it is whole", 'adapters/facts.py',
+     'ran, approved)', 'ran, contracts)', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
+    ("the snapshot keeps no approved contract", 'adapters/facts.py',
+     '        contracts.update(approved)\n', '        pass\n', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
+    ("the snapshot hands acceptance nothing to keep into", 'adapters/facts.py',
+     'reviewed, ran, approved)', 'reviewed, ran)', ('tests.test_adapters.Snapshot.test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole',)),
 ]

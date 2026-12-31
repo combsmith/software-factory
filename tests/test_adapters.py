@@ -4977,8 +4977,9 @@ class ApprovedContract(unittest.TestCase):
 class AcceptanceContract(unittest.TestCase):
     PULL = dict(Acceptance.PULL, head={"sha": AT_HEAD})
 
-    def read(self, *found, reviewed=([a_review()], True)):
-        """`acceptance.bounded`'s answer, the contents API answered from `held_at` both commits."""
+    def read(self, *found, reviewed=([a_review()], True), contracts=None):
+        """`acceptance.bounded`'s answer, the contents API answered from `held_at` both commits, keeping into
+        `contracts`."""
         router = Router(github.Replay(list(found)), {"don-petry": "admin"})
         files = Files({**held_at(AT_APPROVED), **held_at(AT_HEAD)})
 
@@ -4986,7 +4987,7 @@ class AcceptanceContract(unittest.TestCase):
             def send(self, req):
                 return (files if "/contents/" in req["path"] else router).send(req)
         got = acceptance.bounded(Both(), self.PULL, timeline.Accounts(router, "o/r", MACHINE, {}), None,
-                                 opened_by_run(self.PULL), reviewed)
+                                 opened_by_run(self.PULL), reviewed, contracts=contracts)
         return got, files.asked
 
     def test_the_one_issue_that_asks_is_read_from_the_snapshots_reviews(self):  # issue 2570
@@ -5014,6 +5015,22 @@ class AcceptanceContract(unittest.TestCase):
         found = (closing_answer("o/r", 26, [36, 37], labelled=[36]), issue_timeline("o/r", 36, [label_event("labeled")]),
                  issue_timeline("o/r", 37, [], more=True), short)
         self.assertEqual(self.read(*found), ((None, False, False, False), []))
+
+    def test_the_asking_issues_approved_contract_is_kept_beside_the_answer(self):  # issue 2572
+        # A fix Run's push on the pull request is held to the contract a person approved: the read keeps it.
+        asking = (closing_answer("o/r", 26, [36], labelled=[36]), issue_timeline("o/r", 36, [label_event("labeled")]))
+        contracts = {}
+        got, _ = self.read(*asking, contracts=contracts)
+        self.assertEqual(got, self.read(*asking)[0])
+        self.assertEqual(contracts, {"approved": (a_contract(), CONTRACT_AT)})
+        # A read not whole, of two issues that ask, or of none that asks, keeps nothing.
+        two = (closing_answer("o/r", 26, [36, 37], labelled=[36, 37]), issue_timeline("o/r", 36, [label_event("labeled")]),
+               issue_timeline("o/r", 37, [label_event("labeled")]))
+        for found, reviewed in ((asking, ([a_review()], False)), (two, ([a_review()], True)),
+                                ((closing_answer("o/r", 26, [36]), issue_timeline("o/r", 36, [])), ([a_review()], True))):
+            contracts = {}
+            self.read(*found, reviewed=reviewed, contracts=contracts)
+            self.assertEqual(contracts, {}, reviewed)
 
 
 A_CASE = b"import unittest\n\n\nclass T(unittest.TestCase):\n    def test_y(self):\n        pass\n"
@@ -6243,18 +6260,46 @@ class Snapshot(unittest.TestCase):
         handed, seq = [], [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None:
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None:
                                handed.append(reviewed) or (None, True, False, False)):
             got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
                                     True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED)
         self.assertEqual(handed, [(got["reviews"], True)])
+
+    def test_a_snapshot_keeps_the_approved_contract_beside_its_facts_once_whole(self):  # issue 2572
+        # A fix Run's push is held to the contract its acceptance read kept, never one in the facts or in the head.
+        kept = ({"schema": "acceptance/1"}, "acceptance/36.json")
+
+        def keeping(transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None):
+            if contracts is not None:
+                contracts["approved"] = kept
+            return None, True, False, False
+        seq = [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
+
+        def snap(contracts, unchanged=pull.unchanged):
+            router = Router(github.Replay(copy.deepcopy(seq)), {"don-petry": "admin"})
+            with mock.patch.object(facts.acceptance, "bounded", keeping), \
+                    mock.patch.object(facts.pull, "unchanged", unchanged):
+                return facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
+                                      True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED,
+                                      contracts=contracts)
+        contracts = {}
+        got, _ = snap(contracts)
+        self.assertEqual(contracts, {"approved": kept})
+        self.assertNotIn("acceptance/36.json", json.dumps(got))
+        self.assertEqual(got, snap(None)[0])
+        # A snapshot refused after its acceptance read, the pull request moved under it, keeps nothing.
+        contracts = {}
+        with self.assertRaises(facts.Moved):
+            snap(contracts, unchanged=lambda *a: False)
+        self.assertEqual(contracts, {})
 
     def test_a_snapshot_hands_its_acceptance_read_the_check_runs_it_read(self):  # issue 2570
         # A contract's results are read from the head's check runs as GitHub gave them, with the content they ran on.
         handed, seq = [], [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None:
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None:
                                handed.append(ran) or (None, True, False, False)):
             got, _ = facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}),
                                     True, lambda: self.NOW, recorded=NOTHING, opened=NOT_OPENED)
@@ -6465,7 +6510,7 @@ class Snapshot(unittest.TestCase):
         made, handed = {"named": {26: [("r_01JA7Q", 36)]}, "unreadable": set(), "whole": True}, []
         router = Router(github.Replay(seq), {"don-petry": "admin"})
         with mock.patch.object(facts.acceptance, "bounded",
-                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None: handed.append(opened)
+                               lambda transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None: handed.append(opened)
                                or (None, True, False, False)):
             facts.snapshot(router, canary(), 26, person(), timeline.Accounts(router, canary(), MACHINE, {}), True,
                            lambda: self.NOW, opener=(author["id"], author["type"]), recorded=NOTHING, opened=made)
