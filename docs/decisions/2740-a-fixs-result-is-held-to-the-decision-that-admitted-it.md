@@ -1,6 +1,6 @@
-# 9998. A fix's Result is held to the Decision that admitted it
+# 2740. A fix's Result is held to the Decision that admitted it
 
-Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 9998. Extends decision 2736 and discharges its last Limit.
+Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 2740. Extends decision 2736 and discharges its last Limit.
 
 ## Decision
 
