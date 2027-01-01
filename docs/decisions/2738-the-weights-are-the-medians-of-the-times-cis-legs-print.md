@@ -1,4 +1,4 @@
-# 9998. The weights are the medians of the times CI's legs print
+# 2738. The weights are the medians of the times CI's legs print
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2651. Extends decisions 1451, 2650 and 2672.
 
