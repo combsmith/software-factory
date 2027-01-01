@@ -21,12 +21,18 @@ OWN, OFF = 8940673598, 8882591056
 NEW, OLD = "3c9de71aa917122a6a505cef3eeb5b9ee4d2c10a", "2e95a11904f2a2ee4b33edffa8748ca7d8161c62"
 
 
-def artifact(own=OWN, off=OLD, moves=1):
-    """The step's exchanges as `release/exchanges.py` keeps them, of those `release/fixture.py` reads."""
+def artifact(own=OWN, off=OLD, moves=1, released=OLD, paged=False):
+    """The step's exchanges as `release/exchanges.py` keeps them, of those `release/fixture.py` reads: the tags read
+    before the move, on one page or two, as adapters/tags.py reads them."""
     refs = [{"ref": "refs/tags/factory/" + name, "object": {"sha": sha, "type": "commit"}}
-            for name, sha in (("v0-next", off), ("v0.1.34", OLD), ("v0.1.33", "1" * 40))]
+            for name, sha in (("v0-next", off), ("v0.1.33", "1" * 40), ("v0.1.34", released))]
     read = {"request": {"call": "GET /repos/%s/git/matching-refs/tags/factory" % REPO},
             "response": {"status": 200, "body": refs}}
+    if paged:
+        second = {"request": {"call": "GET /repositories/7/git/matching-refs/tags/factory?page=2"},
+                  "response": {"status": 200, "body": refs[2:]}}
+        read = [dict(read, response=dict(read["response"], body=refs[:2])), second]
+        return {"schema": "release-exchanges/1", "exchanges": read + artifact(own, off, moves)["exchanges"][1:]}
     move = {"request": {"call": "PATCH /repos/%s/git/refs/tags/factory/v0-next" % REPO},
             "response": {"status": 200, "body": {}}}
     posted = {"request": {"call": "POST /repos/%s/deployments" % REPO}, "response": {"status": 201, "body": {"id": own}}}
@@ -71,6 +77,30 @@ class Built(unittest.TestCase):
         self.assertEqual(self.main()[0], 0)
         self.assertEqual(json.loads((self.folder / "cut.v0-1-35.json").read_text()), self.cut)
 
+    def test_the_tags_read_before_the_move_are_read_on_every_page(self):
+        self.given.write_text(json.dumps(artifact(paged=True)))
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(json.loads((self.folder / "cut.v0-1-35.json").read_text()), self.cut)
+
+    def test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses(self):
+        def refused(name, code, body=None, **change):
+            self.write(name, dict(self.answers[name], **change), body=body)
+            self.assertEqual(self.refused(), code, name)
+            self.write(name, self.answers[name])
+        refused("eval", "read_unreadable", status=404, body='{"message": "Not Found"}')
+        refused("release", "read_unreadable", status=404)
+        refused("jobs", "read_unreadable", body='{"total_count": 0, "jobs": []}')
+        refused("jobs", "read_unreadable", body='{"total_count": 0}')
+        refused("run", "read_unreadable", headers=dict(self.answers["run"]["headers"], date="not a date"))
+        refused("run", "read_unreadable", body=json.dumps(dict(self.answers["run"]["body"], head_branch={"a": "b"})))
+        refused("run", "run_unfinished", body=json.dumps(dict(self.answers["run"]["body"], status="in_progress")))
+        read_at = self.cut["items"][0]["read_at"]
+        refused("run", "read_too_soon", body=json.dumps(dict(self.answers["run"]["body"], updated_at=read_at)))
+        broken = artifact()
+        broken["exchanges"][0]["response"] = None
+        self.given.write_text(json.dumps(broken))
+        self.assertEqual(self.refused(), "artifact_unreadable")
+
     def test_a_field_or_header_the_fixture_before_it_did_not_keep_is_not_kept(self):
         run = copy.deepcopy(self.answers["run"])
         run["body"]["actor"] = {"login": "someone"}
@@ -103,8 +133,8 @@ class Built(unittest.TestCase):
         self.given.write_text(json.dumps(artifact()))
         self.write("deployments", page)
         self.assertEqual(self.refused(), "off_unlisted")      # the one below its own is of another commit
-        self.given.write_text(json.dumps(artifact(off="4" * 40)))
         self.write("deployments", self.answers["deployments"])
+        self.given.write_text(json.dumps(artifact(released="6" * 40)))
         self.assertEqual(self.refused(), "off_unlisted")      # the commit moved off is no Release's
 
     def test_a_read_or_artifact_that_cannot_be_read_refuses_with_its_code(self):

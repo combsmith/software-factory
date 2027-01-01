@@ -20,7 +20,7 @@ import pathlib
 import re
 import sys
 
-from adapters import deployments
+from adapters import deployments, tags
 from release import current
 from tools import check_release, redact_trial
 
@@ -65,6 +65,8 @@ def shaped(value, shape):
         for item in shape:
             merged.update(item if isinstance(item, dict) else {})
         return [shaped(item, merged if merged else shape[0]) for item in value]
+    if isinstance(value, (dict, list)):      # where the fixture before it kept a value, an object keeps nothing of it
+        raise Refused("read_unreadable")
     return value
 
 
@@ -99,9 +101,13 @@ def moved(artifact: dict, repo: str, channel: str) -> tuple:
     moves = [i for i, call in enumerate(calls) if call == "PATCH /repos/%s/git/refs/tags/%s" % (repo, channel)]
     if len(posted) != 1 or not isinstance(posted[0], dict) or type(posted[0].get("id")) is not int or len(moves) != 1:
         raise Refused("artifact_unreadable")
-    read = [e["response"].get("body") for e, call in zip(exchanges[:moves[0]], calls)
-            if call == "GET /repos/%s/git/matching-refs/tags/factory" % repo]
-    refs = {r["ref"][len("refs/tags/"):]: r["object"]["sha"] for r in (read[-1] if read else None) or []
+    read = []       # the last read of the tags before the move, each page of it, as adapters/tags.py reads them
+    for e, call in zip(exchanges[:moves[0]], calls):
+        if call == "GET " + tags.path(repo):
+            read = [e["response"]["body"]]
+        elif call.startswith("GET ") and tags.PAGED.fullmatch(call[4:]) and read:
+            read.append(e["response"]["body"])
+    refs = {r["ref"][len("refs/tags/"):]: r["object"]["sha"] for page in read for r in page
             if isinstance(r, dict) and isinstance(r.get("ref"), str) and isinstance(r.get("object"), dict)}
     if channel not in refs:
         raise Refused("artifact_unreadable")
@@ -133,7 +139,10 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     template = template_for(version, folder)
     repo = template["repo"]
     api, shape = "/repos/%s" % repo, template["items"][0]["exchanges"]
-    own, off, refs = moved(artifact, repo, channel)
+    try:
+        own, off, refs = moved(artifact, repo, channel)
+    except (LookupError, TypeError, AttributeError):
+        raise Refused("artifact_unreadable") from None
     previous = current.resolve(off, refs)
     page = body("deployments")
     if not isinstance(page, list):
@@ -172,13 +181,22 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
                 if TOKEN.search(str(step.get("name", ""))):
                     del step["name"]
                     dropped.append("steps[%d]" % n)
-        said_as = shape[i]["request"]["call"][shape[i]["request"]["call"].rfind(" ("):]     # how the template's was read
+        was = shape[i]["request"]["call"]
+        said_as = was[was.rfind(" ("):] if " (" in was else ""      # how the fixture before it says it was read
         exchanges.append({"request": dict(shape[i]["request"], call="GET %s/%s%s" % (api, call, said_as)),
                           "response": {"status": status, "headers": kept, "body": kept_body}})
+    if any(e["response"]["status"] != 200 for e in exchanges):
+        raise Refused("read_unreadable")
     dates = [email.utils.parsedate_to_datetime(e["response"]["headers"]["date"]) for e in exchanges
              if "date" in e["response"]["headers"]]
-    if len(dates) != len(exchanges):
+    if len(dates) != len(exchanges) or any(d.tzinfo is None for d in dates):
         raise Refused("read_unreadable")
+    finished = body("run")
+    if finished.get("status") != "completed":
+        raise Refused("run_unfinished")
+    ended = datetime.datetime.strptime(finished["updated_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
+        raise Refused("read_too_soon")
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     removed = [STEPS.sub("the name of " + " and ".join(dropped), said_) if dropped else said_
                for said_ in template["removed"]]
@@ -213,7 +231,10 @@ def main(argv, folder: pathlib.Path = FIXTURES) -> int:
             given = json.loads(artifact.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, ValueError):
             raise Refused("artifact_unreadable") from None
-        fixture = built(run, given, reads, folder)
+        try:
+            fixture = built(run, given, reads, folder)
+        except (LookupError, TypeError, AttributeError, ValueError):      # a read not of the shape GitHub answers
+            raise Refused("read_unreadable") from None
         said = []
         fixture = redact_trial.redact_json(fixture, said)
         if said:
