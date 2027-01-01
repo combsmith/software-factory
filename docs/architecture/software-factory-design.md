@@ -1347,7 +1347,7 @@ item at a ceiling only while the action that ceiling bounds is wanted, and only 
 `acts_since_writer` or the Runs and attempts since a writer acted, waits for a person: it renews
 only when a person with write access acts (I-41, I-28). So an item held at a ceiling leaves `held`
 with no person when the facts call for something else, as a conflict on an item held at the act
-ceiling makes it the author's turn, and `held → addressing` is declared by
+ceiling makes it the author's turn, or a person's if the Factory opened it, and `held → addressing` is declared by
 `platform`. The Hold of I-26, `approver_is_author_or_last_pusher`, is a reading too: once
 the Factory's fix Run pushes, the Role's App is the last pusher, and the Hold ends with
 no person, as it should, since GitHub would then count the approver's approval. A Hold on a

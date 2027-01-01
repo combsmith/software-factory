@@ -10,11 +10,11 @@ Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; is
 |---|---|
 | A Hold the conflict ends | The call stays, for the conflict in place of the Hold |
 | A person's Finding beside it | The conflict is read first and calls the person |
-| A Run in flight | Attention `working`, as for any item; the call comes when the Run ends |
+| A Run in flight | Attention `working`, and the call comes when the Run ends. A queued item is taken out of the queue and calls at once |
 | What is asked | `config/feed.json`: resolve the conflict, or close |
 
 Limits:
-- The Hold's own reason is not shown until the conflict clears. It is then read again, since no count is renewed.
+- The Hold's own reason is not shown until the conflict clears. It is then read again if it still applies: a base that moves renews no count, but a person's comment or force-push does.
 - A pull request whose `opened_for` names no issue reads as not the Factory's.
 
 ## Why
