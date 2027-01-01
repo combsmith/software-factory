@@ -571,12 +571,38 @@ class Writes(unittest.TestCase):
         def page(answers, ident=77, off=B, environment="factory-next"):
             return deployments.page(github.Replay(answers), REPO, environment, ident, off)
         listed, own, off = newest_reads()
+        wrong = lambda exchange, **change: dict(exchange, response=dict(exchange["response"], **change))
         self.assertEqual(page([listed, own, off]), {77: [marked()], 76: [marked("inactive")]})
         self.assertEqual(page(newest_reads("factory-stable", 80, 79, moved=D), 80, D, "factory-stable"),
                          {80: [marked()], 79: [marked("inactive")]})
         self.assertEqual(page(newest_reads(off=None), off=None), {77: [marked()]})      # a first move moved off none
         self.assertEqual(page([listed, own], off=None), {77: [marked()]})
         self.assertEqual(page([listed, own], off=A), {77: [marked()]})      # the one below is of another commit
+
+        def sent(answers, off=B):
+            replay, asked = github.Replay(answers), []
+
+            class Asked:
+                def send(self, req):
+                    asked.append(req["path"])
+                    return replay.send(req)
+            return deployments.page(Asked(), REPO, "factory-next", 77, off), asked
+        newest = "/repos/%s/deployments?environment=factory-next&per_page=4" % REPO
+        of_own = "/repos/%s/deployments/77/statuses" % REPO
+        # Where none was moved off, or the one below is of another commit, only the recorded one's statuses are asked.
+        for commit in (A, None):
+            with self.subTest(commit=commit):
+                self.assertEqual(sent([listed, own, off], commit), ({77: [marked()]}, [newest, of_own]))
+        self.assertEqual(sent(newest_reads(off=None), None), ({77: [marked()]}, [newest, of_own]))
+        # The one recorded is told by its id wherever it lies on the page, and the one below it by its commit.
+        rows = listed["response"]["body"]
+        third = wrong(listed, body=[dict(rows[2], id=79), dict(rows[3], id=78), rows[0], rows[1]])
+        self.assertEqual(sent([third, own, off]), ({77: [marked()], 76: [marked("inactive")]},
+                                                        [newest, of_own, "/repos/%s/deployments/76/statuses" % REPO]))
+        last = wrong(listed, body=rows[1:] + rows[:1])
+        self.assertEqual(sent([last, own, off]), ({77: [marked()]}, [newest, of_own]))
+        # A page longer than the four asked is not the newest four, so no statuses are asked of it.
+        self.assertEqual(sent([wrong(listed, body=rows + [dict(rows[3], id=46)]), own, off]), (None, [newest]))
         nought = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 0, "sha": B}]))
         self.assertEqual(page([nought, own]), {77: [marked()]})      # an id of 0 is no Deployment's
         unsaid = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 76}]))
@@ -585,7 +611,6 @@ class Writes(unittest.TestCase):
         above = dict(listed, response=dict(listed["response"], body=[dict(listed["response"]["body"][0], id=78)]
                                            + listed["response"]["body"][:3]))
         self.assertEqual(page([above, own, off]), {77: [marked()], 76: [marked("inactive")]})
-        wrong = lambda exchange, **change: dict(exchange, response=dict(exchange["response"], **change))
         # A status refused, or a full page of them, leaves the other read all the same.
         full = [marked("inactive")] * 30      # GitHub's first page where no per_page is asked
         for bad, said in ((wrong(own, status=404), {77: None, 76: [marked("inactive")]}),
@@ -604,6 +629,7 @@ class Writes(unittest.TestCase):
                                ([wrong(listed, body=["a Deployment"])], 77), ([listed, own, off], 75), ([twice], 77),
                                ([wrong(listed, body=[{"id": True}]), own], True), ([listed, own, off], "77"),
                                ([wrong(listed, body=[{"id": 1, "sha": D}]), own], True),
+                               ([wrong(listed, body=[{"id": True, "sha": D}]), own], 1),
                                ([wrong(listed, body=[{"id": 0, "sha": D}]), own], 0)):
             with self.subTest(answers=answers, ident=ident):
                 self.assertIsNone(page(answers, ident))

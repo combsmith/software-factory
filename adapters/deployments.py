@@ -117,7 +117,9 @@ def page(transport, repo: str, environment: str, ident, off=None):
     except Unanswered:
         return None
     found = answer["body"]
-    if answer["status"] != 200 or not isinstance(found, list) or not all(isinstance(d, dict) for d in found):
+    # A page longer than asked is not the newest PAGE GitHub lists, so no statuses are read from it.
+    if answer["status"] != 200 or not isinstance(found, list) or len(found) > PAGE \
+            or not all(isinstance(d, dict) for d in found):
         return None
     own, moved = pair(found, ident, off)
     if own is None:

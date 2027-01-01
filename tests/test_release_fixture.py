@@ -141,6 +141,18 @@ class Built(unittest.TestCase):
         page["body"][0], page["body"][1] = page["body"][1], page["body"][0]
         self.write("deployments", page)
         self.assertEqual(self.refused(), "next_moved_since")
+        self.write("deployments", self.answers["deployments"])
+        own = self.answers["statuses.%d" % OWN]
+        moved = [dict(own["body"][0], state="inactive")] + own["body"]
+        self.write("statuses.%d" % OWN, own, body=json.dumps(moved))
+        self.assertEqual(self.refused(), "next_moved_since")      # the page still shows it, but its statuses have moved on
+        failed = [dict(own["body"][0], state="failure")] + own["body"]
+        self.write("statuses.%d" % OWN, own, body=json.dumps(failed))
+        self.assertEqual(self.refused(), "next_moved_since")      # any newest status but success, not inactive alone
+        self.write("statuses.%d" % OWN, own, body="[]")
+        self.assertEqual(self.refused(), "next_moved_since")      # the step's own success is gone
+        self.write("statuses.%d" % OWN, own)
+        self.write("deployments", page)      # the swapped page again: the artifact's own is listed, but not first
         self.given.write_text(json.dumps(artifact(own=OWN + 1)))
         self.assertEqual(self.refused(), "own_unlisted")
         self.given.write_text(json.dumps(artifact()))

@@ -65,8 +65,11 @@ MUTANTS = [
     ('the newest Deployments are read as a page of 100', 'adapters/deployments.py',
      'PAGE = 4 ', 'PAGE = 100 ', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
     ('a page of Deployments GitHub refused is read on', 'adapters/deployments.py',
-     'if answer["status"] != 200 or not isinstance(found, list) or not all(', 'if not isinstance(found, list) or not all(',
+     'if answer["status"] != 200 or not isinstance(found, list) or len(found) > PAGE', 'if not isinstance(found, list) or len(found) > PAGE',
      ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
+    # The triage of #2743: a page longer than the PAGE asked is no newest page, so none of it is read.
+    ('a page longer than asked is read', 'adapters/deployments.py',
+     'len(found) > PAGE', 'False', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
     # The Astra triage of #2742: the page is held to the Deployment recorded and the commit moved off, not its order.
     ('the Deployment recorded is taken as the newest on the page', 'adapters/deployments.py',
      'own, moved = pair(found, ident, off)', 'own, moved = pair(found, found[0].get("id"), off)', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
@@ -96,4 +99,8 @@ MUTANTS = [
      ' \\\n            or not all(isinstance(status, dict) for status in found):', ':', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
     ('a full page of statuses counts as whole', 'adapters/deployments.py',
      'len(found) >= LISTED', 'len(found) > LISTED', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
+    ('a row whose id is no int is read as the one recorded', 'adapters/deployments.py',
+     'at = [i for i, d in enumerate(found) if isinstance(d, dict) and type(d.get("id")) is int and d["id"] == ident]',
+     'at = [i for i, d in enumerate(found) if isinstance(d, dict) and d.get("id") == ident]',
+     ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
 ]
