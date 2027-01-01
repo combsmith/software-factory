@@ -1032,14 +1032,18 @@ class Apply(unittest.TestCase):
             shown = (fid("PRRT_kw7"), fid("PRRT_kw8", "qa-lead"))
             self.assertIsNone(refused(task=fix(), facts=facts, role=author, kernel=kernel,
                                       res=result(shown=showing(*shown), dispositions=proposed(*shown))))
-            for task, shown in ((fix(), [fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7")]), (fix(), [fid("PRRT_kw7")]),
+            # The Decision's order, not the ids' sorted order.
+            turned = (fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7"))
+            self.assertIsNone(refused(task=fix({"reason": "findings_open", "evidence": ["PRRT_kw8", "PRRT_kw7"]}),
+                                      facts=facts, role=author, kernel=kernel,
+                                      res=result(shown=showing(*turned), dispositions=proposed(*turned))))
+            for task, wrong in ((fix(), [fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7")]), (fix(), [fid("PRRT_kw7")]),
                                 (fix(), [fid("PRRT_kw7"), fid("PRRT_kw8")]),
                                 (fix(), [fid("PRRT_kw7"), fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7")]),
                                 (fix(), []), (fix(None), []),
                                 (fix({"reason": "check_failed", "evidence": ["verify"]}), [fid("PRRT_kw7")])):
-                self.assertEqual(asked(task, *shown), ("environment", "findings_not_the_decisions"), (task, shown))
-            self.assertNotEqual(asked(fix({"reason": "check_failed", "evidence": ["verify"]})),
-                                ("environment", "findings_not_the_decisions"))
+                self.assertEqual(asked(task, *wrong), ("environment", "findings_not_the_decisions"), (task, wrong))
+            self.assertIsNone(asked(fix({"reason": "check_failed", "evidence": ["verify"]})))
             # A gate the Decision named that the facts, as the Kernel marks them, no longer hold is the item's move: gone,
             # resolved or no longer gating, or facts it cannot read.
             gone = fix({"reason": "findings_open", "evidence": ["PRRT_kw7", "PRRT_kw9"]})
@@ -1063,8 +1067,8 @@ class Apply(unittest.TestCase):
             for reason, code in (("human_finding", "human_finding_not_built"), ("conflict", "conflict_not_built")):
                 self.assertEqual(asked(fix({"reason": reason, "evidence": ["PRRT_kw7"]})), ("environment", code))
             # Any other Intent's Result is held to no Decision.
-            self.assertNotEqual(asked(the_task(texts=[covering(facts)], decision=opened)),
-                                ("environment", "findings_not_the_decisions"))
+            for other in (the_task(texts=[covering(facts)], decision=opened), the_task(texts=[covering(facts)])):
+                self.assertIsNone(asked(other), other)
         # The Decision a fix's Result is held to is the one its Task was built from.
         record = json.loads((ROOT / "examples" / "pass.json").read_text())
         entry = record["pull_requests"][0]
