@@ -1,4 +1,4 @@
-# 9999. The Kernel holds back the fix for a conflict or a person's Finding
+# 2767. The Kernel holds back the fix for a conflict or a person's Finding
 
 Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736, meeting its first Limit. Amends 0216's rows of causes (now three) and of where the Factory's items rest, and 0221's row "The Hold" and Boundary rows.
 
