@@ -317,7 +317,7 @@ class Reader(unittest.TestCase):
 
     def go(self, record=RECORD, head=HEAD, first=HEAD, change=DIFF, revoked=True, argv=None, environ=None, complete=True,
            refs=TAGS, commit=CHECKED_OUT, tarred=None, tree=None, raising=None, threads=(), said=None, runs=(), created=None,
-           opened=OPENED, asked=ASKED, kept=None, author=None, manifest=None, models=None):
+           opened=OPENED, asked=ASKED, kept=None, author=None, manifest=None, models=None, reviews=None):
         """`commit` is what `steps.commit()` gives, or a function that stands in for it; `tarred` what the head's
         tarball read gives for a commit, or raises; `tree` what the read of the commit's tree gives, or raises: by default
         the tree of the one file `support.tarball` holds. `raising`, where given, is `(module, name, error)`: that read
@@ -347,6 +347,8 @@ class Reader(unittest.TestCase):
                 return revoked
             return "the reader's transport", revoke
         facts = support.facts(item=dict(support.ITEM, number=42), content_id=CONTENT, threads=list(threads))
+        if reviews is not None:
+            facts["reviews"] = list(reviews)
         pulled = {"head": {"sha": first}, "number": 42}
         if created is not None:
             pulled["created_at"] = created
@@ -727,6 +729,14 @@ class Reader(unittest.TestCase):
         unread = dict(support.thread("PRRT_kw7"), resolved=True, resolved_by=None)
         code, printed, files, kept, calls = self.fix(threads=[unread] + threads[1:])
         self.assertEqual((code, printed, files), (1, "pull_moved\n", []))
+        # Nor does a fix take the facts unmarked where the Kernel's marks cannot be made.
+        with unittest.mock.patch.object(read.derive, "as_read", side_effect=KeyError("item")):
+            code, printed, files, kept, calls = self.fix(threads=threads)
+        self.assertEqual((code, printed, files), (1, "pull_moved\n", []))
+        # A person's request under the login a Lens's gate has for its id is a person's Finding all the same.
+        asked_by = support.review("changes_requested", kind="human", name="PRRT_kw14")
+        code, printed, files, kept, calls = self.fix(threads=threads, reviews=[asked_by])
+        self.assertEqual((code, printed, files), (1, "human_finding_not_built\n", []))
         # A fix for a failing check or criterion is shown no Finding, and asks the port for none.
         for reason, evidence in (("check_failed", ["checks"]), ("acceptance_failed", ["AC-1"])):
             code, printed, files, kept, calls = self.fix(reason, evidence, threads=threads)

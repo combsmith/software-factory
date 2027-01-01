@@ -218,6 +218,8 @@ def reads(transport, config: dict, parts: dict, pass_id: str, clock, commit=None
         try:
             marked = derive.as_read(facts, listed["runs"], config["kernel"])
         except (AttributeError, KeyError, TypeError):
+            if fix is not None:
+                raise Stop("pull_moved") from None
             marked = unmarked(facts)
         try:
             shown = [(fid, th, role["name"]) for fid, th in apply.shown(marked, role, config["kernel"])] if fix is None \

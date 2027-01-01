@@ -18,6 +18,18 @@
     "permitted_effects",
     "result_schema"
   ],
+  "if": {
+    "required": [
+      "decision"
+    ]
+  },
+  "then": {
+    "properties": {
+      "intent": {
+        "const": "fix-findings"
+      }
+    }
+  },
   "properties": {
     "schema": {
       "const": "task/1"

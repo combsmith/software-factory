@@ -15,7 +15,7 @@
   ],
   "texts": [
     {
-      "id": "thread:PRRT_kw1",
+      "id": "finding:f_9c1e",
       "trust": "advisory",
       "source": "coderabbitai[bot]",
       "body": "parse() reads the first item before it checks that the list has one."
