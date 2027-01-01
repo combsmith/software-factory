@@ -25,7 +25,9 @@ def times(text: str) -> tuple:
                 continue
             read = json.loads(line[at + len(said):])
             if not isinstance(read, dict) or not all(type(ms) is int and ms >= 0 for ms in read.values()):
-                raise ValueError("a line of times holds no milliseconds by test: %s" % line[:200])
+                raise ValueError("a line of times holds no milliseconds by test: %r" % line[:200])
+            if read.keys() & into.keys():     # a test runs once a run: a second time is a line its output forged
+                raise ValueError("a test's time is printed twice: %r" % sorted(read.keys() & into.keys())[:5])
             into.update(read)
             break
     return first, second
@@ -57,7 +59,12 @@ def main(argv: list) -> int:
         return 2
     runs = []
     for path in argv:
-        run = times(pathlib.Path(path).read_text(encoding="utf-8"))
+        try:
+            # NOSONAR on the next line: the desk's own command reads the file its user names, as `cat` would.
+            run = times(pathlib.Path(path).read_text(encoding="utf-8"))  # NOSONAR
+        except ValueError as err:
+            print("%s holds a line of times it cannot read: %s" % (path, err))
+            return 1
         if not run[0]:
             print("%s prints no times: its legs ran before they printed them, or it is no run's log" % path)
             return 1

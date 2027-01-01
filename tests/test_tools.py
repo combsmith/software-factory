@@ -19154,15 +19154,20 @@ class Weigh(unittest.TestCase):
 
     LOG = ("checks (0)\tRun make tests\t2027-01-01T00:00:00.0000000Z %s%s\n"
            "checks (0)\tRun make tests\t2027-01-01T00:00:01.0000000Z Ran 12 tests in 30.000s\n"
-           "checks (1)\tRun make tests\t2027-01-01T00:00:02.0000000Z %s%s\n")
+           "checks (1)\tRun make tests\t2027-01-01T00:00:02.0000000Z %s%s\n"
+           "checks (1)\tRun make tests\t2027-01-01T00:00:03.0000000Z %s%s\n")
 
-    def log(self, first: dict, second: dict) -> str:
-        return self.LOG % (verify.TOOK, json.dumps(first), verify.SEEDED_TOOK, json.dumps(second))
+    def log(self, first: dict, second: dict, other: dict = None) -> str:
+        return self.LOG % (verify.TOOK, json.dumps(first), verify.SEEDED_TOOK, json.dumps(second),
+                           verify.TOOK, json.dumps(other or {}))
 
     def test_a_row_is_the_median_of_its_tests_times_over_the_runs(self):
         # Of each run's log, the legs' lines are joined; the second run's line is read apart from the first's.
-        self.assertEqual(weigh.times(self.log({"t.M.C.test_a": 2500}, {"tests.test_simulator.S.test_s": 4000})),
-                         ({"t.M.C.test_a": 2500}, {"tests.test_simulator.S.test_s": 4000}))
+        self.assertEqual(weigh.times(self.log({"t.M.C.test_a": 2500}, {"tests.test_simulator.S.test_s": 4000},
+                                              {"t.M.D.test_d": 2600})),
+                         ({"t.M.C.test_a": 2500, "t.M.D.test_d": 2600}, {"tests.test_simulator.S.test_s": 4000}))
+        with self.assertRaises(ValueError, msg="a test's time printed twice, as a test's own output could forge it"):
+            weigh.times(self.log({"t.M.C.test_a": 2500}, {}, {"t.M.C.test_a": 0}))
         self.assertEqual(weigh.times("Ran 3 tests\n"), ({}, {}))
         for bad in ('["t.M.C.test_a"]', '{"t.M.C.test_a": "2500"}', '{"t.M.C.test_a": -1}', '{"t.M.C.test_a": true}'):
             with self.assertRaises(ValueError, msg=bad):
@@ -19177,6 +19182,8 @@ class Weigh(unittest.TestCase):
         # a class's row stays, a stale one or one of no test found goes.
         self.assertEqual(weigh.rows(runs, found, kept), {"t.M.C": 50, "t.M.C.test_a": 25, sim: 30})
         self.assertEqual(weigh.rows(runs[:2], found, {}), {"t.M.C.test_b": 20, sim: 40})     # 1850 ms and 2049.5 ms
+        self.assertEqual(weigh.rows([({"t.M.C.test_a": 2000, "t.M.C.test_b": 2550}, {})], found, {}),
+                         {"t.M.C.test_a": 20, "t.M.C.test_b": 26})        # at two seconds exactly; rounded
         self.assertEqual(weigh.median([4, 1, 3, 2]), 2.5)
 
     def test_the_weights_are_printed_and_no_file_is_written(self):
@@ -19186,15 +19193,18 @@ class Weigh(unittest.TestCase):
                 pass
         test = Case("test_a").id()
         with tempfile.TemporaryDirectory() as tmp:
-            weights, log, empty = (pathlib.Path(tmp, name) for name in ("weights.json", "run.log", "empty.log"))
+            weights, log, empty, bad = (pathlib.Path(tmp, name)
+                                        for name in ("weights.json", "run.log", "empty.log", "bad.log"))
             weights.write_text('{\n"%s": 7\n}\n' % test)
             log.write_text(self.log({test: 3000}, {}))
             empty.write_text("Ran 3 tests\n")
+            bad.write_text(verify.TOOK + "{\n")
             out = io.StringIO()
             with mock.patch.object(verify, "WEIGHTS_FILE", weights), contextlib.redirect_stdout(out), \
                     mock.patch.object(verify, "suite", return_value=unittest.TestSuite([Case("test_a")])):
                 self.assertEqual(weigh.main([str(log), str(log)]), 0)
                 self.assertEqual(weigh.main([str(log), str(empty)]), 1)
+                self.assertEqual(weigh.main([str(log), str(bad)]), 1)
                 self.assertEqual(weigh.main([]), 2)
             self.assertEqual(weights.read_text(), '{\n"%s": 7\n}\n' % test)
         self.assertTrue(out.getvalue().startswith(json.dumps({test: 30}, indent=0) + "\n"))
