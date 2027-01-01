@@ -200,6 +200,14 @@
       ]
     },
     {
+      "reason": "conflict",
+      "question": "conflict_needs_you",
+      "choices": [
+        "fix_the_source",
+        "close"
+      ]
+    },
+    {
       "reason": "awaiting_human",
       "question": "a_person_is_asked",
       "choices": [
@@ -535,7 +543,7 @@
     "closed": "Done: it was closed without a merge.",
     "closes_another_issue": "A person removes the extra closing reference or link: it would close another issue too.",
     "concurrency": "The Factory waits for a job to end: it is running as many as it may.",
-    "conflict": "The author resolves the conflict with the branch it targets.",
+    "conflict": "The author, or a person if the Factory opened it, resolves the conflict with the branch it targets.",
     "contract_changed": "A person approves the acceptance contract again: it or a file it protects changed or was removed.",
     "contract_not_approved": "A person approves the acceptance contract: no approval of it by a person still stands.",
     "description_edited_after_approval": "A person reads the description and approves again: it changed after the approval.",

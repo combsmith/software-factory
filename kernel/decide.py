@@ -41,13 +41,14 @@ def left_alone(facts: dict, config: dict) -> bool:
     return timeline_short(facts) or unreadable_labels(facts, config) or hands_off(facts, config)
 
 
-def _attention(state, reason, working: bool) -> str:
+def _attention(facts: dict, state, reason, working: bool) -> str:
     # An unreadable fact that does not mend itself, such as a review, needs a person even with no State.
     if state is None and reason not in NEEDS_YOU_REASONS:
         return t.NONE
     if working:
         return t.WORKING
-    if reason in NEEDS_YOU_REASONS:
+    # A conflict on the Factory's own pull request has no author who sees it, and no fix is built for it (issue 2766).
+    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)):
         return t.NEEDS_YOU
     if state in t.ADMITS_NOTHING or state == t.DRAFT or reason == "hands_off":
         return t.NONE
@@ -65,7 +66,7 @@ def _decision(facts, state, reason, evidence, outcome, working=False, **extra) -
         "state": state,
         "reason": reason,
         "evidence": list(evidence),
-        "attention": _attention(state, reason, working),
+        "attention": _attention(facts, state, reason, working),
         "outcome": outcome,
     }
     d.update(extra)

@@ -22,7 +22,7 @@ def incomplete(facts: dict) -> list:
 def opened_for_an_issue(facts: dict) -> bool:
     """Whether the facts name the issue the Factory opened this pull request for: a whole number from 1, never a truth
     value. A fact that is not there, or is anything else, names none, and nothing says the Factory opened it. The
-    one reading for the author Role's fix (decision 0216) and for the issue the pull request stands with (0232)."""
+    one reading for the author Role's fix (decision 0216), the issue it stands with (0232) and its conflict's call."""
     issue = facts.get("opened_for")
     return type(issue) is int and issue >= 1
 
