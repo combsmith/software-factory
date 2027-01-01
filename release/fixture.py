@@ -30,8 +30,9 @@ READS = ("run", "jobs", "log", "eval", "release", "next", "previous", "deploymen
          "eval-runs")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TOKEN = re.compile(r"token", re.I)      # a step named for the token keeps no name, as tools/redact_trial.py drops it
-STEPS = re.compile(r"the name of steps\[[0-9]+\](?: and steps\[[0-9]+\])*")
-UNNAMED = re.compile(r", and the name of steps\[[0-9]+\].*$")      # where no step lost its name, removed names none
+JOB = "items[*].exchanges[1].response.body: "
+STEPS = re.compile(r", and the name of (steps\[[0-9]+\](?: and steps\[[0-9]+\])*).*$")
+NAMED = ", and the name of %s, which tools/redact_trial.py took out as lines naming a token"
 
 
 class Refused(Exception):
@@ -236,11 +237,27 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
         raise Refused("read_too_soon")
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    removed = [STEPS.sub("the name of " + " and ".join(dropped), said_) if dropped else UNNAMED.sub("", said_)
-               for said_ in template["removed"]]
+    removed = named(template["removed"], dropped)
     item = {"item": "cut_and_move_of_next", "run": run, "asked": asked, "printed": printed,
             "conclusion": body("run").get("conclusion"), "read_at": at, "exchanges": exchanges}
     return {"schema": "release-fixture/1", "version": version, "repo": repo, "items": [item], "removed": removed}
+
+
+def named(removed: list, dropped: list) -> list:
+    """`removed`, its job's entry naming the steps `dropped`, whatever steps the fixture before it named, or none."""
+    if dropped and not any(said.startswith(JOB) for said in removed):
+        raise Refused("removed_unmatched")      # no entry to say the steps that lost their names
+    steps = " and ".join(dropped)
+    kept = []
+    for said in removed:
+        was = STEPS.search(said) if said.startswith(JOB) else None
+        if was and was.group(1) == steps:
+            kept.append(said)      # the same steps: the words of the fixture before it stand
+        elif said.startswith(JOB):
+            kept.append(STEPS.sub("", said) + (NAMED % steps if dropped else ""))
+        else:
+            kept.append(said)
+    return kept
 
 
 def _json(text: str, code: str = "read_unreadable"):
