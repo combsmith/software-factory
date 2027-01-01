@@ -704,6 +704,8 @@ class HumanControl(unittest.TestCase):
         self.assertEqual(go(facts(**AGENT, reviews=[asked]))["admit"]["intent"], "review-change")
         self.assertEqual(go(facts(**AGENT, reviews=[asked], checks=with_check(0, "failure")))["admit"]["intent"],
                          "fix-findings")
+        d = go(facts(**AGENT, reviews=[asked], mergeable=False), REVIEWED)      # a conflict is read, and admits none
+        self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "nothing"))
 
     def test_an_unreadable_review_is_read_after_what_needs_no_review(self):  # I-13
         # A merged, closed, unserved, draft or held item is shown as it is, whatever its reviews say. A queued one is
