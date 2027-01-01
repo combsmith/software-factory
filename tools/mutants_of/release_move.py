@@ -23,7 +23,7 @@ MUTANTS = [
      '        if not tags.write(transport, repo, write, refs):\n            return done, "write_unanswered"\n',
      '        tags.write(transport, repo, write, refs)\n', ('tests.test_release_step.Step.test_a_write_not_read_back_stops_the_step_there',)),
     ('a move is not recorded', 'release/move.py',
-     '            ident = deployments.record(transport, repo, write[2], released, environment)\n            if ident is None:\n                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n            done["deployments"].append(ident)\n',
+     '            ident = deployments.record(transport, repo, write[2], released, environment)\n            if ident is None:\n                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n            done["deployments"].append(ident)\n            kept(transport, repo, environment, ident, planned.get(write[1]))\n',
      '            pass\n', ('tests.test_release_step.Step.test_a_cut_creates_the_release_moves_next_reads_each_back_and_records_the_deployment',)),
     ('a rollback reads the gate', 'release/move.py',
      '    if step["command"] == "rollback":\n        facts = {}\n    else:\n',
