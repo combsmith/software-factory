@@ -195,7 +195,7 @@ class Built(unittest.TestCase):
         self.assertEqual(self.refused(), "next_moved_since")      # any newest status but success, not inactive alone
         self.write("statuses.%d" % OWN, own, body="[]")
         self.assertEqual(self.refused(), "next_moved_since")      # the step's own success is gone
-        for malformed in ("[null]", "[{}]", '["bad"]', '[{"state": null}]', '[{"state": 0}]'):
+        for malformed in ("[null]", "[{}]", '["bad"]', '[{"state": null}]', '[{"state": 0}]', '[{"state": 1}]'):
             self.write("statuses.%d" % OWN, own, body=malformed)
             self.assertEqual(self.refused(), "read_unreadable", malformed)
         self.write("statuses.%d" % OWN, own, body="[]")
