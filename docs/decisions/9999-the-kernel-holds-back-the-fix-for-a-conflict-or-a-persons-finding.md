@@ -1,6 +1,6 @@
 # 9999. The Kernel holds back the fix for a conflict or a person's Finding
 
-Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736 and meets its first Limit. Amends decision 0216's row of five causes (now three), and 0221's row "The Hold" and Boundary rows.
+Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736, meeting its first Limit. Amends 0216's rows of causes (now three) and of where the Factory's items rest, and 0221's row "The Hold" and Boundary rows.
 
 ## Decision
 
@@ -15,7 +15,7 @@ Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; is
 | The simulator | The Factory's own item rests on a person for these two, and a person's mend resolves that person's own threads |
 
 Limits:
-- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2766. Until it clears, it also ends these Holds and their calls: a ceiling's, `run_needs_person`, `attempts_exhausted` and `max_rounds`. It already did so on anyone else's pull request. Issue 2766 lands before `author_role` is named, by the Factory Builder's ruling (as decision 0216's issue 824).
+- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2766. Until it clears, it also ends every brake's Hold, `run_needs_person`, `approver_is_author_or_last_pusher` and `description_edited_after_approval`, and their calls. It already did so on anyone else's pull request. Issue 2766 lands before `author_role` is named, by the Factory Builder's ruling (as decision 0216's issue 824).
   No conflict asks for a Run now, so seven rows of `lifecycle/pull_request.json` stay unreached in `tests/test_transitions.py` until issue 2723, all by `platform`. `UNREACHED`: `held` to `converged` and `adjudicating`. `HOLDS_UNREACHED`: `verifying` to `held` at `max_runs_per_item`; `verifying`, `adjudicating`, `converged` and `queued` to `held` at `max_environment_runs_per_item`.
 - A person's Finding waits until the port for a person's text lands (issue 2734).
 
