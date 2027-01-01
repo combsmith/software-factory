@@ -96,7 +96,8 @@ def page(transport, repo: str, environment: str):
             return None
         for ident in idents:
             answer = transport.send(request("GET", "/repos/%s/deployments/%d/statuses" % (repo, ident)))
-            if answer["status"] != 200 or not isinstance(answer["body"], list):
+            if answer["status"] != 200 or not isinstance(answer["body"], list) \
+                    or not all(isinstance(status, dict) for status in answer["body"]):
                 return None
     except Unanswered:
         return None

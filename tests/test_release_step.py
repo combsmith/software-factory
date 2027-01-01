@@ -579,7 +579,8 @@ class Writes(unittest.TestCase):
         for answers in ([], [wrong(listed, status=500), own, off], [wrong(listed, body={"deployments": []})],
                         [wrong(listed, body=["a Deployment"])], [wrong(listed, body=[{"id": True}]), unmarked(1)],
                         [wrong(listed, body=[{"id": 0}]), unmarked(0)], [listed, wrong(own, status=404), off],
-                        [listed, wrong(own, body={"statuses": []}), off], [listed, own, wrong(off, status=404)],
+                        [listed, wrong(own, body={"statuses": []}), off], [listed, wrong(own, body=["a status"]), off],
+                        [listed, own, wrong(off, status=404)],
                         [listed, own]):
             with self.subTest(answers=answers):
                 self.assertIsNone(page(answers))
@@ -763,11 +764,12 @@ def notes_reads(version=VERSION, previous="factory/v0.2.0", index=INDEX):
 
 
 def newest_reads(environment="factory-next", own=77, off=76, sha=D, release=VERSION):
-    """The step's read of `environment`'s newest Deployments, as a cut's fixture reads them, then the two statuses."""
+    """The step's read of `environment`'s newest Deployments, a full page, then the statuses of the first two alone."""
     listed = [{"id": own, "sha": sha, "environment": environment, "description": release, "created_at": SINCE,
                "creator": {"login": APP, "id": ACCOUNT[0], "type": "Bot"}}]
-    listed += [] if off is None else [{"id": off, "sha": A, "environment": environment, "description": "factory/v0.1.0",
-                                      "created_at": "2026-12-19T10:00:00Z", "creator": {"login": APP, "id": ACCOUNT[0]}}]
+    listed += [] if off is None else [{"id": ident, "sha": A, "environment": environment, "description": "factory/v0.1.0",
+                                      "created_at": "2026-12-19T10:00:00Z", "creator": {"login": APP, "id": ACCOUNT[0]}}
+                                     for ident in (off, off - 10, off - 20)]
     return ([ex("GET", "/repos/%s/deployments?environment=%s&per_page=4" % (REPO, environment), 200, listed)]
             + [ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [marked(state)])
                for ident, state in ((own, "success"), (off, "inactive")) if ident is not None])

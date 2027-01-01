@@ -124,7 +124,8 @@ and the page's `Link` header taken out and named in `removed`, redacted outside 
 under Verify, then hand over). Make the reads before anything moves `next` again, since a read made after that cannot
 show the cut as it stood. The step itself reads `next`'s Deployments as a page of 4, and the statuses of its own and
 the one moved off, once its Deployment is recorded, and keeps them in the run's `release-exchanges` artifact for 90
-days (issue 2659): where a session's reads came too late, that artifact shows how `next` stood. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
+days (issue 2659). Where a session's reads came too late, that artifact shows how `next` stood, but it is no
+fixture's reads: those are made once the run has ended, and the page's `Link` header comes out of them. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
 the next cut's fixture fail `tests/test_release.py::test_the_next_cut_moved_next_on`, until the cut is named in that
 file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 "release: five cuts have no fixture, so later cuts fail their test").
