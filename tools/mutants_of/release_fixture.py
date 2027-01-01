@@ -78,6 +78,8 @@ MUTANTS = [
      'and found[0].get("state") == "success"', '', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
     ('an empty list of its own statuses is read as its newest', 'release/fixture.py',
      'found[0] if found else None', 'found[0]', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
+    ('a newest status of failure is read as its own', 'release/fixture.py',
+     'found[0].get("state") == "success"', 'found[0].get("state") != "inactive"', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
     ("the Deployment moved off is held to its own's success", 'release/fixture.py',
      'if ident == own and not (', 'if not (', ('tests.test_release_fixture.Built.test_the_reads_and_the_artifact_build_the_fixture_a_cut_recorded',)),
 ]

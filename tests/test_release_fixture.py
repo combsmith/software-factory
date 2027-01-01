@@ -146,6 +146,9 @@ class Built(unittest.TestCase):
         moved = [dict(own["body"][0], state="inactive")] + own["body"]
         self.write("statuses.%d" % OWN, own, body=json.dumps(moved))
         self.assertEqual(self.refused(), "next_moved_since")      # the page still shows it, but its statuses have moved on
+        failed = [dict(own["body"][0], state="failure")] + own["body"]
+        self.write("statuses.%d" % OWN, own, body=json.dumps(failed))
+        self.assertEqual(self.refused(), "next_moved_since")      # any newest status but success, not inactive alone
         self.write("statuses.%d" % OWN, own, body="[]")
         self.assertEqual(self.refused(), "next_moved_since")      # the step's own success is gone
         self.write("statuses.%d" % OWN, own)
