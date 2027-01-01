@@ -6,6 +6,7 @@ DEQUEUE_IF = '    if d.get("dequeue"):\n'
 DEQUEUE = ('        return _decision(facts, state, reason, evidence, t.ACT, action="dequeue",'
            ' content_id=facts["content_id"])\n')
 PERSON_IN_FLIGHT = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_while_another_run_is_in_flight',)
+LAPS = ("tests.test_decide.Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds",)
 TARGETS = ('kernel/decide.py',)
 MUTANTS = [
     # Issue 519: a description edited after the first approval since a person looked holds the item.
@@ -114,9 +115,13 @@ MUTANTS = [
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n\n'
      '    # The brakes on a Run, in kernel/brakes.py: the Pause, the loop counts and the Run ceiling. The Pause stops an act\n'
      '    # above, too.\n    limits = config["limits"]\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
      '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
      '    if brake:\n        return brake\n',
      '    limits = config["limits"]\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
      '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
      '    if brake:\n        return brake\n'
      '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
@@ -403,4 +408,22 @@ MUTANTS = [
     ("a security thread the queue App resolved is not the Maintainer's to see", "kernel/decide.py",
      '    "security_thread_needs_person",\n', '',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
+    # Issue 2724: a fix of a Lens's Findings meets the laps of its rejecting reviews.
+    ("a fix of a Lens's Findings meets no laps", "kernel/decide.py",
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n',
+     '    brake = None\n', LAPS),
+    ("the laps are counted for the author's reviews", "kernel/decide.py",
+     'limits,\n                              config["owner_role"])',
+     'limits,\n                              config["author_role"])',
+     LAPS),
+    ("spent laps defer under a Pause", "kernel/decide.py",
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n',
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n', LAPS),
 ]

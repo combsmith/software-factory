@@ -11,6 +11,7 @@ LEFT_ALONE = '    if d["state"] in t.ADMITS_NOTHING or not facts["queue"] or han
 COUNT_GUARD = "    if type(active) is not int or active < 0:\n"
 TARGETS = ('kernel/derive.py',)
 TESTS_2150_TURNS = ('tests.test_decide.HumanControl.test_a_lens_thread_whose_id_is_a_persons_login_keeps_its_own_turn',)
+REJECTED = ("tests.test_decide.Convergence.test_a_fix_its_lenss_own_review_rejects_returns_to_the_author",)
 TESTS_2150 = ('tests.test_decide.OnlyAPersonEnds.test_two_threads_with_one_id_defer_as_unreadable',)
 MUTANTS = [
     # A list of facts is whole only if its flag is exactly true; one read short is never trusted.
@@ -1848,4 +1849,22 @@ MUTANTS = [
     ("a Lens's thread is read as a person's when its id is that person's login", "kernel/derive.py",
      'if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):',
      'if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):', TESTS_2150_TURNS),
+    # Issue 2724: a thread its Lens's own review of the answer left rejected is the author's again.
+    ("a thread its Lens's review rejected stays the owner's", "kernel/derive.py",
+     'return "author" if reviews and held.get("ruling") == "rejected" else "owner"', 'return "owner"', REJECTED),
+    ("a ruling of none hands a thread back to the author", "kernel/derive.py",
+     'reviews and held.get("ruling") == "rejected"', 'reviews and held.get("ruling") != "accepted"', REJECTED),
+    ("a review before the answer hands its rejected thread back", "kernel/derive.py",
+     'r["conclusion"] == "success" and r["started_at"] > max(answers)]\n    return "author" if reviews',
+     'r["conclusion"] == "success" and r["started_at"] >= min(answers)]\n    return "author" if reviews', REJECTED),
+    ("another Lens's review hands a thread back", "kernel/derive.py",
+     'r["role"] == held["by"]["name"] and r["intent"] == "review-change"', 'r["intent"] == "review-change"', REJECTED),
+    ("a review that failed hands a thread back", "kernel/derive.py",
+     'r["intent"] == "review-change"\n               and r["status"] == "completed" and r["conclusion"] == "success"',
+     'r["intent"] == "review-change"\n               and r["status"] == "completed"', REJECTED),
+    ("a security thread's ruling hands it back to the author", "kernel/derive.py",
+     'for th in facts["threads"] if th.get("category") != SECURITY}', 'for th in facts["threads"]}', REJECTED),
+    ("a review after the first answer hands a thread back", "kernel/derive.py",
+     'r["conclusion"] == "success" and r["started_at"] > max(answers)]\n    return "author" if reviews',
+     'r["conclusion"] == "success" and r["started_at"] > min(answers)]\n    return "author" if reviews', REJECTED),
 ]

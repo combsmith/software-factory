@@ -261,6 +261,10 @@ def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> d
     # The brakes on a Run, in kernel/brakes.py: the Pause, the loop counts and the Run ceiling. The Pause stops an act
     # above, too.
     limits = config["limits"]
+    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,
+                              config["owner_role"])
+    if brake:
+        return brake
     brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)
     if brake:
         return brake
