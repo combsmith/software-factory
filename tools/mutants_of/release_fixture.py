@@ -116,4 +116,7 @@ MUTANTS = [
      '    if len(page) < deployments.PAGE and \'rel="next"\' in answers["deployments"][1].get("link", ""):', '    if len(page) < deployments.PAGE:', ('tests.test_release_fixture.Built.test_a_short_page_with_no_more_after_it_is_the_steps_read',)),
     ('only a null status state is unreadable', 'release/fixture.py',
      'if newest and not isinstance(newest[0]["state"], str):', 'if newest and newest[0]["state"] is None:', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
+    # Issue 2758: a truthy state that is no string is unreadable too, not only a falsy one.
+    ('only a falsy status state is unreadable', 'release/fixture.py',
+     'if newest and not isinstance(newest[0]["state"], str):', 'if newest and not newest[0]["state"]:', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
 ]
