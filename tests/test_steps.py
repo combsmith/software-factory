@@ -738,7 +738,7 @@ class Reader(unittest.TestCase):
         code, printed, files, kept, calls = self.fix(threads=threads, reviews=[asked_by])
         self.assertEqual((code, printed, files), (1, "human_finding_not_built\n", []))
         # A fix for a failing check or criterion is shown no Finding, and asks the port for none.
-        for reason, evidence in (("check_failed", ["checks"]), ("acceptance_failed", ["AC-1"])):
+        for reason, evidence in (("check_failed", ["checks"]), ("acceptance_failed", ["AC-1"]), ("check_failed", ["PRRT_kw8"])):
             code, printed, files, kept, calls = self.fix(reason, evidence, threads=threads)
             self.assertEqual((code, json.loads(kept["findings.json"]), "findings" in calls), (0, [], False), printed)
         # A gate that holds no more is an item that moved; a person's, a fix not built yet, and so is any fix admitted

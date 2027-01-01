@@ -20,12 +20,12 @@ Limits:
 - No port reads a person's thread or review text yet (issue 2734), so no fix is built for one; the Kernel still admits it (issue 2735).
 - A gate opened since the Decision is not shown, and one is matched by its id alone: its turn is read again at the next Decision.
 - Evidence outside the Task's one pattern, a check named with a slash among it, is no Task.
-- A Finding whose words cannot be read ends the Run `findings_not_shown` in `harness/run.py`, as a review's does.
-- No Harness code gives a fix its work or pushes it yet.
+- A Finding shown without its Lens's own words ends the Run `findings_not_shown` (`harness/run.py`); an unanswered read, the step.
+- No Harness code runs a fix yet.
 
 ## Why
 
-A fix mends what the Kernel named. The review's own rule, the Run's Lens's threads, shows the author nothing. A person's gate given by id alone would be answered unread, because `whose_turn` hands it back after the author's push. So a fix is built only where each gate's words can be read.
+A fix mends what the Kernel named; the review's rule, the Run's own Lens's threads, shows the author nothing. A person's gate given by id alone would be answered unread, because `whose_turn` hands it back after the author's push. So a fix is built only where each gate's words can be read.
 
 ## Boundaries
 
