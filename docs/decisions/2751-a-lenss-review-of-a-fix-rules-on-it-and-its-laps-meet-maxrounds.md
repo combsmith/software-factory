@@ -1,6 +1,6 @@
-# 9999. A Lens's review of a fix rules on it, and its laps meet max_rounds
+# 2751. A Lens's review of a fix rules on it, and its laps meet max_rounds
 
-Status: accepted. 2027-01-01, the Solution Architect; issue 2724, pull request 9999. Extends the design's sections 4.1 and 4.3.
+Status: accepted. 2027-01-01, the Solution Architect; issue 2724, pull request 2751. Extends the design's sections 4.1 and 4.3.
 
 ## Decision
 
