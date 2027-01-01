@@ -74,4 +74,6 @@ MUTANTS = [
      ' or len(found) >= deployments.LISTED:', ':', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
     ('only the first read is held to the end of the run', 'release/fixture.py',
      'if min(dates) <= ended:', 'if dates[0] <= ended:', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    ('statuses that show next moved again are built from', 'release/fixture.py',
+     'and found[0].get("state") == "success"', '', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
 ]

@@ -166,6 +166,8 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
         found = body("statuses.%d" % ident)
         if not isinstance(found, list) or len(found) >= deployments.LISTED:      # a full first page is not whole
             raise Refused("read_unreadable")
+        if ident == own and not (isinstance(found[0] if found else None, dict) and found[0].get("state") == "success"):
+            raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     job = (body("jobs").get("jobs") or [{}])[0] if isinstance(body("jobs"), dict) else {}
     ran = body("eval")
     if not isinstance(job, dict) or not isinstance(ran, dict) or not isinstance(body("run"), dict):
