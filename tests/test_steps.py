@@ -1623,17 +1623,7 @@ class Apply(unittest.TestCase):
                        "judged": Reader.KEPT[11]}}
         told = {"branch": "factory-work/issue-7-1", "branch_head": None, "runs": {"runs": []}, "drafts": drafts}
         asked, seen = {"issue": [], "pulls": [], "listed": [], "folders": []}, []
-        loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
-        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
-        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
-                        intents=[dict(manifest["intents"][0], name="implement", permitted_effects=["push_commits"])])
-
-        def load(*a):
-            config = loaded(*a)
-            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
-                       key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
-            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
-                        kernel=dict(config["kernel"], author_role="dev-lead"))
+        patches, a_job, environ = self.authored("implement", "dev-lead", data, asked, seen)
 
         def issue(transport, config, number, now, clock, record=None):
             asked["issue"].append((transport, number))
@@ -1645,9 +1635,31 @@ class Apply(unittest.TestCase):
             asked["pulls"].append((transport, repo, number))
             return {"head": {"sha": pulled or head or Reader.DRAFT}, "state": state, "draft": draft,
                     "base": {"sha": BASE_HEAD, "ref": onto, "repo": {"default_branch": "main"}}}
+        with contextlib.ExitStack() as stack:
+            for patch in patches + [unittest.mock.patch.object(apply_step.work, "issue", issue),
+                                    unittest.mock.patch.object(apply_step.pull, "read", pull_read)]:
+                stack.enter_context(patch)
+            code, printed, ended, calls = self.go(environ, record=record, run_name=name, item=HOME + "#7", result=data,
+                                                  a_job=a_job)
+        return code, printed, ended, dict(calls, seen=seen, **asked)
+
+    def authored(self, intent: str, author: str, data: bytes, asked: dict, seen: list) -> tuple:
+        """The patches, `job` and environment of the author Role dev-lead's Run of `intent`, the Kernel naming `author`:
+        its App and manifest, a base list holding the pushed path, and its bundle fetched from the Run's folder."""
+        loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
+        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
+        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
+                        intents=[dict(manifest["intents"][0], name=intent, permitted_effects=["push_commits"])])
+
+        def load(*a):
+            config = loaded(*a)
+            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
+                       key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
+            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
+                        kernel=dict(config["kernel"], author_role=author))
 
         def listed_at(transport, repo, sha):
-            # The base holds the pushed path on its list; the draft's head, which a Role pushed, does not.
+            # The base holds the pushed path on its list; the head, which a Role pushed, does not.
             asked["listed"].append((transport, repo, sha))
             return (["held/**"] if sha == BASE_HEAD else ["elsewhere/**"]), None
 
@@ -1659,17 +1671,12 @@ class Apply(unittest.TestCase):
         def fetched_from(base, folder):
             asked["folders"].append(folder)
             return lambda artifact, digest: self.BUNDLE
-        environ = {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
-        with unittest.mock.patch.object(apply_step.work, "issue", issue), \
-                unittest.mock.patch.object(apply_step.configuration, "load", load), \
-                unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
-                                           if path == "roles/dev-lead.json" else read_json(root, path)), \
-                unittest.mock.patch.object(apply_step.pull, "read", pull_read), \
-                unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at), \
-                unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from):
-            code, printed, ended, calls = self.go(environ, record=record, run_name=name, item=HOME + "#7", result=data,
-                                                  a_job=a_job)
-        return code, printed, ended, dict(calls, seen=seen, **asked)
+        patches = [unittest.mock.patch.object(apply_step.configuration, "load", load),
+                   unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
+                                              if path == "roles/dev-lead.json" else read_json(root, path)),
+                   unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at),
+                   unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from)]
+        return patches, a_job, {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
 
     def test_an_implementing_runs_push_lands_on_its_draft_held_at_the_drafts_base(self):  # I-29, decision 0188
         code, printed, ended, calls = self.implemented()
@@ -1732,17 +1739,7 @@ class Apply(unittest.TestCase):
         telling = {"branch": self.FIXED, "branch_head": head, "runs": {"runs": []}, "judged": None, "number": number,
                 "facts": {"opened_for": 41, "acceptance": None, "complete": {"acceptance": True}}}
         asked, seen = {"item": [], "pulls": [], "listed": [], "folders": []}, []
-        loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
-        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
-        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
-                        intents=[dict(manifest["intents"][0], name=intent, permitted_effects=["push_commits"])])
-
-        def load(*a):
-            config = loaded(*a)
-            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
-                       key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
-            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
-                        kernel=dict(config["kernel"], author_role=author))
+        patches, a_job, environ = self.authored(intent, author, data, asked, seen)
 
         def item(transport, config, number_, now, clock, record=None, told=None):
             asked["item"].append((transport, number_, told is not None))
@@ -1755,26 +1752,10 @@ class Apply(unittest.TestCase):
             return {"head": {"sha": pulled or head}, "state": state, "draft": draft,
                     "base": {"sha": BASE_HEAD, "ref": onto, "repo": {"default_branch": "main"}}}
 
-        def listed_at(transport, repo, sha):
-            asked["listed"].append((transport, repo, sha))
-            return (["held/**"] if sha == BASE_HEAD else ["elsewhere/**"]), None
-
-        def a_job(admit, result, read_, write, mint, role, config, now, held=None):
-            seen.append(read_())
-            seen.append(held(self.PUSH))
-            return apply_step._ended(admit["run"], admit["release"], (None, None))
-
-        def fetched_from(base, folder):
-            asked["folders"].append(folder)
-            return lambda artifact, digest: self.BUNDLE
-        environ = {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
-        with unittest.mock.patch.object(apply_step.reread, "item", item), \
-                unittest.mock.patch.object(apply_step.configuration, "load", load), \
-                unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
-                                           if path == "roles/dev-lead.json" else read_json(root, path)), \
-                unittest.mock.patch.object(apply_step.pull, "read", pull_read), \
-                unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at), \
-                unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from):
+        with contextlib.ExitStack() as stack:
+            for patch in patches + [unittest.mock.patch.object(apply_step.reread, "item", item),
+                                    unittest.mock.patch.object(apply_step.pull, "read", pull_read)]:
+                stack.enter_context(patch)
             code, printed, ended, calls = self.go(environ, record=record, run_name=name, result=data, a_job=a_job)
         return code, printed, ended, dict(calls, seen=seen, **asked)
 
