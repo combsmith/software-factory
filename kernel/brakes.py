@@ -166,6 +166,22 @@ def implementing_rounds(_decision, facts: dict, recent: list, limits: dict, unre
     return None
 
 
+def fix_rounds(_decision, facts: dict, reason: str, evidence: list, recent: list, limits: dict, owner):
+    """The `max_rounds` Hold of a fix of a Lens's open Findings, or None (2724). A lap is a successful review by `owner`
+    after such a fix."""
+    if reason != "findings_open":
+        return None
+    opened = [th["opened_at"] for th in facts["threads"] if th["id"] in evidence]
+    done = [r for r in recent if r["status"] == "completed" and r["conclusion"] == "success"]
+    fixed = [r["started_at"] for r in done
+             if r["intent"] == "fix-findings" and opened and r["started_at"] > min(opened)]
+    laps = [r for r in done if r["intent"] == "review-change" and r["role"] == owner
+            and fixed and r["started_at"] > min(fixed)]
+    if len(laps) >= limits["max_rounds"]:
+        return _decision(facts, t.HELD, "max_rounds", evidence, t.HOLD)
+    return None
+
+
 def run_ceilings(_decision, facts: dict, evidence: list, intent: str, recent: list, limits: dict):
     """The Hold a Run of this Intent meets at its attempts, its rounds or the Run ceiling, or None. No deferral is read
     here: decide.py asks it alone while a Run is in flight, when a spent count holds the item whatever would defer."""

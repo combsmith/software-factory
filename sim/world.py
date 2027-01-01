@@ -344,6 +344,9 @@ class World:
         self.results = []
         self.expired_on = set()    # each content a result on expired as the approval fell due (expires_as_due)
         self.judge = random.Random("acceptance %d" % seed)
+        # A review's rulings on the threads it is shown, from a stream of their own, so no other draw moves
+        # (issue 2724).
+        self.rules_on = random.Random("rulings %d" % seed)
         # An upload stops code scanning giving a verdict until a push, so only these seeds serve one, from a stream of its own
         # that moves no draw of any other part of the world.
         self.uploads = random.Random("uploads %d" % seed) if seed % UPLOAD_EVERY == UPLOAD else None
@@ -1225,6 +1228,11 @@ class World:
             return
         run["conclusion"] = "success"
         if run["intent"] == "review-change":
+            # A review rules on each open thread of its Lens it is shown, any but a security one, or `apply` refuses it
+            # (harness/apply.py's `shown`, issue 2724).
+            for th in self.threads:
+                if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["category"] != "security":
+                    th["ruling"] = "accepted" if self.rules_on.random() < 0.7 else "rejected"
             if self.rng.random() < 0.5:
                 # GitHub: a_lens_review_opens_a_thread
                 category, severity = self.pick(["functional", "security", "architecture"]), \

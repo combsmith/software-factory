@@ -6,6 +6,7 @@ DEQUEUE_IF = '    if d.get("dequeue"):\n'
 DEQUEUE = ('        return _decision(facts, state, reason, evidence, t.ACT, action="dequeue",'
            ' content_id=facts["content_id"])\n')
 PERSON_IN_FLIGHT = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_while_another_run_is_in_flight',)
+LAPS = ("tests.test_decide.Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds",)
 TARGETS = ('kernel/decide.py',)
 MUTANTS = [
     # Issue 519: a description edited after the first approval since a person looked holds the item.
@@ -388,8 +389,23 @@ MUTANTS = [
     ("the brakes are not asked about a Run", "kernel/decide.py",
      "    brake = brakes.on_run(", "    brake = None and brakes.on_run(", ("tests.test_decide.Readability",)),
     ("an unidentified Run hides a Hold", "kernel/decide.py",
-     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n    if brake:\n        return brake\n\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n    if stop:\n        return stop\n', '\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n    if stop:\n        return stop\n    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n    if brake:\n        return brake\n',
-     ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_is_asked_after_the_brakes',)),
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n\n'
+     '    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n'
+     '    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n'
+     '    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n'
+     '    if stop:\n        return stop\n',
+     '\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n'
+     '    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n'
+     '    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n'
+     '    if stop:\n        return stop\n'
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n',
+    ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_is_asked_after_the_brakes',)),
     ("the act ceiling stops a Run", "kernel/decide.py",
      "    wanted = _wanted_run(facts, state, reason, config, evidence)\n",
      '    if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n'
@@ -403,4 +419,13 @@ MUTANTS = [
     ("a security thread the queue App resolved is not the Maintainer's to see", "kernel/decide.py",
      '    "security_thread_needs_person",\n', '',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
+    # Issue 2724: a fix of a Lens's Findings meets the laps of its rejecting reviews.
+    ("a fix of a Lens's Findings meets no laps", "kernel/decide.py",
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n',
+     '    brake = None\n', LAPS),
+    ("the laps are counted for the author's reviews", "kernel/decide.py",
+     'limits,\n                              config["owner_role"])',
+     'limits,\n                              config["author_role"])',
+     LAPS),
 ]

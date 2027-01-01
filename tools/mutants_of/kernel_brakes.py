@@ -4,6 +4,7 @@
 ROUNDS_OWN = ("tests.test_issue.Outcomes.test_the_implementing_rounds_have_a_limit_of_their_own_read_from_no_other_key",)
 PERSON_RUN = ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt',)
 ROUNDS_APART = ("tests.test_decide.Ceilings.test_the_approval_and_queue_loops_are_held_at_max_attempts_never_at_the_rounds_key",)
+LAPS = ("tests.test_decide.Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds",)
 TARGETS = ("kernel/brakes.py",)
 MUTANTS = [
     # The implementing Run while the draft the Factory opened fails its checks (slice 2's S9, issue 825, decision 0217).
@@ -356,4 +357,23 @@ MUTANTS = [
     ("another loop skips its attempts where the rounds' key is missing", "kernel/brakes.py",
      '    attempts = _attempts(recent, intent)\n',
      '    attempts = _attempts(recent, intent) if "max_implementing_rounds" in limits else []\n', ROUNDS_OWN),
+    # Issue 2724: the laps of a Lens's rejecting reviews are bounded by max_rounds.
+    ("the laps of a Lens's rejecting reviews are unbounded", "kernel/brakes.py",
+     'if len(laps) >= limits["max_rounds"]:', 'if False:', LAPS),
+    ("max_rounds laps admit one more fix", "kernel/brakes.py",
+     'if len(laps) >= limits["max_rounds"]:', 'if len(laps) > limits["max_rounds"]:', LAPS),
+    ("the laps are held at the implementing rounds' key", "kernel/brakes.py",
+     'if len(laps) >= limits["max_rounds"]:', 'if len(laps) >= limits["max_implementing_rounds"]:', LAPS),
+    ("a review before any fix is a lap", "kernel/brakes.py",
+     '            and fixed and r["started_at"] > min(fixed)]', '            ]', LAPS),
+    ("another Lens's review is a lap", "kernel/brakes.py",
+     'r["intent"] == "review-change" and r["role"] == owner\n', 'r["intent"] == "review-change"\n', LAPS),
+    ("a review that failed is a lap", "kernel/brakes.py",
+     'done = [r for r in recent if r["status"] == "completed" and r["conclusion"] == "success"]',
+     'done = [r for r in recent if r["status"] == "completed"]', LAPS),
+    ("a fix before its Finding was opened is a fix of it", "kernel/brakes.py",
+     'if r["intent"] == "fix-findings" and opened and r["started_at"] > min(opened)]',
+     'if r["intent"] == "fix-findings"]', LAPS),
+    ("a fix for any reason meets the laps", "kernel/brakes.py",
+     '    if reason != "findings_open":\n        return None\n    opened', '    opened', LAPS),
 ]

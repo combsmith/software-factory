@@ -391,7 +391,8 @@ class Simulation(unittest.TestCase):
             # Or on a description edited after the approval, on the Maintainer's own pull request, where GitHub refuses
             # their approval and no other person comes: a Hold only a person ends (decision 0140).
             edited = "description_edited_after_approval" if w.cls == "maintainer" and w.edits is not None else None
-            self.assertIn(last["reason"], (reason, "run_ceiling", edited), "seed %d" % seed)
+            # Or earlier on the rounds, where a Lens's Finding stands through each fix of it (issue 2724).
+            self.assertIn(last["reason"], (reason, "run_ceiling", "max_rounds", edited), "seed %d" % seed)
             reasons.append(last["reason"])
         self.assertIn(reason, reasons)
 

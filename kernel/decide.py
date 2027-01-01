@@ -264,6 +264,10 @@ def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> d
     brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)
     if brake:
         return brake
+    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,
+                              config["owner_role"])
+    if brake:
+        return brake
 
     # Capacity and the org's concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed
     # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.
