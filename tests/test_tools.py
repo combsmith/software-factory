@@ -19193,19 +19193,24 @@ class Weigh(unittest.TestCase):
                 pass
         test = Case("test_a").id()
         with tempfile.TemporaryDirectory() as tmp:
-            weights, log, empty, bad, quick = (pathlib.Path(tmp, name)
-                                               for name in ("weights.json", "run.log", "empty.log", "bad.log",
-                                                            "quick.log"))
+            weights, log, empty, bad, quick, seeded = (pathlib.Path(tmp, name)
+                                                       for name in ("weights.json", "run.log", "empty.log", "bad.log",
+                                                                    "quick.log", "seeded.log"))
             weights.write_text('{\n"%s": 7\n}\n' % test)
             log.write_text(self.log({test: 3000}, {}))
             empty.write_text("Ran 3 tests\n")
             bad.write_text(verify.TOOK + "{\n")
             quick.write_text(self.log({}, {}))      # printed, but empty
+            seeded.write_text(verify.SEEDED_TOOK + "{}\n")
             out = io.StringIO()
             with mock.patch.object(verify, "WEIGHTS_FILE", weights), contextlib.redirect_stdout(out), \
                     mock.patch.object(verify, "suite", return_value=unittest.TestSuite([Case("test_a")])):
                 self.assertEqual(weigh.main([str(log), str(log)]), 0)
-                self.assertEqual(weigh.main([str(quick), str(log)]), 0)
+                self.assertEqual(weigh.main([str(log), str(seeded)]), 1)
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed):
+                    self.assertEqual(weigh.main([str(quick), str(log)]), 0)
+                self.assertEqual(json.loads(printed.getvalue()), {})
                 self.assertEqual(weigh.main([str(log), str(empty)]), 1)
                 self.assertEqual(weigh.main([str(log), str(bad)]), 1)
                 self.assertEqual(weigh.main([]), 2)

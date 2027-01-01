@@ -31,6 +31,8 @@ MUTANTS = [
      "        if verify.TOOK not in text:", "        if False:", PRINTED),
     ("a log whose legs printed only empty times is refused", "tools/weigh.py",
      "        if verify.TOOK not in text:", "        if not run[0]:", PRINTED),
+    ("a log of the simulators' second run alone is weighed", "tools/weigh.py",
+     "        if verify.TOOK not in text:", "        if verify.SEEDED_TOOK not in text:", PRINTED),
     ("a module's row is dropped", "tools/weigh.py",
      "any(test.startswith(row + \".\") for test in found)}",
      "any(test.rsplit(\".\", 1)[0] == row for test in found)}", ROWS),
