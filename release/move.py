@@ -149,6 +149,16 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
         return {"unpublished": "notes_failed"}
 
 
+def kept(transport, repo: str, environment: str) -> None:
+    """Read the moved Channel's newest Deployments and their statuses, into the run's exchanges, before anything moves
+    it again: a cut's fixture needs them as they stood (issue 2659). What is read, or a fault, never changes the step."""
+    try:
+        from adapters import deployments
+        deployments.page(transport, repo, environment)
+    except Exception:      # the move stands whatever went wrong here
+        return
+
+
 def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tuple:
     """`(done, None)` for the step the environment asks, sent and read back, or `(done, code)` with what was done before
     the code that stopped it, and a cut's notes once read back. `connect` makes the transport from the token."""
@@ -214,12 +224,13 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
         refs = after
         done["writes"].append(list(write))
         if write[0] == "move":
-            ident = deployments.record(transport, repo, write[2], released,
-                                       deployments.ENVIRONMENTS[current.channel(write[1])[1]])
+            environment = deployments.ENVIRONMENTS[current.channel(write[1])[1]]
+            ident = deployments.record(transport, repo, write[2], released, environment)
             if ident is None:
                 stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes
                 break
             done["deployments"].append(ident)
+            kept(transport, repo, environment)
     if step["command"] == "cut":
         done.update(published(transport, repo, released, writes[0][2], refs, index))
     return done, stopped

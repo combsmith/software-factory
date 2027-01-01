@@ -15,6 +15,7 @@ from adapters.github import Unanswered, request
 
 ENVIRONMENTS = {"next": "factory-next", "stable": "factory-stable"}    # each Channel's, by its name
 MOST = 100          # a commit's Deployments, and a Deployment's statuses, read on one page; a full page is not whole
+PAGE = 4            # the newest Deployments a cut's fixture reads of its environment, as the skill asks
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
@@ -79,3 +80,24 @@ def served(transport, repo: str, commit: str, environment: str, creator: tuple) 
         if any(status.get("state") == "success" and _by(status, creator) for status in statuses):
             return deployment["created_at"], True
     return None, True
+
+
+def page(transport, repo: str, environment: str):
+    """The ids of the first two of `environment`'s newest Deployments, each with its statuses read, for a cut's fixture
+    (issue 2659); None where an answer is not the list GitHub answers."""
+    try:
+        answer = transport.send(request("GET", "/repos/%s/deployments?environment=%s&per_page=%d"
+                                        % (repo, environment, PAGE)))
+        found = answer["body"]
+        if answer["status"] != 200 or not isinstance(found, list) or not all(isinstance(d, dict) for d in found):
+            return None
+        idents = [d.get("id") for d in found[:2]]      # the Deployment just recorded, and the one moved off
+        if not all(type(ident) is int and ident > 0 for ident in idents):
+            return None
+        for ident in idents:
+            answer = transport.send(request("GET", "/repos/%s/deployments/%d/statuses" % (repo, ident)))
+            if answer["status"] != 200 or not isinstance(answer["body"], list):
+                return None
+    except Unanswered:
+        return None
+    return idents

@@ -23,7 +23,7 @@ MUTANTS = [
      '        if not tags.write(transport, repo, write, refs):\n            return done, "write_unanswered"\n',
      '        tags.write(transport, repo, write, refs)\n', ('tests.test_release_step.Step.test_a_write_not_read_back_stops_the_step_there',)),
     ('a move is not recorded', 'release/move.py',
-     '            ident = deployments.record(transport, repo, write[2], released,\n                                       deployments.ENVIRONMENTS[current.channel(write[1])[1]])\n            if ident is None:\n                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n            done["deployments"].append(ident)\n',
+     '            ident = deployments.record(transport, repo, write[2], released, environment)\n            if ident is None:\n                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n            done["deployments"].append(ident)\n',
      '            pass\n', ('tests.test_release_step.Step.test_a_cut_creates_the_release_moves_next_reads_each_back_and_records_the_deployment',)),
     ('a rollback reads the gate', 'release/move.py',
      '    if step["command"] == "rollback":\n        facts = {}\n    else:\n',
@@ -159,4 +159,14 @@ MUTANTS = [
      '                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n',
      '                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                continue\n',
      ('tests.test_release_step.Notes.test_a_cut_whose_deployment_went_unrecorded_still_publishes_its_notes',)),
+    # Issue 2659: after a move's Deployment, the step reads its environment's newest for the run's exchanges.
+    ("a move reads none of its Channel's newest Deployments", 'release/move.py',
+     '            kept(transport, repo, environment)\n', '',
+     ('tests.test_release_step.Step.test_a_cut_creates_the_release_moves_next_reads_each_back_and_records_the_deployment',)),
+    ("a move of stable reads next's newest Deployments", 'release/move.py',
+     'kept(transport, repo, environment)', 'kept(transport, repo, deployments.ENVIRONMENTS["next"])',
+     ('tests.test_release_step.Step.test_a_promotion_moves_stable_on_nexts_evidence_and_records_its_deployment_there',)),
+    ('a fault reading the newest Deployments fails the step', 'release/move.py',
+     '    except Exception:      # the move stands whatever went wrong here', '    except ValueError:      # the move stands whatever went wrong here',
+     ('tests.test_release_step.Step.test_a_fault_reading_the_newest_deployments_never_changes_the_step',)),
 ]
