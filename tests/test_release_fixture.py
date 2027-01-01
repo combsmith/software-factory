@@ -184,6 +184,17 @@ class Built(unittest.TestCase):
         self.assertEqual(self.refused(), "next_moved_since")      # any newest status but success, not inactive alone
         self.write("statuses.%d" % OWN, own, body="[]")
         self.assertEqual(self.refused(), "next_moved_since")      # the step's own success is gone
+        for malformed in ("[null]", "[{}]", '["bad"]'):
+            self.write("statuses.%d" % OWN, own, body=malformed)
+            self.assertEqual(self.refused(), "read_unreadable", malformed)
+        self.write("statuses.%d" % OWN, own, body="[]")
+        self.write("run", self.answers["run"], body=json.dumps(dict(self.answers["run"]["body"], updated_at="2027-12-31T00:00:00Z")))
+        self.assertEqual(self.refused(), "read_too_soon")      # read before the run ended: too soon, not moved
+        self.write("run", self.answers["run"])
+        older = own["body"] + [dict(own["body"][0], state="pending")]
+        self.write("statuses.%d" % OWN, own, body=json.dumps(older))
+        self.assertEqual(self.main()[0], 0)      # the newest is success; an older one need not be
+        (self.folder / "cut.v0-1-35.json").unlink()
         self.write("statuses.%d" % OWN, own)
         self.write("deployments", page)      # the swapped page again: the artifact's own is listed, but not first
         self.given.write_text(json.dumps(artifact(own=OWN + 1)))

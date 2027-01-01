@@ -194,8 +194,6 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
         if not isinstance(found, list) or len(found) >= deployments.LISTED \
                 or 'rel="next"' in answers["statuses.%d" % ident][1].get("link", ""):      # a first page is not whole
             raise Refused("read_unreadable")
-        if ident == own and not (isinstance(found[0] if found else None, dict) and found[0].get("state") == "success"):
-            raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     job = (body("jobs").get("jobs") or [{}])[0] if isinstance(body("jobs"), dict) else {}
     ran = body("eval")
     if not isinstance(job, dict) or not isinstance(ran, dict) or not isinstance(body("run"), dict):
@@ -236,6 +234,9 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     ended = ended.replace(tzinfo=datetime.timezone.utc)
     if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
         raise Refused("read_too_soon")
+    newest = body("statuses.%d" % own)
+    if not newest or newest[0]["state"] != "success":      # after read_too_soon; a status with no state is unreadable
+        raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     removed = named(template["removed"], dropped)
     item = {"item": "cut_and_move_of_next", "run": run, "asked": asked, "printed": printed,
