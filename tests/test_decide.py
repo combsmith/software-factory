@@ -1307,6 +1307,15 @@ class OnlyAPersonEnds(unittest.TestCase):
                 self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), th)
         self.assertEqual(go(facts(threads=[dict(resolved, ruling=None)]), REVIEWED)["reason"], "findings_open")
 
+    def test_a_thread_whose_rulings_time_cannot_be_read_defers(self):  # issue 2756
+        # The time decides whose turn it is, so one that is no moment admits nothing. None, or no field, says no time.
+        for at in ("yesterday", "", "2026-02-30T00:00:00Z", 12345, False, []):
+            d = go(facts(**OURS, threads=[thread(ruling="rejected", ruled_at=at)]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), at)
+        undated = thread(ruling="rejected")
+        for th in (undated, {k: v for k, v in undated.items() if k != "ruled_at"}):
+            self.assertEqual(go(facts(**OURS, threads=[th]), REVIEWED)["reason"], "findings_open")
+
     def test_two_threads_with_one_id_defer_as_unreadable(self):  # issue 2150
         # A gate is matched to its thread by id, so a second thread of that id could hide it: neither is read.
         stuck = thread(tid="T3", category="security", resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
@@ -2504,7 +2513,7 @@ class Convergence(unittest.TestCase):
         for runs, at in ((fixed, "2026-10-11T12:20:01Z"), (fixed, "2026-10-11T12:30:00Z"), (twice, "2026-10-11T12:25:01Z")):
             self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("addressing", "findings_open"), at)
         for runs, at in ((fixed, "2026-10-11T12:16:00Z"), (fixed, "2026-10-11T12:20:00Z"), (twice, "2026-10-11T12:22:00Z"),
-                         (fixed, None), (fixed, "yesterday"), (fixed, 12345)):
+                         (fixed, None)):
             self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("adjudicating", "proposals_await_owner"), at)
         self.assertEqual(turn(fixed, undated), ("adjudicating", "proposals_await_owner"))
 

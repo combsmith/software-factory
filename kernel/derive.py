@@ -507,6 +507,9 @@ def unreadable_thread(th: dict, lenses: list, facts: dict, config: dict) -> bool
         return True
     if "ruling" not in th or (th["ruling"] is not None and th["ruling"] not in t.RULINGS):
         return True
+    # Absent, as in facts older than the field, it says no time, as null does (issue 2756).
+    if th.get("ruled_at") is not None and not is_time(th["ruled_at"]):
+        return True
     if th["resolved"] and not readable_actor(th.get("resolved_by"), facts, config):
         return True
     if not th["resolved"] and th.get("resolved_by") is not None:
@@ -860,7 +863,7 @@ def whose_turn(held: dict, runs: list, config: dict) -> str:
     reviews = [r for r in runs if r["role"] == held["by"]["name"] and r["intent"] == "review-change"
                and r["status"] == "completed" and r["conclusion"] == "success" and r["started_at"] > max(answers)]
     # An older ruling judged no answer (issue 2756).
-    judged = is_time(held.get("ruled_at")) and held["ruled_at"] > max(answers)
+    judged = held.get("ruled_at") is not None and held["ruled_at"] > max(answers)
     return "author" if judged and reviews and held.get("ruling") == "rejected" else "owner"
 
 

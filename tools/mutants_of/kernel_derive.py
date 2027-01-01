@@ -13,6 +13,7 @@ TARGETS = ('kernel/derive.py',)
 TESTS_2150_TURNS = ('tests.test_decide.HumanControl.test_a_lens_thread_whose_id_is_a_persons_login_keeps_its_own_turn',)
 REJECTED = ("tests.test_decide.Convergence.test_a_fix_its_lenss_own_review_rejects_returns_to_the_author",)
 TESTS_2150 = ('tests.test_decide.OnlyAPersonEnds.test_two_threads_with_one_id_defer_as_unreadable',)
+UNDATED = ("tests.test_decide.OnlyAPersonEnds.test_a_thread_whose_rulings_time_cannot_be_read_defers",)
 OLDER = ("tests.test_decide.Convergence.test_a_ruling_from_before_the_last_answer_hands_no_thread_back",)
 MUTANTS = [
     # A list of facts is whole only if its flag is exactly true; one read short is never trusted.
@@ -1866,17 +1867,18 @@ MUTANTS = [
     ("a security thread's ruling hands it back to the author", "kernel/derive.py",
      'for th in facts["threads"] if th.get("category") != SECURITY}', 'for th in facts["threads"]}', REJECTED),
     # Issue 2756: the ruling is itself of a Run after the last answer.
+    ("a ruling's time that is no moment is read", "kernel/derive.py",
+     '    if th.get("ruled_at") is not None and not is_time(th["ruled_at"]):\n        return True\n', '', UNDATED),
+    ("a ruling of no time is unreadable", "kernel/derive.py",
+     'th.get("ruled_at") is not None and not is_time(th["ruled_at"])', 'not is_time(th.get("ruled_at"))', UNDATED),
     ("a ruling from before the answer hands its thread back", "kernel/derive.py",
      'return "author" if judged and reviews', 'return "author" if reviews', OLDER),
     ("a ruling of the answer's own second hands its thread back", "kernel/derive.py",
      'held["ruled_at"] > max(answers)', 'held["ruled_at"] >= max(answers)', OLDER),
     ("a ruling after the first answer hands its thread back", "kernel/derive.py",
      'held["ruled_at"] > max(answers)', 'held["ruled_at"] > min(answers)', OLDER),
-    ("a ruling of no readable time is taken for a later one", "kernel/derive.py",
-     'judged = is_time(held.get("ruled_at")) and held["ruled_at"] > max(answers)',
-     'judged = not is_time(held.get("ruled_at")) or held["ruled_at"] > max(answers)', OLDER),
-    ("a ruling's time is compared unread", "kernel/derive.py",
-     'judged = is_time(held.get("ruled_at")) and', 'judged = isinstance(held.get("ruled_at"), str) and', OLDER),
+    ("a ruling of no time is taken for a later one", "kernel/derive.py",
+     'judged = held.get("ruled_at") is not None and', 'judged = held.get("ruled_at") is None or', OLDER),
     ("a review after the first answer hands a thread back", "kernel/derive.py",
      'r["conclusion"] == "success" and r["started_at"] > max(answers)]\n    # An older',
      'r["conclusion"] == "success" and r["started_at"] > min(answers)]\n    # An older', REJECTED),
