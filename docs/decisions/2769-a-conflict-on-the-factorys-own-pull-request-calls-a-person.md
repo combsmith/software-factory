@@ -1,4 +1,4 @@
-# 9999. A conflict on the Factory's own pull request calls a person
+# 2769. A conflict on the Factory's own pull request calls a person
 
 Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2766. Extends decision 2767, meeting its first Limit and amending its row "A conflict".
 
