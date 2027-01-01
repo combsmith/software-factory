@@ -16,7 +16,7 @@ This amends section 4.1: `verifying → addressing` by `lens`, null in `lifecycl
 
 Limits:
 - Adjudications are counted apart on the same key (`run_ceilings`). A loop that mixes both is held at `max_rounds` fixes where the owner Role reviews each, and at no more than twice `max_rounds` laps otherwise, under `max_runs_per_item`.
-- A lap is any successful review by the owner Role after the first fix, and a fix of them is any successful `fix-findings` after the first thread opened, whatever its reason. So fixes of a failing check or a conflict, and repeat reviews, can hold the item more than one lap early.
+- A lap is any successful review by the owner Role after the first fix, and a fix of them is any `fix-findings` after the first thread opened, whatever its reason. So fixes of a failing check or a conflict, and repeat reviews, can hold the item more than one lap early.
 - A lap of a Lens that is not the owner Role is counted only by the owner Role's review of the same content.
 - A fix already in progress meets no lap brake; the next Decision does.
 - The Hold names the author's threads alone.
@@ -51,3 +51,4 @@ Limits:
 | A thread accepted keeps its laps | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/brakes.py`; mutant: "the laps start at the oldest thread still open" |
 | A spent count holds under a Pause | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/decide.py`; mutant: "spent laps defer under a Pause" |
 | It counts the owner Role's reviews | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/decide.py`; mutant: "the laps are counted for the author's reviews" |
+| Only a successful fix starts the laps; one that failed does not | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/brakes.py`; mutant: "a fix that failed starts the laps" |
