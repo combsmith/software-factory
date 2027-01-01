@@ -191,8 +191,9 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     for ident in (own, off_id):
         read("statuses.%d" % ident, "statuses_unread")
         found = body("statuses.%d" % ident)
+        linked = answers["statuses.%d" % ident][1].get("link", "")      # a page beside another is not the whole list
         if not isinstance(found, list) or len(found) >= deployments.LISTED \
-                or 'rel="next"' in answers["statuses.%d" % ident][1].get("link", ""):      # a first page is not whole
+                or 'rel="next"' in linked or 'rel="prev"' in linked:
             raise Refused("read_unreadable")
     job = (body("jobs").get("jobs") or [{}])[0] if isinstance(body("jobs"), dict) else {}
     ran = body("eval")

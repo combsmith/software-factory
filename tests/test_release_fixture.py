@@ -117,6 +117,9 @@ class Built(unittest.TestCase):
         listed = '<https://api.github.com/repositories/7/deployments/1/statuses?page=2>; rel="next"'
         off = self.answers["statuses.%d" % OFF]
         refused("statuses.%d" % OFF, "read_unreadable", headers=dict(off["headers"], link=listed))
+        later = '<https://api.github.com/repositories/7/deployments/1/statuses?page=1>; rel="prev"'
+        own = self.answers["statuses.%d" % OWN]
+        refused("statuses.%d" % OWN, "read_unreadable", headers=dict(own["headers"], link=later))
         earlier = '<https://api.github.com/repositories/7/deployments?page=1>; rel="prev"'
         refused("deployments", "read_unreadable", headers=dict(self.answers["deployments"]["headers"], link=earlier))
         broken = artifact()
