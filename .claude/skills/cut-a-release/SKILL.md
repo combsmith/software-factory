@@ -132,7 +132,7 @@ file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 The release step publishes a cut's notes itself, once the cut is read back (decision 2728). It makes the tag's
 GitHub Release with the release App's token, and puts the index of the decision records under the notes, in the body
 rather than as an attached file. Read `published` in the step's last line, even where the step stopped at
-`deployment_unrecorded`: the notes are out once the tags were read back. `unpublished` and its code say the notes
+`deployment_unrecorded`: once the tags are read back, the step tries the notes. `unpublished` and its code say the notes
 are not out, and the cut still stands; `publish_unanswered` says the publish was refused or is unconfirmed. `index_left_out`
 says the notes went out without the index, and nothing more is handed on. `notes_too_large` says the notes alone pass
 GitHub's cap on a Release's body, and `no_previous` that no Release comes before: the line below would fail for

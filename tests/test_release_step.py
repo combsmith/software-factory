@@ -1189,6 +1189,13 @@ class Notes(unittest.TestCase):
         self.assertEqual((done, code, replay._left), ({"writes": [["create", VERSION, D], ["move", NEXT, D]],
                                                         "deployments": [], "published": PUBLISHED},
                                                        "deployment_unrecorded", []))
+        # The step's last line, which the cut skill reads, keeps both, and the step still fails.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = move.main([], environ={"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D,
+                                          "RELEASE_TOKEN": "t"}, connect=lambda token: github.Replay(undeployed), index=INDEX)
+        self.assertEqual((code, json.loads(out.getvalue())["published"], json.loads(out.getvalue())["refused"]),
+                         (1, PUBLISHED, "deployment_unrecorded"))
         # The writes planned after that Deployment are still never made: the notes are read next, not the tags.
         twice = [("create", VERSION, D), ("move", NEXT, D), ("move", NEXT, D)]
         replay = github.Replay(undeployed)
@@ -1263,8 +1270,9 @@ class Notes(unittest.TestCase):
         self.assertIsNone(releases.subjects(replay, REPO, A, B))
         # It is refused at the first page, which says the count, and no other page is asked.
         self.assertEqual(len(replay._left), 5)
-        whole = [compare_page(A, B, first, page=n, total=500) for n in range(1, 6)]
-        self.assertEqual(len(releases.subjects(github.Replay(whole), REPO, A, B)), 500)
+        pages = [["area: page %d change %d (#%d)" % (n, k, k) for k in range(100)] for n in range(1, 6)]
+        whole = [compare_page(A, B, pages[n - 1], page=n, total=500) for n in range(1, 6)]
+        self.assertEqual(releases.subjects(github.Replay(whole), REPO, A, B), sum(pages, []))
 
     def test_a_release_counts_as_published_only_as_made_on_its_tag(self):
         self.assertEqual(releases.publish(github.Replay([release_made(VERSION, "b")]), REPO, VERSION, D, "b"), PUBLISHED)
