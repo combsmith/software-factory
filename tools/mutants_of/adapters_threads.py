@@ -4,8 +4,8 @@ TARGETS = ("adapters/threads.py",)
 MUTANTS = [
     # Issue 1025: each stage of a pass is timed in the log alone.
     ('a thread read from GitHub carries no ruling', 'adapters/threads.py',
-     ', "opened_at": opened_at, "ruling": None}',
-     ', "opened_at": opened_at}', ('tests.test_adapters',)),
+     ', "opened_at": opened_at, "ruling": None, "ruled_at": None}',
+     ', "opened_at": opened_at, "ruled_at": None}', ('tests.test_adapters',)),
     ('a resolver whose account cannot be read refuses the read', 'adapters/threads.py',
      '    try:\n        return accounts.actor({"login": by["login"], "id": ident, "type": kind})\n    except Unanswered:\n',
      '    return accounts.actor({"login": by["login"], "id": ident, "type": kind})\n    try:\n        pass\n    except Unanswered:\n', ("tests.test_adapters",)),

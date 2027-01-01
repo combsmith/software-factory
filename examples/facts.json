@@ -107,7 +107,8 @@
       "severity": "major",
       "resolved_by": null,
       "opened_at": "2026-10-11T12:15:00Z",
-      "ruling": null
+      "ruling": null,
+      "ruled_at": null
     },
     {
       "id": "PRRT_kw1",
@@ -121,7 +122,8 @@
       "severity": null,
       "resolved_by": null,
       "opened_at": "2026-10-11T12:15:00Z",
-      "ruling": null
+      "ruling": null,
+      "ruled_at": null
     },
     {
       "id": "PRRT_kw3",
@@ -139,7 +141,8 @@
         "can_write": true
       },
       "opened_at": "2026-10-11T12:16:00Z",
-      "ruling": null
+      "ruling": null,
+      "ruled_at": null
     }
   ],
   "checks": [

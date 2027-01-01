@@ -30,9 +30,14 @@ MUTANTS = [
      '        "null"\n      ],\n      "minimum": 0\n    },\n    "issue_stands": {\n', ("tests.test_tools.Examples.test_the_issue_a_pull_request_was_opened_for_is_a_number_from_1_or_null_or_left_out",)),
     # Issue 1970: a thread says nothing of a later review's silence; the facts have no word for it.
     ("a thread may say dropped", "schemas/facts.schema.json",
-     '              null\n            ]\n          }\n        }\n      }\n    },\n    "checks": {\n',
-     '              null\n            ]\n          },\n          "dropped": {\n            "type": "boolean"\n          }\n        }\n      }\n    },\n    "checks": {\n',
+     '[0-5][0-9]Z$"\n          }\n        }\n      }\n    },\n    "checks": {\n',
+     '[0-5][0-9]Z$"\n          },\n          "dropped": {\n            "type": "boolean"\n          }\n        }\n      }\n    },\n    "checks": {\n',
      ("tests.test_tools.Examples.test_a_thread_says_nothing_of_a_later_reviews_silence",)),
+    # Issue 2756: when a thread was ruled on is a time, never words.
+    ("a ruling's time may be words", "schemas/facts.schema.json",
+     'absent reads the same",\n            "type": [\n              "string",\n              "null"\n            ],\n            "pattern": "^',
+     'absent reads the same",\n            "type": [\n              "string",\n              "null"\n            ],\n            "pattern": "^yesterday$|^',
+     ("tests.test_tools.Examples.test_when_a_thread_was_ruled_on_is_a_time",)),
     # Issue 1674: no score reaches the Kernel; the facts have no field for one.
     ("the facts may carry a score", "schemas/facts.schema.json",
      '  "properties": {\n    "schema": {\n      "const": "facts/1"\n    },\n',

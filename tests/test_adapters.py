@@ -5255,7 +5255,8 @@ class Threads(unittest.TestCase):
                          (["PRRT_1", "PRRT_2", "PRRT_3", "PRRT_4", "PRRT_5"], True))
         self.assertEqual(got[0], {"id": "PRRT_1", "resolved": False, "category": "human", "severity": None,
                                   "opened_by": {"kind": "human", "name": "don-petry", "can_write": True},
-                                  "resolved_by": None, "opened_at": "2026-10-21T16:18:57Z", "ruling": None})
+                                  "resolved_by": None, "opened_at": "2026-10-21T16:18:57Z", "ruling": None,
+                                  "ruled_at": None})
         # A Lens's thread has no category or severity as the port reads it: they are joined from its Finding record
         # (adapters/applied.py, decision 0038).
         self.assertEqual((got[1]["opened_by"], got[1]["category"], got[1]["severity"]),
@@ -5493,7 +5494,7 @@ class Recorded(unittest.TestCase):
     def recorded(self, runs, *exchanges_, numbers=(26,)):
         """What the Lenses recorded, as the join reads it: each thread's Lens, category and severity, and whether whole.
         Its ruling is `test_a_lens_thread_takes_its_latest_ruling_from_its_own_record`'s."""
-        return {n: ({k: {f: v for f, v in t.items() if f not in ("runs", "ruling")} for k, t in got[0].items()}, got[1])
+        return {n: ({k: {f: v for f, v in t.items() if f not in ("runs", "ruling", "ruled_at")} for k, t in got[0].items()}, got[1])
                 for n, got in self.full(runs, *exchanges_, numbers=numbers).items()}
 
     def full(self, runs, *exchanges_, numbers=(26,)):
@@ -5657,7 +5658,7 @@ class Recorded(unittest.TestCase):
                                                  "r_01JA7R", finding_on("PRRT_7", lens="qa-lead")))),
                                "o/r", listed_runs(lens_run(self.RUN), other), [26], {"pr-review", "qa-lead"}, AUTHORITY)
         self.assertEqual(got[26][0]["PRRT_7"], {"lens": None, "category": None, "severity": None,
-                                                "runs": [self.RUN, "r_01JA7R"], "ruling": None})
+                                                "runs": [self.RUN, "r_01JA7R"], "ruling": None, "ruled_at": None})
 
     def test_a_lens_thread_takes_its_latest_ruling_from_its_own_record(self):  # issue 389
         # The owner's decision on a thread's Finding, recorded in applied/1, is the Lens's ruling: its latest Run's that
@@ -5666,14 +5667,15 @@ class Recorded(unittest.TestCase):
             return dict(lens_applied(run, *findings), rulings=[{"finding": "f_9c1e", "thread": key, "result": result}
                                                                for key, result in rulings])
 
-        def ruling(*records, lens="pr-review", starts=("2026-10-21T16:00:00Z", "2026-10-21T17:00:00Z")):
+        def ruling(*records, lens="pr-review", starts=("2026-10-21T16:00:00Z", "2026-10-21T17:00:00Z"), field="ruling"):
             runs = [dict(lens_run(r["run"]), started_at=at, role=lens if i else "pr-review")
                     for i, (r, at) in enumerate(zip(records, starts))]
             exchanges = [x for i, r in enumerate(records) for x in applied_stored("o/r", 39100000000 + i, r)]
             got = applied.recorded(github.Replay(exchanges), "o/r", listed_runs(*runs), [26], {"pr-review", "qa-lead"},
                                    AUTHORITY)[26]
             self.assertTrue(got[1])
-            return got[0]["PRRT_7"]["ruling"]
+            self.assertEqual(got[0]["PRRT_7"]["ruled_at"] is None, got[0]["PRRT_7"]["ruling"] is None)
+            return got[0]["PRRT_7"][field]
         later = "r_01JA9B"
         # A ruling Run records no Finding of its own: the thread's Finding is the review's.
         self.assertEqual(ruling(ruled(self.RUN, ("PRRT_7", "accepted"))), "accepted")
@@ -5681,6 +5683,12 @@ class Recorded(unittest.TestCase):
                                 ruled(later, ("PRRT_7", "accepted"), findings=())), "accepted")
         self.assertEqual(ruling(ruled(self.RUN, ("PRRT_7", "accepted")),
                                 ruled(later, ("PRRT_7", "rejected"), findings=())), "rejected")
+        # It says when that Run started, whichever Run recorded the Finding (issue 2756).
+        self.assertEqual(ruling(ruled(self.RUN, ("PRRT_7", "rejected")), field="ruled_at"), "2026-10-21T16:00:00Z")
+        self.assertEqual(ruling(ruled(self.RUN, ("PRRT_7", "rejected")), ruled(later, ("PRRT_7", "rejected"), findings=()),
+                                field="ruled_at"), "2026-10-21T17:00:00Z")
+        self.assertEqual(ruling(ruled(self.RUN, ("PRRT_7", "rejected")), ruled(later, findings=()), field="ruled_at"),
+                         "2026-10-21T16:00:00Z")
         # The other side: no ruling on the thread, two in its latest Run, a start that cannot be read, a ruling by
         # another Lens than the one that recorded it, or a category that Lens does not own, give none.
         self.assertIsNone(ruling(ruled(self.RUN, ("PRRT_8", "accepted"))))
@@ -5705,9 +5713,10 @@ class Recorded(unittest.TestCase):
         self.assertIsNone(ruling(ruled(self.RUN, ("PRRT_7", "accepted"), findings=(finding_on("PRRT_7", "security"),))))
         # Held to the threads read: the ruling is joined to the thread its Lens opened, and to no other.
         recorded_ = ({"PRRT_7": {"lens": "pr-review", "category": "functional", "severity": "major", "runs": [self.RUN],
-                                 "ruling": "accepted"}}, True, [])
+                                 "ruling": "accepted", "ruled_at": "2026-10-21T16:00:00Z"}}, True, [])
         found, whole = self.held([thread_node("PRRT_7", LENS), thread_node("PRRT_8", LENS)], recorded_)
         self.assertEqual(([th["ruling"] for th in found], whole), (["accepted", None], True))
+        self.assertEqual([th["ruled_at"] for th in found], ["2026-10-21T16:00:00Z", None])
         found, _ = self.held([thread_node("PRRT_7", APP)], recorded_)
         self.assertEqual(found[0]["ruling"], None)
 

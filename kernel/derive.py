@@ -859,7 +859,9 @@ def whose_turn(held: dict, runs: list, config: dict) -> str:
         return "author"
     reviews = [r for r in runs if r["role"] == held["by"]["name"] and r["intent"] == "review-change"
                and r["status"] == "completed" and r["conclusion"] == "success" and r["started_at"] > max(answers)]
-    return "author" if reviews and held.get("ruling") == "rejected" else "owner"
+    # An older ruling judged no answer (issue 2756).
+    judged = is_time(held.get("ruled_at")) and held["ruled_at"] > max(answers)
+    return "author" if judged and reviews and held.get("ruling") == "rejected" else "owner"
 
 
 def unreadable_labels(facts: dict, config: dict) -> bool:
@@ -1485,10 +1487,11 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
         lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
         stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
                  and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
-        # A Lens's gate carries its thread's ruling, by which that Lens's review of the answer hands it back (2724). A
-        # review is never shown a security Finding, so it never rules on one, whatever ruling the facts carry.
-        ruled = {th["id"]: th.get("ruling") for th in facts["threads"] if th.get("category") != SECURITY}
-        open_gates = [dict(g, ruling=ruled.get(g["id"])) if g["by"]["kind"] == "lens" else g for g in open_gates]
+        # A Lens's gate carries its thread's ruling and its time, by which that Lens's review of the answer hands it
+        # back (2724). A review is never shown a security Finding, so never rules on one, whatever ruling the facts carry.
+        ruled = {th["id"]: {"ruling": th.get("ruling"), "ruled_at": th.get("ruled_at")}
+                 for th in facts["threads"] if th.get("category") != SECURITY}
+        open_gates = [dict(g, **ruled.get(g["id"], {})) if g["by"]["kind"] == "lens" else g for g in open_gates]
         # Each gate keeps its own turn: a request gates under its person's login, which a thread's id may be (2150).
         turns = [(g, whose_turn(g, mine, config)) for g in open_gates
                  if not (g["by"]["kind"] == "lens" and g["id"] in stuck)]

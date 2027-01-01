@@ -1651,7 +1651,7 @@ class Simulation(unittest.TestCase):
         w.faults = False
         lens = {"kind": "lens", "name": "pr-review", "can_write": True}
         th = {"id": "A", "resolved": False, "opened_by": lens, "category": "functional", "severity": "major",
-              "resolved_by": None, "opened_at": w.at(10), "ruling": None}
+              "resolved_by": None, "opened_at": w.at(10), "ruling": None, "ruled_at": None}
         w.threads = [th, dict(th, id="B", opened_by=dict(lens, name="another-lens")), dict(th, id="S", category="security")]
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
                   "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
@@ -1660,6 +1660,12 @@ class Simulation(unittest.TestCase):
         rulings = {x["id"]: x["ruling"] for x in w.threads}
         self.assertIn(rulings["A"], ("accepted", "rejected"))
         self.assertEqual((rulings["B"], rulings["S"]), (None, None))
+        # Each ruling says when its Run started, a review's or an adjudication's (issue 2756).
+        self.assertEqual({x["id"]: x["ruled_at"] for x in w.threads}, {"A": w.at(25), "B": None, "S": None})
+        owner = dict(review, run="ow", intent="adjudicate-findings", status="in_progress", conclusion=None, started_at=w.at(28))
+        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
+            w.ending(owner)
+        self.assertEqual({x["ruled_at"] for x in w.threads if x["ruling"]}, {w.at(28)})
 
     def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
         w = World(2)
