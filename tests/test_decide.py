@@ -2032,11 +2032,56 @@ class Content(unittest.TestCase):
             self.assertEqual((d["reason"], d["outcome"]), ("check_unreadable", "defer"), reading)
 
     def test_a_conflict_admits_no_fix_until_one_is_built(self):  # issue 2735
-        for whose in (OURS, {}):
+        for whose, attention in ((OURS, "needs_you"), ({}, "failed")):
             d = go(facts(**whose, mergeable=False), REVIEWED)
             self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
-                             ("addressing", "conflict", "nothing", "failed"), whose)
+                             ("addressing", "conflict", "nothing", attention), whose)
             self.assertNotIn("admit", d)
+
+    def test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened(self):  # issue 2766
+        # Nobody watches the Factory's own pull request, so its conflict calls a person: at rest, where a Hold stood whose
+        # own call the conflict ends, and beside a person's Finding, which is read after it.
+        person = thread(kind="human", name=COLLEAGUE["name"], severity=None)
+        many, rounds = LIMITS["max_runs_per_item"], list(REVIEWED)
+        for i in range(LIMITS["max_rounds"]):
+            rounds.append(run(intent="adjudicate-findings", at=at(20 + 2 * i), name="o%d" % i))
+            rounds.append(run(role="dev-lead", intent="fix-findings", at=at(21 + 2 * i), name="d%d" % i))
+        unstarted = [dict(run(conclusion="failure", outcome="environment", at=at(11 + i), name="e%d" % i), engine_started=False)
+                     for i in range(LIMITS["max_environment_runs_per_item"])]
+        edited = dict(reviews=[review(at=at(15))], description_edited_at=at(20))
+        cases = [({}, REVIEWED, "approval_due"),
+                 (dict(threads=[person]), REVIEWED, "human_finding"),
+                 (dict(acts_since_writer=LIMITS["max_acts_per_item"]), REVIEWED, "act_ceiling"),
+                 ({}, REVIEWED + approvals(LIMITS["max_attempts"]), "attempts_exhausted"),
+                 ({}, approvals(many, outcome="capacity"), "run_ceiling"),
+                 ({}, unstarted, "environment_ceiling"),
+                 (dict(threads=[thread()]), rounds, "max_rounds"),
+                 ({}, [run(conclusion="failure", outcome="person", at=at(10))], "run_needs_person"),
+                 (dict(last_pusher=CONFIG["approver"]), REVIEWED, "approver_is_author_or_last_pusher"),
+                 (edited, REVIEWED, "description_edited_after_approval")]
+        for over, runs, before in cases:
+            stood = go(facts(**dict(OURS, **over)), runs)
+            self.assertEqual(stood["reason"], before)
+            self.assertEqual(stood["attention"], "ready" if before == "approval_due" else "needs_you", before)
+            # A person's and a builder's own, an App's bound to no issue, and one whose issue cannot be read: as before.
+            for whose, attention in ((OURS, "needs_you"), (AGENT, "needs_you"), ({}, "failed"), (DEPENDENCY, "failed"),
+                                     (dict(AGENT, opened_for=None), "failed"), ({"opened_for": True}, "failed")):
+                for cfg in (CONFIG, config(author_role=None)):
+                    d = go(facts(**dict(whose, **dict(over, mergeable=False))), runs, cfg=cfg)
+                    self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
+                                     ("addressing", "conflict", "nothing", attention), (before, whose))
+                    self.assertNotIn("admit", d)
+        # While a Run of the item's is in flight the Factory works on it, as on any other; the call comes as it ends.
+        flight = run(status="in_progress", at=at(30), name="w")
+        self.assertEqual(go(facts(**OURS, mergeable=False), REVIEWED + [flight])["attention"], "working")
+        # Taken out of the queue, it calls the person in the same Decision.
+        d = go(facts(**OURS, reviews=APPROVED, queue=True, mergeable=False), REVIEWED)
+        self.assertEqual((d["reason"], d["action"], d["attention"]), ("conflict", "dequeue", "needs_you"))
+        # What the person is asked.
+        table = json.loads((ROOT / "config" / "feed.json").read_text())
+        d = go(facts(**OURS, mergeable=False), REVIEWED)
+        self.assertEqual((feed.next_actor(d, table), feed.asked(d, table)),
+                         ("maintainer", {"question": "conflict_needs_you", "choices": ["fix_the_source", "close"], "evidence": []}))
 
     def test_a_failed_check_that_is_not_required_does_not_gate(self):
         f = facts(checks=GREEN + [{"name": "template-drift", "app_id": OTHER_APP, "conclusion": "failure",

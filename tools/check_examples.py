@@ -88,9 +88,10 @@ AUTOLINKED = re.compile(r":[a-z0-9+-]+:|\b[A-Z]+-[0-9]+\b|\bGHSA-|\b(?i:[0-9a-f]
 # The reasons the Kernel gives `needs_you` beside its own sets: a Hold deferred under a Pause, or one it cannot read
 # (tests/test_decide.py::test_an_approver_who_is_the_author_or_last_pusher_takes_it_out_of_the_queue,
 # tests/test_issue.py::test_placing_a_hold_is_stopped_only_by_the_pause_and_not_once_the_hold_is_there,
-# tests/test_tools.py::test_every_reason_that_needs_a_person_says_what_is_asked), and an issue's unmerged closes past
-# their bound (tests/test_issue.py::test_unmerged_closes_past_the_bound_place_a_hold).
-ALSO_NEEDS_YOU = frozenset({"paused", "pause_unreadable", "unmerged_closes"})
+# tests/test_tools.py::test_every_reason_that_needs_a_person_says_what_is_asked), an issue's unmerged closes past
+# their bound (tests/test_issue.py::test_unmerged_closes_past_the_bound_place_a_hold), and a conflict
+# (tests/test_decide.py::test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened).
+ALSO_NEEDS_YOU = frozenset({"conflict", "paused", "pause_unreadable", "unmerged_closes"})
 # What a held-out case, or a piece of one, looks like: its schema's name, a diff's header, or a diff field.
 CASE_MARKS = re.compile(r'eval-case/1|^(---|\+\+\+) [ab]/|^@@ |"diff"', re.M)
 

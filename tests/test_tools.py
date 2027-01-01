@@ -933,7 +933,10 @@ class Examples(unittest.TestCase):
         feed = json.loads((ROOT / "config" / "feed.json").read_text())
         schema = json.loads((ROOT / "schemas" / "decision.schema.json").read_text())
         self.assertEqual(check_examples._table(feed, schema), [])
-        # The three reasons beside the Kernel's own sets are given needs_you by the Kernel.
+        # The reasons beside the Kernel's own sets are given needs_you by the Kernel.
+        said = decide(support.facts(opened_for=7, issue_stands="open", mergeable=False), [support.run()], support.context(),
+                      support.CONFIG, support.NOW)
+        self.assertEqual((said["reason"], said["attention"]), ("conflict", "needs_you"))
         d = support.facts(queue=True, reviews=[support.review()], author="donpetry-bot")
         for paused, why in ((True, "paused"), (None, "pause_unreadable")):
             said = decide(d, [support.run()], support.context(paused=paused), support.CONFIG, support.NOW)

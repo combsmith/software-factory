@@ -151,6 +151,23 @@ MUTANTS = [
      '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed",'
      ' "human_finding"):\n',
      ("tests.test_decide.HumanControl.test_a_writers_request_for_changes_does_not_converge",)),
+    # Issue 2766: a conflict calls a person on a pull request the Factory opened, and on no other.
+    ("a conflict on the Factory's own pull request calls nobody", "kernel/decide.py",
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)):\n',
+     '    if reason in NEEDS_YOU_REASONS:\n',
+     ("tests.test_decide.Content.test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened",)),
+    ("a conflict on anyone's pull request calls a person", "kernel/decide.py",
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)):\n',
+     '    if reason in NEEDS_YOU_REASONS or reason == "conflict":\n',
+     ("tests.test_decide.Content.test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened",)),
+    ("a conflict beside an open thread calls nobody", "kernel/decide.py",
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)):\n',
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts) and not facts["threads"]):\n',
+     ("tests.test_decide.Content.test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened",)),
+    ("a conflict that ends a Hold on the approval or the acts calls nobody", "kernel/decide.py",
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)):\n',
+     '    if reason in NEEDS_YOU_REASONS or (reason == "conflict" and opened_for_an_issue(facts)\n                                       and not facts["reviews"] and not facts["acts_since_writer"]):\n',
+     ("tests.test_decide.Content.test_a_conflict_calls_a_person_only_on_a_pull_request_the_factory_opened",)),
     # #193's ruling 6: the status on the item, and what a pass carries for it.
     ('left alone with the timeline not read is not', 'kernel/decide.py',
      'return timeline_short(facts) or unreadable_labels',
