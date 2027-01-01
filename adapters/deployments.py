@@ -16,6 +16,7 @@ from adapters.github import Unanswered, request
 ENVIRONMENTS = {"next": "factory-next", "stable": "factory-stable"}    # each Channel's, by its name
 MOST = 100          # a commit's Deployments, and a Deployment's statuses, read on one page; a full page is not whole
 PAGE = 4            # the newest Deployments a cut's fixture reads of its environment, as the skill asks
+LISTED = 30         # the statuses on a first page no `per_page` asks, as a fixture reads them; a full page is not whole
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
@@ -82,23 +83,43 @@ def served(transport, repo: str, commit: str, environment: str, creator: tuple) 
     return None, True
 
 
-def page(transport, repo: str, environment: str):
-    """The ids of the first two of `environment`'s newest Deployments, each with its statuses read, for a cut's fixture
-    (issue 2659); None where an answer is not the list GitHub answers."""
+def pair(found: list, ident, off) -> tuple:
+    """`(ident, the id moved off)` on the page `found`: `ident` listed once, and the one just below it where that is of
+    commit `off`; `(None, None)` where `ident` is not listed once (issue 2659)."""
+    at = [i for i, d in enumerate(found) if isinstance(d, dict) and type(d.get("id")) is int and d["id"] == ident]
+    if len(at) != 1 or type(ident) is not int or ident < 1:
+        return None, None
+    below = found[at[0] + 1:at[0] + 2]
+    moved = [d["id"] for d in below if isinstance(d, dict) and type(d.get("id")) is int and d["id"] > 0
+             and off is not None and d.get("sha") == off]
+    return ident, (moved[0] if moved else None)
+
+
+def statuses(transport, repo: str, ident: int):
+    """Deployment `ident`'s statuses on their first page; None where GitHub answers other than a list, or fills it."""
+    try:
+        answer = transport.send(request("GET", "/repos/%s/deployments/%d/statuses" % (repo, ident)))
+    except Unanswered:
+        return None
+    found = answer["body"]
+    if answer["status"] != 200 or not isinstance(found, list) or len(found) >= LISTED \
+            or not all(isinstance(status, dict) for status in found):
+        return None
+    return found
+
+
+def page(transport, repo: str, environment: str, ident, off=None):
+    """`{id: its statuses, or None}` of `ident`, just recorded to `environment`, and of the one of `off` it moved off,
+    as the environment's newest list them (issue 2659). None where that page is unread or lists `ident` other than once."""
     try:
         answer = transport.send(request("GET", "/repos/%s/deployments?environment=%s&per_page=%d"
                                         % (repo, environment, PAGE)))
-        found = answer["body"]
-        if answer["status"] != 200 or not isinstance(found, list) or not all(isinstance(d, dict) for d in found):
-            return None
-        idents = [d.get("id") for d in found[:2]]      # the Deployment just recorded, and the one moved off
-        if not idents or not all(type(ident) is int and ident > 0 for ident in idents):      # one was just recorded
-            return None
-        for ident in idents:
-            answer = transport.send(request("GET", "/repos/%s/deployments/%d/statuses" % (repo, ident)))
-            if answer["status"] != 200 or not isinstance(answer["body"], list) \
-                    or not all(isinstance(status, dict) for status in answer["body"]):
-                return None
     except Unanswered:
         return None
-    return idents
+    found = answer["body"]
+    if answer["status"] != 200 or not isinstance(found, list) or not all(isinstance(d, dict) for d in found):
+        return None
+    own, moved = pair(found, ident, off)
+    if own is None:
+        return None
+    return {d: statuses(transport, repo, d) for d in (own, moved) if d is not None}

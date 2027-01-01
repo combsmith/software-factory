@@ -566,25 +566,47 @@ class Writes(unittest.TestCase):
             with self.subTest(answers=len(answers)):
                 self.assertIsNone(deployments.record(github.Replay(answers), REPO, D, VERSION, "factory-next"))
 
-    def test_a_channels_newest_deployments_are_read_as_a_page_of_4_with_the_first_twos_statuses(self):  # issue 2659
-        def page(answers, environment="factory-next"):
-            return deployments.page(github.Replay(answers), REPO, environment)
-        self.assertEqual(page(newest_reads()), [77, 76])
-        self.assertEqual(page(newest_reads("factory-stable", 80, 79), "factory-stable"), [80, 79])
-        self.assertEqual(page(newest_reads(off=None)), [77])      # the first Deployment of its environment
+    def test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off(self):
+        # Issue 2659: each is told on the page by its id and commit, and each status is read apart from the other.
+        def page(answers, ident=77, off=B, environment="factory-next"):
+            return deployments.page(github.Replay(answers), REPO, environment, ident, off)
         listed, own, off = newest_reads()
+        self.assertEqual(page([listed, own, off]), {77: [marked()], 76: [marked("inactive")]})
+        self.assertEqual(page(newest_reads("factory-stable", 80, 79, moved=D), 80, D, "factory-stable"),
+                         {80: [marked()], 79: [marked("inactive")]})
+        self.assertEqual(page(newest_reads(off=None), off=None), {77: [marked()]})      # a first move moved off none
+        self.assertEqual(page([listed, own], off=None), {77: [marked()]})
+        self.assertEqual(page([listed, own], off=A), {77: [marked()]})      # the one below is of another commit
+        nought = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 0, "sha": B}]))
+        self.assertEqual(page([nought, own]), {77: [marked()]})      # an id of 0 is no Deployment's
+        unsaid = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 76}]))
+        self.assertEqual(page([unsaid, own], off=None), {77: [marked()]})      # a first move, whatever lies below
+        # A Deployment recorded since stands above the step's own: the one moved off is still the one below its own.
+        above = dict(listed, response=dict(listed["response"], body=[dict(listed["response"]["body"][0], id=78)]
+                                           + listed["response"]["body"][:3]))
+        self.assertEqual(page([above, own, off]), {77: [marked()], 76: [marked("inactive")]})
         wrong = lambda exchange, **change: dict(exchange, response=dict(exchange["response"], **change))
+        # A status refused, or a full page of them, leaves the other read all the same.
+        full = [marked("inactive")] * 30      # GitHub's first page where no per_page is asked
+        for bad, said in ((wrong(own, status=404), {77: None, 76: [marked("inactive")]}),
+                          (wrong(own, body={"statuses": []}), {77: None, 76: [marked("inactive")]}),
+                          (wrong(own, body=["a status"]), {77: None, 76: [marked("inactive")]}),
+                          (wrong(own, body=full), {77: None, 76: [marked("inactive")]}),
+                          (wrong(own, body=full[1:]), {77: full[1:], 76: [marked("inactive")]})):
+            with self.subTest(bad=bad["response"]["body"]):
+                self.assertEqual(page([listed, bad, off]), said)
+        self.assertEqual(page([listed, own, wrong(off, status=404)]), {77: [marked()], 76: None})
+        self.assertEqual(page([listed, own]), {77: [marked()], 76: None})
         # Each answer but the one refused is as GitHub would answer it, so that one refusal alone says None.
-        unmarked = lambda ident: ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [])
-        for answers in ([], [wrong(listed, status=500), own, off], [wrong(listed, body={"deployments": []})],
-                        [wrong(listed, body=[])],
-                        [wrong(listed, body=["a Deployment"])], [wrong(listed, body=[{"id": True}]), unmarked(1)],
-                        [wrong(listed, body=[{"id": 0}]), unmarked(0)], [listed, wrong(own, status=404), off],
-                        [listed, wrong(own, body={"statuses": []}), off], [listed, wrong(own, body=["a status"]), off],
-                        [listed, own, wrong(off, status=404)],
-                        [listed, own]):
-            with self.subTest(answers=answers):
-                self.assertIsNone(page(answers))
+        twice = wrong(listed, body=listed["response"]["body"][:1] * 2)
+        for answers, ident in (([], 77), ([wrong(listed, status=500), own, off], 77),
+                               ([wrong(listed, body={"deployments": []})], 77), ([wrong(listed, body=[])], 77),
+                               ([wrong(listed, body=["a Deployment"])], 77), ([listed, own, off], 75), ([twice], 77),
+                               ([wrong(listed, body=[{"id": True}]), own], True), ([listed, own, off], "77"),
+                               ([wrong(listed, body=[{"id": 1, "sha": D}]), own], True),
+                               ([wrong(listed, body=[{"id": 0, "sha": D}]), own], 0)):
+            with self.subTest(answers=answers, ident=ident):
+                self.assertIsNone(page(answers, ident))
 
 
 APP = "combsmith-sf-release[bot]"
@@ -764,13 +786,15 @@ def notes_reads(version=VERSION, previous="factory/v0.2.0", index=INDEX):
     return [compare_page(B, D), release_made(version, body)]
 
 
-def newest_reads(environment="factory-next", own=77, off=76, sha=D, release=VERSION):
-    """The step's read of `environment`'s newest Deployments, a full page, then the statuses of the first two alone."""
+def newest_reads(environment="factory-next", own=77, off=76, sha=D, release=VERSION, moved=B, was="factory/v0.2.0"):
+    """The step's read of `environment`'s newest Deployments, a full page: `own`, of `release` at `sha`, then `off`,
+    of `was` at `moved`, the one moved off, and two older; then the statuses of `own` and `off` alone."""
     listed = [{"id": own, "sha": sha, "environment": environment, "description": release, "created_at": SINCE,
                "creator": {"login": APP, "id": ACCOUNT[0], "type": "Bot"}}]
-    listed += [] if off is None else [{"id": ident, "sha": A, "environment": environment, "description": "factory/v0.1.0",
+    listed += [] if off is None else [{"id": ident, "sha": at, "environment": environment, "description": name,
                                       "created_at": "2026-12-19T10:00:00Z", "creator": {"login": APP, "id": ACCOUNT[0]}}
-                                     for ident in (off, off - 10, off - 20)]
+                                     for ident, at, name in ((off, moved, was), (off - 10, A, "factory/v0.1.0"),
+                                                             (off - 20, A, "factory/v0.1.0"))]
     return ([ex("GET", "/repos/%s/deployments?environment=%s&per_page=4" % (REPO, environment), 200, listed)]
             + [ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [marked(state)])
                for ident, state in ((own, "success"), (off, "inactive")) if ident is not None])
@@ -970,7 +994,7 @@ class Step(unittest.TestCase):
                             "environment": "factory-next", "description": "factory/v0.1.0",
                             "transient_environment": False, "production_environment": False}),
                    ex("POST", "/repos/%s/deployments/78/statuses" % REPO, 201, {"state": "success"},
-                      sent={"state": "success", "environment": "factory-next"})] + newest_reads(own=78, sha=A)
+                      sent={"state": "success", "environment": "factory-next"})] + newest_reads(own=78, sha=A, release="factory/v0.1.0")
         done, code, _, replay = self.run_step(env, answers)
         self.assertEqual((done, code, replay._left), ({"writes": [["move", NEXT, A]], "deployments": [78]}, None, []))
         self.assertEqual(len(self.asked), len(answers), "a rollback asks nothing of the commit it moves to")
@@ -990,7 +1014,8 @@ class Step(unittest.TestCase):
                                 "environment": environment, "description": "factory/v0.2.0",
                                 "transient_environment": False, "production_environment": False}),
                        ex("POST", "/repos/%s/deployments/81/statuses" % REPO, 201, {"state": "success"},
-                          sent={"state": "success", "environment": environment})] + newest_reads(environment, 81, 80, B)
+                          sent={"state": "success", "environment": environment})] + newest_reads(
+                              environment, 81, 80, B, "factory/v0.2.0", D, VERSION)
             with self.subTest(command=command), mock.patch.object(evidence, "read") as reading:
                 done, code, _, replay = self.run_step({"RELEASE_COMMAND": command, "RELEASE_TOKEN": "t"}, answers)
                 self.assertEqual((done, code, replay._left, reading.called),
@@ -1011,7 +1036,8 @@ class Step(unittest.TestCase):
                                "environment": "factory-next", "description": "factory/v0.2.0",
                                "transient_environment": False, "production_environment": False}),
                       ex("POST", "/repos/%s/deployments/79/statuses" % REPO, 201, {"state": "success"},
-                         sent={"state": "success", "environment": "factory-next"})] + newest_reads(own=79, sha=B))
+                         sent={"state": "success", "environment": "factory-next"})]
+                   + newest_reads(own=79, sha=B, release="factory/v0.2.0", moved=A, was="factory/v0.1.0"))
         done, code, _, replay = self.run_step(env, answers)
         self.assertEqual((done, code, replay._left), ({"writes": [["move", NEXT, B]], "deployments": [79]}, None, []))
         # The gate judged for another Release than the one moved to keeps it shut.
@@ -1033,7 +1059,7 @@ class Step(unittest.TestCase):
                      "environment": "factory-stable", "description": VERSION, "transient_environment": False,
                      "production_environment": False}),
             ex("POST", "/repos/%s/deployments/80/statuses" % REPO, 201, {"state": "success"},
-               sent={"state": "success", "environment": "factory-stable"})] + newest_reads("factory-stable", 80, 79))
+               sent={"state": "success", "environment": "factory-stable"})] + newest_reads("factory-stable", 80, None))
         if recheck is not None:
             # The tags read again just before stable moves show `recheck`.
             answers = answers[:1 + len(facts_reads(D))] + [refs_read(recheck)]

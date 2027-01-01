@@ -149,12 +149,12 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
         return {"unpublished": "notes_failed"}
 
 
-def kept(transport, repo: str, environment: str) -> None:
-    """Read the moved Channel's newest Deployments and their statuses, into the run's exchanges, before anything moves
-    it again: a cut's fixture needs them as they stood (issue 2659). What is read, or a fault, never changes the step."""
+def kept(transport, repo: str, environment: str, ident: int, off) -> None:
+    """Read the moved Channel's newest Deployments and the statuses of `ident` and of the one of `off` it moved off,
+    into the run's exchanges, as they stood (issue 2659). What is read, or a fault, never changes the step."""
     try:
         from adapters import deployments
-        deployments.page(transport, repo, environment)
+        deployments.page(transport, repo, environment, ident, off)
     except Exception:      # the move stands whatever went wrong here
         return
 
@@ -230,7 +230,7 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
                 stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes
                 break
             done["deployments"].append(ident)
-            kept(transport, repo, environment)
+            kept(transport, repo, environment, ident, planned.get(write[1]))
     if step["command"] == "cut":
         done.update(published(transport, repo, released, writes[0][2], refs, index))
     return done, stopped
