@@ -51,3 +51,4 @@ Limits:
 | A thread accepted keeps its laps | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/brakes.py`; mutant: "the laps start at the oldest thread still open" |
 | A spent count holds under a Pause | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/decide.py`; mutant: "spent laps defer under a Pause" |
 | It counts the owner Role's reviews | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/decide.py`; mutant: "the laps are counted for the author's reviews" |
+| Only a successful fix starts the laps; one that failed does not | `tests/test_decide.py::Ceilings.test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds`, `kernel/brakes.py`; mutant: "a fix that failed starts the laps" |

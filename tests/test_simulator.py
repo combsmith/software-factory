@@ -1609,6 +1609,21 @@ class Simulation(unittest.TestCase):
             with self.assertRaises(world.Broken):
                 resolving(broken)
 
+    def test_a_review_rules_on_its_own_lenss_threads_alone(self):  # issue 2724
+        w = World(2)
+        w.faults = False
+        lens = {"kind": "lens", "name": "pr-review", "can_write": True}
+        th = {"id": "A", "resolved": False, "opened_by": lens, "category": "functional", "severity": "major",
+              "resolved_by": None, "opened_at": w.at(10), "ruling": None}
+        w.threads = [th, dict(th, id="B", opened_by=dict(lens, name="another-lens")), dict(th, id="S", category="security")]
+        review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
+                  "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
+        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
+            w.ending(review)
+        rulings = {x["id"]: x["ruling"] for x in w.threads}
+        self.assertIn(rulings["A"], ("accepted", "rejected"))
+        self.assertEqual((rulings["B"], rulings["S"]), (None, None))
+
     def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
         w = World(2)
         w.minute = 30

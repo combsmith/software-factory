@@ -4105,9 +4105,17 @@ class Ceilings(unittest.TestCase):
                 d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs,
                        ctx=context(paused=paused), cfg=cfg)
                 self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), paused)
+            runs, content = laps(rounds + 1)    # a count past the ceiling holds too
+            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), rounds)
             runs, content = laps(rounds - 1)
             d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
             self.assertEqual(d["admit"]["intent"], "fix-findings", rounds)
+            # Only a successful fix starts them: the reviews after one that failed are none.
+            failed = [run(role="dev-lead", intent="fix-findings", at=at(20), name="a0", conclusion="failure", outcome="item")]
+            runs = failed + [run(content=content, at=at(21 + i), name="o%d" % i) for i in range(rounds)]
+            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("admit", "findings_open"), rounds)
         # Another Lens's review, or one that failed, is no round of the owner's, and a fix for any other reason meets
         # none: it answers no ruling.
         limits, f = dict(LIMITS, max_rounds=1), facts(threads=[thread()])

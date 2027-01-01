@@ -1231,7 +1231,8 @@ class World:
             # A review rules on each open thread of its Lens it is shown, any but a security one, or `apply` refuses it
             # (harness/apply.py's `shown`, issue 2724).
             for th in self.threads:
-                if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["category"] != "security":
+                if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] \
+                        and th["category"] != "security":
                     th["ruling"] = "accepted" if self.rules_on.random() < 0.7 else "rejected"
             if self.rng.random() < 0.5:
                 # GitHub: a_lens_review_opens_a_thread
