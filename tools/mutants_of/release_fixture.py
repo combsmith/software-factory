@@ -87,6 +87,11 @@ MUTANTS = [
     # The advisory reads of #2745: each read is held to what the step asked and read, and removed says what was.
     ('a page after the first is read as the newest', 'release/fixture.py',
      ' or earlier:', ':', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    # Issue 2752: a short page that says there is more, and a null state, are unreadable.
+    ('a short page that links more is read as the step\'s', 'release/fixture.py',
+     '    if len(page) < deployments.PAGE and \'rel="next"\' in', '    if False and \'rel="next"\' in', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    ('a status state of null is read as a move of next', 'release/fixture.py',
+     '    if newest and not isinstance(newest[0]["state"], str):', '    if False:', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
     ('statuses that link a next page are read as whole', 'release/fixture.py',
      ' \\\n                or \'rel="next"\' in linked or', ' \\\n                or', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
     ('statuses after the first page are read as whole', 'release/fixture.py',

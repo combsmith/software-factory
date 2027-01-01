@@ -179,6 +179,8 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     earlier = 'rel="prev"' in answers["deployments"][1].get("link", "")      # a page after the first
     if not isinstance(page, list) or len(page) > deployments.PAGE or earlier:
         raise Refused("read_unreadable")
+    if len(page) < deployments.PAGE and 'rel="next"' in answers["deployments"][1].get("link", ""):
+        raise Refused("read_unreadable")      # the step asks for four: a shorter page with more after it is not its read
     listed, off_id = deployments.pair(page, own, off)
     if listed is None or printed.get("deployments") != [own]:      # the log's own line names the same one
         raise Refused("own_unlisted")
@@ -236,6 +238,8 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
         raise Refused("read_too_soon")
     newest = body("statuses.%d" % own)
+    if newest and not isinstance(newest[0]["state"], str):
+        raise Refused("read_unreadable")      # a state of null is unreadable, not a move of next
     if not newest or newest[0]["state"] != "success":      # after read_too_soon; a status with no state is unreadable
         raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
