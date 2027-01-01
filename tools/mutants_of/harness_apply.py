@@ -836,6 +836,12 @@ MUTANTS = [
      'finding_id(held[0]["by"]["name"], ', 'finding_id(task["role"], ', ('tests.test_apply.Apply.test_a_fixs_result_is_held_to_the_findings_its_decision_names',)),
     ("what a fix's Result is held to carries no Decision", 'harness/apply.py',
      '**({"decision": task_.fixed(entry["decision"])} if admit["intent"] == task_.FIX else {}),', '', ('tests.test_apply.Apply.test_a_fixs_result_is_held_to_the_findings_its_decision_names',)),
+    # Decision 2748: a fix that refuses by dev-lead's code ends as the item's attempt, before its Decision is read.
+    ("a refused fix is held to its Decision before its status", 'harness/apply.py',
+     '    if result["status"] != "completed":\n        reason = result["reason"] or result["status"]\n',
+     '    decided = _decided(task, result, facts, runs, kernel)\n    if decided:\n        return decided\n'
+     '    if result["status"] != "completed":\n        reason = result["reason"] or result["status"]\n',
+     ('tests.test_apply.Apply.test_a_fixs_result_is_held_to_the_findings_its_decision_names',)),
     # Issue 2572: a fix's token holds the grant its push reads.
     ("a fix's reads hold no grant", 'harness/apply.py', 'FIX_READS = READS + GRANT_READS', 'FIX_READS = READS',
      ('tests.test_token_needs.TokenNeeds.test_a_fix_granted_its_reads_holds_every_read_it_reaches',)),
