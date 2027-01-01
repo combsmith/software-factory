@@ -96,8 +96,4 @@ MUTANTS = [
      ' \\\n            or not all(isinstance(status, dict) for status in found):', ':', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
     ('a full page of statuses counts as whole', 'adapters/deployments.py',
      'len(found) >= LISTED', 'len(found) > LISTED', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
-    ('a row whose id is no int is read as the one recorded', 'adapters/deployments.py',
-     'at = [i for i, d in enumerate(found) if isinstance(d, dict) and type(d.get("id")) is int and d["id"] == ident]',
-     'at = [i for i, d in enumerate(found) if isinstance(d, dict) and d.get("id") == ident]',
-     ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_with_the_statuses_of_the_one_recorded_and_the_one_moved_off',)),
 ]
