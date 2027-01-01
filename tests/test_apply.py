@@ -1056,6 +1056,10 @@ class Apply(unittest.TestCase):
             # A fix the Harness does not build, for a person's Finding or a conflict, is refused here too (decision 2736).
             person = the_facts(threads=[support.thread("PRRT_kw7"), support.thread("PRRT_kw8", kind="human", name="al")])
             self.assertEqual(asked(fix(), *shown, facts=person), ("environment", "human_finding_not_built"))
+            # A person's request gates under a login a Lens thread's id may be (issue 2150): that gate is a person's too.
+            twin = the_facts(threads=[support.thread("PRRT_kw7"), support.thread("PRRT_kw8", name="qa-lead")],
+                             reviews=[support.review(state="changes_requested", kind="human", name="PRRT_kw7")])
+            self.assertEqual(asked(fix(), *shown, facts=twin), ("environment", "human_finding_not_built"))
             for reason, code in (("human_finding", "human_finding_not_built"), ("conflict", "conflict_not_built")):
                 self.assertEqual(asked(fix({"reason": reason, "evidence": ["PRRT_kw7"]})), ("environment", code))
             # Any other Intent's Result is held to no Decision.
