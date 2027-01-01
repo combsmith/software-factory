@@ -21,7 +21,7 @@ OWN, OFF = 8940673598, 8882591056
 NEW, OLD = "3c9de71aa917122a6a505cef3eeb5b9ee4d2c10a", "2e95a11904f2a2ee4b33edffa8748ca7d8161c62"
 
 
-def artifact(own=OWN, off=OLD, moves=1, released=OLD, paged=False):
+def artifact(own=OWN, off=OLD, moves=1, released=OLD, paged=False, asked=()):
     """The step's exchanges as `release/exchanges.py` keeps them, of those `release/fixture.py` reads: the tags read
     before the move, on one page or two, as adapters/tags.py reads them."""
     refs = [{"ref": "refs/tags/factory/" + name, "object": {"sha": sha, "type": "commit"}}
@@ -37,7 +37,9 @@ def artifact(own=OWN, off=OLD, moves=1, released=OLD, paged=False):
             "response": {"status": 200, "body": {}}}
     posted = {"request": {"call": "POST /repos/%s/deployments" % REPO}, "response": {"status": 201, "body": {"id": own}}}
     later = dict(read, response={"status": 200, "body": [dict(refs[0], object={"sha": NEW, "type": "commit"})]})
-    return {"schema": "release-exchanges/1", "exchanges": [read] + [move] * moves + [later, posted]}
+    statuses = [{"request": {"call": "GET /repos/%s/deployments/%d/statuses" % (REPO, ident)},
+                 "response": {"status": 200, "body": []}} for ident in asked]      # as the step reads them after
+    return {"schema": "release-exchanges/1", "exchanges": [read] + [move] * moves + [later, posted] + statuses}
 
 
 def refused_at(index, status):
@@ -56,7 +58,9 @@ class Built(unittest.TestCase):
         self.reads = self.folder / "reads"
         self.reads.mkdir()
         names = list(fixture.READS[:8]) + ["statuses.%d" % OWN, "statuses.%d" % OFF, fixture.READS[10]]
-        self.answers = dict(zip(names, (e["response"] for e in self.cut["items"][0]["exchanges"])))
+        self.answers = copy.deepcopy(dict(zip(names, (e["response"] for e in self.cut["items"][0]["exchanges"]))))
+        steps = self.answers["jobs"]["body"]["jobs"][0]["steps"]      # as GitHub names them, before redaction
+        steps[1]["name"], steps[6]["name"] = "Mint the token", "Post Mint the token"
         for name, answer in self.answers.items():
             self.write(name, answer)
         self.given = self.folder / "artifact.json"
@@ -110,6 +114,11 @@ class Built(unittest.TestCase):
         refused("jobs", "read_too_soon", headers=dict(self.answers["jobs"]["headers"], date="Tue, 29 Dec 2026 19:53:31 GMT"))
         full = self.answers["statuses.%d" % OWN]["body"] * 30      # a first page of statuses filled is not whole
         refused("statuses.%d" % OWN, "read_unreadable", body=json.dumps(full))
+        listed = '<https://api.github.com/repositories/7/deployments/1/statuses?page=2>; rel="next"'
+        off = self.answers["statuses.%d" % OFF]
+        refused("statuses.%d" % OFF, "read_unreadable", headers=dict(off["headers"], link=listed))
+        earlier = '<https://api.github.com/repositories/7/deployments?page=1>; rel="prev"'
+        refused("deployments", "read_unreadable", headers=dict(self.answers["deployments"]["headers"], link=earlier))
         broken = artifact()
         broken["exchanges"][0]["response"] = None
         self.given.write_text(json.dumps(broken))
@@ -129,12 +138,20 @@ class Built(unittest.TestCase):
     def test_a_step_named_for_the_token_loses_its_name_and_removed_says_which(self):
         jobs = copy.deepcopy(self.answers["jobs"])
         steps = jobs["body"]["jobs"][0]["steps"]
-        steps[1]["name"], steps[6]["name"], steps[2]["name"] = "Mint the token", "Post Mint the token", "Fetch a token"
+        steps[2]["name"] = "Fetch a token"
         self.write("jobs", jobs)
         self.assertEqual(self.main()[0], 0)
         built = json.loads((self.folder / "cut.v0-1-35.json").read_text())
         self.assertNotIn("name", built["items"][0]["exchanges"][1]["response"]["body"]["jobs"][0]["steps"][2])
         self.assertIn("the name of steps[1] and steps[2] and steps[6]", built["removed"][2])
+        (self.folder / "cut.v0-1-35.json").unlink()
+        for step in steps:
+            step["name"] = "A step"
+        self.write("jobs", jobs)
+        self.assertEqual(self.main()[0], 0)
+        built = json.loads((self.folder / "cut.v0-1-35.json").read_text())
+        self.assertEqual(built["removed"][2],
+                         "items[*].exchanges[1].response.body: every field of the job but those kept")
 
     def test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order(self):
         page = copy.deepcopy(self.answers["deployments"])
@@ -167,6 +184,10 @@ class Built(unittest.TestCase):
         self.write("deployments", self.answers["deployments"])
         self.given.write_text(json.dumps(artifact(released="6" * 40)))
         self.assertEqual(self.refused(), "off_unlisted")      # the commit moved off is no Release's
+        self.given.write_text(json.dumps(artifact(asked=(OWN, OFF + 1))))
+        self.assertEqual(self.refused(), "off_unlisted")      # the step read the statuses of another one moved off
+        self.given.write_text(json.dumps(artifact(asked=(OWN, OFF))))
+        self.assertEqual(self.main()[0], 0)
 
     def test_a_read_or_artifact_that_cannot_be_read_refuses_with_its_code(self):
         (self.reads / ("statuses.%d.txt" % OFF)).unlink()
@@ -186,7 +207,9 @@ class Built(unittest.TestCase):
 
     def test_a_log_with_no_one_group_and_one_printed_line_refuses(self):
         log = self.answers["log"]["body"]
-        for body in (log.replace("##[group]", ""), log + log.splitlines()[-1] + "\n"):
+        *step, last = log.splitlines()
+        later = "%s ##[group]Run another step" % last.split(" ", 1)[0]      # its printed line only in the next step
+        for body in (log.replace("##[group]", ""), log + last + "\n", "\n".join(step + [later, last]) + "\n"):
             self.write("log", self.answers["log"], body=body)
             self.assertEqual(self.refused(), "log_unreadable")
 
@@ -232,6 +255,12 @@ class Built(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(fixture.main(["run", "a", "b", "c"]), 2)
             self.assertEqual(fixture.main(["1", "a", "b"]), 2)
+            self.assertEqual(fixture.main(["\u00b2", "a", "b", "c"]), 2)      # a digit int cannot read
+
+    def test_a_list_keeps_every_field_any_of_its_items_kept_at_any_depth(self):
+        shape = [{"a": {"x": 0}, "b": [{"p": 0}]}, {"a": {"y": 0}, "b": [{"q": 0}]}]
+        value = [{"a": {"x": 1, "y": 2, "z": 3}, "b": [{"p": 4, "q": 5, "r": 6}]}]
+        self.assertEqual(fixture.shaped(value, shape), [{"a": {"x": 1, "y": 2}, "b": [{"p": 4, "q": 5}]}])
 
 
 if __name__ == "__main__":

@@ -122,8 +122,10 @@ Right after a cut's read-back, the session opens the cut's fixture by pull reque
 `release/fixtures/cut.v0-1-19.json`: the reads made once the run has ended, `next`'s Deployments read as a page of 4,
 and the page's `Link` header taken out and named in `removed`. Make the reads before anything moves `next` again,
 since a read made after that cannot show the cut as it stood. Save each `gh api --include` read in one folder outside
-the repo, as `release/fixture.py`'s `READS` names them, each the call at its place in the fixture before it (a status
-read as `statuses.ID.txt`), download the run's `release-exchanges` artifact, and build the fixture with
+the repo, each the call at its place in the fixture before it, as `release/fixture.py`'s `READS` names them: `run.txt`,
+`jobs.txt`, `log.txt`, `eval.txt`, `release.txt`, `next.txt`, `previous.txt`, `deployments.txt`, a `statuses.ID.txt`
+for each of the two Deployments and `eval-runs.txt`. Download the run's `release-exchanges` artifact, unzip it, and
+build the fixture from the JSON file inside (the `NAME` of `release/exchanges.py`) with
 `python3 -m release.fixture RUN ARTIFACT READS release/fixtures/cut.vX-Y-Z.json`. It holds the page to the Deployment
 the artifact names and the commit `next` moved off, redacts as a trial's fixture is redacted, and writes nothing where
 it prints a code (decision 0176). The artifact is kept 90 days (issue 2659), but it is no fixture's reads: those are
