@@ -3783,7 +3783,7 @@ class EvalJob(unittest.TestCase):
                      "`completed` with reason null once each listed Finding has its proposal.",
                      "Where the Task's `omitted` names texts left out, answer from what you were given.",
                      "Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer "
-                     "`refused` with reason `round_changes_nothing` and no Effect, as a round does.",
+                     "`refused`, not `completed`, with `round_changes_nothing` as its reason and no Effect, as a round does.",
                      "Write no prose outside the Result's own fields"):
             self.assertIn(said, fixing)
         # A fix with nothing to mend refuses by dev-lead's own code, as a round does, and by no other (issue 2572).

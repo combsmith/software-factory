@@ -494,6 +494,9 @@ MUTANTS = [
     # Issue 2572: a fix refuses by dev-lead's own code, as a round does.
     ("a fix is handed the review's refusal", 'harness/engine.py',
      '    if task["intent"] in (IMPLEMENT, FIX):\n', '    if task["intent"] == IMPLEMENT:\n', ('tests.test_harness.Engine.test_an_answer_that_does_not_validate_is_no_result',)),
+    ("a fix that may open is handed the opening's refusal", 'harness/engine.py',
+     '    if task["intent"] in (IMPLEMENT, FIX):\n',
+     '    if task["intent"] == IMPLEMENT or task["intent"] == FIX and OPENING not in task["permitted_effects"]:\n', ('tests.test_harness.Engine.test_the_schema_handed_is_result_1_narrowed_and_never_a_copy_of_it',)),
     ("dev-lead has no refusal of its own", 'harness/engine.py',
      '"issue_asks_nothing", "round_changes_nothing")}', '"issue_asks_nothing")}', ('tests.test_apply.Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give',)),
     # Issue 2561: a failed call's Result names the provider's status, and a 429 is the provider's limit.

@@ -1069,6 +1069,11 @@ class Apply(unittest.TestCase):
             # Any other Intent's Result is held to no Decision.
             for other in (the_task(texts=[covering(facts)], decision=opened), the_task(texts=[covering(facts)])):
                 self.assertIsNone(asked(other), other)
+            # A fix that refuses by dev-lead's code is the item's attempt, before any Decision holds what it was shown.
+            for decision in (opened, {"reason": "check_failed", "evidence": ["verify"]}):
+                res = result(status="refused", reason="round_changes_nothing", dispositions=[], effects={})
+                self.assertEqual(refused(task=fix(decision), facts=facts, role=author, kernel=kernel, res=res),
+                                 ("item", "round_changes_nothing"), decision)
         # The Decision a fix's Result is held to is the one its Task was built from.
         record = json.loads((ROOT / "examples" / "pass.json").read_text())
         entry = record["pull_requests"][0]

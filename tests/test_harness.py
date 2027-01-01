@@ -130,11 +130,14 @@ def writing(**over) -> dict:
     return built(**dict({"record": record(admit=dict(REVIEW, intent="fix-findings")), "role": role}, **over))
 
 
-def implementing(effects=("push_commits",)) -> dict:
-    """The Task of an implementing round, whatever else its Intent permits (issue 2571)."""
+FIXING = "fix-findings"
+
+
+def implementing(effects=("push_commits",), intent="implement") -> dict:
+    """The Task of an implementing round, or of a fix, whatever else its Intent permits (issues 2571, 2572)."""
     role = manifest(effects=effects, tier="deep")
-    role["intents"][0]["name"] = "implement"
-    return built(record=record(admit=dict(REVIEW, intent="implement")), role=role)
+    role["intents"][0]["name"] = intent
+    return built(record=record(admit=dict(REVIEW, intent=intent)), role=role)
 
 
 def pushed(body=PATCH, **push) -> dict:
@@ -1459,6 +1462,8 @@ class Engine(unittest.TestCase):
                             (implementing(("push_commits", "open_pull_request")), "round_changes_nothing"),
                             (implementing(("open_pull_request",)), "round_changes_nothing"),
                             (writing(), "round_changes_nothing"),
+                            (implementing(("push_commits", "open_pull_request"), FIXING), "round_changes_nothing"),
+                            (implementing(("open_pull_request",), FIXING), "round_changes_nothing"),
                             (built(role=manifest(effects=("push_commits",), tier="deep")), "task_not_a_review")):
             self.assertEqual(engine.handed(given)["properties"]["reason"]["enum"],
                              [None, "change_not_reviewed_whole", code], given["intent"])

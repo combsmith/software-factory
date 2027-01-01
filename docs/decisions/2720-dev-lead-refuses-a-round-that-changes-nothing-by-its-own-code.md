@@ -30,7 +30,6 @@ A round admitted while the draft's checks fail may find the contract's tests alr
 
 | Boundary | Check |
 |---|---|
-| A fix, a Task of Intent `fix-findings`, is handed `round_changes_nothing` alone, as a round is (issue 2572) | `tests/test_harness.py::Engine.test_an_answer_that_does_not_validate_is_no_result`, `harness/engine.py`; mutant: "a fix is handed the review's refusal" |
 | An implementing round is handed `round_changes_nothing` alone | `tests/test_harness.py::Engine.test_an_answer_that_does_not_validate_is_no_result`, `harness/engine.py`; mutant: "an implementing Run is handed the review's refusal" |
 | Its Intent is read before its Effects: a round that may open keeps its own code | `tests/test_harness.py::Engine.test_the_schema_handed_is_result_1_narrowed_and_never_a_copy_of_it`, `harness/engine.py`; mutant: "an implementing Run that may open is handed the opening's refusal" |
 | A review, one that pushes among them, is never handed the round's code | `tests/test_harness.py::Engine.test_the_schema_handed_is_result_1_narrowed_and_never_a_copy_of_it`, `harness/engine.py`; mutant: "a review is handed the implementing refusal" |
@@ -38,4 +37,3 @@ A round admitted while the draft's checks fail may find the contract's tests alr
 | The model's codes hold dev-lead's refusal | `tests/test_apply.py::Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give`, `harness/engine.py`; mutant: "dev-lead has no refusal of its own" |
 | `result/1` holds the code | `tests/test_apply.py::Apply.test_a_reason_is_one_of_the_engines_codes_and_one_its_status_may_give`, `schemas/result.schema.json`; mutant: "result/1 holds no implementing refusal" |
 | dev-lead is told its own code, and neither the review's nor the opening's | `tests/test_evals.py::EvalJob.test_the_implementing_run_is_told_to_ask_for_its_push_alone`, `roles/dev-lead/prompt.md`; mutant: "dev-lead refuses by the review's code" |
-| A fix is told to refuse by that code only where its Task lists no Finding and the head leaves nothing to mend | `tests/test_evals.py::EvalJob.test_the_fixing_run_is_told_to_propose_once_a_finding_and_push_at_most_once`, `roles/dev-lead/prompt.md`; mutant: "a fix refuses by the review's code" |

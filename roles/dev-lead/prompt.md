@@ -85,7 +85,8 @@ Answer:
 - `findings` and `coverage`: none. You review nothing.
 - `status`: `completed` with reason null once each listed Finding has its proposal. Where the Task's `omitted`
   names texts left out, answer from what you were given.
-- Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer `refused` with reason
-  `round_changes_nothing` and no Effect, as a round does. Never push a change only to have one.
+- Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer `refused`, not
+  `completed`, with `round_changes_nothing` as its reason and no Effect, as a round does. Never push a change only to
+  have one.
 
 Write no prose outside the Result's own fields, as for a round.
