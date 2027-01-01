@@ -141,8 +141,8 @@ def resolved(schema, schemas: dict, here: dict):
 
 
 def refusal(task: dict) -> str:
-    """The one refusal `task` is handed (decision 2438, issues 2571, 2572). dev-lead's, a round's or a fix's, is told by
-    its Intent first, since its Task may push as a review's may; an opening's is the author's; any other's the review's."""
+    """The one refusal `task` is handed (decision 2438, issues 2571, 2572). dev-lead's, a round's or a fix's, is told
+    by its Intent first, since its Task may push as a review's; an opening's is the author's; any other's the review's."""
     if task["intent"] in (IMPLEMENT, FIX):
         return "round_changes_nothing"
     return "issue_asks_nothing" if OPENING in task["permitted_effects"] else "task_not_a_review"
