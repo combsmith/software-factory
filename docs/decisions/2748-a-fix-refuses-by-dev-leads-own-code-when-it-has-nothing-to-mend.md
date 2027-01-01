@@ -1,6 +1,6 @@
-# 9999. A fix refuses by dev-lead's own code when it has nothing to mend
+# 2748. A fix refuses by dev-lead's own code when it has nothing to mend
 
-Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 9999. Extends decision 2720.
+Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 2748. Extends decision 2720.
 
 ## Decision
 
@@ -14,6 +14,7 @@ A fix, a Task of Intent `fix-findings`, is handed dev-lead's refusal, `round_cha
 
 Limits:
 - Only the prompt holds "lists no Finding": a fix with Findings listed may still refuse, and its Findings stay open.
+- No mutant yet holds that `harness/apply.py` ends a refused fix before its Decision; it waits for a follow-on after pull request 2747.
 - A refused fix leaves its pull request as it was, so the Kernel may admit it again until `max_attempts` stops it.
 - Decision 2438's Limit, an author that pushes without opening is handed the review's code, is now met for `fix-findings` too.
 
