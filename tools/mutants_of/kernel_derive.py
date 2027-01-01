@@ -1864,4 +1864,7 @@ MUTANTS = [
      'r["intent"] == "review-change"\n               and r["status"] == "completed"', REJECTED),
     ("a security thread's ruling hands it back to the author", "kernel/derive.py",
      'for th in facts["threads"] if th.get("category") != SECURITY}', 'for th in facts["threads"]}', REJECTED),
+    ("a review after the first answer hands a thread back", "kernel/derive.py",
+     'r["conclusion"] == "success" and r["started_at"] > max(answers)]\n    return "author" if reviews',
+     'r["conclusion"] == "success" and r["started_at"] > min(answers)]\n    return "author" if reviews', REJECTED),
 ]

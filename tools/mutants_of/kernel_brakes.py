@@ -376,4 +376,12 @@ MUTANTS = [
      'if r["intent"] == "fix-findings"]', LAPS),
     ("a fix for any reason meets the laps", "kernel/brakes.py",
      '    if reason != "findings_open":\n        return None\n    opened', '    opened', LAPS),
+    ("the laps are counted from the last thread opened", "kernel/brakes.py",
+     'r["started_at"] > min(opened)]', 'r["started_at"] > max(opened)]', LAPS),
+    ("an adjudication is a lap", "kernel/brakes.py",
+     'laps = [r for r in done if r["intent"] == "review-change" and r["role"] == owner',
+     'laps = [r for r in done if r["role"] == owner', LAPS),
+    ("the laps start at the oldest thread still open", "kernel/brakes.py",
+     'for th in facts["threads"] if th["opened_by"]["kind"] == "lens"]',
+     'for th in facts["threads"] if th["id"] in evidence]', LAPS),
 ]

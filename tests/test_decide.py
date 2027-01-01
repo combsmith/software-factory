@@ -2427,6 +2427,10 @@ class Convergence(unittest.TestCase):
                       [dict(again, conclusion="failure")]):
             d = go(facts(**OURS, content_id="sha256:bbbb", threads=[thread(ruling="rejected")]), fixed + [before] + other)
             self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"), other)
+        # A review between two answers ruled on the first alone.
+        late = run(role="dev-lead", intent="fix-findings", content="sha256:bbbb", at="2026-10-11T12:40:00Z", name="r4")
+        d = go(facts(**OURS, content_id="sha256:bbbb", threads=[thread(ruling="rejected")]), fixed + [again, late])
+        self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"))
         # A ruling of none stays the owner's, and one accepted is the Kernel's to resolve. A review is never shown a
         # security Finding, so a ruling on one is no review's, whatever the facts carry.
         for th, reason in ((thread(ruling=None), "proposals_await_owner"), (thread(ruling="accepted"), "resolve_due"),
@@ -4096,6 +4100,11 @@ class Ceilings(unittest.TestCase):
             runs, content = laps(rounds)
             d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"], d["evidence"]), ("hold", "max_rounds", ["T1"]), rounds)
+            # A count spent holds under a Pause, or one unread, as without one: a Hold is a reading (issue 169).
+            for paused in (True, None):
+                d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs,
+                       ctx=context(paused=paused), cfg=cfg)
+                self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), paused)
             runs, content = laps(rounds - 1)
             d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
             self.assertEqual(d["admit"]["intent"], "fix-findings", rounds)
@@ -4106,7 +4115,8 @@ class Ceilings(unittest.TestCase):
         lap = run(at=at(21), name="o0")
         self.assertEqual(brakes.fix_rounds(_decision, f, "findings_open", ["T1"], REVIEWED + fixed + [lap], limits,
                                            "pr-review")["reason"], "max_rounds")
-        for other in (dict(lap, role="other-lens"), dict(lap, conclusion="failure"), dict(lap, status="in_progress")):
+        for other in (dict(lap, role="other-lens"), dict(lap, conclusion="failure"), dict(lap, status="in_progress"),
+                      dict(lap, intent="adjudicate-findings")):
             self.assertIsNone(brakes.fix_rounds(_decision, f, "findings_open", ["T1"], REVIEWED + fixed + [other],
                                                 limits, "pr-review"), other)
         for reason in ("check_failed", "human_finding", "conflict", "acceptance_failed"):
@@ -4117,6 +4127,15 @@ class Ceilings(unittest.TestCase):
             later = facts(threads=[thread(at=opened)])
             self.assertIsNone(brakes.fix_rounds(_decision, later, "findings_open", ["T1"], REVIEWED + fixed + [lap],
                                                 limits, "pr-review"), opened)
+        # The laps are counted from the first of the threads, though another joins the evidence after the fix.
+        two = facts(threads=[thread(), thread(tid="T2", at=at(50))])
+        self.assertEqual(brakes.fix_rounds(_decision, two, "findings_open", ["T1", "T2"], REVIEWED + fixed + [lap],
+                                           limits, "pr-review")["reason"], "max_rounds")
+        # Nor does a thread its review accepted leave the laps: each review that accepts one and opens another is a lap.
+        rolled = facts(threads=[thread(resolved=True), thread(tid="T2", at=at(22))])
+        again = fixed + [lap, run(role="dev-lead", intent="fix-findings", at=at(23), name="a1"), run(at=at(24), name="o1")]
+        self.assertEqual(brakes.fix_rounds(_decision, rolled, "findings_open", ["T2"], REVIEWED + again,
+                                           dict(LIMITS, max_rounds=2), "pr-review")["reason"], "max_rounds")
 
     def test_a_queue_job_spends_no_run_when_it_lands_and_is_held_by_its_own_when_it_does_not(self):  # issue 381
         # The queue App's enqueue and dequeue are each a Run once the queue workflow is named. One that landed is on the

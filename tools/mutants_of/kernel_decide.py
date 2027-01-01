@@ -115,9 +115,13 @@ MUTANTS = [
      '        return _decision(facts, t.HELD, "run_needs_person", ended, t.HOLD)\n\n'
      '    # The brakes on a Run, in kernel/brakes.py: the Pause, the loop counts and the Run ceiling. The Pause stops an act\n'
      '    # above, too.\n    limits = config["limits"]\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
      '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
      '    if brake:\n        return brake\n',
      '    limits = config["limits"]\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
      '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
      '    if brake:\n        return brake\n'
      '    ended = needs_person(since_writer(mine, facts), role)\n    if ended:\n'
@@ -389,23 +393,8 @@ MUTANTS = [
     ("the brakes are not asked about a Run", "kernel/decide.py",
      "    brake = brakes.on_run(", "    brake = None and brakes.on_run(", ("tests.test_decide.Readability",)),
     ("an unidentified Run hides a Hold", "kernel/decide.py",
-     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
-     '    if brake:\n        return brake\n'
-     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
-     '                              config["owner_role"])\n    if brake:\n        return brake\n\n'
-     '    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n'
-     '    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n'
-     '    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n'
-     '    if stop:\n        return stop\n',
-     '\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n'
-     '    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n'
-     '    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n'
-     '    if stop:\n        return stop\n'
-     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
-     '    if brake:\n        return brake\n'
-     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
-     '                              config["owner_role"])\n    if brake:\n        return brake\n',
-    ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_is_asked_after_the_brakes',)),
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n    if brake:\n        return brake\n\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n    if stop:\n        return stop\n', '\n    # Capacity and the org\'s concurrency are not brakes: they bound no cycle (§4.1), and only defer; a Run listed\n    # before its run-name defers too (decision 0036). Each is read whole, for either kind of Work item, in one place.\n    stop = run_deferral(_decision, facts, state, evidence, context, now, limits, role, config.get("pushers"))\n    if stop:\n        return stop\n    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n    if brake:\n        return brake\n',
+     ('tests.test_decide.UnidentifiedRuns.test_an_unidentified_run_is_asked_after_the_brakes',)),
     ("the act ceiling stops a Run", "kernel/decide.py",
      "    wanted = _wanted_run(facts, state, reason, config, evidence)\n",
      '    if facts.get("acts_since_writer") is None or facts["acts_since_writer"] >= config["limits"]["max_acts_per_item"]:\n'
@@ -428,4 +417,13 @@ MUTANTS = [
      'limits,\n                              config["owner_role"])',
      'limits,\n                              config["author_role"])',
      LAPS),
+    ("spent laps defer under a Pause", "kernel/decide.py",
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n'
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n',
+     '    brake = brakes.on_run(_decision, facts, state, evidence, context, intent, since_writer(mine, facts), limits)\n'
+     '    if brake:\n        return brake\n'
+     '    brake = brakes.fix_rounds(_decision, facts, reason, evidence, since_writer(mine, facts), limits,\n'
+     '                              config["owner_role"])\n    if brake:\n        return brake\n', LAPS),
 ]
