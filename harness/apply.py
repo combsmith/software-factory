@@ -573,7 +573,7 @@ def _findings_of(facts: dict, thread: str) -> list:
 
 def _decided(task: dict, result: dict, facts: dict, runs: list, kernel: dict):
     """Why a fix's Result is not its Decision's, or None (issue 2572): its `shown` is, in order, the Lens Finding of
-    each gate the evidence names for open Findings, as `harness/read.py` reads them, else none."""
+    each gate the evidence names for open Findings, as `harness/read.py`'s `fixes` matches them, else none."""
     if task["intent"] != task_.FIX:
         return None
     decided = task.get("decision")
