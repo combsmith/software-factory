@@ -175,6 +175,11 @@ class Built(unittest.TestCase):
         (templates / "cut.v0-1-34.json").write_text(json.dumps(before))
         self.assertEqual(self.refused(folder=templates), "removed_unmatched")
 
+    def test_a_short_page_with_no_more_after_it_is_the_steps_read(self):
+        rows = self.answers["deployments"]["body"]
+        self.write("deployments", self.answers["deployments"], body=json.dumps(rows[:-1]))
+        self.assertEqual(self.main()[0], 0)      # an environment of fewer than four Deployments still builds
+
     def test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order(self):
         page = copy.deepcopy(self.answers["deployments"])
         page["body"][0], page["body"][1] = page["body"][1], page["body"][0]
@@ -190,7 +195,7 @@ class Built(unittest.TestCase):
         self.assertEqual(self.refused(), "next_moved_since")      # any newest status but success, not inactive alone
         self.write("statuses.%d" % OWN, own, body="[]")
         self.assertEqual(self.refused(), "next_moved_since")      # the step's own success is gone
-        for malformed in ("[null]", "[{}]", '["bad"]', '[{"state": null}]'):
+        for malformed in ("[null]", "[{}]", '["bad"]', '[{"state": null}]', '[{"state": 0}]'):
             self.write("statuses.%d" % OWN, own, body=malformed)
             self.assertEqual(self.refused(), "read_unreadable", malformed)
         self.write("statuses.%d" % OWN, own, body="[]")

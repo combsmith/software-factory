@@ -239,8 +239,8 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
         raise Refused("read_too_soon")
     newest = body("statuses.%d" % own)
     if newest and not isinstance(newest[0]["state"], str):
-        raise Refused("read_unreadable")      # a state of null is unreadable, not a move of next
-    if not newest or newest[0]["state"] != "success":      # after read_too_soon; a status with no state is unreadable
+        raise Refused("read_unreadable")      # a state of null or of no string is unreadable, not a move of next
+    if not newest or newest[0]["state"] != "success":      # after read_too_soon
         raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     removed = named(template["removed"], dropped)
