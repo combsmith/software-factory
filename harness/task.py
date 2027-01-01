@@ -46,6 +46,8 @@ HAND_OVER = "advisory_hand_over"
 # An opening admitted at a commit an earlier opening Run pushed opens from it alone: it may push none (decision 0238).
 OPENING = "open-pull-request"
 PUSH = "push_commits"
+# A fix's Task carries its Decision (2729).
+FIX = "fix-findings"
 
 
 class Refused(ValueError):
@@ -238,14 +240,14 @@ def build(record: dict, run: str, facts: dict, texts: list, role: dict, findings
     if entry is None:
         raise Refused("no Decision in pass %s admitted Run %s" % (record.get("pass"), run))
     return from_admission(entry["decision"]["admit"], entry["decision"]["item"], run, facts, texts, role, findings, config,
-                          diff, advised)
+                          diff, advised, entry["decision"])
 
 
 def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, role: dict, findings: list, config: dict,
-             diff: bytes = None, advised: dict = None) -> dict:
+             diff: bytes = None, advised: dict = None, decided: dict = None) -> dict:
     """The Task of Run `run`, admitted for `admit`'s Role, Intent and content on `item`, validated, or Refused. `build`
-    reads the admission from the pass record; the eval job gives a held-out case's own, so that a case's Task is built
-    by this one function, as a live Run's is (issue 309, ruling 5)."""
+    reads the admission, and a fix's `decided`, from the pass record; the eval job gives a held-out case's own, so a
+    case's Task is built by this one function, as a live Run's (issue 309)."""
     # The facts are the item's as the Run reads them: the item and the content the Decision admitted, or the Run is
     # about something else, and is superseded before anything is asked.
     kind = "facts" if item["type"] == "pull_request" else "issue-facts"
@@ -289,4 +291,6 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
             "omitted": omitted}
     if handed:
         task["advisory"] = reads
+    if admit["intent"] == FIX and decided is not None:
+        task["decision"] = {"reason": decided["reason"], "evidence": list(decided["evidence"])}
     return shared.checked(task, "task", Refused)

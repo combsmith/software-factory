@@ -127,7 +127,7 @@ def writing(**over) -> dict:
     """The Task of a Run that writes code: one whose Role may push, whatever its Intent is named (issue 880)."""
     role = manifest(effects=("push_commits",), tier="deep")
     role["intents"][0]["name"] = "fix-findings"
-    return built(record=record(admit=dict(REVIEW, intent="fix-findings")), role=role, **over)
+    return built(**dict({"record": record(admit=dict(REVIEW, intent="fix-findings")), "role": role}, **over))
 
 
 def implementing(effects=("push_commits",)) -> dict:
@@ -223,6 +223,28 @@ class Task(unittest.TestCase):
         for findings in (None, 1, {"f_9c1e": "x"}, "f_9c1e"):
             with self.assertRaises(task.Refused, msg=repr(findings)):
                 built(findings=findings)
+
+    def test_a_fix_is_told_the_reason_and_evidence_of_the_decision_that_admitted_it(self):  # decision 2729
+        # A fix mends what the Kernel named: its Task carries the Decision's reason and evidence from the pass record,
+        # a code and the gates, checks or criteria it names, and no other Task carries them.
+        r = record(admit=dict(REVIEW, intent="fix-findings"))
+        r["pull_requests"][0]["decision"].update(reason="findings_open", evidence=["PRRT_kw7", "PRRT_kw9"])
+        t = writing(record=r)
+        self.assertEqual(t["decision"], {"reason": "findings_open", "evidence": ["PRRT_kw7", "PRRT_kw9"]})
+        self.assertEqual(shared.errors(t, "task"), [])
+        self.assertNotIn("decision", built())
+        self.assertNotIn("decision", implementing())
+        # A replay gives no Decision, and its Task none; evidence in words, or more than the Task holds, is no Task.
+        entry = r["pull_requests"][0]
+        given = manifest(effects=("push_commits",), tier="deep")
+        given["intents"][0]["name"] = "fix-findings"
+        replay = task.from_admission(entry["decision"]["admit"], entry["decision"]["item"], RUN, facts(), [], given, [],
+                                     config(), DIFF)
+        self.assertNotIn("decision", replay)
+        for evidence in (["a thread the Lens opened"], ["PRRT_kw7"] * 101):
+            r["pull_requests"][0]["decision"]["evidence"] = evidence
+            with self.assertRaises(task.Refused, msg=evidence[:1]):
+                writing(record=r)
 
     def test_an_opening_admitted_at_a_commit_is_permitted_no_push(self):  # decision 0238
         # It opens from the commit an earlier opening Run pushed, alone, as where no head is told; the first opening, or

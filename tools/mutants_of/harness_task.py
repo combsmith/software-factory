@@ -1,6 +1,7 @@
 """The mutants of `harness/task.py`: tools/mutants.py runs them."""
 
 TARGETS = ("harness/task.py",)
+FIX_TOLD = ('tests.test_harness.Task.test_a_fix_is_told_the_reason_and_evidence_of_the_decision_that_admitted_it',)
 MUTANTS = [
     # The Harness, issue 194's first pull request: the Task, the Engine and the run job.
     ("a second Decision with the Run's id, or one that admitted nothing, is read", 'harness/task.py',
@@ -286,4 +287,13 @@ MUTANTS = [
     ("the Task is built with the Intent's own Effects", 'harness/task.py',
      '"permitted_effects": permitted(admit, intent),',
      '"permitted_effects": list(intent["permitted_effects"]),', ('tests.test_harness.Task.test_an_opening_admitted_at_a_commit_is_permitted_no_push',)),
+    # Issue 2572: a fix's Task alone carries its Decision's reason and evidence, from the pass record.
+    ("a fix is told no Decision", 'harness/task.py',
+     '    if admit["intent"] == FIX and decided is not None:\n', '    if False:\n', FIX_TOLD),
+    ("every Task is told its Decision", 'harness/task.py',
+     '    if admit["intent"] == FIX and decided is not None:\n', '    if decided is not None:\n', FIX_TOLD),
+    ("a replay's fix is told a Decision", 'harness/task.py',
+     ' and decided is not None:\n', ':\n', FIX_TOLD),
+    ("the pass record's Decision is not handed on", 'harness/task.py',
+     '                          diff, advised, entry["decision"])', '                          diff, advised)', FIX_TOLD),
 ]

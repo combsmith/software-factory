@@ -18,6 +18,18 @@
     "permitted_effects",
     "result_schema"
   ],
+  "if": {
+    "required": [
+      "decision"
+    ]
+  },
+  "then": {
+    "properties": {
+      "intent": {
+        "const": "fix-findings"
+      }
+    }
+  },
   "properties": {
     "schema": {
       "const": "task/1"
@@ -144,6 +156,29 @@
             "xhigh",
             "max"
           ]
+        }
+      }
+    },
+    "decision": {
+      "description": "A fix's reason and evidence, as the Kernel's Decision that admitted it gives them: a code, and the gates, checks or criteria it names (decision 2729). Present on a `fix-findings` Task alone, from the pass record, never from a file the reader wrote.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "evidence"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z_]+$"
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+          }
         }
       }
     },
