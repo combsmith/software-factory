@@ -71,10 +71,12 @@ READS = ("read:facts.item", "read:facts.state", "read:facts.is_draft", "read:fac
          "read:facts.acceptance", "read:records.runs", "read:records.artifacts", "read:pass.pause")
 # What an issue's `apply` reads through its Role's App (decision 0054, issue 1862): the issue and its linked draft with
 # that draft's checks, the work and base branches, the Runs, the Pause, and what decision 0239's grant reads.
-ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.state", "read:facts.checks",
-               "read:facts.content_id", "read:pass.pause", "read:records.runs", "read:records.artifacts",
-               "read:grant.settings", "read:grant.rules", "read:grant.checks", "read:grant.statuses",
+GRANT_READS = ("read:grant.settings", "read:grant.rules", "read:grant.checks", "read:grant.statuses",
                "read:grant.deployments", "read:grant.runs")
+ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.state", "read:facts.checks",
+               "read:facts.content_id", "read:pass.pause", "read:records.runs", "read:records.artifacts") + GRANT_READS
+# What the author Role's fix reads through its App (issue 2572): a pull request's reads, and the grant its push reads.
+FIX_READS = READS + GRANT_READS
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 # A fix the Harness does not build yet, by its Decision's reason, as `harness/read.py` stops it (decision 2736).
 FIX_NOT_BUILT = {"human_finding": "human_finding_not_built", "conflict": "conflict_not_built"}

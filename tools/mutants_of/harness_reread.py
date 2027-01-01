@@ -163,4 +163,7 @@ MUTANTS = [
     ("a fix's read tells nothing", 'harness/reread.py',
      '        told.update(told_of(pulled, facts, head, home, number, listed, contracts))\n', '        pass\n', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
     ("a fix is told no facts of its read", 'harness/reread.py', '"facts": facts, "runs"', '"facts": {}, "runs"', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
+    # Issue 2572: a fix is told the number it read, and a branch only from a repo mapping.
+    ("a fix is told no number", 'harness/reread.py', '"number": number, "judged"', '"judged"', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
+    ("a fix's read takes a repo of any shape", 'harness/reread.py', ' and isinstance(ref.get("repo"), dict) \\\n        and', ' \\\n        and', ('tests.test_steps.Reread.test_a_fix_is_told_its_branch_head_runs_and_contract_from_the_one_read',)),
 ]

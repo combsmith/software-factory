@@ -161,4 +161,8 @@ MUTANTS = [
      '"branch": told["branch"], "branch_head": told["branch_head"], "login": login,\n            "judged": judged',
      '"branch": "factory-work/issue-%d-1" % number, "branch_head": told["branch_head"], "login": login,\n            "judged": judged',
      FIXING),
+    # Issue 2572: a fix is given work only on the pull request it was admitted for, and only for a named author.
+    ("a fix is given work on another pull request", 'harness/work.py',
+     '            or told.get("number") != admit["item"].get("number") \\\n', '', FIX_BRANCH),
+    ("a Kernel that names its author blank fixes", 'harness/work.py', ' or not author \\\n', ' \\\n', FIX_ROLE),
 ]

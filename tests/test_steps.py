@@ -1711,6 +1711,110 @@ class Apply(unittest.TestCase):
         self.assertEqual((code, ended["outcome"], ended["reason"], calls["listed"]),
                          (0, "superseded", "issue_moved", []), printed)
 
+    # The author Role's fix on pull request 42, which the Factory opened for issue 41, admitted on two Lens gates at the
+    # head its pass read the facts at (issue 2572).
+    FIXED = "factory-work/issue-41-2"
+
+    def fixed(self, head=HEAD, pulled=None, onto="main", state="open", draft=False, read_head=HEAD, number=42,
+              author="dev-lead"):
+        """The fix applied, its pull request read again at `head`, telling `number`, the pull request's own read giving
+        `pulled`, `onto`, `state` and `draft`, and its pass entry `read_head`, with what each read was asked."""
+        record = copy.deepcopy(RECORD)
+        entry = record["pull_requests"][0]
+        entry["decision"].update(state="addressing", reason="findings_open", evidence=["PRRT_kw14"], attention="working")
+        entry["decision"]["admit"] = dict(entry["decision"]["admit"], role="dev-lead", intent="fix-findings")
+        if read_head is not None:
+            entry["read_head"] = read_head
+        assert not shared.errors(record, "pass"), shared.errors(record, "pass")
+        name = "sf %s#42 fix-findings dev-lead %s %s" % (HOME, CONTENT, RUN)
+        data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
+        telling = {"branch": self.FIXED, "branch_head": head, "runs": {"runs": []}, "judged": None, "number": number,
+                "facts": {"opened_for": 41, "acceptance": None, "complete": {"acceptance": True}}}
+        asked, seen = {"item": [], "pulls": [], "listed": [], "folders": []}, []
+        loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
+        manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
+        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
+                        intents=[dict(manifest["intents"][0], name="fix-findings", permitted_effects=["push_commits"])])
+
+        def load(*a):
+            config = loaded(*a)
+            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
+                       key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
+            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
+                        kernel=dict(config["kernel"], author_role=author))
+
+        def item(transport, config, number_, now, clock, record=None, told=None):
+            asked["item"].append((transport, number_, told is not None))
+            if told is not None:
+                told.update(copy.deepcopy(telling))
+            return {"content_id": CONTENT}, head, [], {"paused": False}
+
+        def pull_read(transport, repo, number_):
+            asked["pulls"].append((transport, repo, number_))
+            return {"head": {"sha": pulled or head}, "state": state, "draft": draft,
+                    "base": {"sha": BASE_HEAD, "ref": onto, "repo": {"default_branch": "main"}}}
+
+        def listed_at(transport, repo, sha):
+            asked["listed"].append((transport, repo, sha))
+            return (["held/**"] if sha == BASE_HEAD else ["elsewhere/**"]), None
+
+        def a_job(admit, result, read_, write, mint, role, config, now, held=None):
+            seen.append(read_())
+            seen.append(held(self.PUSH))
+            return apply_step._ended(admit["run"], admit["release"], (None, None))
+
+        def fetched_from(base, folder):
+            asked["folders"].append(folder)
+            return lambda artifact, digest: self.BUNDLE
+        environ = {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
+        with unittest.mock.patch.object(apply_step.reread, "item", item), \
+                unittest.mock.patch.object(apply_step.configuration, "load", load), \
+                unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
+                                           if path == "roles/dev-lead.json" else read_json(root, path)), \
+                unittest.mock.patch.object(apply_step.pull, "read", pull_read), \
+                unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at), \
+                unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from):
+            code, printed, ended, calls = self.go(environ, record=record, run_name=name, result=data, a_job=a_job)
+        return code, printed, ended, dict(calls, seen=seen, **asked)
+
+    def test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base(self):  # issue 2572
+        code, printed, ended, calls = self.fixed()
+        self.assertEqual((code, ended["outcome"]), (0, None), printed)
+        # Through the author's own App, granted a pull request's reads and the grant its push reads, its pull request
+        # read again once for all of it.
+        self.assertEqual(([n for n, _ in calls["minted"]], calls["granted"]),
+                         (["combsmith-sf-dev-lead"], [(apply_step.apply.FIX_READS, "read")]))
+        self.assertEqual(apply_step.apply.FIX_READS, apply_step.apply.READS + apply_step.apply.GRANT_READS)
+        self.assertEqual(calls["item"], [("the read transport", 42, True)])
+        # Its work is the pull request's branch and head as that one read told them, its bundle the Run's own.
+        work, = calls["work"]
+        self.assertEqual((work["login"], work["reader"], work["branch"], work["branch_head"], work["judged"]),
+                         ("combsmith-sf-dev-lead[bot]", "the read transport", self.FIXED, HEAD, None))
+        self.assertEqual((work["fetch"]("result", "any"), calls["folders"]), (self.BUNDLE, ["result"]))
+        # The push is held to the list at the pull request's base, read once more at the hold, never at its head.
+        self.assertEqual(calls["seen"][0][1], HEAD)
+        self.assertEqual((calls["pulls"], calls["listed"]),
+                         ([("the read transport", HOME, 42)], [("the read transport", HOME, BASE_HEAD)]))
+        self.assertEqual(calls["seen"][1], ("item", "push_protected"))
+
+    def test_a_fix_whose_pull_request_moved_is_superseded(self):  # issue 2572
+        # A head not the one its pass read the facts at, or a pass entry that names none, moved since the Decision.
+        for over in ({"head": Apply.MOVED}, {"read_head": Apply.MOVED}, {"read_head": None}):
+            code, printed, ended, calls = self.fixed(**over)
+            self.assertEqual((code, ended["outcome"], ended["reason"], calls["job"]), (0, "superseded", "head_moved", []),
+                             (printed, over))
+        # One whose own read at the hold shows another head, a base retargeted from the default branch, or one closed or
+        # turned back to a draft, is a head that moved.
+        for over in ({"pulled": Apply.MOVED}, {"onto": "factory-work/issue-41-3"}, {"state": "closed"}, {"draft": True}):
+            code, printed, ended, calls = self.fixed(**over)
+            self.assertEqual((code, ended["outcome"], ended["reason"]), (0, "superseded", "head_moved"), (printed, over))
+        # A read that told another pull request's number gives no work, which `job` refuses (decision 2625).
+        code, printed, ended, calls = self.fixed(number=43)
+        self.assertEqual((code, ended["outcome"], calls["work"]), (0, None, [None]), printed)
+        # Another Role's Run of the same name is no fix: read again as a review is, told nothing, given no work.
+        code, printed, ended, calls = self.fixed(author="qa-lead")
+        self.assertEqual((code, calls["item"], calls["work"]), (0, [("the read transport", 42, False)], [None]), printed)
+
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()
         self.assertEqual((code, ended["outcome"]), (0, None), printed)
@@ -2273,25 +2377,30 @@ class Reread(unittest.TestCase):
         made = {"number": 42, "created_at": "2026-10-10T00:00:00Z",
                 "head": {"ref": branch, "sha": HEAD, "repo": {"full_name": HOME}}}
 
+        pulls = []
+
         def told(answer=made, keeps=True):
             def snapshot(*a, **k):
                 if keeps:
                     k["contracts"]["approved"] = kept
                 return support.facts(), "t", HEAD
             got = {}
-            with unittest.mock.patch.object(reread.pull, "read", lambda *a: copy.deepcopy(answer)), \
+            with unittest.mock.patch.object(reread.pull, "read", lambda *a: pulls.append(a) or copy.deepcopy(answer)), \
                     unittest.mock.patch.object(reread.records, "runs", lambda *a, **k: tc.listed([])), \
                     unittest.mock.patch.object(reread.facts_, "snapshot", snapshot), \
                     unittest.mock.patch.object(reread.pause_, "read", lambda *a: {"org": None, "repos": {HOME: None}}):
                 reread.item("t", config, 42, support.NOW, lambda: support.NOW, told=got)
             return got
         self.assertEqual(told(), {"branch": branch, "branch_head": HEAD, "facts": support.facts(), "runs": tc.listed([]),
-                                  "judged": kept})
+                                  "judged": kept, "number": 42})
+        # The branch is the one pull request read's, the floor's: no second read tells it.
+        self.assertEqual(pulls, [("t", HOME, 42)])
         self.assertIsNone(told(keeps=False)["judged"])
         # A branch read of another pull request, at another head, from another repo, or not read, is told as none.
         for head in ({"ref": branch, "sha": "a" * 40, "repo": {"full_name": HOME}},
                      {"ref": branch, "sha": HEAD, "repo": {"full_name": "someone/fork"}},
-                     {"ref": branch, "sha": HEAD, "repo": None}, {"ref": branch, "sha": HEAD}, None):
+                     {"ref": branch, "sha": HEAD, "repo": None}, {"ref": branch, "sha": HEAD},
+                     {"ref": branch, "sha": HEAD, "repo": HOME}, {"ref": branch, "sha": HEAD, "repo": [HOME]}, None):
             self.assertEqual([told(dict(made, head=head))[k] for k in ("branch", "branch_head")], [None, HEAD], head)
         self.assertIsNone(told(dict(made, number=43))["branch"])
         self.assertIsNone(told(["x"])["branch"])

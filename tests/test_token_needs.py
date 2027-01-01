@@ -393,11 +393,11 @@ STEPS = {
     "the reader": (("harness.read", "step"),
                    lambda: read.wanted({"app": APPS["apps"]["reader"], "needs": APPS["needs"]}), {}),
     # One step mints by its Run's item: a pull request's reads through pr-review's App, an issue's through qa-lead's.
-    # Only an issue's opening is given `work`, so only it reaches the push's grant (issue 838).
+    # Only an issue's opening and a fix are given `work`, so only they reach the push's grant (issues 838, 2572).
     "apply's read again": (("harness.apply_step", "written"),
                            lambda: identity.granted(APPS["apps"]["pr-review"], APPS["needs"], apply.READS, "read"),
-                           dict(EFFECTS, **dict.fromkeys(GRANT, "an issue's opening alone: read through qa-lead's App, "
-                                                               "the entry below"))),
+                           dict(EFFECTS, **dict.fromkeys(GRANT, "an issue's opening and a fix alone: read through "
+                                                               "their Role's App"))),
     "an issue's apply": (("harness.apply_step", "written"), lambda: role_minted("qa-lead", apply.ISSUE_READS), EFFECTS),
     "the queue App's act": (("harness.queue_step", "written"),
                             lambda: dict(identity.granted(APPS["apps"]["queue"], APPS["needs"], queue_step.READS, "read"),
@@ -499,6 +499,18 @@ class TokenNeeds(unittest.TestCase):
         self.assertEqual(sorted(set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])), [])
         self.assertEqual(sorted(held), ["actions", "actions_variables", "administration", "checks", "contents",
                                         "deployments", "issues", "metadata", "pull_requests", "statuses"])
+        self.assertEqual(set(held.values()), {"read"})
+
+    def test_a_fix_granted_its_reads_holds_every_read_it_reaches(self):
+        # The author Role's App, granted apply.FIX_READS, holds each read the walk reaches, its push's grant among them,
+        # at read alone (issue 2572). No App is registered for it yet: the grant is the Maintainer's.
+        entry, _, other = STEPS["an issue's apply"]
+        app = {"permissions": {}}
+        for name in apply.FIX_READS:
+            need = APPS["needs"][name]
+            app["permissions"].setdefault(need["permission"], {"level": need["level"], "needs": []})["needs"].append(name)
+        held = identity.granted(app, APPS["needs"], apply.FIX_READS, "read")
+        self.assertEqual(sorted(set().union(*[short(held, leaf) for leaf in walked(entry) - set(other)])), [])
         self.assertEqual(set(held.values()), {"read"})
 
     def test_qa_leads_key_reaches_no_workflow_while_no_role_opens(self):
