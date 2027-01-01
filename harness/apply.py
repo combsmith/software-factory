@@ -76,6 +76,8 @@ ISSUE_READS = ("read:facts.item", "read:facts.acceptance", "read:facts.state", "
                "read:grant.settings", "read:grant.rules", "read:grant.checks", "read:grant.statuses",
                "read:grant.deployments", "read:grant.runs")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
+# A fix the Harness does not build yet, by its Decision's reason, as `harness/read.py` stops it (decision 2736).
+FIX_NOT_BUILT = {"human_finding": "human_finding_not_built", "conflict": "conflict_not_built"}
 # A character no path from the top of the repo holds: a control character, which a layer below could cut it at, and a
 # backslash, which another reading takes for `/` (issue 139).
 UNREADABLE_PATH = re.compile(r"[\x00-\x1f\x7f\\]")
@@ -569,6 +571,33 @@ def _findings_of(facts: dict, thread: str) -> list:
             for th in _threads(facts) if th["id"] == thread and isinstance(th.get("opened_by"), dict)]
 
 
+def _decided(task: dict, result: dict, facts: dict, runs: list, kernel: dict):
+    """Why a fix's Result is not its Decision's, or None (issue 2572): its `shown` is, in order, the Lens Finding of
+    each gate the evidence names for open Findings, as `harness/read.py`'s `fixes` matches them, else none."""
+    if task["intent"] != task_.FIX:
+        return None
+    decided = task.get("decision")
+    if not isinstance(decided, dict):
+        return "environment", "findings_not_the_decisions"
+    if decided["reason"] in FIX_NOT_BUILT:
+        return "environment", FIX_NOT_BUILT[decided["reason"]]
+    owed, opened = [], decided["reason"] == "findings_open"
+    try:
+        found = gate.gates(derive.as_read(facts, runs, kernel), kernel) if opened else []
+    except (AttributeError, KeyError, TypeError):
+        return "superseded", "pull_moved"
+    for ident in decided["evidence"] if opened else ():
+        held = [g for g in found if g["id"] == ident]
+        if not held:
+            return "superseded", "pull_moved"
+        if any(g["by"]["kind"] != "lens" for g in held):
+            return "environment", FIX_NOT_BUILT["human_finding"]
+        owed.append(finding_id(held[0]["by"]["name"], {"type": "thread", "key": ident}))
+    if [s["finding"] for s in result.get("shown", ())] != owed:
+        return "environment", "findings_not_the_decisions"
+    return None
+
+
 def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, kernel: dict, now: str, role: dict,
             rubric, authority: dict, advisory, github_run=None, lines: bool = True, adoptable=None) -> tuple:
     """`(fault, reason)` why nothing may be written, the Kernel's code after `not_admitted`, or None. `rubric` is the
@@ -595,6 +624,9 @@ def refusal(task: dict, result: dict, facts: dict, runs: list, context: dict, ke
         said, _ = covered(rubric, result["coverage"], result["findings"], _changed(facts))
         if said != "covered":
             return ("item", "uncovered") if said == "uncovered" else ("environment", "coverage_unreadable")
+    decided = _decided(task, result, facts, runs, kernel)
+    if decided:
+        return decided
     why = _effects(task, result, facts, advisory, adoptable or {}) or _dispositions(task, result, facts, role, authority)
     if why is None and lines:
         # A Finding's lines are held of the Task's diff: a Task that carries none was handed in without it, which is
@@ -727,6 +759,7 @@ def admitted(record: dict, run: str, role: dict, findings: list) -> dict:
     return {"run": run, "release": record["release"], "role": admit["role"], "intent": admit["intent"],
             "content_id": admit["content_id"], "item": dict(entry["decision"]["item"]),
             "permitted_effects": task_.permitted(admit, intents[0]), "findings": list(findings),
+            **({"decision": task_.fixed(entry["decision"])} if admit["intent"] == task_.FIX else {}),
             **{part: admit[part] for part in CARRIED if part in admit}}
 
 

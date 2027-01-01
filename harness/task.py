@@ -292,5 +292,10 @@ def from_admission(admit: dict, item: dict, run: str, facts: dict, texts: list, 
     if handed:
         task["advisory"] = reads
     if admit["intent"] == FIX and decided is not None:
-        task["decision"] = {"reason": decided["reason"], "evidence": list(decided["evidence"])}
+        task["decision"] = fixed(decided)
     return shared.checked(task, "task", Refused)
+
+
+def fixed(decided: dict) -> dict:
+    """A fix's Decision as its Task carries it, `{reason, evidence}`, and `apply` holds its Result to (issue 2572)."""
+    return {"reason": decided["reason"], "evidence": list(decided["evidence"])}
