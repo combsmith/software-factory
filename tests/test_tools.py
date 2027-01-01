@@ -19177,10 +19177,10 @@ class Weigh(unittest.TestCase):
         runs = [({"t.M.C.test_a": 2500, "t.M.C.test_b": 1999, sim: 90000}, {sim: 3000}),
                 ({"t.M.C.test_a": 1200, "t.M.C.test_b": 2100}, {sim: 5000}),
                 ({"t.M.C.test_a": 3100, "t.M.C.test_b": 1999}, {})]
-        kept = {"t.M.C": 50, "t.M.C.test_gone_under": 30, "t.M.Gone": 40, "t.M.Gone.test_x": 40}
+        kept = {"t.M": 60, "t.M.C": 50, "t.M.C.test_gone_under": 30, "t.M.Gone": 40, "t.M.Gone.test_x": 40}
         # A run that printed none of a test counts 0; a row is kept at 2 s or more; a simulator's is its second run's;
         # a class's row stays, a stale one or one of no test found goes.
-        self.assertEqual(weigh.rows(runs, found, kept), {"t.M.C": 50, "t.M.C.test_a": 25, sim: 30})
+        self.assertEqual(weigh.rows(runs, found, kept), {"t.M": 60, "t.M.C": 50, "t.M.C.test_a": 25, sim: 30})
         self.assertEqual(weigh.rows(runs[:2], found, {}), {"t.M.C.test_b": 20, sim: 40})     # 1850 ms and 2049.5 ms
         self.assertEqual(weigh.rows([({"t.M.C.test_a": 2000, "t.M.C.test_b": 2550}, {})], found, {}),
                          {"t.M.C.test_a": 20, "t.M.C.test_b": 26})        # at two seconds exactly; rounded
@@ -19193,16 +19193,24 @@ class Weigh(unittest.TestCase):
                 pass
         test = Case("test_a").id()
         with tempfile.TemporaryDirectory() as tmp:
-            weights, log, empty, bad = (pathlib.Path(tmp, name)
-                                        for name in ("weights.json", "run.log", "empty.log", "bad.log"))
+            weights, log, empty, bad, quick, seeded = (pathlib.Path(tmp, name)
+                                                       for name in ("weights.json", "run.log", "empty.log", "bad.log",
+                                                                    "quick.log", "seeded.log"))
             weights.write_text('{\n"%s": 7\n}\n' % test)
             log.write_text(self.log({test: 3000}, {}))
             empty.write_text("Ran 3 tests\n")
             bad.write_text(verify.TOOK + "{\n")
+            quick.write_text(self.log({}, {}))      # printed, but empty
+            seeded.write_text(verify.SEEDED_TOOK + "{}\n")
             out = io.StringIO()
             with mock.patch.object(verify, "WEIGHTS_FILE", weights), contextlib.redirect_stdout(out), \
                     mock.patch.object(verify, "suite", return_value=unittest.TestSuite([Case("test_a")])):
                 self.assertEqual(weigh.main([str(log), str(log)]), 0)
+                self.assertEqual(weigh.main([str(log), str(seeded)]), 1)
+                printed = io.StringIO()
+                with contextlib.redirect_stdout(printed):
+                    self.assertEqual(weigh.main([str(quick), str(log)]), 0)
+                self.assertEqual(json.loads(printed.getvalue()), {})
                 self.assertEqual(weigh.main([str(log), str(empty)]), 1)
                 self.assertEqual(weigh.main([str(log), str(bad)]), 1)
                 self.assertEqual(weigh.main([]), 2)
