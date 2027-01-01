@@ -16,7 +16,7 @@ import unittest
 
 from adapters import github
 from release import exchanges, move
-from tests.test_release_step import A, D, INDEX, NEXT, SET, SINCE, STORE, VERSION, cut_reads
+from tests.test_release_step import A, B, D, INDEX, NEXT, SET, SINCE, STORE, VERSION, cut_reads
 from tests.test_tools import SHAPED
 from tools.jsonschema_lite import validate
 
@@ -266,8 +266,14 @@ class TheStep(unittest.TestCase):
         page = data["exchanges"][calls.index("GET /repos/%s/deployments?environment=factory-next&per_page=4" % REPO)]
         self.assertEqual(page["response"]["body"][0], {"id": 77, "sha": D, "environment": "factory-next",
                                                        "description": VERSION, "created_at": SINCE})
-        self.assertEqual(page["response"]["body"][1]["sha"], A)
-        self.assertIn("GET /repos/%s/deployments/76/statuses" % REPO, calls)
+        self.assertEqual([(d["id"], d["sha"], d["description"]) for d in page["response"]["body"]],
+                         [(77, D, VERSION), (76, B, "factory/v0.2.0"), (66, A, "factory/v0.1.0"),
+                          (56, A, "factory/v0.1.0")])
+        # The statuses of its own and of the one moved off, in that order, each kept with its state and no creator.
+        read = [(e["request"]["call"], e["response"]["body"]) for e in data["exchanges"]
+                if e["request"]["call"].endswith("/statuses") and e["request"]["call"].startswith("GET ")]
+        self.assertEqual(read, [("GET /repos/%s/deployments/77/statuses" % REPO, [{"state": "success"}]),
+                                ("GET /repos/%s/deployments/76/statuses" % REPO, [{"state": "inactive"}])])
         text = json.dumps(data)
         for left in (STORE, SET["cases"][0]["id"]):
             self.assertNotIn(left, text)
