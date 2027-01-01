@@ -79,11 +79,14 @@ Answer:
   only where your push mends it; otherwise `declined`, `deferred` or `not_applicable`, with a reason code. Mend a
   `security` Finding where you can: no Role accepts it as `declined` or `deferred`. Give no decision: the owner of
   each Finding's category judges your proposal.
-- `effects`: at most one push, of one commit that mends what you propose `fixed`, written to the rules you are told for
+- `effects`: at most one push, of one commit that holds every mend you make, written to the rules you are told for
   your patch. Ask for no other Effect: you resolve no thread, add no label, and mark
   nothing ready or draft.
 - `findings` and `coverage`: none. You review nothing.
 - `status`: `completed` with reason null once each listed Finding has its proposal. Where the Task's `omitted`
   names texts left out, answer from what you were given.
+- Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer `refused`, not
+  `completed`, with `round_changes_nothing` as its reason and no Effect, as a round does. Never push a change only to
+  have one.
 
 Write no prose outside the Result's own fields, as for a round.

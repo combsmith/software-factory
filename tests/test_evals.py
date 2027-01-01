@@ -3776,14 +3776,22 @@ class EvalJob(unittest.TestCase):
                      "`not_applicable`, with a reason code.",
                      "Mend a `security` Finding where you can: no Role accepts it as `declined` or `deferred`.",
                      "Give no decision: the owner of each Finding's category judges your proposal.",
-                     "`effects`: at most one push, of one commit that mends what you propose `fixed`, written to the "
-                     "rules you are told for your patch.",
+                     "`effects`: at most one push, of one commit that holds every mend you make, written to the rules "
+                     "you are told for your patch.",
                      "Ask for no other Effect: you resolve no thread, add no label, and mark nothing ready or draft.",
                      "`findings` and `coverage`: none.",
                      "`completed` with reason null once each listed Finding has its proposal.",
                      "Where the Task's `omitted` names texts left out, answer from what you were given.",
+                     "Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer "
+                     "`refused`, not `completed`, with `round_changes_nothing` as its reason and no Effect, as a round does.",
                      "Write no prose outside the Result's own fields"):
             self.assertIn(said, fixing)
+        # A fix with nothing to mend refuses by dev-lead's own code, as a round does, and by no other (issue 2572).
+        from harness import engine
+        self.assertIn(engine.refusal({"intent": "fix-findings", "permitted_effects": ["push_commits"]}), fixing)
+        self.assertEqual(fixing.count("Never push a change only to have one."), 1)
+        for unsaid in ("task_not_a_review", "issue_asks_nothing"):
+            self.assertNotIn(unsaid, fixing)
         # Each outcome it is told is one a proposal may give.
         known = json.loads((ROOT / "schemas" / "disposition.schema.json").read_text())
         outcomes = known["properties"]["proposal"]["properties"]["outcome"]["enum"]
