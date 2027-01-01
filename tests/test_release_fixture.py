@@ -71,15 +71,15 @@ class Built(unittest.TestCase):
         head = ["HTTP/2.0 %d OK" % answer["status"]] + ["%s: %s" % (k.title(), v) for k, v in answer["headers"].items()]
         (self.reads / (name + ".txt")).write_text("\r\n".join(head) + "\r\n\r\n" + (text if body is None else body))
 
-    def main(self, out="cut.v0-1-35.json", given=None):
+    def main(self, out="cut.v0-1-35.json", given=None, folder=fixture.FIXTURES):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
             code = fixture.main([str(self.cut["items"][0]["run"]), str(given or self.given), str(self.reads),
-                                 str(self.folder / out)])
+                                 str(self.folder / out)], folder)
         return code, json.loads(printed.getvalue())
 
-    def refused(self, given=None):
-        code, said = self.main(given=given)
+    def refused(self, given=None, folder=fixture.FIXTURES):
+        code, said = self.main(given=given, folder=folder)
         self.assertEqual(code, 1)
         self.assertFalse((self.folder / "cut.v0-1-35.json").exists())
         return said["refused"]
@@ -159,18 +159,15 @@ class Built(unittest.TestCase):
         before = json.loads((ROOT / "release" / "fixtures" / "cut.v0-1-34.json").read_text())
         before["removed"][2] = "items[*].exchanges[1].response.body: every field of the job but those kept"
         (templates / "cut.v0-1-34.json").write_text(json.dumps(before))
-        printed = io.StringIO()
-        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
-            code = fixture.main([str(self.cut["items"][0]["run"]), str(self.given), str(self.reads),
-                                 str(self.folder / "cut.v0-1-35.json")], templates)
-        self.assertEqual(code, 0, printed.getvalue())
+        self.assertEqual(self.main(folder=templates)[0], 0)
         built = json.loads((self.folder / "cut.v0-1-35.json").read_text())
         self.assertEqual(built["removed"][2], "items[*].exchanges[1].response.body: every field of the job but those "
                          "kept, and the name of steps[1] and steps[6], which tools/redact_trial.py took out as lines "
                          "naming a token")
-        with self.assertRaises(fixture.Refused) as refused:
-            fixture.named(before["removed"][:2], ["steps[1]"])
-        self.assertEqual(refused.exception.args, ("removed_unmatched",))
+        (self.folder / "cut.v0-1-35.json").unlink()
+        del before["removed"][2]
+        (templates / "cut.v0-1-34.json").write_text(json.dumps(before))
+        self.assertEqual(self.refused(folder=templates), "removed_unmatched")
 
     def test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order(self):
         page = copy.deepcopy(self.answers["deployments"])
