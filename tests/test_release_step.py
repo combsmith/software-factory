@@ -566,6 +566,26 @@ class Writes(unittest.TestCase):
             with self.subTest(answers=len(answers)):
                 self.assertIsNone(deployments.record(github.Replay(answers), REPO, D, VERSION, "factory-next"))
 
+    def test_a_channels_newest_deployments_are_read_as_a_page_of_4_with_the_first_twos_statuses(self):  # issue 2659
+        def page(answers, environment="factory-next"):
+            return deployments.page(github.Replay(answers), REPO, environment)
+        self.assertEqual(page(newest_reads()), [77, 76])
+        self.assertEqual(page(newest_reads("factory-stable", 80, 79), "factory-stable"), [80, 79])
+        self.assertEqual(page(newest_reads(off=None)), [77])      # the first Deployment of its environment
+        listed, own, off = newest_reads()
+        wrong = lambda exchange, **change: dict(exchange, response=dict(exchange["response"], **change))
+        # Each answer but the one refused is as GitHub would answer it, so that one refusal alone says None.
+        unmarked = lambda ident: ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [])
+        for answers in ([], [wrong(listed, status=500), own, off], [wrong(listed, body={"deployments": []})],
+                        [wrong(listed, body=[])],
+                        [wrong(listed, body=["a Deployment"])], [wrong(listed, body=[{"id": True}]), unmarked(1)],
+                        [wrong(listed, body=[{"id": 0}]), unmarked(0)], [listed, wrong(own, status=404), off],
+                        [listed, wrong(own, body={"statuses": []}), off], [listed, wrong(own, body=["a status"]), off],
+                        [listed, own, wrong(off, status=404)],
+                        [listed, own]):
+            with self.subTest(answers=answers):
+                self.assertIsNone(page(answers))
+
 
 APP = "combsmith-sf-release[bot]"
 ACCOUNT = (349046324, "Bot")      # the release App's, as the Deployment P-30 read names it
@@ -744,8 +764,21 @@ def notes_reads(version=VERSION, previous="factory/v0.2.0", index=INDEX):
     return [compare_page(B, D), release_made(version, body)]
 
 
-def cut_reads(document=None, version=VERSION, notes=True):
-    """Every exchange of a cut of version at D, from the first read of the tags to the Deployment, then its notes."""
+def newest_reads(environment="factory-next", own=77, off=76, sha=D, release=VERSION):
+    """The step's read of `environment`'s newest Deployments, a full page, then the statuses of the first two alone."""
+    listed = [{"id": own, "sha": sha, "environment": environment, "description": release, "created_at": SINCE,
+               "creator": {"login": APP, "id": ACCOUNT[0], "type": "Bot"}}]
+    listed += [] if off is None else [{"id": ident, "sha": A, "environment": environment, "description": "factory/v0.1.0",
+                                      "created_at": "2026-12-19T10:00:00Z", "creator": {"login": APP, "id": ACCOUNT[0]}}
+                                     for ident in (off, off - 10, off - 20)]
+    return ([ex("GET", "/repos/%s/deployments?environment=%s&per_page=4" % (REPO, environment), 200, listed)]
+            + [ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [marked(state)])
+               for ident, state in ((own, "success"), (off, "inactive")) if ident is not None])
+
+
+def cut_reads(document=None, version=VERSION, notes=True, newest=True):
+    """Every exchange of a cut of version at D, from the first read of the tags to the Deployment and next's newest,
+    then its notes."""
     after_create = dict(REFS, **{version: D})
     after_move = dict(after_create, **{NEXT: D})
     return ([refs_read(REFS)] + facts_reads(D, document if document is not None else report(release=version))
@@ -760,7 +793,7 @@ def cut_reads(document=None, version=VERSION, notes=True):
                         "production_environment": False}),
                ex("POST", "/repos/%s/deployments/77/statuses" % REPO, 201, {"state": "success"},
                   sent={"state": "success", "environment": "factory-next"})]
-            + (notes_reads(version) if notes else []))
+            + (newest_reads(release=version) if newest else []) + (notes_reads(version) if notes else []))
 
 
 def accounted(account):
@@ -808,6 +841,15 @@ class Step(unittest.TestCase):
         self.assertEqual((done, code, tokens), ({"writes": [["create", VERSION, D], ["move", NEXT, D]],
                                                  "deployments": [77], "published": PUBLISHED}, None, ["the token"]))
         self.assertEqual(replay._left, [])
+
+    def test_a_fault_reading_the_newest_deployments_never_changes_the_step(self):  # issue 2659
+        env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "t"}
+        want = ({"writes": [["create", VERSION, D], ["move", NEXT, D]], "deployments": [77], "published": PUBLISHED}, None)
+        unread = cut_reads(newest=False)
+        self.assertEqual(self.run_step(env, unread)[:2], want)
+        with mock.patch.object(deployments, "page", side_effect=RecursionError("what GitHub answered")):
+            done, code, _, replay = self.run_step(env, unread)
+        self.assertEqual(((done, code), replay._left), (want, []))
 
     def test_a_cut_asked_with_no_version_is_of_the_next_patch(self):
         # The schedule's cut names no version: it is the next patch of next's major, judged by the gate as that one.
@@ -864,7 +906,7 @@ class Step(unittest.TestCase):
         refused[refused.index(refs_read(dict(REFS, **{VERSION: D}))) - 1]["response"]["status"] = 422
         done, code, _, _ = self.run_step(env, refused[:len(facts_reads()) + 2])
         self.assertEqual((done, code), ({"writes": [], "deployments": []}, "write_unanswered"))
-        undeployed = cut_reads(notes=False)[:-1]
+        undeployed = cut_reads(notes=False, newest=False)[:-1]
         undeployed[-1] = dict(undeployed[-1], response=dict(undeployed[-1]["response"], status=500))
         done, code, _, _ = self.run_step(env, undeployed)
         self.assertEqual((done["writes"], code), ([["create", VERSION, D], ["move", NEXT, D]], "deployment_unrecorded"))
@@ -928,7 +970,7 @@ class Step(unittest.TestCase):
                             "environment": "factory-next", "description": "factory/v0.1.0",
                             "transient_environment": False, "production_environment": False}),
                    ex("POST", "/repos/%s/deployments/78/statuses" % REPO, 201, {"state": "success"},
-                      sent={"state": "success", "environment": "factory-next"})]
+                      sent={"state": "success", "environment": "factory-next"})] + newest_reads(own=78, sha=A)
         done, code, _, replay = self.run_step(env, answers)
         self.assertEqual((done, code, replay._left), ({"writes": [["move", NEXT, A]], "deployments": [78]}, None, []))
         self.assertEqual(len(self.asked), len(answers), "a rollback asks nothing of the commit it moves to")
@@ -948,7 +990,7 @@ class Step(unittest.TestCase):
                                 "environment": environment, "description": "factory/v0.2.0",
                                 "transient_environment": False, "production_environment": False}),
                        ex("POST", "/repos/%s/deployments/81/statuses" % REPO, 201, {"state": "success"},
-                          sent={"state": "success", "environment": environment})]
+                          sent={"state": "success", "environment": environment})] + newest_reads(environment, 81, 80, B)
             with self.subTest(command=command), mock.patch.object(evidence, "read") as reading:
                 done, code, _, replay = self.run_step({"RELEASE_COMMAND": command, "RELEASE_TOKEN": "t"}, answers)
                 self.assertEqual((done, code, replay._left, reading.called),
@@ -969,7 +1011,7 @@ class Step(unittest.TestCase):
                                "environment": "factory-next", "description": "factory/v0.2.0",
                                "transient_environment": False, "production_environment": False}),
                       ex("POST", "/repos/%s/deployments/79/statuses" % REPO, 201, {"state": "success"},
-                         sent={"state": "success", "environment": "factory-next"})])
+                         sent={"state": "success", "environment": "factory-next"})] + newest_reads(own=79, sha=B))
         done, code, _, replay = self.run_step(env, answers)
         self.assertEqual((done, code, replay._left), ({"writes": [["move", NEXT, B]], "deployments": [79]}, None, []))
         # The gate judged for another Release than the one moved to keeps it shut.
@@ -991,7 +1033,7 @@ class Step(unittest.TestCase):
                      "environment": "factory-stable", "description": VERSION, "transient_environment": False,
                      "production_environment": False}),
             ex("POST", "/repos/%s/deployments/80/statuses" % REPO, 201, {"state": "success"},
-               sent={"state": "success", "environment": "factory-stable"})])
+               sent={"state": "success", "environment": "factory-stable"})] + newest_reads("factory-stable", 80, 79))
         if recheck is not None:
             # The tags read again just before stable moves show `recheck`.
             answers = answers[:1 + len(facts_reads(D))] + [refs_read(recheck)]
@@ -1179,8 +1221,8 @@ class Notes(unittest.TestCase):
             self.assertEqual(self.cut(cutting), (dict(made, unpublished="notes_failed"), None))
 
     def test_a_cut_whose_deployment_went_unrecorded_still_publishes_its_notes(self):
-        undeployed = cut_reads()
-        deploying = len(cut_reads(notes=False)) - 2
+        undeployed = cut_reads(newest=False)      # no Deployment recorded, so none of next's is read
+        deploying = len(cut_reads(notes=False, newest=False)) - 2
         undeployed[deploying] = dict(undeployed[deploying], response=dict(undeployed[deploying]["response"], status=500))
         del undeployed[deploying + 1]
         replay = github.Replay(undeployed)

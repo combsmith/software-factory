@@ -16,7 +16,7 @@ import unittest
 
 from adapters import github
 from release import exchanges, move
-from tests.test_release_step import D, INDEX, NEXT, SET, STORE, VERSION, cut_reads
+from tests.test_release_step import A, D, INDEX, NEXT, SET, SINCE, STORE, VERSION, cut_reads
 from tests.test_tools import SHAPED
 from tools.jsonschema_lite import validate
 
@@ -262,6 +262,12 @@ class TheStep(unittest.TestCase):
         # The download and its storage's answer, two exchanges of the replay, are one send of the step.
         self.assertEqual(len(calls), len(cut_reads()) - 1)
         self.assertIn("POST /repos/%s/deployments" % REPO, calls)
+        # next's newest Deployments, read after the move for the cut's fixture, keep what it keeps and no creator.
+        page = data["exchanges"][calls.index("GET /repos/%s/deployments?environment=factory-next&per_page=4" % REPO)]
+        self.assertEqual(page["response"]["body"][0], {"id": 77, "sha": D, "environment": "factory-next",
+                                                       "description": VERSION, "created_at": SINCE})
+        self.assertEqual(page["response"]["body"][1]["sha"], A)
+        self.assertIn("GET /repos/%s/deployments/76/statuses" % REPO, calls)
         text = json.dumps(data)
         for left in (STORE, SET["cases"][0]["id"]):
             self.assertNotIn(left, text)
