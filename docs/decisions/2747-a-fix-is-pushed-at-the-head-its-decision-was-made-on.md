@@ -1,6 +1,6 @@
-# 9999. A fix is pushed at the head its Decision was made on
+# 2747. A fix is pushed at the head its Decision was made on
 
-Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 9999. Extends decisions 2708, 2718, 2729, 2736 and 2740; discharges 2740's first Limit, 2736's last, 2729's fourth, and 2708's first for a fix.
+Status: accepted. 2027-01-01, the Solution Architect; issue 2572, pull request 2747. Extends decisions 2708, 2718, 2729, 2736 and 2740; discharges 2740's first Limit, 2736's last, 2729's fourth, and 2708's first for a fix.
 
 ## Decision
 
