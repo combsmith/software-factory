@@ -30,7 +30,9 @@ READS = ("run", "jobs", "log", "eval", "release", "next", "previous", "deploymen
          "eval-runs")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TOKEN = re.compile(r"token", re.I)      # a step named for the token keeps no name, as tools/redact_trial.py drops it
-STEPS = re.compile(r"the name of steps\[[0-9]+\](?: and steps\[[0-9]+\])*")
+JOB = "items[*].exchanges[1].response.body: "
+STEPS = re.compile(r", and the name of (steps\[[0-9]+\](?: and steps\[[0-9]+\])*).*$")
+NAMED = ", and the name of %s, which tools/redact_trial.py took out as lines naming a token"
 
 
 class Refused(Exception):
@@ -61,13 +63,26 @@ def shaped(value, shape):
     if isinstance(shape, list):
         if not isinstance(value, list) or (value and not shape):
             raise Refused("read_unreadable")
-        merged = {}
-        for item in shape:
-            merged.update(item if isinstance(item, dict) else {})
-        return [shaped(item, merged if merged else shape[0]) for item in value]
+        return [shaped(item, union(shape)) for item in value]
     if isinstance(value, (dict, list)):      # where the fixture before it kept a value, an object keeps nothing of it
         raise Refused("read_unreadable")
     return value
+
+
+def union(shapes: list):
+    """One shape of a list's items: every field any of them keeps, at any depth."""
+    dicts = [s for s in shapes if isinstance(s, dict)]
+    if dicts:
+        merged = {}
+        for one in dicts:
+            for key, value in one.items():
+                merged[key] = union([merged[key], value]) if key in merged else value
+        return merged
+    lists = [s for s in shapes if isinstance(s, list)]
+    if lists:
+        items = [item for one in lists for item in one]
+        return [union(items)] if items else []
+    return shapes[0]
 
 
 def trimmed(log: str) -> str:
@@ -83,8 +98,12 @@ def trimmed(log: str) -> str:
             break
         if match and check_release.INPUT.match(match.group(2)):
             inputs.append(line)
-    printed = [line for line, match in zip(lines[group[0] + 1:], said[group[0] + 1:])
-               if match and match.group(2).startswith(check_release.PRINTED)]
+    step = []       # the step's own lines: up to the next step's group
+    for line, match in zip(lines[group[0] + 1:], said[group[0] + 1:]):
+        if match and match.group(2).startswith("##[group]"):
+            break
+        step.append((line, match))
+    printed = [line for line, match in step if match and match.group(2).startswith(check_release.PRINTED)]
     if len(printed) != 1:
         raise Refused("log_unreadable")
     return "\n".join(inputs + printed) + "\n"
@@ -116,6 +135,13 @@ def moved(artifact: dict, repo: str, channel: str) -> tuple:
     if channel not in refs:
         raise Refused("artifact_unreadable")
     return posted[0]["id"], refs[channel], refs
+
+
+def asked_off(artifact: dict, repo: str, own: int) -> set:
+    """The Deployments but `own` whose statuses the step read after its move, as its artifact says."""
+    call = re.compile(r"GET /repos/%s/deployments/([0-9]+)/statuses" % re.escape(repo))
+    named = [call.fullmatch(str((e.get("request") or {}).get("call"))) for e in artifact["exchanges"]]
+    return {int(m.group(1)) for m in named if m} - {own}
 
 
 def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = FIXTURES) -> dict:
@@ -150,24 +176,25 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     previous = current.resolve(off, refs)
     page = body("deployments")
     # As the step reads it: a page past the four asked is no newest page.
-    if not isinstance(page, list) or len(page) > deployments.PAGE:
+    earlier = 'rel="prev"' in answers["deployments"][1].get("link", "")      # a page after the first
+    if not isinstance(page, list) or len(page) > deployments.PAGE or earlier:
         raise Refused("read_unreadable")
     listed, off_id = deployments.pair(page, own, off)
     if listed is None or printed.get("deployments") != [own]:      # the log's own line names the same one
         raise Refused("own_unlisted")
     if page[0].get("id") != own:
         raise Refused("next_moved_since")
-    if off_id is None or previous is None:
-        raise Refused("off_unlisted")
+    if off_id is None or previous is None or asked_off(artifact, repo, own) - {off_id}:
+        raise Refused("off_unlisted")      # where the step read the statuses of one moved off, it is that one
     for name in ("release", "next", "previous"):
         read(name)
     for ident in (own, off_id):
         read("statuses.%d" % ident, "statuses_unread")
         found = body("statuses.%d" % ident)
-        if not isinstance(found, list) or len(found) >= deployments.LISTED:      # a full first page is not whole
+        linked = answers["statuses.%d" % ident][1].get("link", "")      # a page beside another is not the whole list
+        if not isinstance(found, list) or len(found) >= deployments.LISTED \
+                or 'rel="next"' in linked or 'rel="prev"' in linked:
             raise Refused("read_unreadable")
-        if ident == own and not (isinstance(found[0] if found else None, dict) and found[0].get("state") == "success"):
-            raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     job = (body("jobs").get("jobs") or [{}])[0] if isinstance(body("jobs"), dict) else {}
     ran = body("eval")
     if not isinstance(job, dict) or not isinstance(ran, dict) or not isinstance(body("run"), dict):
@@ -208,12 +235,31 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     ended = ended.replace(tzinfo=datetime.timezone.utc)
     if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
         raise Refused("read_too_soon")
+    newest = body("statuses.%d" % own)
+    if not newest or newest[0]["state"] != "success":      # after read_too_soon; a status with no state is unreadable
+        raise Refused("next_moved_since")      # its own newest status is not success: next has moved again
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    removed = [STEPS.sub("the name of " + " and ".join(dropped), said_) if dropped else said_
-               for said_ in template["removed"]]
+    removed = named(template["removed"], dropped)
     item = {"item": "cut_and_move_of_next", "run": run, "asked": asked, "printed": printed,
             "conclusion": body("run").get("conclusion"), "read_at": at, "exchanges": exchanges}
     return {"schema": "release-fixture/1", "version": version, "repo": repo, "items": [item], "removed": removed}
+
+
+def named(removed: list, dropped: list) -> list:
+    """`removed`, its job's entry naming the steps `dropped`, whatever steps the fixture before it named, or none."""
+    if dropped and not any(said.startswith(JOB) for said in removed):
+        raise Refused("removed_unmatched")      # no entry to say the steps that lost their names
+    steps = " and ".join(dropped)
+    kept = []
+    for said in removed:
+        was = STEPS.search(said) if said.startswith(JOB) else None
+        if was and was.group(1) == steps:
+            kept.append(said)      # the same steps: the words of the fixture before it stand
+        elif said.startswith(JOB):
+            kept.append(STEPS.sub("", said) + (NAMED % steps if dropped else ""))
+        else:
+            kept.append(said)
+    return kept
 
 
 def _json(text: str, code: str = "read_unreadable"):
@@ -233,13 +279,13 @@ def template_for(version: str, folder: pathlib.Path = FIXTURES) -> dict:
 
 
 def main(argv, folder: pathlib.Path = FIXTURES) -> int:
-    if len(argv) != 4 or not argv[0].isdigit():
+    if len(argv) != 4 or not re.fullmatch(r"[0-9]+", argv[0]):
         print("usage: python3 -m release.fixture RUN ARTIFACT READS OUT", file=sys.stderr)
         return 2
     run, artifact, reads, out = int(argv[0]), pathlib.Path(argv[1]), pathlib.Path(argv[2]), pathlib.Path(argv[3])
     try:
         try:
-            given = json.loads(artifact.read_text(encoding="utf-8"))  # NOSONAR: the desk's own paths, no workflow's
+            given = json.loads(artifact.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, ValueError):
             raise Refused("artifact_unreadable") from None
         try:
@@ -254,7 +300,7 @@ def main(argv, folder: pathlib.Path = FIXTURES) -> int:
         if problems:
             print("\n".join(problems), file=sys.stderr)
             raise Refused("fixture_refused")
-        with open(out, "x", encoding="utf-8") as written:  # NOSONAR: the desk's own path, never over a file
+        with open(out, "x", encoding="utf-8") as written:      # never over a file
             written.write(json.dumps(fixture, indent=2, ensure_ascii=False) + "\n")
     except Refused as refused:
         print(json.dumps({"refused": refused.args[0]}))
