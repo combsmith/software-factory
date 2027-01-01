@@ -160,7 +160,8 @@ def _start(when):
 
 def _ruling(rulings: list, lens):
     """`(result, started_at)` of `lens`'s latest Run that ruled on a thread's Finding, of `rulings`, `(lens, run,
-    started_at, result, finding)`, each on its Finding; `(None, None)` where it made none, where its latest Run ruled twice, or where any of its starts cannot be read."""
+    started_at, result, finding)`, each on its Finding; `(None, None)` where it made none, where its latest Run ruled
+    twice, or where any of its starts cannot be read."""
     mine = [r for r in rulings if r[0] == lens]
     if not mine or any(_start(r[2]) is None for r in mine):
         return None, None

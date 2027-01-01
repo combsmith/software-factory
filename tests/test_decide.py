@@ -4158,6 +4158,7 @@ class Ceilings(unittest.TestCase):
 
     def test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds(self):  # issue 2724, I-14
         # Each review of the owner Role after a fix is a round; the one before the first fix is none.
+        rejected = thread(ruling="rejected", ruled_at=at(50))  # the last review's, after every answer
         for rounds, other in ((2, 5), (5, 2)):  # the rounds key set apart from the implementing rounds' key
             cfg = copy.deepcopy(CONFIG)
             cfg["limits"].update(max_rounds=rounds, max_implementing_rounds=other, max_runs_per_item=20)
@@ -4169,23 +4170,23 @@ class Ceilings(unittest.TestCase):
                     out.append(run(content="sha256:%04d" % i, at=at(21 + 2 * i), name="o%d" % i))
                 return out, "sha256:%04d" % (n - 1)
             runs, content = laps(rounds)
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"], d["evidence"]), ("hold", "max_rounds", ["T1"]), rounds)
             # A count spent holds under a Pause, or one unread, as without one: a Hold is a reading (issue 169).
             for paused in (True, None):
-                d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs,
+                d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs,
                        ctx=context(paused=paused), cfg=cfg)
                 self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), paused)
             runs, content = laps(rounds + 1)    # a count past the ceiling holds too
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), rounds)
             runs, content = laps(rounds - 1)
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual(d["admit"]["intent"], "fix-findings", rounds)
             # Only a successful fix starts them: the reviews after one that failed are none.
             failed = [run(role="dev-lead", intent="fix-findings", at=at(20), name="a0", conclusion="failure", outcome="item")]
             runs = failed + [run(content=content, at=at(21 + i), name="o%d" % i) for i in range(rounds)]
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("admit", "findings_open"), rounds)
         # Another Lens's review, or one that failed, is no round of the owner's, and a fix for any other reason meets
         # none: it answers no ruling.
