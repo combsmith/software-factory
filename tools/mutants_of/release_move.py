@@ -157,6 +157,6 @@ MUTANTS = [
      ('tests.test_release_step.Notes.test_a_cut_whose_deployment_went_unrecorded_still_publishes_its_notes',)),
     ('an unrecorded Deployment lets the later writes go', 'release/move.py',
      '                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                break\n',
-     '                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n',
+     '                stopped = "deployment_unrecorded"      # every write is read back, so a cut still publishes its notes\n                continue\n',
      ('tests.test_release_step.Notes.test_a_cut_whose_deployment_went_unrecorded_still_publishes_its_notes',)),
 ]
