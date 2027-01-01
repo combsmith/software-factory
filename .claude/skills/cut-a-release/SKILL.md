@@ -131,15 +131,18 @@ file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 
 The release step publishes a cut's notes itself, once the cut is read back (decision 2728). It makes the tag's
 GitHub Release with the release App's token, and puts the index of the decision records under the notes, in the body
-rather than as an attached file. Read `published` in the step's last line. `unpublished` and its code say the notes
-are not out, and the cut still stands. `index_left_out` says the notes went out without the index.
+rather than as an attached file. Read `published` in the step's last line, even where the step stopped at
+`deployment_unrecorded`: once the tags are read back, the step tries the notes. `unpublished` and its code say the notes
+are not out, and the cut still stands; `publish_unanswered` says the publish was refused or is unconfirmed. `index_left_out`
+says the notes went out without the index, and nothing more is handed on. `notes_too_large` says the notes alone pass
+GitHub's cap on a Release's body, and `no_previous` that no Release comes before: the line below would fail for
+either, so the session tells the Maintainer instead.
 
-Before handing on the line below, the session runs `gh release view factory/vNEW --repo combsmith/software-factory`.
-A Release already there, a draft or one GitHub made but did not answer, is the Maintainer's to edit or delete, not to
-create again. After `index_left_out`, the Maintainer runs the line's steps as far as the index and ends with
-`gh release upload factory/vNEW --repo combsmith/software-factory "$SCRATCH/decision-records.md"` instead.
+Where the step printed `unpublished` with any other code, the session first runs
+`gh release view factory/vNEW --repo combsmith/software-factory`. A Release already there, a draft or one whose
+publish is unconfirmed, is the Maintainer's to edit or delete, not to create again.
 
-Where the step printed `unpublished`, the session hands the Maintainer one more line, for the repo's main checkout
+Where no Release is there, the session hands the Maintainer one more line, for the repo's main checkout
 after `git fetch --tags origin`. It publishes the cut's notes as the tag's GitHub Release, with the index of the
 decision records as they stood at the cut attached as the file decision-records.md, as issue 1173 asks
 ("release: a Release carries no index of the decision records"):
