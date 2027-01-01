@@ -355,7 +355,12 @@ MUTANTS = [
      'return bundle.held(asked, at, reading, home, fetch)', 'return bundle.held(asked, at, reading, home)', IMPLEMENTS),
     # Issue 2572: the author Role's fix, at its Decision's head, held at its base, through its own App.
     ("a fix's read token holds no grant", 'harness/apply_step.py',
-     'apply.FIX_READS if fixing else', 'apply.READS if fixing else', ('tests.test_steps.Apply.test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base',)),
+     'apply.FIX_READS if grants else', 'apply.READS if grants else', ('tests.test_steps.Apply.test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base',)),
+    ("the contract writer's fix is granted a push's reads", 'harness/apply_step.py',
+     'grants = fixing and parts["role"] != contracted.ROLE', 'grants = fixing', ('tests.test_steps.Apply.test_the_contract_writers_fix_is_granted_no_push_read',)),
+    ("the contract writer's fix is held at no head", 'harness/apply_step.py',
+     'parts["role"] == config["kernel"].get("author_role")',
+     'parts["role"] == config["kernel"].get("author_role") != contracted.ROLE', ('tests.test_steps.Apply.test_the_contract_writers_fix_is_granted_no_push_read',)),
     ("another Role's fix-findings is a fix", 'harness/apply_step.py',
      ' and parts["role"] == config["kernel"].get("author_role")', '', ('tests.test_steps.Apply.test_a_fix_whose_pull_request_moved_is_superseded',)),
     ("a fix is pushed at a head its Decision was not made on", 'harness/apply_step.py',

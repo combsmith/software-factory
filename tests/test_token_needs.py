@@ -393,11 +393,11 @@ STEPS = {
     "the reader": (("harness.read", "step"),
                    lambda: read.wanted({"app": APPS["apps"]["reader"], "needs": APPS["needs"]}), {}),
     # One step mints by its Run's item: a pull request's reads through pr-review's App, an issue's through qa-lead's.
-    # Only an issue's opening and a fix are given `work`, so only they reach the push's grant (issues 838, 2572).
+    # Only an issue's opening, its implementing Run and a fix are given `work`, and so reach the push's grant (2755).
     "apply's read again": (("harness.apply_step", "written"),
                            lambda: identity.granted(APPS["apps"]["pr-review"], APPS["needs"], apply.READS, "read"),
-                           dict(EFFECTS, **dict.fromkeys(GRANT, "an issue's opening and a fix alone: read through "
-                                                               "their Role's App"))),
+                           dict(EFFECTS, **dict.fromkeys(GRANT, "an issue's opening, its implementing Run and a fix "
+                                                               "alone: read through their Role's App"))),
     "an issue's apply": (("harness.apply_step", "written"), lambda: role_minted("qa-lead", apply.ISSUE_READS), EFFECTS),
     "the queue App's act": (("harness.queue_step", "written"),
                             lambda: dict(identity.granted(APPS["apps"]["queue"], APPS["needs"], queue_step.READS, "read"),

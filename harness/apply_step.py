@@ -25,6 +25,7 @@ from adapters import advice as advice_, effects, identity, linked, passes, pull
 from adapters.facts import Moved
 from adapters.github import Live, Unanswered
 from controller import configuration, pass_
+from guards import contracted
 from harness import apply, bundle, read as read_, reread, run as run_, shared, steps, task, work
 from harness.steps import Stop
 from kernel.issue import IMPLEMENT, WORK_ITEM as ISSUE
@@ -239,10 +240,12 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     config = dict(config, app=app)
     key, now = environ.get(held_key["secret"]), int(clock())
     utc = lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(clock())))
+    # A fix's push reads the grant; `work.fixing` gives the contract writer's no work, so it pushes nothing (issue 2755).
+    grants = fixing and parts["role"] != contracted.ROLE
     try:
         reading, revoke = identity.from_key(config["app"], home,
                                             identity.granted(config["app"], config["needs"],
-                                                             apply.FIX_READS if fixing else
+                                                             apply.FIX_READS if grants else
                                                              apply.ISSUE_READS if issue_run else apply.READS, "read"),
                                             key, now, connect)
     except identity.Refused as err:
