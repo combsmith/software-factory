@@ -76,4 +76,8 @@ MUTANTS = [
      'if min(dates) <= ended:', 'if dates[0] <= ended:', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
     ('statuses that show next moved again are built from', 'release/fixture.py',
      'and found[0].get("state") == "success"', '', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
+    ('an empty list of its own statuses is read as its newest', 'release/fixture.py',
+     'found[0] if found else None', 'found[0]', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
+    ("the Deployment moved off is held to its own's success", 'release/fixture.py',
+     'if ident == own and not (', 'if not (', ('tests.test_release_fixture.Built.test_the_reads_and_the_artifact_build_the_fixture_a_cut_recorded',)),
 ]
