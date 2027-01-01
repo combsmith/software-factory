@@ -1169,6 +1169,7 @@ class Transitions(unittest.TestCase):
             without = set(explore(start, [m for m in MOVES if m.name != clears])[0])
             self.assertEqual(sorted(k for k in found - without if k[0] == t.HELD), [], base)
             self.assertIn(key, UNREACHED)
+            self.assertIn(key, check_lifecycle.declared(LIFECYCLE))
         # From a merge state not worked out, or one that merges, the move is not made; from a conflict it changes the
         # merge state alone, as every move takes a minute.
         for mergeable in (None, True):

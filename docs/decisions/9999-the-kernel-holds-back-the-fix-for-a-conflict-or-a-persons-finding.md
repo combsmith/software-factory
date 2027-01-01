@@ -1,6 +1,6 @@
 # 9999. The Kernel holds back the fix for a conflict or a person's Finding
 
-Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decisions 0216 and 2736, and meets 2736's first Limit.
+Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736 and meets its first Limit. Amends the Boundary rows of decisions 0216 (five causes, now three) and 0221.
 
 ## Decision
 
@@ -10,18 +10,18 @@ Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; is
 |---|---|
 | A person's Finding | Outcome `nothing`, attention `needs_you`: it waits for a person, as on anyone's pull request |
 | A conflict | Outcome `nothing`, attention `failed`, as on anyone's pull request |
-| A Run in flight | No ceiling holds the item for these two: no Run is wanted (decision 0216) |
+| A Run in flight | No ceiling holds the item for these two: no Run is wanted (decision 0216). A fix in flight when either arrives is not applied |
 | The read step's stops | `human_finding_not_built` and `conflict_not_built` stay, for a Decision a pass read late |
 | The simulator | The Factory's own item rests on a person for these two, and a person's mend resolves that person's own threads |
 
 Limits:
-- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2723 builds its fix.
-  No move the platform makes now asks for a Run, so seven rows of `lifecycle/pull_request.json` are kept unreached, with issue 2723 named, until that fix takes them out of both sets in `tests/test_transitions.py`. In `UNREACHED`: `held` to `converged` and to `adjudicating`, by `platform`. In `HOLDS_UNREACHED`: `verifying` to `held` by `platform` at `max_runs_per_item`, and `verifying`, `adjudicating`, `converged` and `queued` to `held` by `platform` at `max_environment_runs_per_item`.
+- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2723 builds its fix. Until it clears, it also ends a ceiling's or a failed Run's Hold, and that Hold's call for a person.
+  No conflict the platform makes asks for a Run now, so seven rows of `lifecycle/pull_request.json` are kept unreached in `tests/test_transitions.py` until that fix. In `UNREACHED`: `held` to `converged` and to `adjudicating`, by `platform`. In `HOLDS_UNREACHED`: `verifying` to `held` by `platform` at `max_runs_per_item`, and `verifying`, `adjudicating`, `converged` and `queued` to `held` by `platform` at `max_environment_runs_per_item`.
 - A person's Finding waits until the port for a person's text lands (issue 2734).
 
 ## Why
 
-The Harness builds no fix for either reason (decision 2736), so each admission ended at the read step and spent a dispatch on every pass, until the bounds held the item. A Hold with a reason of its own for a conflict was weighed and left out: no pull request the Factory opened exists yet, so none can be in conflict.
+The Harness builds no fix for either reason (decision 2736), so each admission ended at the read step and spent a dispatch on every pass, until the bounds held the item. A Hold with a reason of its own for a conflict was left out: no pull request the Factory opened exists yet.
 
 ## Boundaries
 
