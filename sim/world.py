@@ -65,6 +65,8 @@ ISSUE = 7     # the issue the Factory opened an agent's pull request for; the Ma
 # What a fix answers in addressing (kernel/decide.py). On a pull request the Factory did not open, the author Role
 # pushes nothing to a branch that is not the Factory's: its author, a person, mends it, or it waits (decision 0216).
 MENDS = ("check_failed", "findings_open", "human_finding", "conflict", "acceptance_failed")
+# What no fix is built for yet, so the Factory's own item waits for a person on it too (issue 2735).
+UNBUILT = ("human_finding", "conflict")
 # How many times a person mends what waits for its author once the faults stop, in the check that drives such a world
 # on (issue 861): each time a push as a writer and the Lens's threads resolved by that person's hand, and then the
 # contract approved again at the mended head by its person.
@@ -710,6 +712,12 @@ class World:
         does."""
         return self.opened_for is None and decision["state"] == t.ADDRESSING and decision["reason"] in MENDS \
             and decision["outcome"] == t.NOTHING and all(r["status"] == "completed" for r in self.runs)
+
+    def waits_for_a_person(self, decision: dict) -> bool:
+        """Whether the Factory's own item rests on a person: in addressing for what no fix is built for yet, with nothing
+        admitted and no Run of its open."""
+        return self.opened_for is not None and decision["state"] == t.ADDRESSING and decision["reason"] in UNBUILT \
+            and decision["outcome"] == t.NOTHING and not [r for r in self.runs if r["status"] != "completed"]
 
     def check(self, ok: bool, invariant: str):
         if not ok:
@@ -1895,7 +1903,7 @@ class World:
         # Where the check asks it, a person mends what waits for its author, while it waits, up to MEND_BOUND times: a
         # person's act, never the author Role's, and outside the bounded tests, whose worlds no person moves (issue 861).
         for _ in range(MEND_BOUND if mend else 0):
-            if not self.waits_for_its_author(last):
+            if not (self.waits_for_its_author(last) or self.waits_for_a_person(last)):
                 break
             self.mend()
             for _ in range(steps):
@@ -1924,6 +1932,8 @@ class World:
         self.caused("human")
         mine = [th for th in self.threads if th["opened_by"]["kind"] == "lens"
                 and (not closed(th) or th["resolved_by"]["kind"] == "queue" and th["ruling"] != "accepted")]
+        # And that person's own threads, which no fix answers (issue 2735).
+        mine += [th for th in self.threads if th["opened_by"] == MAINTAINER and not th["resolved"]]
         for th in mine:
             th.update(resolved=True, resolved_by=dict(MAINTAINER))
         if mine:

@@ -51,7 +51,7 @@ MUTANTS = [
      '    "last_pusher_unreadable",\n', "", PUSHER_TESTS),
     # Convergence's fourth condition: the acceptance contract (I-31).
     ("a failed criterion admits no fix Run", "kernel/decide.py",
-     ',\n                                              "acceptance_failed")', ")", ("tests.test_decide.Acceptance",)),
+     '"findings_open", "acceptance_failed"):\n', '"findings_open"):\n', ("tests.test_decide.Acceptance",)),
     ("unreadable acceptance is not the Maintainer's to see", "kernel/decide.py",
      '    "acceptance_unreadable", "acceptance_bounded",', '    "acceptance_bounded",', ("tests.test_decide.Acceptance",)),
     # The contract a person approved, and the reporter its kind names (issue 108, decision 0025).
@@ -141,6 +141,16 @@ MUTANTS = [
     ("an adjudication is admitted only on a pull request the Factory opened", "kernel/decide.py",
      '    if state == t.ADJUDICATING and reason != "resolve_due":\n',
      '    if state == t.ADJUDICATING and reason != "resolve_due" and opened_for_an_issue(facts):\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
+    # Issue 2735: no fix is admitted for what the Harness builds none for.
+    ("a conflict admits the author's fix", "kernel/decide.py",
+     '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed"):\n',
+     '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed", "conflict"):\n',
+     ("tests.test_decide.Content.test_a_conflict_admits_no_fix_until_one_is_built",)),
+    ("a person's Finding admits the author's fix", "kernel/decide.py",
+     '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed"):\n',
+     '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed",'
+     ' "human_finding"):\n',
+     ("tests.test_decide.HumanControl.test_a_writers_request_for_changes_does_not_converge",)),
     # #193's ruling 6: the status on the item, and what a pass carries for it.
     ('left alone with the timeline not read is not', 'kernel/decide.py',
      'return timeline_short(facts) or unreadable_labels',
