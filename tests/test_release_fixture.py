@@ -1,0 +1,177 @@
+"""`release/fixture.py`: a cut's fixture built from the reads made once its run ended and from its run's artifact (#2659).
+
+Each case renders `cut.v0-1-35.json`'s answers back into what `gh api --include` printed, gives the step's artifact its
+two facts, the Deployment recorded and the commit `next` moved off, and builds the fixture again."""
+from __future__ import annotations
+
+import contextlib
+import copy
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+from release import fixture
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+CUT = ROOT / "release" / "fixtures" / "cut.v0-1-35.json"
+REPO = "combsmith/software-factory"
+OWN, OFF = 8940673598, 8882591056
+NEW, OLD = "3c9de71aa917122a6a505cef3eeb5b9ee4d2c10a", "2e95a11904f2a2ee4b33edffa8748ca7d8161c62"
+
+
+def artifact(own=OWN, off=OLD, moves=1):
+    """The step's exchanges as `release/exchanges.py` keeps them, of those `release/fixture.py` reads."""
+    refs = [{"ref": "refs/tags/factory/" + name, "object": {"sha": sha, "type": "commit"}}
+            for name, sha in (("v0-next", off), ("v0.1.34", OLD), ("v0.1.33", "1" * 40))]
+    read = {"request": {"call": "GET /repos/%s/git/matching-refs/tags/factory" % REPO},
+            "response": {"status": 200, "body": refs}}
+    move = {"request": {"call": "PATCH /repos/%s/git/refs/tags/factory/v0-next" % REPO},
+            "response": {"status": 200, "body": {}}}
+    posted = {"request": {"call": "POST /repos/%s/deployments" % REPO}, "response": {"status": 201, "body": {"id": own}}}
+    later = dict(read, response={"status": 200, "body": [dict(refs[0], object={"sha": NEW, "type": "commit"})]})
+    return {"schema": "release-exchanges/1", "exchanges": [read] + [move] * moves + [later, posted]}
+
+
+class Built(unittest.TestCase):
+    def setUp(self):
+        self.cut = json.loads(CUT.read_text())
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.folder = pathlib.Path(scratch.name)
+        self.reads = self.folder / "reads"
+        self.reads.mkdir()
+        names = list(fixture.READS[:8]) + ["statuses.%d" % OWN, "statuses.%d" % OFF, fixture.READS[10]]
+        self.answers = dict(zip(names, (e["response"] for e in self.cut["items"][0]["exchanges"])))
+        for name, answer in self.answers.items():
+            self.write(name, answer)
+        self.given = self.folder / "artifact.json"
+        self.given.write_text(json.dumps(artifact()))
+
+    def write(self, name, answer, body=None):
+        text = answer["body"] if name == "log" else json.dumps(answer["body"])
+        head = ["HTTP/2.0 %d OK" % answer["status"]] + ["%s: %s" % (k.title(), v) for k, v in answer["headers"].items()]
+        (self.reads / (name + ".txt")).write_text("\r\n".join(head) + "\r\n\r\n" + (text if body is None else body))
+
+    def main(self, out="cut.v0-1-35.json", given=None):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            code = fixture.main([str(self.cut["items"][0]["run"]), str(given or self.given), str(self.reads),
+                                 str(self.folder / out)])
+        return code, json.loads(printed.getvalue())
+
+    def refused(self, given=None):
+        code, said = self.main(given=given)
+        self.assertEqual(code, 1)
+        self.assertFalse((self.folder / "cut.v0-1-35.json").exists())
+        return said["refused"]
+
+    def test_the_reads_and_the_artifact_build_the_fixture_a_cut_recorded(self):
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(json.loads((self.folder / "cut.v0-1-35.json").read_text()), self.cut)
+
+    def test_a_field_or_header_the_fixture_before_it_did_not_keep_is_not_kept(self):
+        run = copy.deepcopy(self.answers["run"])
+        run["body"]["actor"] = {"login": "someone"}
+        run["headers"]["link"] = "<next>"
+        self.write("run", run)
+        page = copy.deepcopy(self.answers["deployments"])
+        page["headers"]["link"] = '<https://api.github.com/x?page=2>; rel="next"'
+        self.write("deployments", page)
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(json.loads((self.folder / "cut.v0-1-35.json").read_text()), self.cut)
+
+    def test_a_step_named_for_the_token_loses_its_name_and_removed_says_which(self):
+        jobs = copy.deepcopy(self.answers["jobs"])
+        steps = jobs["body"]["jobs"][0]["steps"]
+        steps[1]["name"], steps[6]["name"], steps[2]["name"] = "Mint the token", "Post Mint the token", "Fetch a token"
+        self.write("jobs", jobs)
+        self.assertEqual(self.main()[0], 0)
+        built = json.loads((self.folder / "cut.v0-1-35.json").read_text())
+        self.assertNotIn("name", built["items"][0]["exchanges"][1]["response"]["body"]["jobs"][0]["steps"][2])
+        self.assertIn("the name of steps[1] and steps[2] and steps[6]", built["removed"][2])
+
+    def test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order(self):
+        page = copy.deepcopy(self.answers["deployments"])
+        page["body"][0], page["body"][1] = page["body"][1], page["body"][0]
+        self.write("deployments", page)
+        self.assertEqual(self.refused(), "next_moved_since")
+        self.given.write_text(json.dumps(artifact(own=OWN + 1)))
+        self.assertEqual(self.refused(), "own_unlisted")
+        page["body"][0], page["body"][1] = page["body"][1], dict(page["body"][0], sha="4" * 40)
+        self.given.write_text(json.dumps(artifact()))
+        self.write("deployments", page)
+        self.assertEqual(self.refused(), "off_unlisted")      # the one below its own is of another commit
+        self.given.write_text(json.dumps(artifact(off="4" * 40)))
+        self.write("deployments", self.answers["deployments"])
+        self.assertEqual(self.refused(), "off_unlisted")      # the commit moved off is no Release's
+
+    def test_a_read_or_artifact_that_cannot_be_read_refuses_with_its_code(self):
+        (self.reads / ("statuses.%d.txt" % OFF)).unlink()
+        self.assertEqual(self.refused(), "statuses_unread")
+        self.write("statuses.%d" % OFF, self.answers["statuses.%d" % OFF])
+        (self.reads / "eval-runs.txt").unlink()
+        self.assertEqual(self.refused(), "read_unreadable")
+        self.write("eval-runs", self.answers["eval-runs"], body="{not json")
+        self.assertEqual(self.refused(), "read_unreadable")
+        (self.reads / "eval-runs.txt").write_text("not a status line\n\n{}")
+        self.assertEqual(self.refused(), "read_unreadable")
+        self.write("eval-runs", self.answers["eval-runs"])
+        for given in ("{not json", json.dumps({"exchanges": {}}), json.dumps(artifact(moves=0)),
+                      json.dumps(artifact(moves=2))):
+            self.given.write_text(given)
+            self.assertEqual(self.refused(), "artifact_unreadable")
+
+    def test_a_log_with_no_one_group_and_one_printed_line_refuses(self):
+        log = self.answers["log"]["body"]
+        for body in (log.replace("##[group]", ""), log + log.splitlines()[-1] + "\n"):
+            self.write("log", self.answers["log"], body=body)
+            self.assertEqual(self.refused(), "log_unreadable")
+
+    def test_a_run_that_cut_nothing_refuses(self):
+        log = self.answers["log"]["body"].replace('["move", ', '["moved", ')
+        self.write("log", self.answers["log"], body=log)
+        self.assertEqual(self.refused(), "no_cut")
+
+    def test_with_no_fixture_before_it_nothing_is_built(self):
+        self.assertEqual(fixture.template_for("factory/v0.1.35", ROOT / "release" / "fixtures")["version"],
+                         "factory/v0.1.34")
+        with self.assertRaises(fixture.Refused) as refused:
+            fixture.template_for("factory/v0.1.0", ROOT / "release" / "fixtures")
+        self.assertEqual(refused.exception.args, ("no_template",))
+
+    def test_a_credential_shaped_value_or_a_refused_fixture_writes_nothing(self):
+        run = copy.deepcopy(self.answers["run"])
+        run["body"]["display_title"] = "ghp_" + "a1B2" * 9
+        self.write("run", run)
+        self.assertEqual(self.refused(), "credential_shaped")
+        # A header the fixture before it kept and `tools/check_release.py` refuses stops it there.
+        folder = self.folder / "fixtures"
+        folder.mkdir()
+        before = json.loads((ROOT / "release" / "fixtures" / "cut.v0-1-34.json").read_text())
+        before["items"][0]["exchanges"][0]["response"]["headers"]["x-served-by"] = "a cache"
+        (folder / "cut.v0-1-34.json").write_text(json.dumps(before))
+        run["body"]["display_title"] = self.answers["run"]["body"]["display_title"]
+        run["headers"]["x-served-by"] = "a cache"
+        self.write("run", run)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            code = fixture.main([str(self.cut["items"][0]["run"]), str(self.given), str(self.reads),
+                                 str(self.folder / "cut.v0-1-35.json")], folder)
+        self.assertEqual((code, json.loads(printed.getvalue())), (1, {"refused": "fixture_refused"}))
+        self.assertFalse((self.folder / "cut.v0-1-35.json").exists())
+
+    def test_a_fixture_already_written_is_never_written_over(self):
+        (self.folder / "cut.v0-1-35.json").write_text("{}")
+        self.assertEqual(self.main(), (1, {"refused": "fixture_exists"}))
+        self.assertEqual((self.folder / "cut.v0-1-35.json").read_text(), "{}")
+
+    def test_a_malformed_command_line_is_a_usage_error(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(fixture.main(["run", "a", "b", "c"]), 2)
+            self.assertEqual(fixture.main(["1", "a", "b"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

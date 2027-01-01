@@ -120,12 +120,14 @@ rollback is timed from the dispatch to its read-back, against FR-49's 15 minutes
 
 Right after a cut's read-back, the session opens the cut's fixture by pull request, in the form of
 `release/fixtures/cut.v0-1-19.json`: the reads made once the run has ended, `next`'s Deployments read as a page of 4,
-and the page's `Link` header taken out and named in `removed`, redacted outside the repo as a trial's is (the paragraph
-under Verify, then hand over). Make the reads before anything moves `next` again, since a read made after that cannot
-show the cut as it stood. The step itself reads `next`'s Deployments as a page of 4, and the statuses of its own and
-the one moved off, once its Deployment is recorded, and keeps them in the run's `release-exchanges` artifact for 90
-days (issue 2659). Where a session's reads came too late, that artifact shows how `next` stood, but it is no
-fixture's reads: those are made once the run has ended, and the page's `Link` header comes out of them. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
+and the page's `Link` header taken out and named in `removed`. Make the reads before anything moves `next` again,
+since a read made after that cannot show the cut as it stood. Save each `gh api --include` read in one folder, as
+`release/fixture.py`'s `READS` names them (`run.txt` to `eval-runs.txt`, a status read as `statuses.ID.txt`), download
+the run's `release-exchanges` artifact, and build the fixture with
+`python3 -m release.fixture RUN ARTIFACT READS release/fixtures/cut.vX-Y-Z.json`. It holds the page to the Deployment
+the artifact names and the commit `next` moved off, redacts as a trial's fixture is redacted, and writes nothing where
+it prints a code (decision 0176). The artifact is kept 90 days (issue 2659), but it is no fixture's reads: those are
+made once the run has ended. A rollback never waits for the reads or the pull request. A cut left with no fixture makes
 the next cut's fixture fail `tests/test_release.py::test_the_next_cut_moved_next_on`, until the cut is named in that
 file's `UNRECORDED`, as factory/v0.1.14 to v0.1.18 are (issue 1496,
 "release: five cuts have no fixture, so later cuts fail their test").
