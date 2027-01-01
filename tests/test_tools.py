@@ -19201,7 +19201,7 @@ class Weigh(unittest.TestCase):
             empty.write_text("Ran 3 tests\n")
             bad.write_text(verify.TOOK + "{\n")
             quick.write_text(self.log({}, {}))      # printed, but empty
-            seeded.write_text(verify.SEEDED_TOOK + "{}\n")
+            seeded.write_text(verify.SEEDED_TOOK + json.dumps({test: 3000}) + "\n")      # timed, yet no leg's first run
             out = io.StringIO()
             with mock.patch.object(verify, "WEIGHTS_FILE", weights), contextlib.redirect_stdout(out), \
                     mock.patch.object(verify, "suite", return_value=unittest.TestSuite([Case("test_a")])):
