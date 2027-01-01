@@ -36,4 +36,6 @@ A fix pushes onto a branch a person reviews. It is held where its Decision was m
 | A ready pull request is open | `tests/test_steps.py::Apply.test_a_fix_whose_pull_request_moved_is_superseded`, `harness/apply_step.py`; mutant: "a ready pull request may be closed" |
 | A ready pull request is on the default branch | `tests/test_steps.py::Apply.test_a_fix_whose_pull_request_moved_is_superseded`, `harness/apply_step.py`; mutant: "a ready pull request may be on another branch" |
 | Only the author Role's fix is applied as one | `tests/test_steps.py::Apply.test_a_fix_whose_pull_request_moved_is_superseded`, `harness/apply_step.py`; mutant: "another Role's fix-findings is a fix" |
+| The author Role's Run of another Intent is no fix | `tests/test_steps.py::Apply.test_a_fix_whose_pull_request_moved_is_superseded`, `harness/apply_step.py`; mutant: "the author Role's Run of any Intent is a fix" |
+| A fix whose Result did not complete is held at its head too | `tests/test_steps.py::Apply.test_a_fix_whose_pull_request_moved_is_superseded`, `harness/apply_step.py`; mutant: "a fix whose Result did not complete is held at no head" |
 | A fix's token reaches every read it makes | `tests/test_token_needs.py::TokenNeeds.test_a_fix_granted_its_reads_holds_every_read_it_reaches`, `harness/apply.py`; mutant: "a fix's reads hold no grant" |

@@ -1716,25 +1716,26 @@ class Apply(unittest.TestCase):
     FIXED = "factory-work/issue-41-2"
 
     def fixed(self, head=HEAD, pulled=None, onto="main", state="open", draft=False, read_head=HEAD, number=42,
-              author="dev-lead"):
+              author="dev-lead", intent="fix-findings", result="result.json"):
         """The fix applied, its pull request read again at `head`, telling `number`, the pull request's own read giving
-        `pulled`, `onto`, `state` and `draft`, and its pass entry `read_head`, with what each read was asked."""
+        `pulled`, `onto`, `state` and `draft`, its pass entry `read_head`, and the Run's `intent` and `result`, with what
+        each read was asked."""
         record = copy.deepcopy(RECORD)
         entry = record["pull_requests"][0]
         entry["decision"].update(state="addressing", reason="findings_open", evidence=["PRRT_kw14"], attention="working")
-        entry["decision"]["admit"] = dict(entry["decision"]["admit"], role="dev-lead", intent="fix-findings")
+        entry["decision"]["admit"] = dict(entry["decision"]["admit"], role="dev-lead", intent=intent)
         if read_head is not None:
             entry["read_head"] = read_head
         assert not shared.errors(record, "pass"), shared.errors(record, "pass")
-        name = "sf %s#42 fix-findings dev-lead %s %s" % (HOME, CONTENT, RUN)
-        data = (json.dumps(json.loads((ROOT / "examples" / "result.json").read_text())) + "\n").encode()
+        name = "sf %s#42 %s dev-lead %s %s" % (HOME, intent, CONTENT, RUN)
+        data = (json.dumps(json.loads((ROOT / "examples" / result).read_text())) + "\n").encode()
         telling = {"branch": self.FIXED, "branch_head": head, "runs": {"runs": []}, "judged": None, "number": number,
                 "facts": {"opened_for": 41, "acceptance": None, "complete": {"acceptance": True}}}
         asked, seen = {"item": [], "pulls": [], "listed": [], "folders": []}, []
         loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
         manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
         manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
-                        intents=[dict(manifest["intents"][0], name="fix-findings", permitted_effects=["push_commits"])])
+                        intents=[dict(manifest["intents"][0], name=intent, permitted_effects=["push_commits"])])
 
         def load(*a):
             config = loaded(*a)
@@ -1799,7 +1800,8 @@ class Apply(unittest.TestCase):
 
     def test_a_fix_whose_pull_request_moved_is_superseded(self):  # issue 2572
         # A head not the one its pass read the facts at, or a pass entry that names none, moved since the Decision.
-        for over in ({"head": Apply.MOVED}, {"read_head": Apply.MOVED}, {"read_head": None}):
+        for over in ({"head": Apply.MOVED}, {"read_head": Apply.MOVED}, {"read_head": None},
+                     {"head": Apply.MOVED, "result": "result.failed.json"}):
             code, printed, ended, calls = self.fixed(**over)
             self.assertEqual((code, ended["outcome"], ended["reason"], calls["job"]), (0, "superseded", "head_moved", []),
                              (printed, over))
@@ -1814,6 +1816,10 @@ class Apply(unittest.TestCase):
         # Another Role's Run of the same name is no fix: read again as a review is, told nothing, given no work.
         code, printed, ended, calls = self.fixed(author="qa-lead")
         self.assertEqual((code, calls["item"], calls["work"]), (0, [("the read transport", 42, False)], [None]), printed)
+        # Nor is the author Role's Run of another Intent: minted a pull request's reads alone, told nothing.
+        code, printed, ended, calls = self.fixed(intent="adjudicate-findings")
+        self.assertEqual((code, calls["granted"], calls["item"]),
+                         (0, [(apply_step.apply.READS, "read")], [("the read transport", 42, False)]), printed)
 
     def test_apply_reads_with_reads(self):
         code, printed, ended, calls = self.go()

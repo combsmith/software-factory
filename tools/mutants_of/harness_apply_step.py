@@ -374,4 +374,10 @@ MUTANTS = [
      'given = None if given is None else dict(given, fetch=fetch)', 'given = given', ('tests.test_steps.Apply.test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base',)),
     ("a fix's read tells it nothing", 'harness/apply_step.py',
      'record=record,\n                                    told=held["told"])', 'record=record)', ('tests.test_steps.Apply.test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base',)),
+    ("the author Role's Run of any Intent is a fix", 'harness/apply_step.py',
+     'fixing = not issue_run and parts["intent"] == work.FIX and parts["role"]', 'fixing = not issue_run and parts["role"]',
+     ('tests.test_steps.Apply.test_a_fix_whose_pull_request_moved_is_superseded',)),
+    ("a fix whose Result did not complete is held at no head", 'harness/apply_step.py',
+     'elif fixing and result is not None:', 'elif fixing and result is not None and result.get("status") == "completed":',
+     ('tests.test_steps.Apply.test_a_fix_whose_pull_request_moved_is_superseded',)),
 ]
