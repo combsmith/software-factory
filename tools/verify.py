@@ -105,6 +105,31 @@ AS_THE_SHARDS = {"SIM_SEEDS": "40", "MUTATING": "1"}
 WEIGHTS_FILE = ROOT / "tools" / "mutants_of" / "weights.json"
 LEG_FLOOR = 2
 SEEDED_HALVES = 17
+# What a leg prints after its tests for `tools/weigh.py` (issue 2651): each test's milliseconds from the end of the
+# one before, so setup counts, from TIMED_MS. SEEDED_TOOK is the second run's. No deal reads them.
+TOOK = "verify: the tests took "
+SEEDED_TOOK = "verify: on the shards' seeds the tests took "
+TIMED_MS = 1000
+
+
+class Timed(unittest.TextTestResult):
+    """A TextTestResult that keeps, in `took`, each test's milliseconds from the end of the one before."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.took, self._since = {}, time.monotonic()
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        now = time.monotonic()
+        self.took[test.id()] = round((now - self._since) * 1000)
+        self._since = now
+
+
+def took(said: str, result) -> None:
+    """Print `said` and the times of `result`'s tests of TIMED_MS or more, as one line of JSON, flushed."""
+    timed = vars(result).get("took", {})        # a result a test fakes keeps none
+    print(said + json.dumps({test: ms for test, ms in sorted(timed.items()) if ms >= TIMED_MS}), flush=True)
 
 
 def check(entry: tuple):
@@ -657,7 +682,9 @@ def main(argv: list, environ=None) -> int:
     if argv[:1] == ["--as-the-shards"]:     # the simulators' second run, which `seeded` starts: these tests alone
         print("%-22s %d tests again on %s seeds, as the mutant shards run them" % ("simulators", len(argv) - 1,
                                                                                os.environ.get("SIM_SEEDS")), flush=True)
-        again = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromNames(argv[1:]))
+        again = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(
+            unittest.defaultTestLoader.loadTestsFromNames(argv[1:]))
+        took(SEEDED_TOOK, again)
         return int(not again.wasSuccessful())
     try:
         share = None if {"--checks", "--checks-first", "--fast"} & set(argv) else leg(environ or {})
@@ -673,7 +700,8 @@ def main(argv: list, environ=None) -> int:
             print("%-22s leg %d of %d counted from 0" % ("tests", share[0], share[1]))
         tests = suite("--fast" in argv, share)
         names = simulated(tests)        # before the run, which empties the suite as it goes
-        result = unittest.TextTestRunner(verbosity=1).run(tests)
+        result = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(tests)
+        took(TOOK, result)
         second = seeded(names)
         return 0 if result.wasSuccessful() and second == 0 else 1
     if "--checks-first" in argv:    # the checks that run no Role code, alone: CI's own step, by part 3 of issue 1377

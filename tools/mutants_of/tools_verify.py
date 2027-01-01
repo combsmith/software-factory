@@ -9,6 +9,7 @@ ENDS = ("tests.test_tools.Verify.test_a_test_module_that_ends_its_process_cannot
 ISOLATED = ("tests.test_tools.Verify.test_a_file_at_the_top_named_as_a_standard_module_is_not_imported_by_the_checks",)
 LEG_TESTS = ("tests.test_tools.Verify.test_the_legs_of_make_verify_run_every_test_once",)
 AGAIN = ("tests.test_tools.Verify.test_make_tests_runs_its_simulators_again_as_the_merge_groups_mutant_shards_do",)
+TOOK = ("tests.test_tools.Verify.test_a_leg_prints_each_tests_time_from_the_end_of_the_one_before",)
 
 # Issue 1377: each check answers from a process of its own.
 NO_ANSWER = ("tests.test_tools.Verify.test_a_check_whose_process_gives_no_answer_fails_verify",)
@@ -273,8 +274,8 @@ MUTANTS = [
      "        names = simulated(tests) ", "        names = simulated(suite(False)) ", AGAIN),
     ("the second run's tests are read after the run has emptied the suite", "tools/verify.py",
      "        names = simulated(tests)        # before the run, which empties the suite as it goes\n"
-     "        result = unittest.TextTestRunner(verbosity=1).run(tests)\n",
-     "        result = unittest.TextTestRunner(verbosity=1).run(tests)\n"
+     "        result = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(tests)\n",
+     "        result = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(tests)\n"
      "        names = simulated(tests)        # before the run, which empties the suite as it goes\n", AGAIN),
     ("a fast run starts a second run of nothing", "tools/verify.py",
      "    if not names:\n        return 0\n", "    if False:\n        return 0\n", AGAIN),
@@ -293,13 +294,15 @@ MUTANTS = [
      "        return 0 if result.wasSuccessful() and second == 0 else 1\n",
      "        return 0 if not result.errors and second == 0 else 1\n", AGAIN),
     ("the second run starts before the first", "tools/verify.py",
-     "        result = unittest.TextTestRunner(verbosity=1).run(tests)\n        second = seeded(names)\n",
-     "        second = seeded(names)\n        result = unittest.TextTestRunner(verbosity=1).run(tests)\n", AGAIN),
+     "        result = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(tests)\n        took(TOOK, result)\n"
+     "        second = seeded(names)\n",
+     "        second = seeded(names)\n        result = unittest.TextTestRunner(verbosity=1, resultclass=Timed).run(tests)\n"
+     "        took(TOOK, result)\n", AGAIN),
     ("the second run's banner counts its flag as a test", "tools/verify.py",
      '% ("simulators", len(argv) - 1,', '% ("simulators", len(argv),', AGAIN),
     ("the second run prints before what the leg printed goes out", "tools/verify.py",
      "    sys.stdout.flush()      # what this process printed goes out before what that one prints, on a pipe too\n", "",
-     AGAIN),
+     AGAIN + TOOK),
     ("make tests names no leg", "tools/verify.py",
      '        if share is not None:\n            print("%-22s leg', '        if False:\n            print("%-22s leg', LEG_TESTS),
     ("make tests prints no rule the fake GitHub has unverified", "tools/verify.py",
@@ -411,4 +414,19 @@ MUTANTS = [
      "(ast.FunctionDef, ast.AsyncFunctionDef))]", "(ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]", OUTSIDE),
     ("make checks leaves the mutant texts unread", "tools/verify.py",
      '    ("mutant texts", "check_decisions", "stale"),\n', '', STALE),
+    # Issue 2651: each leg prints its tests' times, for tools/weigh.py to re-time the weights from.
+    ("a test's time runs from the leg's start", "tools/verify.py",
+     "        self._since = now\n", "", TOOK),
+    ("a leg prints the times of tests under TIMED_MS", "tools/verify.py",
+     "for test, ms in sorted(timed.items()) if ms >= TIMED_MS}", "for test, ms in sorted(timed.items())}", TOOK),
+    ("a leg prints its tests' times unflushed", "tools/verify.py",
+     "if ms >= TIMED_MS}), flush=True)", "if ms >= TIMED_MS}))", TOOK),
+    ("a leg prints no times", "tools/verify.py",
+     "        took(TOOK, result)\n", "", TOOK),
+    ("the second run prints no times", "tools/verify.py",
+     "        took(SEEDED_TOOK, again)\n", "", TOOK),
+    ("a leg's times read as a check's answer", "tools/verify.py",
+     'TOOK = "verify: the tests took "\n', "TOOK = ANSWER\n", TOOK),
+    ("the second run's times read as a check's answer", "tools/verify.py",
+     'SEEDED_TOOK = "verify: on the shards\' seeds the tests took "\n', "SEEDED_TOOK = ANSWER\n", TOOK),
 ]
