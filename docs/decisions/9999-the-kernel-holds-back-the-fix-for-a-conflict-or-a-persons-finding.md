@@ -8,15 +8,15 @@ Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; is
 
 | What | Decided |
 |---|---|
-| A person's Finding | Outcome `nothing`, attention `needs_you`: it waits for a person, as on anyone's pull request |
-| A conflict | Outcome `nothing`, attention `failed`, as on anyone's pull request |
+| A person's Finding | Outcome `nothing`, attention `needs_you`: it waits for a person |
+| A conflict | Outcome `nothing`, attention `failed` |
 | A Run in flight | No ceiling holds the item for these two: no Run is wanted (decision 0216). A fix in flight is not applied, save a failed check's when a person's Finding arrives |
 | The read step's stops | `human_finding_not_built` and `conflict_not_built` stay, for a Decision a pass read late |
 | The simulator | The Factory's own item rests on a person for these two, and a person's mend resolves that person's own threads |
 
 Limits:
-- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2723 builds its fix. Until it clears, it also ends a ceiling's or a failed Run's Hold, and that Hold's call for a person.
-  No conflict the platform makes asks for a Run now, so seven rows of `lifecycle/pull_request.json` are kept unreached in `tests/test_transitions.py` until that fix. In `UNREACHED`: `held` to `converged` and to `adjudicating`, by `platform`. In `HOLDS_UNREACHED`: `verifying` to `held` by `platform` at `max_runs_per_item`, and `verifying`, `adjudicating`, `converged` and `queued` to `held` by `platform` at `max_environment_runs_per_item`.
+- Attention `failed` never goes stale, so a conflict on the Factory's own pull request calls nobody until issue 2766. Until it clears, it also ends these Holds and their calls: a ceiling's, `run_needs_person`, `attempts_exhausted` and `max_rounds`. It already did so on anyone else's pull request. Issue 2766 lands before `author_role` is named, by the Factory Builder's ruling (as decision 0216's issue 824).
+  No conflict asks for a Run now, so seven rows of `lifecycle/pull_request.json` stay unreached in `tests/test_transitions.py` until issue 2723, all by `platform`. `UNREACHED`: `held` to `converged` and `adjudicating`. `HOLDS_UNREACHED`: `verifying` to `held` at `max_runs_per_item`; `verifying`, `adjudicating`, `converged` and `queued` to `held` at `max_environment_runs_per_item`.
 - A person's Finding waits until the port for a person's text lands (issue 2734).
 
 ## Why
