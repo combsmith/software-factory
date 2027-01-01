@@ -1,6 +1,6 @@
 # 9999. The Kernel holds back the fix for a conflict or a person's Finding
 
-Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736 and meets its first Limit. Amends the Boundary rows of decisions 0216 (five causes, now three) and 0221.
+Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2735. Extends decision 2736 and meets its first Limit. Amends decision 0216's row of five causes (now three), and 0221's row "The Hold" and Boundary rows.
 
 ## Decision
 
@@ -10,7 +10,7 @@ Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; is
 |---|---|
 | A person's Finding | Outcome `nothing`, attention `needs_you`: it waits for a person, as on anyone's pull request |
 | A conflict | Outcome `nothing`, attention `failed`, as on anyone's pull request |
-| A Run in flight | No ceiling holds the item for these two: no Run is wanted (decision 0216). A fix in flight when either arrives is not applied |
+| A Run in flight | No ceiling holds the item for these two: no Run is wanted (decision 0216). A fix in flight is not applied, save a failed check's when a person's Finding arrives |
 | The read step's stops | `human_finding_not_built` and `conflict_not_built` stay, for a Decision a pass read late |
 | The simulator | The Factory's own item rests on a person for these two, and a person's mend resolves that person's own threads |
 
@@ -21,7 +21,7 @@ Limits:
 
 ## Why
 
-The Harness builds no fix for either reason (decision 2736), so each admission ended at the read step and spent a dispatch on every pass, until the bounds held the item. A Hold with a reason of its own for a conflict was left out: no pull request the Factory opened exists yet.
+The Harness builds no fix for either reason (decision 2736), so each admission ended at the read step and spent a dispatch each pass, until the bounds held the item. A Hold with a reason of its own for a conflict was left out: no pull request the Factory opened exists yet.
 
 ## Boundaries
 
