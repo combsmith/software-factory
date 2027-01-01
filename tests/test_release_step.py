@@ -577,13 +577,17 @@ class Writes(unittest.TestCase):
         self.assertEqual(page(newest_reads(off=None), off=None), {77: [marked()]})      # a first move moved off none
         self.assertEqual(page([listed, own], off=None), {77: [marked()]})
         self.assertEqual(page([listed, own], off=A), {77: [marked()]})      # the one below is of another commit
+        nought = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 0, "sha": B}]))
+        self.assertEqual(page([nought, own]), {77: [marked()]})      # an id of 0 is no Deployment's
+        unsaid = dict(listed, response=dict(listed["response"], body=[listed["response"]["body"][0], {"id": 76}]))
+        self.assertEqual(page([unsaid, own], off=None), {77: [marked()]})      # a first move, whatever lies below
         # A Deployment recorded since stands above the step's own: the one moved off is still the one below its own.
         above = dict(listed, response=dict(listed["response"], body=[dict(listed["response"]["body"][0], id=78)]
                                            + listed["response"]["body"][:3]))
         self.assertEqual(page([above, own, off]), {77: [marked()], 76: [marked("inactive")]})
         wrong = lambda exchange, **change: dict(exchange, response=dict(exchange["response"], **change))
         # A status refused, or a full page of them, leaves the other read all the same.
-        full = [marked("inactive")] * deployments.LISTED
+        full = [marked("inactive")] * 30      # GitHub's first page where no per_page is asked
         for bad, said in ((wrong(own, status=404), {77: None, 76: [marked("inactive")]}),
                           (wrong(own, body={"statuses": []}), {77: None, 76: [marked("inactive")]}),
                           (wrong(own, body=["a status"]), {77: None, 76: [marked("inactive")]}),
@@ -598,7 +602,9 @@ class Writes(unittest.TestCase):
         for answers, ident in (([], 77), ([wrong(listed, status=500), own, off], 77),
                                ([wrong(listed, body={"deployments": []})], 77), ([wrong(listed, body=[])], 77),
                                ([wrong(listed, body=["a Deployment"])], 77), ([listed, own, off], 75), ([twice], 77),
-                               ([wrong(listed, body=[{"id": True}]), own], True), ([listed, own, off], "77")):
+                               ([wrong(listed, body=[{"id": True}]), own], True), ([listed, own, off], "77"),
+                               ([wrong(listed, body=[{"id": 1, "sha": D}]), own], True),
+                               ([wrong(listed, body=[{"id": 0, "sha": D}]), own], 0)):
             with self.subTest(answers=answers, ident=ident):
                 self.assertIsNone(page(answers, ident))
 
