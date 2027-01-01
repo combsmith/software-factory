@@ -1453,12 +1453,13 @@ class Engine(unittest.TestCase):
         for example in ("issue-decision.json", "issue-decision.the-first-opening-run.json"):
             self.assertEqual(engine.handed(opening_task(example))["properties"]["reason"]["enum"],
                              [None, "change_not_reviewed_whole", "issue_asks_nothing"], example)
-        # An implementing round's is dev-lead's own, told by its Intent before any Effect it is permitted; a review that
-        # pushes keeps the review's (issue 2571).
+        # An implementing round's is dev-lead's own, told by its Intent before any Effect it is permitted, and so is a
+        # fix's; a review that pushes keeps the review's (issues 2571, 2572).
         for given, code in ((implementing(), "round_changes_nothing"),
                             (implementing(("push_commits", "open_pull_request")), "round_changes_nothing"),
                             (implementing(("open_pull_request",)), "round_changes_nothing"),
-                            (writing(), "task_not_a_review")):
+                            (writing(), "round_changes_nothing"),
+                            (built(role=manifest(effects=("push_commits",), tier="deep")), "task_not_a_review")):
             self.assertEqual(engine.handed(given)["properties"]["reason"]["enum"],
                              [None, "change_not_reviewed_whole", code], given["intent"])
 
@@ -1753,13 +1754,13 @@ class Engine(unittest.TestCase):
         self.assertEqual((r["status"], r["reason"]), ("failed", "result_invalid"))
         r = engined(CLI(said=answer(result=dict(rounds, run=opening["run"]))), opening)
         self.assertEqual((r["status"], r["reason"]), ("failed", "result_invalid"))
-        round_ = implementing()
-        for reason, want in (("round_changes_nothing", ("refused", "round_changes_nothing")),
-                             ("task_not_a_review", ("failed", "result_invalid")),
-                             ("issue_asks_nothing", ("failed", "result_invalid"))):
-            said = answer(result=judged(run=round_["run"], status="refused", reason=reason, findings=[], effects={}))
-            r = engined(CLI(said=said), round_)
-            self.assertEqual((r["status"], r["reason"]), want, reason)
+        for round_ in (implementing(), writing()):
+            for reason, want in (("round_changes_nothing", ("refused", "round_changes_nothing")),
+                                 ("task_not_a_review", ("failed", "result_invalid")),
+                                 ("issue_asks_nothing", ("failed", "result_invalid"))):
+                said = answer(result=judged(run=round_["run"], status="refused", reason=reason, findings=[], effects={}))
+                r = engined(CLI(said=said), round_)
+                self.assertEqual((r["status"], r["reason"]), want, (round_["intent"], reason))
 
     def test_an_answer_python_cannot_parse_or_a_call_it_refuses_is_the_engines(self):  # decision 0131
         # Neither raises past the Engine, where the eval job would read it as a case unanswered.

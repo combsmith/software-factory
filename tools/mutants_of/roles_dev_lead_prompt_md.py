@@ -63,5 +63,8 @@ MUTANTS = [
     ("a fix may resolve a thread", P, 'Ask for no other Effect: you resolve no thread, add no label, and mark\n  nothing ready or draft.', 'Resolve each thread you mend.', (ANSWER,)),
     ("a fix may raise findings", P, '- `findings` and `coverage`: none. You review nothing.\n', '- `findings` as you see fit.\n', (ANSWER,)),
     ("a fix is completed with a Finding unanswered", P, 'once each listed Finding has its proposal.', 'once you pushed.', (ANSWER,)),
+    ("a fix refuses by the review's code", P, 'reason\n  `round_changes_nothing` and no Effect, as a round does.', 'reason\n  `task_not_a_review` and no Effect, as a round does.', (ANSWER,)),
+    ("a fix is not told when it has nothing to mend", P, '- Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer', '- Where you see fit, answer', (ANSWER,)),
+    ("a fix may push a change only to have one", P, ' as a round does. Never push a change only to have one.\n', ' as a round does.\n', (ANSWER,)),
     ("a fix refuses when texts were left out", P, '`omitted`\n  names texts left out, answer from what you were given.', '`omitted`\n  names texts left out, refuse.', (ANSWER,)),
 ]

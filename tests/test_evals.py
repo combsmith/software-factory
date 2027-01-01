@@ -3782,8 +3782,16 @@ class EvalJob(unittest.TestCase):
                      "`findings` and `coverage`: none.",
                      "`completed` with reason null once each listed Finding has its proposal.",
                      "Where the Task's `omitted` names texts left out, answer from what you were given.",
+                     "Where `findings` lists none and the head leaves nothing to mend, as a round reads it, answer "
+                     "`refused` with reason `round_changes_nothing` and no Effect, as a round does.",
                      "Write no prose outside the Result's own fields"):
             self.assertIn(said, fixing)
+        # A fix with nothing to mend refuses by dev-lead's own code, as a round does, and by no other (issue 2572).
+        from harness import engine
+        self.assertIn(engine.refusal({"intent": "fix-findings", "permitted_effects": ["push_commits"]}), fixing)
+        self.assertEqual(fixing.count("Never push a change only to have one."), 1)
+        for unsaid in ("task_not_a_review", "issue_asks_nothing"):
+            self.assertNotIn(unsaid, fixing)
         # Each outcome it is told is one a proposal may give.
         known = json.loads((ROOT / "schemas" / "disposition.schema.json").read_text())
         outcomes = known["properties"]["proposal"]["properties"]["outcome"]["enum"]

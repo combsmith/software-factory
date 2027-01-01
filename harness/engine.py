@@ -44,6 +44,7 @@ import re
 import subprocess
 
 from harness import draft, shared
+from harness.task import FIX
 from kernel.issue import IMPLEMENT
 from tools.jsonschema_lite import validate
 
@@ -140,9 +141,9 @@ def resolved(schema, schemas: dict, here: dict):
 
 
 def refusal(task: dict) -> str:
-    """The one refusal `task` is handed (decision 2438, issue 2571). An implementing round's is told by its Intent first,
-    since its Task may push as a fixing review's may; an opening's is the author's; any other's is the review's."""
-    if task["intent"] == IMPLEMENT:
+    """The one refusal `task` is handed (decision 2438, issues 2571, 2572). dev-lead's, a round's or a fix's, is told by
+    its Intent first, since its Task may push as a review's may; an opening's is the author's; any other's the review's."""
+    if task["intent"] in (IMPLEMENT, FIX):
         return "round_changes_nothing"
     return "issue_asks_nothing" if OPENING in task["permitted_effects"] else "task_not_a_review"
 
