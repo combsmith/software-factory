@@ -577,6 +577,7 @@ class Writes(unittest.TestCase):
         # Each answer but the one refused is as GitHub would answer it, so that one refusal alone says None.
         unmarked = lambda ident: ex("GET", "/repos/%s/deployments/%d/statuses" % (REPO, ident), 200, [])
         for answers in ([], [wrong(listed, status=500), own, off], [wrong(listed, body={"deployments": []})],
+                        [wrong(listed, body=[])],
                         [wrong(listed, body=["a Deployment"])], [wrong(listed, body=[{"id": True}]), unmarked(1)],
                         [wrong(listed, body=[{"id": 0}]), unmarked(0)], [listed, wrong(own, status=404), off],
                         [listed, wrong(own, body={"statuses": []}), off], [listed, wrong(own, body=["a status"]), off],

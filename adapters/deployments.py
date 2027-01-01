@@ -92,7 +92,7 @@ def page(transport, repo: str, environment: str):
         if answer["status"] != 200 or not isinstance(found, list) or not all(isinstance(d, dict) for d in found):
             return None
         idents = [d.get("id") for d in found[:2]]      # the Deployment just recorded, and the one moved off
-        if not all(type(ident) is int and ident > 0 for ident in idents):
+        if not idents or not all(type(ident) is int and ident > 0 for ident in idents):      # one was just recorded
             return None
         for ident in idents:
             answer = transport.send(request("GET", "/repos/%s/deployments/%d/statuses" % (repo, ident)))

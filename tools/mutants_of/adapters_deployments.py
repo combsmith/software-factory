@@ -74,6 +74,8 @@ MUTANTS = [
     ('statuses that are not statuses count as read', 'adapters/deployments.py',
      ' \\\n                    or not all(isinstance(status, dict) for status in answer["body"]):', ':',
      ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_as_a_page_of_4_with_the_first_twos_statuses',)),
+    ('an empty page of Deployments counts as read', 'adapters/deployments.py',
+     'if not idents or not all(', 'if not all(', ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_as_a_page_of_4_with_the_first_twos_statuses',)),
     ('a Deployment of id 0 has its statuses read', 'adapters/deployments.py',
      'type(ident) is int and ident > 0 for ident in idents', 'type(ident) is int and ident >= 0 for ident in idents',
      ('tests.test_release_step.Writes.test_a_channels_newest_deployments_are_read_as_a_page_of_4_with_the_first_twos_statuses',)),
