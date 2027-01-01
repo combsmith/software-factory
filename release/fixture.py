@@ -194,7 +194,8 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
     finished = body("run")
     if finished.get("status") != "completed":
         raise Refused("run_unfinished")
-    ended = datetime.datetime.strptime(finished["updated_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    ended = datetime.datetime.strptime(finished["updated_at"], "%Y-%m-%dT%H:%M:%SZ")
+    ended = ended.replace(tzinfo=datetime.timezone.utc)
     if min(dates) <= ended:      # a read in the second the run ended cannot be told from one before it ended
         raise Refused("read_too_soon")
     at = min(dates).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -228,7 +229,7 @@ def main(argv, folder: pathlib.Path = FIXTURES) -> int:
     run, artifact, reads, out = int(argv[0]), pathlib.Path(argv[1]), pathlib.Path(argv[2]), pathlib.Path(argv[3])
     try:
         try:
-            given = json.loads(artifact.read_text(encoding="utf-8"))
+            given = json.loads(artifact.read_text(encoding="utf-8"))  # NOSONAR: the desk's own paths, no workflow's
         except (OSError, UnicodeError, ValueError):
             raise Refused("artifact_unreadable") from None
         try:
@@ -243,7 +244,7 @@ def main(argv, folder: pathlib.Path = FIXTURES) -> int:
         if problems:
             print("\n".join(problems), file=sys.stderr)
             raise Refused("fixture_refused")
-        with open(out, "x", encoding="utf-8") as written:
+        with open(out, "x", encoding="utf-8") as written:  # NOSONAR: the desk's own path, never over a file
             written.write(json.dumps(fixture, indent=2, ensure_ascii=False) + "\n")
     except Refused as refused:
         print(json.dumps({"refused": refused.args[0]}))
