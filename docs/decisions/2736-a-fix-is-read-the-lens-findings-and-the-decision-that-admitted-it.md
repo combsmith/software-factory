@@ -1,4 +1,4 @@
-# 9998. A fix is read the Lens Findings and the Decision that admitted it
+# 2736. A fix is read the Lens Findings and the Decision that admitted it
 
 Status: accepted. 2026-12-31, the Solution Architect; issue 2572. Extends decisions 0110, 0216, 2716 and 2729, and discharges 2729's first Limit.
 
