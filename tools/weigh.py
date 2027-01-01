@@ -61,11 +61,12 @@ def main(argv: list) -> int:
     for path in argv:
         try:
             # NOSONAR on the next line: the desk's own command reads the file its user names, as `cat` would.
-            run = times(pathlib.Path(path).read_text(encoding="utf-8"))  # NOSONAR
+            text = pathlib.Path(path).read_text(encoding="utf-8")  # NOSONAR
+            run = times(text)
         except ValueError as err:
             print("%s holds a line of times it cannot read: %s" % (path, err))
             return 1
-        if not run[0]:
+        if verify.TOOK not in text:      # a leg whose tests all ran under TIMED_MS prints {}, and still printed
             print("%s prints no times: its legs ran before they printed them, or it is no run's log" % path)
             return 1
         runs.append(run)

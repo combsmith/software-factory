@@ -31,3 +31,5 @@ On run 52438634707 the rows were right in sum but wrong one by one, by 0.2 to 4.
 | A simulator's row is its 40-seed time | `tests/test_tools.py::Weigh.test_a_row_is_the_median_of_its_tests_times_over_the_runs`, `tools/weigh.py`, mutant: "a test of the simulators is timed by its first run" |
 | A class's or a module's row is kept | `tests/test_tools.py::Weigh.test_a_row_is_the_median_of_its_tests_times_over_the_runs`, `tools/weigh.py`, mutant: "a class's row is dropped" |
 | The times never reach `dealt`: the weights are printed, never written | `tests/test_tools.py::Weigh.test_the_weights_are_printed_and_no_file_is_written`, `tools/weigh.py`, mutant: "the weights are written to the file the legs deal by" |
+| A module's row is kept beside its tests' rows (issue 2651) | `tests/test_tools.py::Weigh.test_a_row_is_the_median_of_its_tests_times_over_the_runs`, `tools/weigh.py`, mutant: "a module's row is dropped" |
+| A log whose legs printed only empty times is still a run's (issue 2651) | `tests/test_tools.py::Weigh.test_the_weights_are_printed_and_no_file_is_written`, `tools/weigh.py`, mutant: "a log whose legs printed only empty times is refused" |
