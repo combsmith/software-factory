@@ -10,7 +10,7 @@ MUTANTS = [
      'if off_id is None or previous is None:', 'if previous is None:',
      ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
     ('the commit moved off is read after the move', 'release/fixture.py',
-     'zip(exchanges[:moves[0]], calls)', 'zip(exchanges, calls)',
+     'zip(exchanges[:moves[0]], calls, answered)', 'zip(exchanges, calls, answered)',
      ('tests.test_release_fixture.Built.test_the_reads_and_the_artifact_build_the_fixture_a_cut_recorded',)),
     ('an artifact that moved the Channel twice is read', 'release/fixture.py',
      'len(moves) != 1', 'not moves',
@@ -60,4 +60,18 @@ MUTANTS = [
     ('an object where the fixture before it kept a value is kept whole', 'release/fixture.py',
      '    if isinstance(value, (dict, list)):', '    if False:',
      ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    # The review of #2745: the recorded page is held as the step holds it.
+    ('a page past the four asked is built from', 'release/fixture.py',
+     ' or len(page) > deployments.PAGE:', ':', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    # Muse's read of #2745: each answer the builder keeps is held as the step holds it.
+    ('a move GitHub refused counts as the move', 'release/fixture.py',
+     '\n             and answered[i] == 200]', ']', ('tests.test_release_fixture.Built.test_a_read_or_artifact_that_cannot_be_read_refuses_with_its_code',)),
+    ('a read of the tags GitHub refused is read', 'release/fixture.py',
+     '        if status != 200:\n            continue\n', '', ('tests.test_release_fixture.Built.test_a_read_or_artifact_that_cannot_be_read_refuses_with_its_code',)),
+    ("the log's line may name another Deployment than the one recorded", 'release/fixture.py',
+     ' or printed.get("deployments") != [own]:', ':', ('tests.test_release_fixture.Built.test_the_page_is_held_to_the_deployment_recorded_and_the_commit_moved_off_never_its_order',)),
+    ('a full first page of statuses is built from', 'release/fixture.py',
+     ' or len(found) >= deployments.LISTED:', ':', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
+    ('only the first read is held to the end of the run', 'release/fixture.py',
+     'if min(dates) <= ended:', 'if dates[0] <= ended:', ('tests.test_release_fixture.Built.test_a_read_refused_made_too_soon_or_not_as_github_answers_refuses',)),
 ]

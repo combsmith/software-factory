@@ -98,11 +98,15 @@ def moved(artifact: dict, repo: str, channel: str) -> tuple:
     calls = [str((e.get("request") or {}).get("call")) for e in exchanges]
     posted = [e["response"].get("body") for e, call in zip(exchanges, calls)
               if call == "POST /repos/%s/deployments" % repo and e.get("response", {}).get("status") == 201]
-    moves = [i for i, call in enumerate(calls) if call == "PATCH /repos/%s/git/refs/tags/%s" % (repo, channel)]
+    answered = [e.get("response", {}).get("status") for e in exchanges]
+    moves = [i for i, call in enumerate(calls) if call == "PATCH /repos/%s/git/refs/tags/%s" % (repo, channel)
+             and answered[i] == 200]      # a move GitHub refused moved nothing
     if len(posted) != 1 or not isinstance(posted[0], dict) or type(posted[0].get("id")) is not int or len(moves) != 1:
         raise Refused("artifact_unreadable")
     read = []       # the last read of the tags before the move, each page of it, as adapters/tags.py reads them
-    for e, call in zip(exchanges[:moves[0]], calls):
+    for e, call, status in zip(exchanges[:moves[0]], calls, answered):
+        if status != 200:
+            continue
         if call == "GET " + tags.path(repo):
             read = [e["response"]["body"]]
         elif call.startswith("GET ") and tags.PAGED.fullmatch(call[4:]) and read:
@@ -145,10 +149,11 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
         raise Refused("artifact_unreadable") from None
     previous = current.resolve(off, refs)
     page = body("deployments")
-    if not isinstance(page, list):
+    # As the step reads it: a page past the four asked is no newest page.
+    if not isinstance(page, list) or len(page) > deployments.PAGE:
         raise Refused("read_unreadable")
     listed, off_id = deployments.pair(page, own, off)
-    if listed is None:
+    if listed is None or printed.get("deployments") != [own]:      # the log's own line names the same one
         raise Refused("own_unlisted")
     if page[0].get("id") != own:
         raise Refused("next_moved_since")
@@ -158,6 +163,9 @@ def built(run: int, artifact: dict, reads: pathlib.Path, folder: pathlib.Path = 
         read(name)
     for ident in (own, off_id):
         read("statuses.%d" % ident, "statuses_unread")
+        found = body("statuses.%d" % ident)
+        if not isinstance(found, list) or len(found) >= deployments.LISTED:      # a full first page is not whole
+            raise Refused("read_unreadable")
     job = (body("jobs").get("jobs") or [{}])[0] if isinstance(body("jobs"), dict) else {}
     ran = body("eval")
     if not isinstance(job, dict) or not isinstance(ran, dict) or not isinstance(body("run"), dict):

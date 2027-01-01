@@ -40,6 +40,13 @@ def artifact(own=OWN, off=OLD, moves=1, released=OLD, paged=False):
     return {"schema": "release-exchanges/1", "exchanges": [read] + [move] * moves + [later, posted]}
 
 
+def refused_at(index, status):
+    """The artifact, with exchange `index` refused: the move, or the tags read before it."""
+    given = artifact()
+    given["exchanges"][index]["response"] = dict(given["exchanges"][index]["response"], status=status)
+    return given
+
+
 class Built(unittest.TestCase):
     def setUp(self):
         self.cut = json.loads(CUT.read_text())
@@ -93,9 +100,16 @@ class Built(unittest.TestCase):
         refused("jobs", "read_unreadable", body='{"total_count": 0}')
         refused("run", "read_unreadable", headers=dict(self.answers["run"]["headers"], date="not a date"))
         refused("run", "read_unreadable", body=json.dumps(dict(self.answers["run"]["body"], head_branch={"a": "b"})))
+        rows = self.answers["deployments"]["body"]
+        refused("deployments", "read_unreadable", body=json.dumps(rows + [dict(rows[-1], id=1)]))
+        refused("deployments", "read_unreadable", body=json.dumps(["a Deployment"] + rows[:-1]))
         refused("run", "run_unfinished", body=json.dumps(dict(self.answers["run"]["body"], status="in_progress")))
         read_at = self.cut["items"][0]["read_at"]
         refused("run", "read_too_soon", body=json.dumps(dict(self.answers["run"]["body"], updated_at=read_at)))
+        # Any read in the second the run ended is too soon, not the first alone.
+        refused("jobs", "read_too_soon", headers=dict(self.answers["jobs"]["headers"], date="Tue, 29 Dec 2026 19:53:31 GMT"))
+        full = self.answers["statuses.%d" % OWN]["body"] * 30      # a first page of statuses filled is not whole
+        refused("statuses.%d" % OWN, "read_unreadable", body=json.dumps(full))
         broken = artifact()
         broken["exchanges"][0]["response"] = None
         self.given.write_text(json.dumps(broken))
@@ -129,6 +143,11 @@ class Built(unittest.TestCase):
         self.assertEqual(self.refused(), "next_moved_since")
         self.given.write_text(json.dumps(artifact(own=OWN + 1)))
         self.assertEqual(self.refused(), "own_unlisted")
+        self.given.write_text(json.dumps(artifact()))
+        self.write("deployments", self.answers["deployments"])
+        self.write("log", self.answers["log"], body=self.answers["log"]["body"].replace(str(OWN), "999"))
+        self.assertEqual(self.refused(), "own_unlisted")      # the log's line names another Deployment
+        self.write("log", self.answers["log"])
         page["body"][0], page["body"][1] = page["body"][1], dict(page["body"][0], sha="4" * 40)
         self.given.write_text(json.dumps(artifact()))
         self.write("deployments", page)
@@ -149,7 +168,7 @@ class Built(unittest.TestCase):
         self.assertEqual(self.refused(), "read_unreadable")
         self.write("eval-runs", self.answers["eval-runs"])
         for given in ("{not json", json.dumps({"exchanges": {}}), json.dumps(artifact(moves=0)),
-                      json.dumps(artifact(moves=2))):
+                      json.dumps(artifact(moves=2)), json.dumps(refused_at(1, 422)), json.dumps(refused_at(0, 404))):
             self.given.write_text(given)
             self.assertEqual(self.refused(), "artifact_unreadable")
 
