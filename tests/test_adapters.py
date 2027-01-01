@@ -6275,7 +6275,7 @@ class Snapshot(unittest.TestCase):
         def keeping(transport, pull_, accounts, opener=None, opened=None, reviewed=None, ran=None, contracts=None):
             if contracts is not None:
                 contracts["approved"] = kept
-            return answer, True, False, False
+            return copy.deepcopy(answer), True, False, False  # a snapshot that edits its acceptance leaves answer whole
         seq = [e for e in self.sequence(1) if "Closing" not in json.dumps(e)]
 
         def snap(contracts, unchanged=pull.unchanged, checked=facts.validate):
