@@ -1069,6 +1069,51 @@ def written_for(harness: dict) -> dict:
         lens for lens in harness["advisory"] if lens in WRITTEN_FOR or lens not in harness["readers"]])
 
 
+class Branch:
+    """A work branch at `head`, on a commit of one file, as GitHub's git data API answers a push to it, keeping each
+    request asked as `(method, path, body)`."""
+    MADE, KEPT = "5" * 40, b"kept\n"
+
+    def __init__(self, head):
+        self.head, self.asked, self.trees, self.made = head, [], {}, None
+        self.before = self.tree({"kept.txt": self.blob(self.KEPT)})
+
+    def blob(self, data):
+        return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest(), len(data)
+
+    def tree(self, files):
+        from adapters import push as port
+        sha = port._tree_name([("100644", path, blob) for path, (blob, _) in files.items()])
+        self.trees[sha] = files
+        return sha
+
+    def send(self, req):
+        method, path, body = req["method"], req["path"], req["body"]
+        self.asked.append((method, path, body))
+        what = path.split("/git/")[1]
+        if what.startswith("ref"):
+            self.head = body["sha"] if method == "PATCH" else self.head
+            return {"status": 200, "body": {"ref": "refs/heads/" + what.split("/heads/")[1],
+                                            "object": {"type": "commit", "sha": self.head}}}
+        if what.startswith("trees/"):
+            sha = what[len("trees/"):].split("?")[0]
+            return {"status": 200, "body": {"sha": sha, "truncated": False, "tree": [
+                {"path": path, "mode": "100644", "type": "blob", "sha": blob, "size": size}
+                for path, (blob, size) in self.trees[sha].items()]}}
+        if what.startswith("commits/"):
+            sha = what[len("commits/"):]
+            return {"status": 200, "body": self.made if sha == self.MADE else {"sha": sha, "tree": {"sha": self.before}}}
+        if what == "blobs":
+            self.written = self.blob(base64.b64decode(body["content"]))
+            return {"status": 201, "body": {"sha": self.written[0]}}
+        if what == "trees":
+            entry, = body["tree"]
+            return {"status": 201, "body": {"sha": self.tree(dict(self.trees[self.before], **{entry["path"]: self.written}))}}
+        self.made = {"sha": self.MADE, "message": body["message"], "tree": {"sha": body["tree"]},
+                     "parents": [{"sha": sha} for sha in body["parents"]]}
+        return {"status": 201, "body": self.made}
+
+
 class Apply(unittest.TestCase):
     def setUp(self):
         read_json = steps.read_json
@@ -1078,9 +1123,9 @@ class Apply(unittest.TestCase):
         self.addCleanup(pinned.stop)
 
     def go(self, environ=None, record=RECORD, job=None, mint_refuses=None, revoked=True, result=None, a_job=None,
-           advice=None, linked=False, linked_folder=False, run_name=NAME, item=ITEM):
+           advice=None, linked=False, linked_folder=False, run_name=NAME, item=ITEM, tokens=None):
         calls = {"minted": [], "revoked": 0, "job": [], "granted": [], "keys": [], "work": []}
-        real_from_key = identity.from_key
+        real_from_key, real_job = identity.from_key, apply_step.apply.job
 
         def from_key(app, repo, wanted, key, now, connect):
             calls["minted"].append((app["name"], wanted))
@@ -1094,11 +1139,15 @@ class Apply(unittest.TestCase):
                 calls["revoked"] += 1
                 return revoked
             # Each mint its own transport, the first the reads': a write through the wrong token is seen.
+            if tokens:
+                return tokens[len(calls["minted"]) - 1], revoke
             return "the read transport" if len(calls["minted"]) == 1 else "minted %d" % len(calls["minted"]), revoke
 
         def recorded(admit, result, read_, write, mint, role, config, now, held=None, work=None):
             calls["job"].append((admit, result, config))
             calls["work"].append(work)
+            if tokens:      # the transports of each mint, the reads' first, which the real job is driven through
+                return real_job(admit, result, read_, write, mint, role, config, now, held, work)
             if a_job:
                 return a_job(admit, result, read_, write, mint, role, config, now, held)
             return job(admit) if job else apply_step._ended(admit["run"], admit["release"], (None, None))
@@ -1643,19 +1692,20 @@ class Apply(unittest.TestCase):
                                                   a_job=a_job)
         return code, printed, ended, dict(calls, seen=seen, **asked)
 
-    def authored(self, intent: str, author: str, data: bytes, asked: dict, seen: list) -> tuple:
-        """The patches, `job` and environment of the author Role dev-lead's Run of `intent`, the Kernel naming `author`:
-        its App and manifest, a base list holding the pushed path, and its bundle fetched from the Run's folder."""
+    def authored(self, intent: str, author: str, data: bytes, asked: dict, seen: list, role="dev-lead",
+                 bundled=None) -> tuple:
+        """The patches, `job` and environment of `role`'s Run of `intent`, the Kernel naming `author`: its App and
+        manifest, a base list holding `BUNDLE`'s path, and its bundle, that one or `bundled`, from its folder."""
         loaded, read_json = apply_step.configuration.load, apply_step.steps.read_json
         manifest = json.loads((ROOT / "roles" / "qa-lead.json").read_text())
-        manifest = dict(manifest, name="dev-lead", app="combsmith-sf-dev-lead",
+        manifest = dict(manifest, name=role, app="combsmith-sf-" + role,
                         intents=[dict(manifest["intents"][0], name=intent, permitted_effects=["push_commits"])])
 
         def load(*a):
             config = loaded(*a)
-            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-dev-lead",
+            app = dict(config["apps"]["qa-lead"], name="combsmith-sf-" + role,
                        key={"environment": apply_step.ENVIRONMENT, "secret": "DEV_LEAD_APP_KEY"})
-            return dict(config, apps=dict(config["apps"], **{"dev-lead": app}),
+            return dict(config, apps=dict(config["apps"], **{role: app}),
                         kernel=dict(config["kernel"], author_role=author))
 
         def listed_at(transport, repo, sha):
@@ -1670,10 +1720,10 @@ class Apply(unittest.TestCase):
 
         def fetched_from(base, folder):
             asked["folders"].append(folder)
-            return lambda artifact, digest: self.BUNDLE
+            return lambda artifact, digest: self.BUNDLE if bundled is None else bundled
         patches = [unittest.mock.patch.object(apply_step.configuration, "load", load),
                    unittest.mock.patch.object(apply_step.steps, "read_json", lambda root, path: copy.deepcopy(manifest)
-                                              if path == "roles/dev-lead.json" else read_json(root, path)),
+                                              if path == "roles/%s.json" % role else read_json(root, path)),
                    unittest.mock.patch.object(apply_step.bundle.rules, "listed_at", listed_at),
                    unittest.mock.patch.object(apply_step.bundle, "fetched_from", fetched_from)]
         return patches, a_job, {"DEV_LEAD_APP_KEY": "d", "RUN_DIGEST": "sha256:" + hashlib.sha256(data).hexdigest()}
@@ -1723,29 +1773,31 @@ class Apply(unittest.TestCase):
     FIXED = "factory-work/issue-41-2"
 
     def fixed(self, head=HEAD, pulled=None, onto="main", state="open", draft=False, read_head=HEAD, number=42,
-              author="dev-lead", intent="fix-findings", result="result.json"):
-        """The fix applied, its pull request read again at `head`, telling `number`, the pull request's own read giving
-        `pulled`, `onto`, `state` and `draft`, its pass entry `read_head`, and the Run's `intent` and `result`, with what
-        each read was asked."""
+              author="dev-lead", intent="fix-findings", result="result.json", role="dev-lead", bundled=None, facts=None,
+              tokens=None):
+        """The fix of `role` applied: its pull request read again at `head` telling `number`, its own read giving
+        `pulled`, `onto`, `state` and `draft`, its pass entry `read_head`. With `tokens`, each mint's transport, the real
+        job applies `bundled` on `facts`."""
         record = copy.deepcopy(RECORD)
         entry = record["pull_requests"][0]
         entry["decision"].update(state="addressing", reason="findings_open", evidence=["PRRT_kw14"], attention="working")
-        entry["decision"]["admit"] = dict(entry["decision"]["admit"], role="dev-lead", intent=intent)
+        entry["decision"]["admit"] = dict(entry["decision"]["admit"], role=role, intent=intent)
         if read_head is not None:
             entry["read_head"] = read_head
         assert not shared.errors(record, "pass"), shared.errors(record, "pass")
-        name = "sf %s#42 %s dev-lead %s %s" % (HOME, intent, CONTENT, RUN)
-        data = (json.dumps(json.loads((ROOT / "examples" / result).read_text())) + "\n").encode()
+        name = "sf %s#42 %s %s %s %s" % (HOME, intent, role, CONTENT, RUN)
+        said = result if isinstance(result, dict) else json.loads((ROOT / "examples" / result).read_text())
+        data = (json.dumps(said) + "\n").encode()
         telling = {"branch": self.FIXED, "branch_head": head, "runs": {"runs": []}, "judged": None, "number": number,
                 "facts": {"opened_for": 41, "acceptance": None, "complete": {"acceptance": True}}}
         asked, seen = {"item": [], "pulls": [], "listed": [], "folders": []}, []
-        patches, a_job, environ = self.authored(intent, author, data, asked, seen)
+        patches, a_job, environ = self.authored(intent, author, data, asked, seen, role, bundled)
 
         def item(transport, config, number_, now, clock, record=None, told=None):
             asked["item"].append((transport, number_, told is not None))
             if told is not None:
                 told.update(copy.deepcopy(telling))
-            return {"content_id": CONTENT}, head, [], {"paused": False}
+            return facts or {"content_id": CONTENT}, head, [], {"paused": False}
 
         def pull_read(transport, repo, number_):
             asked["pulls"].append((transport, repo, number_))
@@ -1756,7 +1808,7 @@ class Apply(unittest.TestCase):
             for patch in patches + [unittest.mock.patch.object(apply_step.reread, "item", item),
                                     unittest.mock.patch.object(apply_step.pull, "read", pull_read)]:
                 stack.enter_context(patch)
-            code, printed, ended, calls = self.go(environ, record=record, run_name=name, result=data, a_job=a_job)
+            code, printed, ended, calls = self.go(environ, record=record, run_name=name, result=data, a_job=a_job, tokens=tokens)
         return code, printed, ended, dict(calls, seen=seen, **asked)
 
     def test_a_fixs_push_lands_on_its_pull_requests_head_held_at_its_base(self):  # issue 2572
@@ -1778,6 +1830,58 @@ class Apply(unittest.TestCase):
         self.assertEqual((calls["pulls"], calls["listed"]),
                          ([("the read transport", HOME, 42)], [("the read transport", HOME, BASE_HEAD)]))
         self.assertEqual(calls["seen"][1], ("item", "push_protected"))
+
+    def test_an_allowed_fix_moves_its_pull_requests_branch_from_its_head(self):  # issue 2755
+        from adapters import base, rules
+        from harness import apply, push
+        from tests import test_apply
+        from tests.test_harness import granting
+        bundled = test_apply.newly("added.txt", "new").encode()
+        shown = [apply.finding_id("pr-review", {"type": "thread", "key": "PRRT_kw14"})]
+        result = test_apply.result(run=RUN, release=RELEASE, findings=[], coverage=[], shown=test_apply.showing(*shown),
+                                   dispositions=[{"finding": shown[0], "proposal": {"outcome": "fixed"}}],
+                                   effects={"push_commits": [test_apply.push_effect(bundled)]})
+        facts = test_apply.the_facts(content_id=CONTENT, threads=[support.thread("PRRT_kw14")])
+
+        def applied(head):
+            # The job's and the push's own checks run, on reads stood in for; the Kernel asked again is test_apply's.
+            live, reading, reads = Branch(head), Branch(head), []
+            with unittest.mock.patch.object(apply, "_superseded", lambda *a: None), \
+                    unittest.mock.patch.object(base, "on_default", lambda *a: ("neither", BASE_HEAD)), \
+                    unittest.mock.patch.object(rules, "workflows_at", lambda *a: ({}, None)), granting(reads):
+                self.assertEqual(push._home(), {"repo": HOME, "branch": "main"})
+                code, printed, ended, calls = self.fixed(result=result, bundled=bundled, facts=facts, tokens=[reading, live])
+            self.assertEqual(code, 0, printed)
+            # No git data request is sent by the token it read with.
+            self.assertEqual(reading.asked, [])
+            return live, ended, calls, [r[1:] for r in reads if r[0] == "check_suites"], reading
+        live, ended, calls, suites, reading = applied(HEAD)
+        self.assertEqual((ended["outcome"], ended["reason"]), (None, None), calls["applied"])
+        # The grant is read through the read token, at the base and at the head its Decision was made on.
+        self.assertEqual(suites, [(reading, HOME, BASE_HEAD), (reading, HOME, HEAD)])
+        # One ref is written, the pull request's own branch, moved without force to a commit whose one parent is the head.
+        refs = [(method, path, body) for method, path, body in live.asked if method != "GET" and "/git/ref" in path]
+        self.assertEqual(refs, [("PATCH", "/repos/%s/git/refs/heads/%s" % (HOME, self.FIXED),
+                                 {"sha": Branch.MADE, "force": False})])
+        self.assertEqual([body["parents"] for method, path, body in live.asked
+                          if method == "POST" and path.endswith("/git/commits")], [[HEAD]])
+        self.assertEqual([(e["type"], e["state"], e["key"], e["branch"]) for e in calls["applied"]["effects"]],
+                         [("push_commits", "applied", Branch.MADE, self.FIXED)])
+        # A branch that no longer stands at that head is written nothing.
+        live, ended, _, _, _ = applied(Apply.MOVED)
+        self.assertEqual((ended["outcome"], {method for method, _, _ in live.asked}), ("superseded", {"GET"}))
+
+    def test_the_contract_writers_fix_is_granted_no_push_read(self):  # issue 2755
+        # Were the contract writer the author Role, `work.fixing` gives its fix no work, so its token asks a pull
+        # request's reads alone; it is told as a fix is, and its head is still held to its Decision's.
+        writer = {"author": "qa-lead", "role": "qa-lead"}
+        code, printed, ended, calls = self.fixed(**writer)
+        self.assertEqual((code, ended["outcome"], calls["work"]), (0, None, [None]), printed)
+        self.assertEqual(calls["granted"], [(apply_step.apply.READS, "read")])
+        self.assertEqual(calls["item"], [("the read transport", 42, True)])
+        code, printed, ended, calls = self.fixed(head=Apply.MOVED, **writer)
+        self.assertEqual((code, ended["outcome"], ended["reason"], calls["job"]), (0, "superseded", "head_moved", []),
+                         printed)
 
     def test_a_fix_whose_pull_request_moved_is_superseded(self):  # issue 2572
         # A head not the one its pass read the facts at, or a pass entry that names none, moved since the Decision.
