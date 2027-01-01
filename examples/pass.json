@@ -128,19 +128,6 @@
               "can_write": true
             },
             "dismissed_from": "approved"
-          },
-          {
-            "by": {
-              "kind": "human",
-              "name": "a-colleague",
-              "can_write": true
-            },
-            "state": "changes_requested",
-            "commit": "5d0c7e2",
-            "content_id": "sha256:5d0c",
-            "submitted_at": "2026-10-11T12:18:00Z",
-            "dismissed_by": null,
-            "dismissed_from": null
           }
         ],
         "threads": [
@@ -239,12 +226,11 @@
           "number": 42
         },
         "state": "addressing",
-        "reason": "human_finding",
+        "reason": "findings_open",
         "evidence": [
-          "PRRT_kw7",
-          "a-colleague"
+          "PRRT_kw7"
         ],
-        "attention": "needs_you",
+        "attention": "failed",
         "outcome": "admit",
         "admit": {
           "role": "dev-lead",
