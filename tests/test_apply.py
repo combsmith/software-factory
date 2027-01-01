@@ -1014,6 +1014,62 @@ class Apply(unittest.TestCase):
             result()["effects"], comment=[{"id": "e6", "on": "PRRT_kw7", "body": "x"},
                                           {"id": "e7", "on": "item", "body": "y"}]))))
 
+    def test_a_fixs_result_is_held_to_the_findings_its_decision_names(self):  # issue 2572
+        # What a fix was shown is, in order, the Finding of each thread its Decision's evidence names, and none for a
+        # reason that names no thread; the Kernel asked again is held apart here, as every Result's check is.
+        facts = the_facts(threads=[support.thread("PRRT_kw7"), support.thread("PRRT_kw8", name="qa-lead")])
+        fid = lambda key, lens="pr-review": apply.finding_id(lens, {"type": "thread", "key": key})
+        opened = {"reason": "findings_open", "evidence": ["PRRT_kw7", "PRRT_kw8"]}
+        fix = lambda decision=opened, **over: the_task(role="dev-lead", intent="fix-findings", texts=[covering(facts)],
+                                                        **({} if decision is None else {"decision": decision}), **over)
+        # Two Lenses gate, each Finding its own Lens's.
+        kernel = dict(support.CONFIG, required_lenses=dict(support.CONFIG["required_lenses"], model=["pr-review", "qa-lead"]))
+        asked = lambda task, *shown, facts=facts: refused(task=task, facts=facts, kernel=kernel,
+                                                          res=result(shown=showing(*shown), dispositions=[]))
+        author = dict(ROLE, name="dev-lead", kind="author")
+        proposed = lambda *ids: [{"finding": f, "proposal": {"outcome": "fixed"}} for f in ids]
+        with unittest.mock.patch.object(apply, "_superseded", lambda *a: None):
+            shown = (fid("PRRT_kw7"), fid("PRRT_kw8", "qa-lead"))
+            self.assertIsNone(refused(task=fix(), facts=facts, role=author, kernel=kernel,
+                                      res=result(shown=showing(*shown), dispositions=proposed(*shown))))
+            for task, shown in ((fix(), [fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7")]), (fix(), [fid("PRRT_kw7")]),
+                                (fix(), [fid("PRRT_kw7"), fid("PRRT_kw8")]),
+                                (fix(), [fid("PRRT_kw7"), fid("PRRT_kw8", "qa-lead"), fid("PRRT_kw7")]),
+                                (fix(), []), (fix(None), []),
+                                (fix({"reason": "check_failed", "evidence": ["verify"]}), [fid("PRRT_kw7")])):
+                self.assertEqual(asked(task, *shown), ("environment", "findings_not_the_decisions"), (task, shown))
+            self.assertNotEqual(asked(fix({"reason": "check_failed", "evidence": ["verify"]})),
+                                ("environment", "findings_not_the_decisions"))
+            # A gate the Decision named that the facts, as the Kernel marks them, no longer hold is the item's move: gone,
+            # resolved or no longer gating, or facts it cannot read.
+            gone = fix({"reason": "findings_open", "evidence": ["PRRT_kw7", "PRRT_kw9"]})
+            self.assertEqual(asked(gone, fid("PRRT_kw7"), fid("PRRT_kw9")), ("superseded", "pull_moved"))
+            for thread in (support.thread("PRRT_kw8", name="qa-lead", resolved=True),
+                           support.thread("PRRT_kw8", name="qa-lead", severity="minor")):
+                moved = the_facts(threads=[support.thread("PRRT_kw7"), thread])
+                self.assertEqual(asked(fix(), *shown, facts=moved), ("superseded", "pull_moved"), thread)
+            self.assertEqual(asked(fix({"reason": "findings_open", "evidence": []})), None)
+            with unittest.mock.patch.object(apply.derive, "as_read", lambda facts, *a: dict(facts, threads=[])):
+                self.assertEqual(asked(fix(), *shown), ("superseded", "pull_moved"))
+            with unittest.mock.patch.object(apply.gate, "gates", unittest.mock.Mock(side_effect=KeyError("id"))):
+                self.assertEqual(asked(fix(), *shown), ("superseded", "pull_moved"))
+            # A fix the Harness does not build, for a person's Finding or a conflict, is refused here too (decision 2736).
+            person = the_facts(threads=[support.thread("PRRT_kw7"), support.thread("PRRT_kw8", kind="human", name="al")])
+            self.assertEqual(asked(fix(), *shown, facts=person), ("environment", "human_finding_not_built"))
+            for reason, code in (("human_finding", "human_finding_not_built"), ("conflict", "conflict_not_built")):
+                self.assertEqual(asked(fix({"reason": reason, "evidence": ["PRRT_kw7"]})), ("environment", code))
+            # Any other Intent's Result is held to no Decision.
+            self.assertNotEqual(asked(the_task(texts=[covering(facts)], decision=opened)),
+                                ("environment", "findings_not_the_decisions"))
+        # The Decision a fix's Result is held to is the one its Task was built from.
+        record = json.loads((ROOT / "examples" / "pass.json").read_text())
+        entry = record["pull_requests"][0]
+        entry["decision"].update(reason="findings_open", evidence=["PRRT_kw7"])
+        entry["decision"]["admit"] = {"role": "pr-review", "intent": "fix-findings", "content_id": "sha256:5d0c"}
+        role = dict(ROLE, intents=[dict(ROLE["intents"][0], name="fix-findings")])
+        self.assertEqual(apply.admitted(record, entry["run"], role, [])["decision"],
+                         {"reason": "findings_open", "evidence": ["PRRT_kw7"]})
+
     def test_the_owners_decisions_are_its_rulings_and_no_result_resolves_a_thread(self):  # issue 389
         # No Role resolves a thread: a Result that asks to is no effect/1, and the Role's token is never minted for it.
         # The owner's decisions are recorded in applied/1 as its rulings, each on the thread its Finding is on, which
