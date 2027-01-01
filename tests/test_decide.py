@@ -506,12 +506,12 @@ class HumanControl(unittest.TestCase):
         self.assertEqual(go(f, REVIEWED)["state"], "converged")
 
     def test_a_writers_request_for_changes_does_not_converge(self):  # UJ-4, L-14
-        # It gates as that person's thread does: the author answers it, then it waits for that person.
+        # It gates as that person's thread does: no fix answers it, so it waits for that person.
         asked = [review(state="changes_requested", **MAINTAINER)]
         d = go(facts(**AGENT, reviews=asked), REVIEWED)
         self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
-                         ("addressing", "human_finding", ["don-petry"], "admit", "needs_you"))
-        self.assertEqual(d["admit"], {"role": "dev-lead", "intent": "fix-findings", "content_id": "sha256:aaaa"})
+                         ("addressing", "human_finding", ["don-petry"], "nothing", "needs_you"))
+        self.assertNotIn("admit", d)
         d = go(facts(**AGENT, reviews=asked), ANSWERED)
         self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"]),
                          ("addressing", "awaiting_human", ["don-petry"], "nothing", "needs_you"))
@@ -702,7 +702,10 @@ class HumanControl(unittest.TestCase):
         # The other side: read whole, the same item admits pr-review, or a fix.
         asked = review(state="changes_requested", **MAINTAINER)
         self.assertEqual(go(facts(**AGENT, reviews=[asked]))["admit"]["intent"], "review-change")
-        self.assertEqual(go(facts(**AGENT, reviews=[asked], mergeable=False))["admit"]["intent"], "fix-findings")
+        self.assertEqual(go(facts(**AGENT, reviews=[asked], checks=with_check(0, "failure")))["admit"]["intent"],
+                         "fix-findings")
+        d = go(facts(**AGENT, reviews=[asked], mergeable=False), REVIEWED)      # a conflict is read, and admits none
+        self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "nothing"))
 
     def test_an_unreadable_review_is_read_after_what_needs_no_review(self):  # I-13
         # A merged, closed, unserved, draft or held item is shown as it is, whatever its reviews say. A queued one is
@@ -2028,10 +2031,12 @@ class Content(unittest.TestCase):
             d = go(facts(checks=with_check(0, "neutral")), REVIEWED, cfg=cfg)
             self.assertEqual((d["reason"], d["outcome"]), ("check_unreadable", "defer"), reading)
 
-    def test_a_conflict_goes_back_to_the_author(self):
-        d = go(facts(**OURS, mergeable=False), REVIEWED)
-        self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "admit"))
-        self.assertEqual(d["admit"]["intent"], "fix-findings")
+    def test_a_conflict_admits_no_fix_until_one_is_built(self):  # issue 2735
+        for whose in (OURS, {}):
+            d = go(facts(**whose, mergeable=False), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
+                             ("addressing", "conflict", "nothing", "failed"), whose)
+            self.assertNotIn("admit", d)
 
     def test_a_failed_check_that_is_not_required_does_not_gate(self):
         f = facts(checks=GREEN + [{"name": "template-drift", "app_id": OTHER_APP, "conclusion": "failure",
@@ -3127,8 +3132,8 @@ class Acceptance(unittest.TestCase):
 
     def test_no_run_is_admitted_on_a_contract_not_approved(self):  # I-29
         # Every implementing Run is barred until a person has approved the contract, and while the head differs from it.
-        # A conflict, a failed check, an open Finding, a failing criterion and a wait for the model review each admit a
-        # Run otherwise; under either Hold, each holds instead. Read after a foreign check, which admits nothing either.
+        # Each reason that admits a Run otherwise holds instead under either Hold; a conflict and a person's Finding admit
+        # none. Read after a foreign check, which admits nothing either.
         person = thread(kind="human", name=COLLEAGUE["name"], severity=None)
         cases = [(dict(mergeable=False), REVIEWED, "conflict"),
                  (dict(checks=with_check(0, "failure")), (), "check_failed"),
@@ -3138,7 +3143,8 @@ class Acceptance(unittest.TestCase):
         for over, runs, reason in cases:
             for given in ([], [evidence("AC-1", "failing")]):
                 d = go(facts(**OURS, acceptance=contract(results=given), **over), runs)
-                self.assertEqual((d["reason"], d["outcome"]), (reason, "admit"), (reason, given))
+                admits = "nothing" if reason in ("conflict", "human_finding") else "admit"    # issue 2735
+                self.assertEqual((d["reason"], d["outcome"]), (reason, admits), (reason, given))
                 for acceptance, hold in ((contract(results=given, by=None), "contract_not_approved"),
                                          (contract(results=given, head=None), "contract_changed"),
                                          (contract(["AC-1", ("AC-2", "scenario")], given), "acceptance_no_reporter")):
@@ -3266,7 +3272,7 @@ class Acceptance(unittest.TestCase):
                                  (None, "acceptance_unreadable", ["AC-1:no_reporter"], "defer"), check)
         # It never fails: a person objects with a request for changes, which gates as it always did.
         d = go(f([review("changes_requested", kind="human", name=MAINTAINER["name"])]), REVIEWED)
-        self.assertEqual((d["reason"], d["outcome"]), ("human_finding", "admit"))
+        self.assertEqual((d["reason"], d["outcome"]), ("human_finding", "nothing"))
 
     def test_only_human_criteria_lacking_wait_for_a_person_and_a_reported_one_for_its_reporter(self):  # issue 1698
         # The person is asked last, once: a reported result still missing needs a push, which would end their approval.
@@ -3335,7 +3341,7 @@ class Acceptance(unittest.TestCase):
             d = go(facts(acceptance=acceptance), REVIEWED, context(passes_since="2026-10-11T12:00:00Z"), now=later_on)
             self.assertEqual((d["reason"], d["attention"]), (hold, "needs_you"))
         # The other side: read whole, the same contract admits the Run each case asks for.
-        for over, runs in cases[:3]:
+        for over, runs in cases[1:3]:
             self.assertEqual(go(facts(**OURS, acceptance=contract(), **over), runs)["outcome"], "admit", over)
 
     def test_an_approval_of_the_contract_is_a_review_github_holds(self):  # I-29, decision 0007
@@ -4281,8 +4287,13 @@ class Ceilings(unittest.TestCase):
                   (dict(acceptance=failing), "acceptance_failed")]
         for over, reason in causes:
             d = go(facts(**OURS, **over), REVIEWED)
-            self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", reason, "admit"), reason)
-            self.assertEqual(d["admit"], {"role": "dev-lead", "intent": "fix-findings", "content_id": "sha256:aaaa"})
+            # None for a conflict or a person's Finding (issue 2735).
+            if reason in ("conflict", "human_finding"):
+                self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", reason, "nothing"), reason)
+                self.assertNotIn("admit", d)
+            else:
+                self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", reason, "admit"), reason)
+                self.assertEqual(d["admit"], {"role": "dev-lead", "intent": "fix-findings", "content_id": "sha256:aaaa"})
             # The other side: the Maintainer's own, which a builder's session's is too, a dependency update, and an
             # App's that nothing binds to an issue.
             for whose in ({}, DEPENDENCY, dict(AGENT, opened_for=None)):
@@ -4344,13 +4355,10 @@ class Queue(unittest.TestCase):
         # queue if it is there. A merge state not worked out between the two changes neither.
         late = go(facts(reviews=APPROVED), REVIEWED)
         self.assertEqual((late["state"], late["reason"], late["action"]), ("converged", "approved", "enqueue"))
-        # The fix is the author Role's only on a pull request the Factory opened (decision 0216); another's waits for
-        # its own author, in the same State.
-        d = go(facts(reviews=APPROVED, mergeable=False, **OURS), REVIEWED)
-        self.assertEqual((d["state"], d["reason"], d["outcome"], d["admit"]["intent"]),
-                         ("addressing", "conflict", "admit", "fix-findings"))
-        d = go(facts(reviews=APPROVED, mergeable=False), REVIEWED)
-        self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "nothing"))
+        # No fix is built for a conflict yet (issue 2735), so the item waits in that State, whoever opened it.
+        for whose in (OURS, {}):
+            d = go(facts(reviews=APPROVED, mergeable=False, **whose), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "nothing"), whose)
         d = go(facts(reviews=APPROVED, queue=True, mergeable=False), REVIEWED)
         self.assertEqual((d["state"], d["reason"], d["outcome"], d["action"]), ("addressing", "conflict", "act", "dequeue"))
         d = go(facts(reviews=APPROVED, queue=True, mergeable=None), REVIEWED)
@@ -4911,7 +4919,7 @@ class GitHubsLimit(unittest.TestCase):
                          "github_capacity")
         self.assertEqual(go(elsewhere, ctx=waits(held), cfg=pushing)["outcome"], "admit")
         self.assertEqual(go(facts(), ctx=waits(dict(held, owner="CombSmith")), cfg=pushing)["reason"], "github_capacity")
-        fixing = facts(**AGENT, reviews=[review(state="changes_requested", **MAINTAINER)])
+        fixing = facts(**AGENT, checks=with_check(0, "failure"))
         fixer = dict(held, role="dev-lead")
         d = go(fixing, REVIEWED, ctx=waits(fixer), cfg=dict(CONFIG, pushers=["dev-lead"]))
         self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "github_capacity", "defer"))

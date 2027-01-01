@@ -351,7 +351,8 @@ class Simulation(unittest.TestCase):
             # A check with no verdict that a person has not run again waits for that person, and says so.
             stuck = last["reason"] == "check_unreadable" and last["attention"] == "needs_you"
             # A pull request the Factory did not open waits for its author, a person, to mend it (issue 824).
-            resting = last["state"] in ("merged", "held") or stuck or world.waits_for_its_author(last)
+            resting = last["state"] in ("merged", "held") or stuck or world.waits_for_its_author(last) \
+                or world.waits_for_a_person(last)
             self.assertTrue(resting, "seed %d rests in %s (%s)\n%s" % (
                 seed, last["state"], last["reason"], "\n".join(world.trace[-15:])))
 
@@ -384,7 +385,7 @@ class Simulation(unittest.TestCase):
             for _ in range(250):
                 w.step()
             last = w.settle()
-            if w.waits_for_its_author(last):
+            if w.waits_for_its_author(last) or w.waits_for_a_person(last):
                 continue
             self.assertEqual((w.pr_state, last["state"]), ("open", "held"), "seed %d: %s\n%s" % (
                 seed, last["reason"], "\n".join(w.trace[-15:])))
@@ -1558,6 +1559,42 @@ class Simulation(unittest.TestCase):
                 w.invariants()
             else:
                 self.assertRaises(world.Broken, w.invariants)
+
+    def test_the_factorys_own_item_waits_for_a_person_on_what_no_fix_is_built_for(self):  # issue 2735
+        # No fix is built for a conflict or a person's Finding, so the Factory's own item rests on a person for them
+        # alone, and never while a Run is open.
+        agent, other = World(2), World(1)
+        self.assertEqual((agent.cls, other.cls), ("agent", "maintainer"))
+        self.assertEqual(set(world.UNBUILT), {"human_finding", "conflict"})
+        for reason in world.MENDS:
+            waiting = {"state": terms.ADDRESSING, "reason": reason, "outcome": terms.NOTHING}
+            self.assertEqual(agent.waits_for_a_person(waiting), reason in world.UNBUILT, reason)
+            self.assertFalse(other.waits_for_a_person(waiting), reason)
+            self.assertFalse(agent.waits_for_its_author(waiting), reason)
+        waiting = {"state": terms.ADDRESSING, "reason": "human_finding", "outcome": terms.NOTHING}
+        for off in (dict(waiting, state=terms.HELD), dict(waiting, outcome=terms.ADMIT)):
+            self.assertFalse(agent.waits_for_a_person(off), off)
+        while not agent.runs:
+            agent.step()
+        agent.runs = [dict(r, status="completed") for r in agent.runs]
+        self.assertTrue(agent.waits_for_a_person(waiting))
+        agent.runs.append(dict(agent.runs[0], run="open", status="in_progress"))
+        self.assertFalse(agent.waits_for_a_person(waiting))
+        # The person's mend resolves their own thread, and leaves another person's alone.
+        mine = {"id": "TP", "opened_by": dict(world.MAINTAINER), "resolved": False, "resolved_by": None}
+        theirs = {"id": "TC", "opened_by": dict(world.COLLEAGUE), "resolved": False, "resolved_by": None}
+        agent.threads += [mine, theirs]
+        agent.mend()
+        self.assertEqual((mine["resolved"], mine["resolved_by"]), (True, world.MAINTAINER))
+        self.assertFalse(theirs["resolved"])
+        # A person mends such an item when the check asks it.
+        w = World(2)
+        for _ in range(150):
+            w.step()
+        with mock.patch.object(World, "waits_for_a_person", side_effect=[True] + [False] * 10), \
+                mock.patch.object(World, "mend") as mends:
+            w.settle(mend=True)
+        self.assertEqual(mends.call_count, 1)
 
     def test_the_seeds_push_a_head_that_leaves_the_diff_as_it_was_and_ask_a_lens_again(self):  # issue 855
         # A person's push now and then leaves the diff as it was, its content the same (trials/P-29.base.json); the

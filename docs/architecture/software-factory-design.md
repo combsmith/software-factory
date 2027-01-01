@@ -501,7 +501,7 @@ configuration, and `tools/check_authority.py` refuses it if it is a required Len
 check's, deterministic or model, ignoring case and the space around it: it would speak for that Lens.
 
 A request for changes from a person with write access is a `human` Finding (§4.2 item 3), and gates
-as that person's thread does: the author's Run answers it, and then it waits for that person. Each
+as that person's thread does: no Run answers it, and it waits for that person. Each
 such person's latest review that is more than a comment is the one that counts. The request stands
 until that person approves, or a person with write access dismisses it. New content does not clear
 it, because GitHub keeps it standing across pushes; a later review that only comments does not, and
@@ -524,7 +524,7 @@ the Kernel defers, reason `review_unreadable`, and nothing converges on it (I-13
 that is not dismissed but carries `dismissed_by` or `dismissed_from`: the schema cannot say that
 both are null unless the review was dismissed, so the Kernel holds it. An unreadable review is read
 after what needs no review (a merged, closed, unserved, draft or held item) and before anything
-that admits a Run: a model review, or a fix for a conflict or a failed check. On a queued item it
+that admits a Run: a model review, or a fix for a failed check. On a queued item it
 is a stop: the item is taken out of the merge queue (§4.1). A time is
 readable only in the one format, because times compare as text. The item is the Maintainer's to
 see, as for a check with no verdict: a port that misreads does not mend itself. A request made
@@ -1347,9 +1347,9 @@ item at a ceiling only while the action that ceiling bounds is wanted, and only 
 `acts_since_writer` or the Runs and attempts since a writer acted, waits for a person: it renews
 only when a person with write access acts (I-41, I-28). So an item held at a ceiling leaves `held`
 with no person when the facts call for something else, as a conflict on an item held at the act
-ceiling admits a fix Run, which the Run ceiling bounds, and `held → addressing` is declared by
-`platform`. The Hold of I-26, `approver_is_author_or_last_pusher`, is a reading too: after a
-conflict the Factory's fix Run pushes, the Role's App becomes the last pusher, and the Hold ends with
+ceiling makes it the author's turn, and `held → addressing` is declared by
+`platform`. The Hold of I-26, `approver_is_author_or_last_pusher`, is a reading too: once
+the Factory's fix Run pushes, the Role's App is the last pusher, and the Hold ends with
 no person, as it should, since GitHub would then count the approver's approval. A Hold on a
 condition of the content, `empty_diff` or `too_large`, ends when the diff changes, so `held →
 verifying` is declared by `human` and by `platform`. `not_served` is not terminal:
@@ -1947,7 +1947,7 @@ A sweep on 2026-10-10 ran the Lifecycle against awkward inputs. Each case below 
 |---|---|
 | A pull request from a fork, or from someone who is not a collaborator | Its class is `outside`. It gets no Run, because a Run holds the model credential. It is held as "needs you" until the Maintainer admits it or closes it (I-25). Its status is written for a stranger: what is happening, and that a maintainer has to admit it. Admission lapses when the author pushes again, so a harmless commit cannot be admitted and then replaced (I-36) |
 | A dependency update | Its class is `dependency`, and the bot that opened it pushed its head. Its required Lenses are deterministic ones, unless it changes a protected path or a Lens's input, and a person's thread, or a model Lens's Finding already raised, still gates it. Once the author Role or a person pushes to it, it needs a model review like any change (§4.2). On a Consumer the POC's automerge serves it until that Intent is cut over. In the Factory's own repo nothing is installed, so every update changes `.github/`: every model Lens reviews its head, and the machine user approves it as any item (I-45) |
-| The approver is the author or the last pusher | GitHub rejects or discards the approval. The Kernel reads `author` and `last_pusher`, attempts no approval, and holds the item with that reason (I-26). The machine user therefore never pushes (§5.1). The Hold is a reading: after a conflict, the Factory's fix Run pushes, the Role's App becomes the last pusher, and the Hold ends with no person, since GitHub would then count the approval (§4.1) |
+| The approver is the author or the last pusher | GitHub rejects or discards the approval. The Kernel reads `author` and `last_pusher`, attempts no approval, and holds the item with that reason (I-26). The machine user therefore never pushes (§5.1). The Hold is a reading: once the Factory's fix Run pushes, the Role's App becomes the last pusher, and the Hold ends with no person, since GitHub would then count the approval (§4.1) |
 | A branch pushed every few minutes | Deterministic Lenses first; a model review starts only on content they have passed (I-27) |
 | A required check that concludes `neutral`, `skipped`, `cancelled` or `stale`, or with a word the Kernel does not know | It gave no verdict, so it has not passed. The Kernel defers, reason `check_unreadable`, admits no Run, and shows the item as needing the Maintainer until the check reports again (I-13, §3.3). A `timed_out` check is a failure, and goes back to the author. A job GitHub stops at its own timeout concludes `cancelled` (P-42), so each job the Factory writes stops its own work under a step limit and concludes `failure` (§4.2). A failure beside it is read first, so `fail-fast`'s cancelled siblings and a skipped dependent job do not hold an ordinary failure |
 | A check under a required Lens's check name from another App, another workflow file or not of its own job, which the port reads with no file, or two from the Lens's own App and file that disagree | The first leaves the Lens unreadable, reason `check_unreadable` with the evidence `<lens>:from_app:<id>` or `<lens>:from_workflow:<path>`, for the Maintainer to see, whatever any Lens's own check says, a failure among them; it moves nothing either. A check run cannot be deleted, so it stays on that head for good, and only a push clears it. Of the second, every one is read: a failure fails the Lens, and it passes only when every one passes (§3.3), save a run stopped before it judged, passed over beside a run of the Lens that did not stop (§3.3, issue 681) |

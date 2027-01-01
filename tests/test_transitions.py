@@ -205,6 +205,10 @@ BASES = {
     "awaiting_review at the Run ceiling, with a review Run": base(
         failures(LIMITS["max_runs_per_item"] - 1, outcome="capacity")
         + [dict(reviewed(minute=25, name="r9"), status="in_progress", conclusion=None)]),
+    "check_failed at the Run ceiling, with a review Run": base(
+        failures(LIMITS["max_runs_per_item"] - 1, outcome="capacity")
+        + [dict(reviewed(minute=25, name="r9"), status="in_progress", conclusion=None)],
+        checks=[dict(GREEN[0], conclusion="failure")] + GREEN[1:]),
     "proposals_await_owner at the Run ceiling, with a ruling Run": base(
         [reviewed(), fix()] + failures(LIMITS["max_runs_per_item"] - 3, outcome="capacity")
         + [dict(ruling(25, "o9"), status="in_progress", conclusion=None)], threads=[thread()]),
@@ -1007,7 +1011,15 @@ HOLD_BOUNDS = {"run_ceiling": "max_runs_per_item", "environment_ceiling": "max_e
 LABEL_HOLDS = ("human_hold", "hands_off")
 # Transitions the Lifecycle declares that nothing here makes, each with why it is kept.
 UNREACHED = {
+    (t.HELD, t.CONVERGED, "platform"): "a conflict asks for no Run until issue 2723 builds its fix (issue 2735)",
+    (t.HELD, t.ADJUDICATING, "platform"): "the same",
 }
+# Holds the Lifecycle declares that no one but a person makes and nothing here reaches, each with why it is kept.
+HOLDS_UNREACHED = {(start, t.HELD, "platform", bound): UNREACHED[(t.HELD, t.CONVERGED, "platform")]
+                   for start, bound in ((t.VERIFYING, "max_runs_per_item"), (t.VERIFYING, "max_environment_runs_per_item"),
+                                        (t.ADJUDICATING, "max_environment_runs_per_item"),
+                                        (t.CONVERGED, "max_environment_runs_per_item"),
+                                        (t.QUEUED, "max_environment_runs_per_item"))}
 
 
 def entered_through_a_person(lifecycle: dict) -> set:
@@ -1098,7 +1110,8 @@ class Transitions(unittest.TestCase):
         through = entered_through_a_person(LIFECYCLE)
         self.assertEqual(through, {t.NOT_SERVED, t.DRAFT, t.CLOSED})
         unfound = {h for h in declared if h[1] == t.HELD and h[2] != "human" and h[0] not in through} - set(holds)
-        self.assertEqual(sorted(unfound), [])
+        self.assertEqual(sorted(unfound - set(HOLDS_UNREACHED)), [])
+        self.assertEqual(sorted(set(HOLDS_UNREACHED) - unfound), [])
 
     def test_only_a_person_ends_what_a_label_holds(self):  # I-6, L-02, L-17
         # The queue can still merge a held item before a pass takes it out: that race ends the item, not the Hold.
@@ -1117,9 +1130,8 @@ class Transitions(unittest.TestCase):
 
     def test_a_conflict_worked_out_at_once_is_explored(self):  # issue 811
         # A conflict read straight after a head that merges, with no unknown between, is one move: so the explorer, two
-        # moves deep, reads what follows it. At the Run ceiling with a review Run in flight, the conflict is the owner's
-        # to fix, and when the Lens's review passes, the Run ceiling holds it: the Hold the Lens's review makes. The same
-        # Hold is three moves through unknown, so the move finds it and does not make it.
+        # moves deep, reads what follows it. A conflict asks for no Run (issue 2735), so when the Lens's review passes at
+        # the Run ceiling, nothing holds it, at once or through unknown; a failed check still asks for one.
         moves = {m.name: m for m in MOVES}
         at_once = ("the base moves and GitHub works out at once that it conflicts", "a Lens's review passes")
         through = ("the base moves", "GitHub works out it conflicts", "a Lens's review passes")
@@ -1129,13 +1141,12 @@ class Transitions(unittest.TestCase):
                 item = moves[step].make(item)
                 self.assertIsNotNone(item, step)
                 readings.append(tuple(kernel(item)[k] for k in ("state", "reason")))
-            self.assertEqual(readings[-2:], [(t.ADDRESSING, "conflict"), (t.HELD, "run_ceiling")], steps)
-        # Two moves deep, only the move reaches it.
+            self.assertEqual(readings[-2:], [(t.ADDRESSING, "conflict")] * 2, steps)
         held = (t.ADDRESSING, t.HELD, "lens", "max_runs_per_item")
         start = {k: BASES[k] for k in ("awaiting_review at the Run ceiling, with a review Run",)}
+        self.assertNotIn(held, holds_made_by_no_person(explore(start, MOVES)[0]))
+        start = {k: BASES[k] for k in ("check_failed at the Run ceiling, with a review Run",)}
         self.assertIn(held, holds_made_by_no_person(explore(start, MOVES)[0]))
-        self.assertNotIn(held, holds_made_by_no_person(explore(start, [m for m in MOVES if m.name != at_once[0]])[0]))
-        self.assertIn(held, holds_made_by_no_person(explored()[0]))
         # From a merge state not worked out, the move is not made: that is the slow way, through unknown.
         unknown = dict(BASES["conflict"], facts=dict(BASES["conflict"]["facts"], mergeable=None))
         self.assertIsNone(moves[at_once[0]].make(unknown))
@@ -1147,10 +1158,8 @@ class Transitions(unittest.TestCase):
 
     def test_a_conflict_that_clears_at_once_is_explored(self):  # issue 962
         # A conflict the base's next move clears at once is one move too. A ceiling Hold is derived only while a Run is
-        # wanted: when the conflict clears on its own, no Run is wanted and no Hold arises, so the platform takes a held
-        # item on, the approved one to converged and the one whose thread is due to adjudicating, as the Lifecycle
-        # declares. From these Holds at the bound apart, the way through unknown is four moves, past the explorer's
-        # depth, so only the move finds them.
+        # wanted, and a conflict asks for none (issue 2735): so at the bound apart no conflict holds the approved item,
+        # nor the one whose thread is due, and no clearing takes either on. UNREACHED keeps those rows.
         moves = {m.name: m for m in MOVES}
         clears = "the base moves and GitHub works out at once that it merges"
         for base, key in (("approved at the bound apart", (t.HELD, t.CONVERGED, "platform")),
@@ -1158,7 +1167,8 @@ class Transitions(unittest.TestCase):
             start = {base: BASES[base]}
             found = set(explore(start, MOVES)[0])
             without = set(explore(start, [m for m in MOVES if m.name != clears])[0])
-            self.assertEqual(sorted(k for k in found - without if k[0] == t.HELD), [key], base)
+            self.assertEqual(sorted(k for k in found - without if k[0] == t.HELD), [], base)
+            self.assertIn(key, UNREACHED)
             self.assertIn(key, check_lifecycle.declared(LIFECYCLE))
         # From a merge state not worked out, or one that merges, the move is not made; from a conflict it changes the
         # merge state alone, as every move takes a minute.

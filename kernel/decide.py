@@ -75,13 +75,11 @@ def _decision(facts, state, reason, evidence, outcome, working=False, **extra) -
 def _wanted_run(facts: dict, state: str, reason: str, config: dict, evidence: list):
     """The Run this State calls for, as (role, intent), or None. A review is the one of the Lens the evidence names, which
     derive takes from the model Lenses the configuration requires: with two, the second once the first has reviewed
-    (issue 855). A fix is the
-    author Role's push, so one is wanted only on a pull request the Factory opened, `opened_for` an issue's number: on a
-    person's or a builder's, whose branch is theirs, the author mends it (decision 0216)."""
+    (issue 855). A fix is the author Role's push, wanted only on a pull request the Factory opened (decision 0216), and
+    never for a conflict or a person's Finding, which no fix is built for yet (issue 2735)."""
     if state == t.VERIFYING and reason == "awaiting_review":
         return (evidence[0], "review-change")
-    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "human_finding", "conflict",
-                                              "acceptance_failed"):
+    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed"):
         if config["author_role"] is None or not opened_for_an_issue(facts):
             return None
         return (config["author_role"], "fix-findings")
