@@ -418,4 +418,9 @@ MUTANTS = [
     ("the pull request world's short read falls on a seed that starts another run of a Lens", 'sim/world.py',
      ' and self.seed % RERUNS_EVERY != RERUNS and \\\n', ' and \\\n',
      ('tests.test_simulator.Simulation.test_a_short_read_that_lasts_calls_a_person_in_each_world',)),
+    # Issue 2724: a review rules on its own Lens's threads alone.
+    ("a review rules on another Lens's threads", 'sim/world.py',
+     ' and th["opened_by"]["name"] == run["role"] \\\n', ' \\\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
+    ("a review rules on a security thread", 'sim/world.py',
+     '                        and th["category"] != "security":\n', '                        :\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
 ]

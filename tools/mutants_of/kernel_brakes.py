@@ -362,6 +362,8 @@ MUTANTS = [
      'if len(laps) >= limits["max_rounds"]:', 'if False:', LAPS),
     ("max_rounds laps admit one more fix", "kernel/brakes.py",
      'if len(laps) >= limits["max_rounds"]:', 'if len(laps) > limits["max_rounds"]:', LAPS),
+    ("the laps hold only at the ceiling, not past it", "kernel/brakes.py",
+     'if len(laps) >= limits["max_rounds"]:', 'if len(laps) == limits["max_rounds"]:', LAPS),
     ("the laps are held at the implementing rounds' key", "kernel/brakes.py",
      'if len(laps) >= limits["max_rounds"]:', 'if len(laps) >= limits["max_implementing_rounds"]:', LAPS),
     ("a review before any fix is a lap", "kernel/brakes.py",

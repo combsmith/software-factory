@@ -4105,6 +4105,9 @@ class Ceilings(unittest.TestCase):
                 d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs,
                        ctx=context(paused=paused), cfg=cfg)
                 self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), paused)
+            runs, content = laps(rounds + 1)    # a count past the ceiling holds too
+            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), rounds)
             runs, content = laps(rounds - 1)
             d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
             self.assertEqual(d["admit"]["intent"], "fix-findings", rounds)

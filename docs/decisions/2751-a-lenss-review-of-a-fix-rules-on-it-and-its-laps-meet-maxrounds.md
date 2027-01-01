@@ -16,7 +16,7 @@ This amends section 4.1: `verifying → addressing` by `lens`, null in `lifecycl
 
 Limits:
 - Adjudications are counted apart on the same key (`run_ceilings`). A loop that mixes both is held at `max_rounds` fixes where the owner Role reviews each, and at no more than twice `max_rounds` laps otherwise, under `max_runs_per_item`.
-- A lap is any successful review by the owner Role after the first fix, and a fix of them is any `fix-findings` after the first thread opened, whatever its reason. So fixes of a failing check or a conflict, and repeat reviews, can hold the item more than one lap early.
+- A lap is any successful review by the owner Role after the first fix, and a fix of them is any successful `fix-findings` after the first thread opened, whatever its reason. So fixes of a failing check or a conflict, and repeat reviews, can hold the item more than one lap early.
 - A lap of a Lens that is not the owner Role is counted only by the owner Role's review of the same content.
 - A fix already in progress meets no lap brake; the next Decision does.
 - The Hold names the author's threads alone.
