@@ -174,11 +174,12 @@ def fixing(told, admit: dict, role: dict, config: dict, reader):
     author = (config.get("kernel") or {}).get("author_role")
     facts = told.get("facts") if isinstance(told, dict) else None
     if not isinstance(facts, dict) or role.get("name") in (None, contracted.ROLE) or role["name"] != author \
-            or admit.get("role") != author or admit.get("intent") != FIX \
+            or admit.get("role") != author or admit.get("intent") != FIX or not author \
             or (admit.get("item") or {}).get("type") != "pull_request":
         return None
     login, number = _login(config), facts.get("opened_for")
     if login is None or type(number) is not int or not rule.work_branch_of(told.get("branch"), number) \
+            or told.get("number") != admit["item"].get("number") \
             or not rule.is_commit(told.get("branch_head")):
         return None
     # The facts the Kernel decides on again and the contract the push is held to come from one read: one approved

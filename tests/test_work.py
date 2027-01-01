@@ -245,7 +245,7 @@ class Fixing(unittest.TestCase):
     BRANCH = "factory-work/issue-838-3"
     ITEM = {"repo": HOME, "type": "pull_request", "number": 9}
     FIX = {"run": "r_01JA7X", "item": dict(ITEM), "role": "dev-lead", "intent": "fix-findings"}
-    TOLD = {"branch": BRANCH, "branch_head": SHA, "runs": tc.listed([]), "judged": Work.DRAFT["judged"]}
+    TOLD = {"branch": BRANCH, "branch_head": SHA, "runs": tc.listed([]), "judged": Work.DRAFT["judged"], "number": 9}
     FACTS = {"opened_for": 838, "acceptance": {"approved": "sha256:" + "a" * 64, "head": "sha256:" + "a" * 64},
              "complete": {"acceptance": True}}
 
@@ -289,8 +289,11 @@ class Fixing(unittest.TestCase):
                             (dict(self.TOLD, judged=None), dict(self.FACTS, opened_for="838", acceptance=None)),
                             (self.TOLD, dict(self.FACTS, opened_for=839)),
                             (dict(self.TOLD, branch_head=None), self.FACTS),
-                            (dict(self.TOLD, branch_head="d" * 39), self.FACTS)):
-            self.assertIsNone(self.fixing(told, facts), (told["branch"], told["branch_head"], facts["opened_for"]))
+                            (dict(self.TOLD, branch_head="d" * 39), self.FACTS),
+                            (dict(self.TOLD, number=10), self.FACTS),
+                            ({k: v for k, v in self.TOLD.items() if k != "number"}, self.FACTS)):
+            self.assertIsNone(self.fixing(told, facts), (told["branch"], told["branch_head"], facts["opened_for"],
+                                                         told.get("number")))
 
     def test_only_the_author_roles_fix_on_a_pull_request_is_given_work(self):  # issue 2572
         for admit, role, conf in ((self.FIX, "qa-lead", {}), (self.FIX, "pr-review", {}),
@@ -317,6 +320,10 @@ class Fixing(unittest.TestCase):
             self.assertIsNone(work.fixing(dict(self.TOLD, facts=self.FACTS), dict(self.FIX, role=role),
                                           {"name": role}, conf, READER), author)
         self.assertIsNone(work.fixing(dict(self.TOLD, facts=self.FACTS), dict(self.FIX, role=None), {}, conf, READER))
+        # Nor does a Kernel whose author Role is named blank, whatever the Role's own name.
+        conf["kernel"] = dict(conf["kernel"], author_role="")
+        self.assertIsNone(work.fixing(dict(self.TOLD, facts=self.FACTS), dict(self.FIX, role=""), {"name": ""}, conf,
+                                      READER))
 
 if __name__ == "__main__":
     unittest.main()

@@ -122,8 +122,9 @@ def item(transport, config: dict, number: int, now: str, clock, name_pause: bool
 
 def told_of(pulled: dict, facts: dict, head: str, home: str, number: int, listed: dict, contracts: dict) -> dict:
     """A fix's work from the one read: the head's branch, None unless `pulled`, the floor's read, was this pull
-    request at the snapshot's head in the home repo; that head; the facts; the run list; the contract kept, or None."""
+    request at the snapshot's head in the home repo; that head; the facts; the run list; the number; the contract kept."""
     ref = pulled.get("head") if pulled.get("number") == number else None
-    same = isinstance(ref, dict) and ref.get("sha") == head and (ref.get("repo") or {}).get("full_name") == home
+    same = isinstance(ref, dict) and ref.get("sha") == head and isinstance(ref.get("repo"), dict) \
+        and (ref.get("repo") or {}).get("full_name") == home
     return {"branch": ref.get("ref") if same else None, "branch_head": head, "facts": facts, "runs": listed,
-            "judged": contracts.get("approved")}
+            "number": number, "judged": contracts.get("approved")}

@@ -55,12 +55,14 @@ def change_at(transport, repo: str, number: int, head: str) -> bytes:
     return pull.change(transport, first, pull.base(transport, first)["head"])
 
 
-def base_at(transport, repo: str, number: int, head: str, draft=False) -> str:
-    """The base commit of pull request `number`, read at `head`, its facts' commit, and with `draft` an open draft on the
-    default branch, or Moved: what a push may not touch is read there, never where a head names (issue 139)."""
+def base_at(transport, repo: str, number: int, head: str, draft=False, ready=False) -> str:
+    """The base commit of pull request `number`, read at `head`, open on the default branch as a draft with `draft` and
+    marked ready with `ready`, or Moved: what a push may not touch is read there (issues 139, 2572)."""
     first = pull.read(transport, repo, number)
     if str(first["head"]["sha"]) != head or draft and not (linked.on_default(first) and first.get("state") == "open"
                                                            and first.get("draft") is True):
+        raise Moved("the pull request moved between its facts and its base")
+    if ready and not (first.get("state") == "open" and first.get("draft") is False and linked.on_default(first)):
         raise Moved("the pull request moved between its facts and its base")
     return str((first.get("base") or {}).get("sha"))
 
@@ -217,6 +219,8 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     # The issue's Runs `read_.asked` passes: an opening (issue 838), and an implementing one.
     issue_run = parts["item"]["type"] == ISSUE
     implementing = issue_run and parts["intent"] == IMPLEMENT
+    # The author Role's fix on a pull request the Factory opened, as `harness/read.py` reads its Task (issue 2572).
+    fixing = not issue_run and parts["intent"] == work.FIX and parts["role"] == config["kernel"].get("author_role")
     why = needs_met(environ.get("NEEDS"))
     if why is not None:
         done = _ended(parts["run"], release, why)
@@ -238,6 +242,7 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
     try:
         reading, revoke = identity.from_key(config["app"], home,
                                             identity.granted(config["app"], config["needs"],
+                                                             apply.FIX_READS if fixing else
                                                              apply.ISSUE_READS if issue_run else apply.READS, "read"),
                                             key, now, connect)
     except identity.Refused as err:
@@ -290,7 +295,14 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                     head = head if held["work"] is None else held["work"]["branch_head"]
                 held["item"] = (facts, head, runs, context, lambda: b"")
                 return held["item"]
-            facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
+            # A fix's branch, contract and Runs come from this one read, so they agree with the facts (decision 2708).
+            if fixing:
+                held["told"] = {}
+                again = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record,
+                                    told=held["told"])
+                facts, head, runs, context = again
+            else:
+                facts, head, runs, context = reread.item(reading, config, parts["item"]["number"], utc(), utc, record=record)
             # The diff is read when `apply` asks, once every check that needs no diff let the Result through (decision
             # 0146).
             diff = lambda: change_at(reading, config["controller"]["home"]["repo"], parts["item"]["number"], head)
@@ -310,6 +322,10 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                 return bundle.held(asked, at, reading, home, fetch)
             if issue_run:
                 return bundle.held(asked, work.admitted_at(admit), reading, home, fetch)
+            if fixing:
+                # At its base, an open pull request on the default branch and ready, never at the head a Role pushed.
+                return bundle.held(asked, base_at(reading, home, parts["item"]["number"], held["item"][1], ready=True),
+                                   reading, home, fetch)
             at = base_at(reading, home, parts["item"]["number"], held["item"][1])
             return bundle.held(asked, at, reading, home)
 
@@ -346,6 +362,13 @@ def written(argv: list, environ: dict, base, clock, connect) -> tuple:
                     read()
                     given = held["work"] if implementing else work.work(held["told"], admit, role, config, reading)
                     given = given if given is None else dict(given, fetch=fetch)
+                elif fixing and result is not None:
+                    # At the head its pass read the facts at, which the Decision was made on (issue 1313), or moved.
+                    read()
+                    if held["item"][1] != (task.decision_of(record, parts["run"]) or {}).get("read_head"):
+                        raise Moved("the pull request moved since its Decision")
+                    given = work.fixing(held["told"], admit, role, config, reading)
+                    given = None if given is None else dict(given, fetch=fetch)
                 done = apply.job(admit, result, read, write, mint, role, told, utc(), held=holding, work=given)
             except Moved:
                 # The item changed while it was read again: a change under the Run, never the environment's.
