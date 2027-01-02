@@ -567,6 +567,7 @@ def _handed(fn, name: str, given) -> bool:
     """Whether a call in `fn` hands a name `_roles` trusts the value `fn` has under that name, bound once: its
     parameter, the configuration's Intents, or a reason or its evidence, also as an item so named."""
     said, bound = ast.unparse(given), _binds(fn, name)
+    # Limits: where a reason or its evidence, bound once, comes from is unseen.
     if name in ("evidence", "reason"):
         return said == name and len(bound) == 1 or bool(re.fullmatch(r"\w+\['%s'\]" % name, said))
     return name not in ("config", "intents") or said == name and len(bound) == 1 and (isinstance(bound[0], ast.arg) or any(
@@ -608,7 +609,8 @@ def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
             return each([n.value for n in ast.walk(inner) if isinstance(n, ast.Return)], inner)
         brake = _function(brakes, called[len("brakes."):]) if called.startswith("brakes.") else None
         if brake and node.args and ast.unparse(node.args[0]) == "_decision":
-            # A tuple compared with, unpacked into, or given `isinstance` as its types is no Run.
+            # A tuple compared with, unpacked into, or given `isinstance` as its types is no Run. Limits: a Run given as a
+            # list, or taken from a helper, a constant or an argument, is unseen.
             compared = {part for n in ast.walk(brake) if isinstance(n, ast.Compare) for part in ast.walk(n)}
             types = {n.args[1] for n in ast.walk(brake) if isinstance(n, ast.Call) and ast.unparse(n.func) == "isinstance" and n.args[1:]}
             if not any(isinstance(n, ast.Tuple) and isinstance(n.ctx, ast.Load) and n not in compared | types for n in ast.walk(brake)):
@@ -694,9 +696,8 @@ def _strays(tree) -> list:
             and (n not in known or n in under)]
 
 
-# Kept by the modules' text, as reading takes half a second. Limits: only forms the Kernel uses are known. Unseen:
-# what a call does to a value; a Run a brake gives as a list or takes from a helper, a constant or an argument; and
-# where a reason or its evidence, bound once, comes from. Hundreds of chained names crash.
+# Kept by the modules' text, as reading takes half a second. Limits: only forms the Kernel uses are known. What a
+# call does to a value is unseen; hundreds of chained names crash.
 ADMISSIONS = {}
 
 
