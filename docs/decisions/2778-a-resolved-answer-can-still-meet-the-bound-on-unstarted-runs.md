@@ -1,4 +1,4 @@
-# 9999. A resolved answer can still meet the bound on unstarted Runs
+# 2778. A resolved answer can still meet the bound on unstarted Runs
 
 Status: accepted. 2027-01-02, the Solution Architect; issue 2763. Amends 2776 on its simulator row and its last two Limits, and 0214's row on a last read in the stale second.
 
