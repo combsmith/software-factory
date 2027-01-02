@@ -1571,6 +1571,14 @@ class Simulation(unittest.TestCase):
             self.assertEqual(agent.waits_for_a_person(waiting), reason in world.UNBUILT, reason)
             self.assertFalse(other.waits_for_a_person(waiting), reason)
             self.assertFalse(agent.waits_for_its_author(waiting), reason)
+        # So it does for the ruling on its author's answer, which no Role declares a Run for (issue 2771), and for
+        # nothing else in adjudicating.
+        for state, reason, waits in ((terms.ADJUDICATING, "adjudication_needs_person", True),
+                                     (terms.ADDRESSING, "adjudication_needs_person", False),
+                                     (terms.ADJUDICATING, "resolve_due", False), (terms.ADJUDICATING, "conflict", False)):
+            waiting = {"state": state, "reason": reason, "outcome": terms.NOTHING}
+            self.assertEqual(agent.waits_for_a_person(waiting), waits, (state, reason))
+            self.assertFalse(other.waits_for_a_person(waiting), (state, reason))
         waiting = {"state": terms.ADDRESSING, "reason": "human_finding", "outcome": terms.NOTHING}
         for off in (dict(waiting, state=terms.HELD), dict(waiting, outcome=terms.ADMIT)):
             self.assertFalse(agent.waits_for_a_person(off), off)
@@ -1841,14 +1849,29 @@ class Simulation(unittest.TestCase):
             self.assertRegex(text, r"@pending\s+def %s\(" % re.escape(name), name)
 
     def test_a_quiet_world_merges_or_stops_on_a_ceiling(self):
+        ruled = set()
         for seed in SEEDS:
-            world = World(seed, faults=False, people=False)
+            w = World(seed, faults=False, people=False)
             for _ in range(400):
-                world.step()
-            last = world.settle()
-            if world.waits_for_its_author(last):
+                w.step()
+            last = w.settle()
+            # Where an answer waits for its ruling, a person rules (issue 2771): they resolve the threads the evidence
+            # names, once and nothing else, and the world then merges or stops as any other does.
+            if (last["state"], last["reason"]) == (terms.ADJUDICATING, "adjudication_needs_person"):
+                named = [th for th in w.threads if th["id"] in last["evidence"]]
+                self.assertTrue(named and len(named) == len(last["evidence"]), "seed %d names no thread" % seed)
+                ruled.add(seed)
+                w.minute += 1
+                for th in named:
+                    th.update(resolved=True, resolved_by=dict(world.MAINTAINER))
+                w.caused("human")
+                for _ in range(400):
+                    w.step()
+                last = decide(w.facts(), w.records(), w.context(), world.CONFIG, w.now())
+            if w.waits_for_its_author(last):
                 continue
             self.assertIn(last["state"], ("merged", "held"), "seed %d: %s %s" % (seed, last["state"], last["reason"]))
+        self.assertTrue(ruled, "no seed waits for a ruling")
 
 
 if __name__ == "__main__":

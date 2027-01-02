@@ -153,13 +153,13 @@ BASES = {
     "awaiting_human": base([reviewed(), fix()], threads=[PERSONS_THREAD]),
     "security_thread_needs_person": base([reviewed()], threads=[thread(category="security", resolved=True,
                                                                       resolved_by=QUEUE_APP, ruling="accepted")]),
-    "proposals_await_owner": base([reviewed(), fix()], threads=[thread()]),
+    "adjudication_needs_person": base([reviewed(), fix()], threads=[thread()]),
     "resolve_due": base([reviewed(), fix(), ruling()], threads=[thread(ruling="accepted")]),
-    "proposals_await_owner, with a ruling Run": base([reviewed(), fix(), dict(ruling(), status="in_progress",
+    "adjudication_needs_person, with a ruling Run": base([reviewed(), fix(), dict(ruling(), status="in_progress",
                                                                               conclusion=None)], threads=[thread()]),
-    "proposals_await_owner, and a fix Run still running": base(
+    "adjudication_needs_person, and a fix Run still running": base(
         [reviewed(), fix(), fix(24, "f2", status="in_progress")], threads=[thread()]),
-    "proposals_await_owner, and a person's thread answered": base(
+    "adjudication_needs_person, and a person's thread answered": base(
         [reviewed(), fix()], threads=[thread(), dict(PERSONS_THREAD, id="T2")]),
     "approval_due": base([reviewed()]),
     "approval_due, an agent's": base([reviewed()], **AGENT),
@@ -220,7 +220,7 @@ BASES = {
         failures(LIMITS["max_runs_per_item"] - 1, outcome="capacity")
         + [dict(reviewed(minute=25, name="r9"), status="in_progress", conclusion=None)],
         checks=[dict(GREEN[0], conclusion="failure")] + GREEN[1:]),
-    "proposals_await_owner at the Run ceiling, with a ruling Run": base(
+    "adjudication_needs_person at the Run ceiling, with a ruling Run": base(
         [reviewed(), fix()] + failures(LIMITS["max_runs_per_item"] - 3, outcome="capacity")
         + [dict(ruling(25, "o9"), status="in_progress", conclusion=None)], threads=[thread()]),
     # A Role's Runs that ended `environment` are counted apart, toward a bound of their own (issue 757).
@@ -243,10 +243,10 @@ BASES = {
     "awaiting_review at the bound apart, with a review Run": base(
         unstarted(LIMITS["max_environment_runs_per_item"] - 1)
         + [dict(reviewed(minute=45, name="r9"), status="in_progress", conclusion=None)]),
-    "proposals_await_owner at the bound apart, with a ruling Run": base(
+    "adjudication_needs_person at the bound apart, with a ruling Run": base(
         [reviewed(), fix()] + unstarted(LIMITS["max_environment_runs_per_item"] - 1)
         + [dict(ruling(45, "o9"), status="in_progress", conclusion=None)], threads=[thread()]),
-    "environment_ceiling, awaiting a ruling, one Run short": base(
+    "adjudication_needs_person, one Run short of the bound apart": base(
         [reviewed(), fix()] + unstarted(LIMITS["max_environment_runs_per_item"] - 1),
         threads=[thread()]),
     "max_rounds": base(rejected_laps(), threads=[REJECTED_THREAD]),
@@ -259,7 +259,7 @@ BASES = {
     "approver_is_author_or_last_pusher, conflicted": base([reviewed()], last_pusher=CONFIG["approver"],
                                                           mergeable=False),
     "approver_is_author_or_last_pusher, awaiting review": base(last_pusher=CONFIG["approver"]),
-    "proposals_await_owner at the act ceiling, with a ruling Run": base(
+    "adjudication_needs_person at the act ceiling, with a ruling Run": base(
         [reviewed(), fix(), dict(ruling(), status="in_progress", conclusion=None)], threads=[thread()],
         acts_since_writer=LIMITS["max_acts_per_item"]),
     "max_rounds, conflicted": base(rejected_laps(), threads=[REJECTED_THREAD], mergeable=False),
@@ -1028,6 +1028,8 @@ HOLDS_UNREACHED = {(start, t.HELD, "platform", bound): UNREACHED[(t.HELD, t.CONV
                                         (t.ADJUDICATING, "max_environment_runs_per_item"),
                                         (t.CONVERGED, "max_environment_runs_per_item"),
                                         (t.QUEUED, "max_environment_runs_per_item"))}
+HOLDS_UNREACHED[(t.ADJUDICATING, t.HELD, "factory", "max_environment_runs_per_item")] = \
+    "no Role declares the ruling Run, so its owner's turn asks for no Run (issue 2771)"
 
 
 def entered_through_a_person(lifecycle: dict) -> set:

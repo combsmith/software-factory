@@ -1851,6 +1851,13 @@ MUTANTS = [
     ("a Lens's thread is read as a person's when its id is that person's login", "kernel/derive.py",
      'if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):',
      'if any(g["by"]["kind"] == "human" for g in open_gates if g["id"] in for_author):', TESTS_2150_TURNS),
+    # Issue 2771: the owner's turn is a person's, in `adjudicating`, and names its threads.
+    ("the owner's turn reads as addressing", "kernel/derive.py",
+     '{"state": t.ADJUDICATING, "reason": "adjudication_needs_person"', '{"state": t.ADDRESSING, "reason": "adjudication_needs_person"',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
+    ("the owner's turn names no thread", "kernel/derive.py",
+     '"adjudication_needs_person", "evidence": for_owner}', '"adjudication_needs_person", "evidence": []}',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
     # Issue 2724: a thread its Lens's own review of the answer left rejected is the author's again.
     ("a thread its Lens's review rejected stays the owner's", "kernel/derive.py",
      'return "author" if judged and reviews and held.get("ruling") == "rejected" else "owner"', 'return "owner"', REJECTED),

@@ -59,7 +59,7 @@ CATEGORIES = ("functional", "security", "architecture", "delivery", "reliability
               "uncategorised", "human")
 SEVERITIES = ("blocking", "major", "minor", "info")
 # The reasons an open gate gives, whoever's turn it is. On a queued item each is the one reason `gate_open`.
-GATE_REASONS = ("human_finding", "findings_open", "awaiting_human", "proposals_await_owner",
+GATE_REASONS = ("human_finding", "findings_open", "awaiting_human", "adjudication_needs_person",
                 "security_thread_needs_person")
 # The waits that end on their own, and that a queued item is read past: they never take it out of the merge queue.
 QUEUE_WAITS = ("mergeable_unreadable", "awaiting_checks", "awaiting_review", "resolve_due")
@@ -70,8 +70,8 @@ QUEUE_WAITS = ("mergeable_unreadable", "awaiting_checks", "awaiting_review", "re
 REASONS = frozenset({
     "acceptance_bounded", "acceptance_evidence_missing", "acceptance_failed", "acceptance_reporters_unreadable",
     "acceptance_needs_person", "acceptance_no_reporter",
-    "acceptance_unreadable", "act_ceiling", "acts_unreadable", "approval_due", "approval_lost", "approved",
-    "approver_is_author_or_last_pusher",
+    "acceptance_unreadable", "act_ceiling", "acts_unreadable", "adjudication_needs_person", "approval_due",
+    "approval_lost", "approved", "approver_is_author_or_last_pusher",
     "attempts_exhausted", "awaiting_checks", "awaiting_human", "awaiting_review", "base_not_protected", "capacity",
     "capacity_unreadable", "check_failed", "check_unreadable", "closed", "closes_another_issue", "concurrency",
     "conflict", "contract_changed", "contract_not_approved", "description_edited_after_approval",
@@ -81,7 +81,7 @@ REASONS = frozenset({
     "human_hold", "in_merge_queue", "issue_stands_unreadable", "issue_stopped", "label_unreadable",
     "last_pusher_unreadable", "max_rounds", "mergeable_unreadable", "merged", "model_lens_input_needs_person",
     "outside_not_admitted", "path_needs_person", "paths_unreadable", "pause_unreadable", "paused",
-    "proposals_await_owner", "protected_paths_unreadable", "resolve_due", "review_unreadable", "run_ceiling",
+    "protected_paths_unreadable", "resolve_due", "review_unreadable", "run_ceiling",
     "run_needs_person", "security_thread_needs_person",
     "timeline_bounded",
     "run_unidentified", "run_unreadable", "runs_unnamed", "thread_unreadable", "too_large",

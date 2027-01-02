@@ -1485,8 +1485,8 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
     if due and "resolve_due" not in past and not any(g["by"]["kind"] == "human" for g in open_gates):
         return {"state": t.ADJUDICATING, "reason": "resolve_due", "evidence": due}
     if open_gates:
-        # A Lens's security thread the queue App resolved is no Role's to close: once no gate is a Role's turn, a person
-        # is told, with every other wait on a person (decisions 1954, 0207).
+        # A Lens's security thread the queue App resolved is no Role's to close: once no gate is the author's turn or
+        # its owner's, a person is told, with every other wait on a person (decisions 1954, 0207).
         lens_gates = {g["id"] for g in open_gates if g["by"]["kind"] == "lens"}
         stuck = {th["id"] for th in facts["threads"] if th["id"] in lens_gates and th["resolved"]
                  and th["resolved_by"]["kind"] == "queue" and th.get("category") == SECURITY}
@@ -1505,8 +1505,9 @@ def reading(facts: dict, runs: list, config: dict, past: tuple) -> dict:
             if any(g["by"]["kind"] == "human" for g, who in turns if who == "author"):
                 return {"state": t.ADDRESSING, "reason": "human_finding", "evidence": for_author}
             return {"state": t.ADDRESSING, "reason": "findings_open", "evidence": for_author}
+        # No Role declares the ruling Run, so the owner's turn is a person's: resolve the thread, or close (issue 2771).
         if for_owner:
-            return {"state": t.ADJUDICATING, "reason": "proposals_await_owner", "evidence": for_owner}
+            return {"state": t.ADJUDICATING, "reason": "adjudication_needs_person", "evidence": for_owner}
         if stuck:
             return {"state": t.ADDRESSING, "reason": "security_thread_needs_person",
                     "evidence": sorted(stuck) + waiting}

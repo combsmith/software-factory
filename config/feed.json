@@ -224,6 +224,14 @@
       ]
     },
     {
+      "reason": "adjudication_needs_person",
+      "question": "a_person_is_asked",
+      "choices": [
+        "resolve_thread",
+        "close"
+      ]
+    },
+    {
       "reason": "approver_is_author_or_last_pusher",
       "question": "approval_does_not_count",
       "choices": [
@@ -527,6 +535,7 @@
     "acceptance_unreadable": "A person checks why the Factory could not read the acceptance criteria or their results.",
     "act_ceiling": "A person decides whether the Factory goes on: it has acted on this as often as allowed.",
     "acts_unreadable": "The Factory reads again: it could not count how often it has acted on this.",
+    "adjudication_needs_person": "Once satisfied with the answer, a person resolves the thread, again if need be, or closes this.",
     "approval_due": "The Factory approves this next: every required check and review passed.",
     "approval_lost": "The Factory takes this out of the merge queue to be approved again: its approval no longer stands.",
     "approved": "The Factory adds this to the merge queue next: it is approved.",
@@ -573,7 +582,6 @@
     "paths_unreadable": "A person checks why the Factory could not read which files this changes.",
     "pause_unreadable": "A person checks the pause setting: the Factory could not read it, so it waits.",
     "paused": "A person ends the pause, and the Factory waits until then.",
-    "proposals_await_owner": "The reviewer in charge of a finding rules on the author's answer next.",
     "protected_paths_unreadable": "A person checks why the Factory could not read the list of protected files.",
     "resolve_due": "The Factory resolves a settled review thread next.",
     "review_unreadable": "A person checks why the Factory could not read a review on this.",
