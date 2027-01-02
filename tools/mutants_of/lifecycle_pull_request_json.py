@@ -21,6 +21,10 @@ MUTANTS = [
     ("a Hold at the bound apart from adjudicating by platform is undeclared", "lifecycle/pull_request.json",
      "    {\n      \"from\": \"adjudicating\",\n      \"to\": \"held\",\n      \"by\": \"platform\",\n      \"bound\": \"max_environment_runs_per_item\"\n    },\n",
      "", ("tests.test_transitions.Transitions.test_a_hold_no_person_makes_names_what_bounds_it",)),
+    # Issue 2763: a thread the Lens opened after the fix, once the queue App resolves the one it accepted.
+    ("a Hold at the bound apart from adjudicating by factory is undeclared", "lifecycle/pull_request.json",
+     "    {\n      \"from\": \"adjudicating\",\n      \"to\": \"held\",\n      \"by\": \"factory\",\n      \"bound\": \"max_environment_runs_per_item\"\n    },\n",
+     "", ("tests.test_transitions.Transitions.test_a_hold_no_person_makes_names_what_bounds_it",)),
     ("a Hold at the bound apart from converged by platform is undeclared", "lifecycle/pull_request.json",
      "    {\n      \"from\": \"converged\",\n      \"to\": \"held\",\n      \"by\": \"platform\",\n      \"bound\": \"max_environment_runs_per_item\"\n    },\n",
      "", ("tests.test_transitions.Transitions.test_a_hold_no_person_makes_names_what_bounds_it",)),
