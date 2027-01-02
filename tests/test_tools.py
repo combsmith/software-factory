@@ -2235,8 +2235,8 @@ def _wanted(facts, reason, config, evidence, intents):
         return held
     return _stopped(facts) or (config["author_role"], "fix-findings", {"branch_head": None}) if facts else (who["role"], OPENING)
 
-def decide(facts, again, *given):
-    wanted = None if facts is None else _wanted(facts, *given)
+def decide(facts, again, reason, config, evidence, intents):
+    wanted = None if facts is None else _wanted(facts, reason, config, evidence, intents)
     if wanted is None or again["admit"] == again.get("admit") or again.get("outcome") == t.ADMIT:
         return _decision(t.NOTHING)
     role, intent = wanted
@@ -2252,8 +2252,7 @@ def decide(facts, again, *given):
         return check_authority.admission_problems(config, over.pop("roles", {}), root)
 
     def undeclared(self, *pairs):
-        return ["of the Role %r and the Intent %s, which roles/%s.json does not declare" % (role, intent, role)
-                for role, intent in pairs]
+        return ["of the Role %r and the Intent %s, which its manifest in roles/ does not declare" % pair for pair in pairs]
 
     PAIRS = (("lens-a", "review-change"), ("lens-b", "review-change"), ("judge", "judge-readiness"),
              ("fixer", "fix-findings"), ("opener", "open-pull-request"))
@@ -2272,6 +2271,15 @@ def decide(facts, again, *given):
         # A Role the configuration leaves null admits nothing.
         null = {"author_role": None, "issues": {"intents": {"judge-readiness": None, "open-pull-request": None}}}
         self.assertSays(self.admitted(config=null), self.undeclared(*self.PAIRS[:2]))
+        # A manifest or a Role's name of no known shape is a problem, never a crash: `run` says what is wrong with it.
+        for shape in ([1], "x", {"intents": 5}, {"intents": [1]}):
+            self.assertSays(self.admitted(roles=dict(declared, judge=shape)), self.undeclared(self.PAIRS[2]))
+        self.assertSays(self.admitted(config={"author_role": {"a": 1}}, roles=declared), self.undeclared(({"a": 1}, "fix-findings")))
+        # Each form that gives no Run, and a name given from itself, adds none.
+        for old, new in (("        return held", "        return"), ("    if held:", "    held = held or _stopped(facts)\n    if held:"),
+                         ('again.get("outcome") == t.ADMIT', 'again.get("outcome") in (t.ADMIT, t.HOLD)')):
+            self.assertEqual(self.ADMITS.count(old), 1)
+            self.assertSays(self.admitted(self.ADMITS.replace(old, new)), self.undeclared(*self.PAIRS), new)
         # Any module of the Kernel may admit, and none that does is no Kernel this check can read.
         none = "def decide():\n    return None\n"
         self.assertSays(self.admitted(none, more={"kernel/issue.py": self.ADMITS}), self.undeclared(*self.PAIRS))
@@ -2303,7 +2311,7 @@ def decide(facts, again, *given):
                 (fix, '(facts["role"], "fix-findings")'), (fix, '(config["no_such_key"], "fix-findings")'),
                 (fix, '(config["author_role"], facts)'), (fix, '(config["author_role"], "fix-%s" % reason)'), (fix, '(config["author_role"],)'),
                 (fix, '(config["author_role"], "fix-findings", {"role": "x"})'), (fix, '(config["author_role"], "fix-findings", {**facts})'),
-                (fix, '(config["author_role"], "fix-findings", {"intent": "x"})'), (fix, '(config["author_role"], "fix-findings", facts)'),
+                (fix, '(config["author_role"], "fix-findings", {"intent": "x"})'), (fix, '(config["author_role"], "fix-findings", facts)'), (fix, '(config["author_role"], "fix-findings", {OPENING: "x"})'),
                 ("    held = brakes", "    config = facts\n    held = brakes"), ("    held = brakes", "    intents = facts\n    held = brakes"),
                 ("    if facts and", "    evidence = facts\n    if facts and"), ("    if facts and", "    reason = facts\n    if facts and"),
                 ("facts and reason ==", "facts or reason =="), ('"awaiting_review"', '"check_failed"'),
@@ -2327,8 +2335,16 @@ def decide(facts, again, *given):
             with self.subTest(old=old, new=new):
                 self.assertEqual(self.ADMITS.count(old), 1)
                 self.assertTrue(caught(self.admitted(self.ADMITS.replace(old, new)), "in a form this check cannot read"))
-        unread = self.admitted(self.ADMITS, "def rounds(_decision):\n    return ('x', 'y')\n")
-        self.assertSays(unread, ["kernel/decide.py:20 admits a Run in a form this check cannot read"])
+        for body in ("return ('x', 'y')", "return ('x', 'y') if _decision else None", "run = ('x', 'y')\n    return run"):
+            unread = self.admitted(self.ADMITS, "def rounds(_decision):\n    %s\n" % body)
+            self.assertSays(unread, ["kernel/decide.py:20 admits a Run in a form this check cannot read"], body)
+        # A name a Role is read by, handed on as another value, or as the item of its name.
+        for passed, read in (("again['reason'], config, again['evidence'], intents", True),
+                            ("reason, dict(config), evidence, intents", False), ("reason, config, [facts], intents", False),
+                            ("reason, config, evidence, facts", False), ("facts, config, evidence, intents", False),
+                            ("reason, config, evidence, intents=facts", False)):
+            source = self.ADMITS.replace("else _wanted(facts, reason, config, evidence, intents)", "else _wanted(facts, %s)" % passed)
+            self.assertSays(self.admitted(source), self.undeclared(*self.PAIRS) if read else ["in a form this check cannot read"], passed)
         outside = self.admitted(more={"kernel/issue.py": "d = dict(admit={'role': 'x', 'intent': 'y'})\n"})
         self.assertTrue(caught(outside, "kernel/issue.py:1 admits a Run in a form this check cannot read"))
         imported = self.admitted(more={"kernel/issue.py": "from kernel.terms import ADMIT as A\n"})
@@ -2338,10 +2354,15 @@ def decide(facts, again, *given):
             self.assertTrue(caught(self.admitted(more={"kernel/x/y.py": text}), "kernel/x/y.py cannot be read"))
         # An admission built by `dict(<a dict>, **more)`, under a name given once, is read.
         built = self.ADMITS.replace("    return _decision(t.ADMIT, " + given, (
-            "    admit = dict({'role': role, 'intent': intent}, **facts)\n    return _decision(t.ADMIT, admit=admit"))
+            "    admit = dict({'role': role, 'intent': intent}, **carried)\n    return _decision(t.ADMIT, admit=admit"))
+        built = built.replace("    role, intent = wanted", "    role, intent, carried = wanted")
         self.assertSays(self.admitted(built), self.undeclared(*self.PAIRS))
-        again = built.replace("    return _decision(t.ADMIT", "    admit['role'] = facts\n    return _decision(t.ADMIT")
-        self.assertSays(self.admitted(again), ["in a form this check cannot read"])
+        for old, new in (("    return _decision(t.ADMIT", "    admit['role'] = facts\n    return _decision(t.ADMIT"),
+                         ("    return _decision(t.ADMIT", "    admit.update(facts)\n    return _decision(t.ADMIT"),
+                         ("    admit = ", "    carried = facts\n    admit = "), ("**carried", "**facts"), ("**carried", "role=carried"), ("**carried", "**facts.run()"),
+                         ("'intent': intent}", "'intent': intent, facts: role}"), ("    role, intent, carried", "    role, intent, rest")):
+            self.assertEqual(built.count(old), 1)
+            self.assertSays(self.admitted(built.replace(old, new)), ["in a form this check cannot read"], new)
 
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
