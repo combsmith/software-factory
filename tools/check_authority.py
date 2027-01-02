@@ -552,7 +552,7 @@ def _way(fn, node) -> tuple:
 def _value(fn, name: str):
     """The value of the one `name = ` that binds `name` in `fn`, which reads it once and names it nowhere else."""
     values = [n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) and [ast.unparse(t) for t in n.targets] == [name]]
-    if not values or len([n for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id == name]) != 2:
+    if not values or len(_binds(fn, name)) != 1 or len([n for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id == name]) != 2:
         raise _Unread(fn)
     return values[0]
 
@@ -631,7 +631,9 @@ def _roles(fn, run, tree) -> tuple:
         return ("required_lenses", "model")
     if said == "who['role']" and len(_binds(fn, "intents")) == 1:
         # The last in the text must be one that always runs: an assignment in a branch is unread.
-        last = max((n for n in _binds(fn, "who") if n.lineno <= run.lineno), key=lambda n: (n.lineno, n.col_offset), default=None)
+        # An import has no line before Python 3.10, and is taken as the last.
+        at = {n: (getattr(n, "lineno", run.lineno), getattr(n, "col_offset", run.col_offset)) for n in _binds(fn, "who")}
+        last = max((n for n in at if at[n][0] <= run.lineno), key=at.get, default=None)
         given = [n.value for n in before if isinstance(n, ast.Assign) and n.targets == [last]]
         if given and re.fullmatch(r"intents\[\w+\]", ast.unparse(given[0])):
             return ("issues", "intents", _written(given[0].slice, (fn, tree)), "role")
@@ -734,7 +736,7 @@ def admission_problems(config: dict, roles: dict, root: pathlib.Path = None) -> 
     """Each Run the Kernel can admit under `config` whose Role's manifest declares no such Intent, and each admission in
     a module of kernel/ this check cannot read (issue 2774). An act, as an approval is, admits no Run."""
     root = ROOT if root is None else root
-    texts = tuple((path.relative_to(root).as_posix(), _text(path)) for path in sorted((root / "kernel").glob("**/*.py")))
+    texts = tuple((path.relative_to(root).as_posix(), _text(path)) for path in walk.files(root, "kernel") if path.suffix == ".py")
     if texts not in ADMISSIONS:
         ADMISSIONS.clear()
         ADMISSIONS[texts] = _admissions(texts)

@@ -2284,6 +2284,7 @@ def decide(facts, again, reason, config, evidence, intents):
                      "return _decision('hold') if isinstance(_decision, (int, float)) else None",
                      "for k, v in _decision.items():\n        return _decision('hold')"):
             self.assertSays(self.admitted(brakes="def rounds(_decision):\n    %s\n" % body), self.undeclared(*self.PAIRS), body)
+        self.assertSays(self.admitted(more={"kernel/other/.git/HEAD": "", "kernel/other/x.py": "globals()\n"}), self.undeclared(*self.PAIRS))
         # Any module of the Kernel may admit, and none that does is no Kernel this check can read.
         none = "def decide():\n    return None\n"
         self.assertSays(self.admitted(none, more={"kernel/issue.py": self.ADMITS}), self.undeclared(*self.PAIRS))
@@ -2374,6 +2375,12 @@ def decide(facts, again, reason, config, evidence, intents):
                          ("'intent': intent}", "'intent': intent, facts: role}"), ("    role, intent, carried", "    role, intent, rest")):
             self.assertEqual(built.count(old), 1)
             self.assertSays(self.admitted(built.replace(old, new)), ["in a form this check cannot read"], new)
+        # A parameter of that name is what is admitted wherever the assignment does not run.
+        handed = built.replace("evidence, intents):\n    wanted", "evidence, intents, admit=None):\n    wanted")
+        self.assertNotEqual(handed, built)
+        self.assertSays(self.admitted(handed), ["in a form this check cannot read"])
+        who = "    who = intents[JUDGE]\n"
+        self.assertSays(self.admitted(self.ADMITS.replace(who, who + "    from kernel import terms as who\n")), ["in a form this check cannot read"])
 
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9
