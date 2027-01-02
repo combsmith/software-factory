@@ -3810,7 +3810,7 @@ class Ceilings(unittest.TestCase):
 
     def test_spent_rounds_hold_the_item_while_a_run_waits(self):  # I-14
         # A ruling Run whose rounds are at `max_rounds` is held, and one round short is not. decide.py wants none,
-        # so with a Run in flight the spent rounds hold nothing: decision 9999 amends 0003's row, which names this test.
+        # so with a Run in flight the spent rounds hold nothing: decision 2776 amends 0003's row, which names this test.
         rounds = LIMITS["max_rounds"]
         laps = [r for i in range(rounds) for r in (run(intent="adjudicate-findings", at=at(20 + 2 * i), name="o%d" % i),
                                                    run(role="dev-lead", intent="fix-findings", at=at(21 + 2 * i),

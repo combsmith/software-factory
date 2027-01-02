@@ -1,4 +1,4 @@
-# 9999. A ruling on an author's answer waits for a person
+# 2776. A ruling on an author's answer waits for a person
 
 Status: accepted. 2027-01-01, the Solution Architect and the Factory Builder; issue 2771. Extends 2767. Amends 0216 on adjudication, and 0003's row on a spent count.
 
