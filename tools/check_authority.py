@@ -563,6 +563,17 @@ def _function(tree, name: str):
                  and len(_binds(tree, name)) == 1), None)
 
 
+def _handed(fn, name: str, given) -> bool:
+    """Whether a call in `fn` hands a name `_roles` trusts the value `fn` has under that name, bound once: its
+    parameter, the configuration's Intents, or a reason or its evidence, also as an item so named."""
+    said, bound = ast.unparse(given), _binds(fn, name)
+    if name in ("evidence", "reason"):
+        return said == name and len(bound) == 1 or bool(re.fullmatch(r"\w+\['%s'\]" % name, said))
+    return name not in ("config", "intents") or said == name and len(bound) == 1 and (isinstance(bound[0], ast.arg) or any(
+        n.targets == bound and ast.unparse(n.value) == "config['issues'].get('intents')"
+        for n in ast.walk(fn) if isinstance(n, ast.Assign)))
+
+
 def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
     """Each Run an expression of `fn` may give, as (function, tuple), through each arm, each value of a name and each
     return of a function here. Null, a Decision and a brake given `_decision` to Hold with give none."""
@@ -588,20 +599,18 @@ def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
         called = ast.unparse(node.func)
         if called == "_decision":
             return []
-        if called in seen:
-            return []
         inner = _function(tree, called)
-        # A name `_roles` trusts is handed on as itself, or as the item of that name, never as another value.
-        if inner and len(node.args) == len(inner.args.args) and all(name.arg not in ("config", "evidence", "intents", "reason")
-                         or re.fullmatch(r"%s|\w+\['%s'\]" % (name.arg, name.arg), ast.unparse(given))
-                         for name, given in zip(inner.args.args, node.args)):
+        taken = [n.arg for n in ast.walk(inner.args) if isinstance(n, ast.arg)] if inner else []
+        if inner and len(node.args) == len(taken) and all(_handed(fn, *pair) for pair in zip(taken, node.args)):
+            if called in seen:
+                return []
             seen.append(called)
             return each([n.value for n in ast.walk(inner) if isinstance(n, ast.Return)], inner)
         brake = _function(brakes, called[len("brakes."):]) if called.startswith("brakes.") else None
-        if brake and node.args and ast.unparse(node.args[0]) == "_decision" and not any(
-                isinstance(n, (ast.Return, ast.Assign)) and n.value and any(isinstance(part, ast.Tuple) for part in ast.walk(n.value))
-                for n in ast.walk(brake)):
-            return []
+        if brake and node.args and ast.unparse(node.args[0]) == "_decision":
+            compared = {part for n in ast.walk(brake) if isinstance(n, ast.Compare) for part in ast.walk(n)}
+            if not any(isinstance(n, ast.Tuple) and n not in compared for n in ast.walk(brake)):
+                return []
     raise _Unread(node)
 
 
@@ -683,8 +692,8 @@ def _strays(tree) -> list:
             and (n not in known or n in under)]
 
 
-# Kept by the modules' text, since reading them takes half a second. Limits: only the forms the Kernel uses today are
-# known, any other is unread, and what a call does to a value it is handed is not seen.
+# Kept by the modules' text, as reading takes half a second. Limits: only forms the Kernel uses are known. What a
+# call does to a value, or a tuple a brake's helper returns, is unseen; hundreds of chained names crash.
 ADMISSIONS = {}
 
 
