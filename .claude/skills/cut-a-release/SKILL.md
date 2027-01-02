@@ -18,8 +18,11 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   id `config/controller.json` names, on a first attempt alone: a re-run is refused, so he dispatches again (record
   2113). Or the schedule does, once he sets the repo variable `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. A
   dispatch reads neither. Its job mints the App's token for
-  this repo alone, checks out the commit the run is of, `main`'s head, and runs `python3 -m release.move`, which cuts
-  that commit. Until the App is registered and its key is in the environment, nothing can cut.
+  this repo alone, checks out the commit the run is of, `main`'s head, and runs `python3 -m release.move`. A dispatch
+  cuts that commit. The schedule cuts the one the newest scheduled eval passed on, and then the notes have no index
+  (`index_of_another_commit`) where `main` has moved on. With nothing to cut it writes nothing and its run is red:
+  `eval_gate_closed` or `already_released` (record 2785). Until the App is registered and its key is in the
+  environment, nothing can cut.
 - **The eval is eval.yml's**, dispatched by the Maintainer before a cut, or run on its weekday schedule once he sets
   `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. A scheduled run names the next patch itself and stops before
   any credential on a commit already a Release or with another eval run on it (record 2676). The switch, and so the

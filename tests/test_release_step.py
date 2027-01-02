@@ -22,7 +22,7 @@ from release import cut, move, notes, promote
 from tools.jsonschema_lite import validate
 
 REPO = "combsmith/software-factory"
-A, B, D = ("a" * 40, "b" * 40, "d" * 40)
+A, B, C, D = ("a" * 40, "b" * 40, "c" * 40, "d" * 40)
 NEXT, STABLE, VERSION = "factory/v0-next", "factory/v0-stable", "factory/v0.3.0"
 REFS = {"factory/v0.1.0": A, "factory/v0.2.0": B, NEXT: B}
 STORE = "https://productionresultssa7.blob.core.windows.net/actions-results/0a1b/eval-report.zip?sig=redacted"
@@ -116,6 +116,16 @@ def run_of(commit=D, **change):
 def eval_runs(commit=D, runs=None, total=None):
     runs = [run_of(commit)] if runs is None else runs
     return ex("GET", "/repos/%s/actions/workflows/eval.yml/runs?head_sha=%s&per_page=100" % (REPO, commit), 200,
+              {"total_count": len(runs) if total is None else total, "workflow_runs": runs})
+
+
+def timed_run(**change):
+    return run_of(**dict(dict(event="schedule", status="completed", run_attempt=1), **change))
+
+
+def timed_runs(runs, total=None, status=200):
+    """The eval job's newest scheduled runs, as the schedule's cut asks for them."""
+    return ex("GET", "/repos/%s/actions/workflows/eval.yml/runs?event=schedule&per_page=10" % REPO, status,
               {"total_count": len(runs) if total is None else total, "workflow_runs": runs})
 
 
@@ -299,6 +309,29 @@ class Candidate(unittest.TestCase):
             with self.subTest(commit=commit, repo=repo):
                 facts = candidate.facts(github.Replay([]), repo, commit, VERSION)
                 self.assertEqual((facts["on_main"], facts["verified"], facts["gate"]), (False, False, "report_unreadable"))
+
+    def test_the_newest_scheduled_evals_commit_is_read_from_its_list_or_not_at_all(self):  # issue 2657
+        head = lambda *reads: candidate.timed_head(github.Replay(list(reads)), REPO)
+        old = timed_run(id=1, run_number=6, head_sha=A)
+        # The newest by its number, wherever it stands in the list, and from the first page of a longer list.
+        self.assertEqual(head(timed_runs([old, timed_run()])), D)
+        self.assertEqual(head(timed_runs([timed_run(id=n, run_number=n) for n in range(40, 30, -1)], total=32)), D)
+        for newest in (dict(conclusion="failure"), dict(status="in_progress", conclusion=None), dict(run_attempt=2),
+                       dict(status="in_progress")):
+            with self.subTest(newest=newest):
+                self.assertEqual(head(timed_runs([timed_run(**newest), old])), "")
+        self.assertEqual(head(timed_runs([])), "")
+        for unread in (timed_runs([timed_run()], total=2), timed_runs([timed_run()], total="1"), timed_runs([timed_run()], status=500),
+                       timed_runs([timed_run()], total=True), timed_runs(["x"]), timed_runs(None, total=0)):
+            with self.subTest(unread=unread["response"]):
+                self.assertIsNone(head(unread))
+        # One run told wrongly closes the list, though the newest would pass: which is newest is then not known.
+        for change in ({"event": "workflow_dispatch"}, {"path": ".github/workflows/verify.yml"}, {"run_number": "9"},
+                       {"head_sha": "main"}, {"run_attempt": None}):
+            with self.subTest(change=change):
+                self.assertIsNone(head(timed_runs([timed_run(), dict(old, **change)])))
+        self.assertIsNone(head())
+        self.assertIsNone(candidate.timed_head(github.Replay([timed_runs([timed_run()])]), "combsmith/.."))
 
     def test_scheduled_evals_count_only_if_each_on_the_commit_succeeded_on_its_first_attempt(self):  # issue 2655
         def timed(**change):
@@ -908,6 +941,42 @@ class Step(unittest.TestCase):
         self.assertEqual((done["writes"], code, replay._left),
                          ([["create", "factory/v0.2.1", D], ["move", NEXT, D]], None, []))
 
+    def timed_step(self, timed, reads, env=None):
+        """The step on the schedule, whose run is of main's head, given the newest scheduled evals and what follows."""
+        env = dict({"RELEASE_COMMAND": "cut", "RELEASE_VERSION": "", "RELEASE_CUT_COMMIT": MAIN, "RELEASE_TOKEN": "t",
+                    "GITHUB_EVENT_NAME": "schedule", "GITHUB_SHA": MAIN}, **env or {})
+        done, code, _, replay = self.run_step(env, [refs_read(REFS)] + timed + reads)
+        return done["writes"], code, replay._left
+
+    def test_the_schedules_cut_is_of_the_commit_the_newest_scheduled_eval_judged(self):  # issue 2657
+        cutting = cut_reads(version="factory/v0.2.1")[1:]
+        made = ([["create", "factory/v0.2.1", D], ["move", NEXT, D]], None, [])
+        self.assertEqual(self.timed_step([timed_runs([timed_run()])], cutting), made)
+        # A dispatch is of its own run's commit, and asks nothing of the eval's timer.
+        self.assertEqual(self.timed_step([], cutting, {"GITHUB_EVENT_NAME": "workflow_dispatch", "RELEASE_CUT_COMMIT": D}),
+                         made)
+
+    def test_the_schedule_with_nothing_to_cut_writes_nothing_and_says_why(self):  # issue 2657
+        older = timed_run(id=1, run_number=6)
+        for why, runs, code in (
+                ("it failed", [timed_run(conclusion="failure"), older], cut.EVAL_GATE_CLOSED),
+                ("it was skipped", [timed_run(conclusion="skipped"), older], cut.EVAL_GATE_CLOSED),
+                ("it still runs", [timed_run(status="in_progress", conclusion=None), older], cut.EVAL_GATE_CLOSED),
+                ("it was run again", [timed_run(run_attempt=2), older], cut.EVAL_GATE_CLOSED),
+                ("there is none", [], cut.EVAL_GATE_CLOSED),
+                ("the list is not read", [dict(timed_run(), event="push")], cut.STEP_UNREADABLE)):
+            with self.subTest(why=why):
+                self.assertEqual(self.timed_step([timed_runs(runs)], []), ([], code, []))
+        # Its commit is a Release already.
+        released = facts_reads(B, report(commit=B, release="factory/v0.2.0"))
+        self.assertEqual(self.timed_step([timed_runs([timed_run(head_sha=B)])], released), ([], cut.ALREADY_RELEASED, []))
+
+    def test_a_scheduled_cut_overtaken_by_a_release_writes_nothing(self):  # issue 2657
+        # A cut dispatched since the eval took the patch it judged its commit for: this one is then of the patch after,
+        # which that report does not name.
+        overtaken = facts_reads(D, report(release="factory/v0.2.0"))
+        self.assertEqual(self.timed_step([timed_runs([timed_run()])], overtaken), ([], cut.EVAL_GATE_CLOSED, []))
+
     def test_a_closed_gate_writes_nothing(self):
         env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "t"}
         reads = [refs_read(REFS)] + facts_reads(D, report(verdict="fail"))
@@ -1246,6 +1315,20 @@ class Notes(unittest.TestCase):
         sent[1]["request"]["body"]["body"] = sent[1]["request"]["body"]["body"].replace("@", "@\u2060")
         self.assertEqual(move.published(github.Replay(sent), REPO, VERSION, D, refs, "\nBy @someone.\n"),
                          {"published": PUBLISHED})
+
+    def test_the_checkouts_index_is_left_out_of_a_cut_of_another_commit(self):  # issue 2657
+        # The schedule's job runs main's head, whose index may hold records the commit cut does not.
+        alone = notes.notes(SUBJECTS, VERSION, "factory/v0.2.0")
+        printed = alone + "\n## Decision records\n" + INDEX
+        for sha, body, said in ((D, printed, {}), (C, alone, {"index_left_out": "index_of_another_commit"}),
+                                (None, alone, {"index_left_out": "index_of_another_commit"})):
+            env = {"RELEASE_COMMAND": "cut", "RELEASE_VERSION": VERSION, "RELEASE_CUT_COMMIT": D, "RELEASE_TOKEN": "t"}
+            env.update({"GITHUB_SHA": sha} if sha else {})
+            answers = cut_reads(notes=False) + [notes_reads()[0], release_made(VERSION, body)]
+            with self.subTest(sha=sha), mock.patch.object(move, "_index", return_value=INDEX):
+                done, code = move.run(env, lambda token: github.Replay(answers))
+                self.assertEqual((done["published"], {k: v for k, v in done.items() if k == "index_left_out"}, code),
+                                 (PUBLISHED, said, None))
 
     def test_a_failure_never_changes_the_cut(self):
         cutting = cut_reads(notes=False)

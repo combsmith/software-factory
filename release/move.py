@@ -11,17 +11,17 @@ Reads that cannot be read are refused, `step_unreadable`.
 The step, with no argument, is the release job's one step after the token's mint and the checkout. It is given its
 inputs by its environment: `RELEASE_COMMAND` (`cut`, `move`, `rollback`, `promote` or `rollback-stable`),
 `RELEASE_VERSION` and `RELEASE_CUT_COMMIT` for a cut (one asked with no version is of the next patch of `next`'s
-major), `RELEASE_TO` for the rest, and `RELEASE_TOKEN`, the release App's token. Through that token alone it reads
-the `factory/` tags, and, but for a rollback, the commit's facts (`adapters/candidate.py`), and for a promotion
-`next`'s evidence (`adapters/evidence.py`); plans; sends each write and
-reads the tags again after it, once more if need be, stopping at the first not read back on its commit as the one
-Release planned. Just before it moves a Channel it reads the tags once more, and stops, `channel_moved`, where the
-Channel is no longer where the plan read it: a step run beside it, or a person, moved it, and the plan was made of
-another state (decision 0080). A hand move between that read and the write is not seen, since a ref's update compares
-nothing; and records a Deployment of each move of a Channel once read back, in its environment. A rollback reads no
-fact and passes no gate, so it works while the Factory is broken. It prints what it did, by codes alone, and exits 0,
-or 1 with the code that stopped it. Nothing here reads a file at any tag. Where `RELEASE_EXCHANGES` names a folder, it
-keeps each exchange in it as `release/exchanges.py` says, whatever stopped the step, and prints none of it (issue 531).
+major; the schedule's, of the newest scheduled eval's commit), `RELEASE_TO` for the rest, and `RELEASE_TOKEN`, the
+release App's token. Through that token alone it reads the `factory/` tags, and, but for a rollback, the commit's
+facts (`adapters/candidate.py`), and for a promotion `next`'s evidence (`adapters/evidence.py`); plans; sends each
+write and reads the tags again after it, once more if need be, stopping at the first not read back on its commit as
+the one Release planned. Just before it moves a Channel it reads the tags once more, and stops, `channel_moved`, where
+the Channel is no longer where the plan read it: another step, or a person, moved it (decision 0080). A hand move
+between that read and the write is not seen, since a ref's update compares nothing; and records a Deployment of each
+move of a Channel once read back, in its environment. A rollback reads no fact and passes no gate, so it works while
+the Factory is broken. It prints what it did, by codes alone, and exits 0, or 1 with the code that stopped it. Nothing
+here reads a file at any tag. Where `RELEASE_EXCHANGES` names a folder, it keeps each exchange in it as
+`release/exchanges.py` says, whatever stopped the step, and prints none of it (issue 531).
 
 A promotion and a `rollback-stable` move `stable`, any other step `next`, of the Channels `release/rings.json` declares.
 """
@@ -40,6 +40,7 @@ USAGE = "usage: python3 -m release.move plan < READS, or python3 -m release.move
 COMMANDS = ("cut", "move", "rollback", "promote", "rollback-stable")
 ON_STABLE = ("promote", "rollback-stable")
 READ = object()       # read the Release's own file
+ANOTHER = object()    # the checkout's index is another commit's
 BODY_MOST = 125000    # the characters GitHub keeps of a Release's body
 INDEX = "## Decision records"
 
@@ -111,7 +112,7 @@ def _named(after, write, released) -> bool:
 
 
 def _index() -> str:
-    """The index of the decision records, as the checkout, the cut's commit, holds them, under the body's own heading."""
+    """The index of the decision records, as the checkout holds them, under the body's own heading."""
     from tools import records
     return records.render(ROOT).split("\n", 1)[1]
 
@@ -132,9 +133,10 @@ def published(transport, repo: str, released: str, commit: str, refs: dict, inde
             body = notes.notes(subjects, released, previous)
         except ValueError:
             return {"unpublished": "notes_refused"}
-        left = None
+        left = "index_of_another_commit" if index is ANOTHER else None
         try:
-            whole = body + "\n" + INDEX + "\n" + notes.MENTION.sub("@\u2060", _index() if index is READ else index)
+            whole = body if left else "\n".join(
+                (body, INDEX, notes.MENTION.sub("@\u2060", _index() if index is READ else index)))
         except Exception:      # an index that cannot be printed leaves the notes to stand alone
             whole, left = body, "index_unreadable"
         if len(whole) > BODY_MOST:
@@ -186,6 +188,13 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
     step = asked(environ, channel)
     if step["command"] == "cut" and not step["version"]:
         step["version"] = cut.next_version(channel, refs)      # the schedule's cut, which names no version
+    if step["command"] == "cut" and environ.get("GITHUB_EVENT_NAME") == "schedule":
+        # main's head, which the job is of, may be one no eval judged (issue 2657).
+        step["commit"] = candidate.timed_head(transport, repo)
+        if step["commit"] is None:
+            return done, cut.STEP_UNREADABLE
+        if not step["commit"]:
+            return done, cut.EVAL_GATE_CLOSED
     if step["command"] == "rollback":
         facts = {}
     else:
@@ -231,6 +240,9 @@ def run(environ: dict, connect, rings=READ, controller=READ, index=READ) -> tupl
                 break
             done["deployments"].append(ident)
             kept(transport, repo, environment, ident, planned.get(write[1]))
+    # The schedule's checkout may be past the commit cut (issue 2657).
+    if index is READ and environ.get("GITHUB_SHA") != writes[0][2]:
+        index = ANOTHER
     if step["command"] == "cut":
         done.update(published(transport, repo, released, writes[0][2], refs, index))
     return done, stopped

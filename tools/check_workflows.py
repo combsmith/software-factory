@@ -1032,7 +1032,7 @@ RELEASE_ON = """on:
         required: false
         type: string
   schedule:
-    - cron: "41 6 * * 1-5"
+    - cron: "41 6 * * 2-6"
 """
 RELEASE_RUNNER = {"runs-on": "ubuntu-24.04", "timeout-minutes": "15"}
 # Its job runs on a first attempt, on the Maintainer's dispatch by his id, which reads neither the Pause nor the
