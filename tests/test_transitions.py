@@ -96,6 +96,17 @@ def base(runs=(), **over) -> dict:
 
 PERSONS_THREAD = thread(kind="human", name=MAINTAINER["name"], severity=None)
 APPROVED = [review()]
+# A Lens's thread its review rejected after the last answer.
+REJECTED_THREAD = thread(ruling="rejected", ruled_at=at(28))
+
+
+def rejected_laps() -> list:
+    """`max_rounds` fixes, each followed by the owner Role's review, which makes it a round (2724). REJECTED_THREAD is the
+    author's again, so the next fix meets the bound."""
+    return [reviewed()] + [r for i in range(LIMITS["max_rounds"])
+                           for r in (fix(20 + 2 * i, "a%d" % i), reviewed(minute=21 + 2 * i, name="o%d" % i))]
+
+
 # Evidence that every criterion of the default contract passes on the default content.
 ACCEPTED = [evidence("AC-1"), evidence("AC-2")]
 # Facts for every State and reason the Kernel gives with a State, and for the classes of pull request.
@@ -238,9 +249,7 @@ BASES = {
     "environment_ceiling, awaiting a ruling, one Run short": base(
         [reviewed(), fix()] + unstarted(LIMITS["max_environment_runs_per_item"] - 1),
         threads=[thread()]),
-    "max_rounds": base([reviewed()] + [r for i in range(LIMITS["max_rounds"])
-                                       for r in (fix(20 + 2 * i, "a%d" % i), ruling(21 + 2 * i, "o%d" % i))]
-                       + [fix(27, "a9")], threads=[thread()]),
+    "max_rounds": base(rejected_laps(), threads=[REJECTED_THREAD]),
     "act_ceiling": base([reviewed()], acts_since_writer=LIMITS["max_acts_per_item"]),
     # A Hold that leaves on a conflict or a reopened thread, one change from coming back: each starts nearer than two
     # changes from another base would reach.
@@ -253,9 +262,7 @@ BASES = {
     "proposals_await_owner at the act ceiling, with a ruling Run": base(
         [reviewed(), fix(), dict(ruling(), status="in_progress", conclusion=None)], threads=[thread()],
         acts_since_writer=LIMITS["max_acts_per_item"]),
-    "max_rounds, conflicted": base([reviewed()] + [r for i in range(LIMITS["max_rounds"])
-                                                   for r in (fix(20 + 2 * i, "a%d" % i), ruling(21 + 2 * i, "o%d" % i))]
-                                   + [fix(27, "a9")], threads=[thread()], mergeable=False),
+    "max_rounds, conflicted": base(rejected_laps(), threads=[REJECTED_THREAD], mergeable=False),
     "act_ceiling, one act short": base([reviewed()], acts_since_writer=LIMITS["max_acts_per_item"] - 1),
     "draft": base(is_draft=True),
     "base_not_protected": base(targets_protected=False),
@@ -1225,8 +1232,9 @@ class Transitions(unittest.TestCase):
                     self.assertEqual(d, free, (name, [r["run"] for r in runs], paused))
         # Not empty: each Hold of the brakes is among them, and the counts of Runs with a Run in flight and without.
         self.assertLessEqual({"attempts_exhausted", "run_ceiling", "max_rounds", "act_ceiling"}, {r for r, _ in holds})
-        for reason in ("attempts_exhausted", "run_ceiling", "max_rounds"):
-            self.assertEqual({flight for r, flight in holds if r == reason}, {True, False}, reason)
+        # The laps of a Lens's reviews are read only with no Run in flight (issue 2724), and no base holds spent rulings.
+        for reason, flights in (("attempts_exhausted", {True, False}), ("run_ceiling", {True, False}), ("max_rounds", {False})):
+            self.assertEqual({flight for r, flight in holds if r == reason}, flights, reason)
 
     def test_a_stranger_only_stops_an_item_into_a_hold_a_person_ends(self):  # I-28, issue 519
         # Only the author or a writer can edit a description, so a stranger here is an outsider editing their own pull

@@ -2053,8 +2053,8 @@ class Content(unittest.TestCase):
         person = thread(kind="human", name=COLLEAGUE["name"], severity=None)
         many, rounds = LIMITS["max_runs_per_item"], list(REVIEWED)
         for i in range(LIMITS["max_rounds"]):
-            rounds.append(run(intent="adjudicate-findings", at=at(20 + 2 * i), name="o%d" % i))
-            rounds.append(run(role="dev-lead", intent="fix-findings", at=at(21 + 2 * i), name="d%d" % i))
+            rounds.append(run(role="dev-lead", intent="fix-findings", at=at(20 + 2 * i), name="d%d" % i))
+            rounds.append(run(at=at(21 + 2 * i), name="o%d" % i))
         unstarted = [dict(run(conclusion="failure", outcome="environment", at=at(11 + i), name="e%d" % i), engine_started=False)
                      for i in range(LIMITS["max_environment_runs_per_item"])]
         edited = dict(reviews=[review(at=at(15))], description_edited_at=at(20))
@@ -2064,7 +2064,7 @@ class Content(unittest.TestCase):
                  ({}, REVIEWED + approvals(LIMITS["max_attempts"]), "attempts_exhausted"),
                  ({}, approvals(many, outcome="capacity"), "run_ceiling"),
                  ({}, unstarted, "environment_ceiling"),
-                 (dict(threads=[thread()]), rounds, "max_rounds"),
+                 (dict(threads=[thread(ruling="rejected", ruled_at=at(50))]), rounds, "max_rounds"),
                  ({}, [run(conclusion="failure", outcome="person", at=at(10))], "run_needs_person"),
                  (dict(last_pusher=CONFIG["approver"]), REVIEWED, "approver_is_author_or_last_pusher"),
                  (edited, REVIEWED, "description_edited_after_approval")]
@@ -3830,11 +3830,14 @@ class Ceilings(unittest.TestCase):
                                                        name="a%d" % i))]
         short = [r for r in laps if r["run"] not in ("o%d" % (rounds - 1), "a%d" % (rounds - 1))]
         for paused, why in ((True, "paused"), (None, "pause_unreadable")):
-            d = go(facts(threads=[thread()]), REVIEWED + laps, ctx=context(paused=paused))
+            def ruling(runs):    # the brakes on a ruling Run, asked directly
+                return brakes.on_run(_decision, facts(threads=[thread()]), "adjudicating", ["T1"], context(paused=paused),
+                                     "adjudicate-findings", REVIEWED + runs, LIMITS)
+            d = ruling(laps)
             self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
                              ("held", "max_rounds", "hold", "needs_you"), paused)
-            d = go(facts(threads=[thread()]), REVIEWED + short, ctx=context(paused=paused))
-            self.assertEqual((d["state"], d["reason"], d["outcome"]), ("adjudicating", why, "defer"), paused)
+            for d in (ruling(short), go(facts(threads=[thread()]), REVIEWED + short, ctx=context(paused=paused))):
+                self.assertEqual((d["state"], d["reason"], d["outcome"]), ("adjudicating", why, "defer"), paused)
 
     def test_under_a_pause_a_spent_run_ceiling_holds_the_item(self):  # I-8, FR-39, decision 0003
         ceiling = LIMITS["max_runs_per_item"]
@@ -4161,9 +4164,10 @@ class Ceilings(unittest.TestCase):
             cfg["limits"].update(max_rounds=rounds, max_implementing_rounds=other, max_runs_per_item=20)
             laps = [r for i in range(rounds) for r in (run(intent="adjudicate-findings", at=at(20 + 2 * i), name="o%d" % i),
                                                        run(role="dev-lead", intent="fix-findings", at=at(21 + 2 * i), name="a%d" % i))]
-            self.assertEqual(go(facts(threads=[thread()]), REVIEWED + laps, cfg=cfg)["reason"], "max_rounds", rounds)
-            d = go(facts(threads=[thread()]), REVIEWED + laps[:-2], cfg=cfg)
-            self.assertEqual(d["admit"]["intent"], "adjudicate-findings", rounds)
+            # The brake is asked itself.
+            f, ask = facts(threads=[thread()]), (["T1"], "adjudicate-findings")
+            self.assertEqual(brakes.run_ceilings(_decision, f, *ask, REVIEWED + laps, cfg["limits"])["reason"], "max_rounds", rounds)
+            self.assertIsNone(brakes.run_ceilings(_decision, f, *ask, REVIEWED + laps[:-2], cfg["limits"]), rounds)
 
     def test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds(self):  # issue 2724, I-14
         # Each review of the owner Role after a fix is a round; the one before the first fix is none.
@@ -4313,9 +4317,9 @@ class Ceilings(unittest.TestCase):
     def test_rounds_are_bounded(self):  # I-14
         runs = list(REVIEWED)
         for i in range(3):
-            runs.append(run(intent="adjudicate-findings", at="2026-10-11T12:2%d:00Z" % (2 * i), name="o%d" % i))
-            runs.append(run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:2%d:00Z" % (2 * i + 1), name="a%d" % i))
-        d = go(facts(threads=[thread()]), runs)
+            runs.append(run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:2%d:00Z" % (2 * i), name="a%d" % i))
+            runs.append(run(at="2026-10-11T12:2%d:00Z" % (2 * i + 1), name="o%d" % i))
+        d = go(facts(**OURS, threads=[thread(ruling="rejected", ruled_at="2026-10-11T12:50:00Z")]), runs)
         self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"))
 
     def test_org_concurrency_defers(self):  # I-3
