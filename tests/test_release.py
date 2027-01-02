@@ -694,7 +694,7 @@ class Fixture(unittest.TestCase):
         return ran[0]
 
     def a_later_cut_moved_next_on(self, path, eval_run, earlier):
-        """The cut `path` records, at the commit eval run `eval_run` had passed, the eval job's own dispatch and its one
+        """The cut `path` records, at the commit eval run `eval_run` had passed, the eval job's one
         run on that commit, ended before the cut; `next` moved to it with a Deployment of its own, the newest, before
         those of `earlier`, the cuts before it, newest first, and of the cuts `UNRECORDED` names below it; the Release
         before it stayed where its cut left it, and the Deployment `next` moved off went inactive. Where a rollback and a move forward again followed a cut, their
@@ -704,21 +704,26 @@ class Fixture(unittest.TestCase):
         self.assertEqual(check_release.fixture_problems(fixture, path.name), [])
         self.a_page_of_deployments_keeps_no_link(fixture)
         made = self.item(fixture, "cut_and_move_of_next")
-        commit, channel = made["asked"]["cut_commit"], NEXT
-        self.assertEqual((made["asked"]["command"], made["asked"]["version"]), ("cut", fixture["version"]))
+        commit, channel = made["printed"]["writes"][0][2], NEXT
         self.assertEqual((made["conclusion"], made["printed"]["writes"]),
                          ("success", [["create", fixture["version"], commit], ["move", channel, commit]]))
         body = lambda path: (lambda answer: self.assertEqual(answer["status"], 200, path) or answer["body"])(
             self.answered(made, path))
         run, ran = body("/repos/%s/actions/runs/%d" % (REPO, made["run"])), body("/repos/%s/actions/runs/%d" % (REPO, eval_run))
-        self.assertEqual((ran["id"], ran["path"], ran["event"], ran["conclusion"], ran["head_sha"]),
-                         (eval_run, ".github/workflows/eval.yml", "workflow_dispatch", "success", commit))
+        self.assertEqual((ran["id"], ran["path"], ran["conclusion"], ran["head_sha"]),
+                         (eval_run, ".github/workflows/eval.yml", "success", commit))
+        # A schedule's cut names no version and is of the commit the scheduled eval judged, whatever main's head was by
+        # then (issue 2657); a dispatched one names its version and is of its own run's commit.
+        timed = run["event"] == "schedule"
+        self.assertEqual((made["asked"]["command"], made["asked"]["version"]), ("cut", "" if timed else fixture["version"]))
+        self.assertIn(ran["event"], ("schedule",) if timed else ("workflow_dispatch", "schedule"))
         listed = body("/repos/%s/actions/workflows/%d/runs?head_sha=%s" % (REPO, ran["workflow_id"], commit))
         self.assertEqual((listed["total_count"], [r["id"] for r in listed["workflow_runs"]]), (1, [ran["id"]]))
         self.assertLess(ran["updated_at"], run["created_at"], "the eval had ended before the cut was asked")
-        # The cut's own run: a dispatch or the schedule's, on main, at the commit it was asked to cut.
+        # The cut's own run: a dispatch or the schedule's, on main, at the commit its step was given.
         self.assertIn(run["event"], ("workflow_dispatch", "schedule"))
-        self.assertEqual((run["head_branch"], run["head_sha"]), ("main", commit))
+        self.assertEqual((run["head_branch"], run["head_sha"]), ("main", made["asked"]["cut_commit"]))
+        self.assertTrue(timed or run["head_sha"] == commit, "a dispatched cut is of its run's commit")
         # It had ended, so its `updated_at` is when it did, and it ran once, so its `created_at` is when that run began
         # (issue 863).
         self.assertEqual(run["status"], "completed")
@@ -729,7 +734,7 @@ class Fixture(unittest.TestCase):
         # The cuts before it, newest first: each fixture's, with the Deployments recorded after it, and each cut named
         # in `UNRECORDED` below this one's version, in its place (issue 1496).
         chain = [(current.version(f["version"]), self.deployments_after(p) + [
-                     (c["printed"]["deployments"][0], c["asked"]["cut_commit"], f["version"])])
+                     (c["printed"]["deployments"][0], c["printed"]["writes"][0][2], f["version"])])
                  for p, f in zip(earlier, before) for c in [self.item(f, "cut_and_move_of_next")]]
         chain += [(current.version(version), [(ident, sha, version)]) for version, (ident, sha) in self.UNRECORDED.items()
                   if current.version(version) < current.version(fixture["version"])]
@@ -763,7 +768,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual({s["environment"] for s in statuses}, {"factory-next"}, "the Deployment next moved off")
         self.assertLessEqual(statuses[1]["created_at"], statuses[0]["created_at"])
         # What else the reads say of the cut (the readers of factory/v0.1.12's fixture). The run's one job, and its step
-        # of the move, succeeded at the cut commit. The eval had completed, on main, and its workflow's list says of it
+        # of the move, succeeded at the run's commit. The eval had completed, on main, and its workflow's list says of it
         # what its own read says. Each tag is read as itself, and names a commit. Each Deployment is of next's
         # environment, at the commit it names. And each read was made after the run had ended, the item's own time
         # among them, so what it shows is what the run left: the Deployment `next` moved off inactive by then.
@@ -771,7 +776,7 @@ class Fixture(unittest.TestCase):
         job, = jobs["jobs"]
         moved, = [step for step in job["steps"] if step.get("name") == "Run python3 -m release.move"]
         self.assertEqual((jobs["total_count"], job["run_id"], job["status"], job["conclusion"], job["head_sha"]),
-                         (1, made["run"], "completed", "success", commit))
+                         (1, made["run"], "completed", "success", run["head_sha"]))
         self.assertEqual((moved["status"], moved["conclusion"]), ("completed", "success"))
         self.assertEqual((ran["status"], ran["head_branch"]), ("completed", "main"))
         self.assertEqual(listed["workflow_runs"], [ran])
@@ -843,6 +848,49 @@ class Fixture(unittest.TestCase):
                                       self.TWELFTH_CUT])
         self.assertEqual(self.eval_run(self.item(json.loads(self.NEXT_CUT.read_text()), "cut_and_move_of_next")), 42694638100)
         self.each_cut_moved_next_on()
+
+    def test_a_cut_the_schedule_made_is_held_at_the_commit_its_eval_judged(self):  # issue 2657
+        # No scheduled cut is recorded yet: factory/v0.1.35's fixture, told as one whose run was of a later commit.
+        newest = ROOT / "release" / "fixtures" / "cut.v0-1-35.json"
+        earlier = list(reversed(self.cuts()[:self.cuts().index(newest)]))
+
+        def told(cut_event="schedule", eval_event="schedule", version="", head=A, given=A):
+            fixture = json.loads(newest.read_text())
+            made = self.item(fixture, "cut_and_move_of_next")
+            commit = made["asked"]["cut_commit"]
+            for e in made["exchanges"]:
+                body = e["response"]["body"]
+                if isinstance(body, str):
+                    e["response"]["body"] = body.replace("VERSION: " + fixture["version"], "VERSION: " + version) \
+                        .replace("CUT_COMMIT: " + commit, "CUT_COMMIT: " + given)
+                    continue
+                for read in [body] + body.get("workflow_runs", []) + body.get("jobs", []) if isinstance(body, dict) else []:
+                    if read.get("path") == ".github/workflows/eval.yml":
+                        read["event"] = eval_event
+                    elif read.get("path") == ".github/workflows/release.yml":
+                        read.update(event=cut_event, head_sha=head)
+                    elif "run_id" in read:
+                        read["head_sha"] = head
+            made["asked"].update(version=version, cut_commit=given)
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            path = pathlib.Path(folder.name) / newest.name
+            path.write_text(json.dumps(fixture))
+            return path
+
+        version = json.loads(newest.read_text())["version"]
+        commit = self.item(json.loads(newest.read_text()), "cut_and_move_of_next")["asked"]["cut_commit"]
+        eval_run = self.eval_run(self.item(json.loads(newest.read_text()), "cut_and_move_of_next"))
+        for held in (told(), told(head=commit, given=commit),
+                     told(cut_event="workflow_dispatch", version=version, head=commit, given=commit)):
+            self.a_later_cut_moved_next_on(held, eval_run, earlier)
+        for why, wrong, said in (
+                ("a dispatched eval", told(eval_event="workflow_dispatch"), "'workflow_dispatch' not found in"),
+                ("a version named", told(version=version), "'%s'" % version),
+                ("a step given another commit", told(given=B), B),
+                ("a dispatch of another commit", told(cut_event="workflow_dispatch", version=version), "its run's commit")):
+            with self.subTest(why=why), self.assertRaisesRegex(AssertionError, said):
+                self.a_later_cut_moved_next_on(wrong, eval_run, earlier)
 
     def test_a_cut_made_with_no_fixture_is_named_and_none_named_has_one(self):  # issue 1496
         # factory/v0.1.14 to factory/v0.1.18 were cut with no fixture, so factory/v0.1.19's reads v0.1.18 as the Release
