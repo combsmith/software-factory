@@ -19,6 +19,7 @@ Limits:
 - The ruling Run's rounds in `kernel/brakes.py` stay, unreached. The laps of rejecting reviews still meet `max_rounds`, once no Run is in flight.
 - While a Run is in flight the item reads as `working`, whatever count is spent: nothing new is admitted, and the call comes when it ends.
 - Another thread that waits on a person, a stuck security thread among them, is named once these are resolved.
+- A ruling Run's Result is refused as `not_admitted` when applied; declaring the Intent must restore its admission.
 - `adjudicating` to `held` by `factory` at `max_environment_runs_per_item` joins `HOLDS_UNREACHED`.
 
 ## Why
