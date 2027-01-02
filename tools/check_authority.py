@@ -531,6 +531,236 @@ def protection_problems(config: dict, hooks) -> list:
             for name in names for row in ("roles/%s.*" % name, "roles/%s/" % name) if row not in held]
 
 
+class _Unread(Exception):
+    """Syntax of an admission that this check does not know: a problem, never a pass."""
+
+
+def _way(fn, node) -> tuple:
+    """The tests of the `if`s that hold `node` in their body, and the statements before it, in `fn`. Any other block on
+    the way, as an `else` or a loop is, is unread."""
+    tests, before, body = [], [], fn.body
+    while True:
+        at = [node in ast.walk(step) for step in body].index(True)
+        step, before = body[at], before + body[:at]
+        if isinstance(step, (ast.Assign, ast.Return)):
+            return tests, before
+        if not isinstance(step, ast.If) or not any(node in ast.walk(inner) for inner in step.body):
+            raise _Unread(step)
+        tests, body = tests + [step.test], step.body
+
+
+def _value(fn, name: str):
+    """The value of the one `name = ` that binds `name` in `fn`, which reads it once and names it nowhere else."""
+    values = [n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) and [ast.unparse(t) for t in n.targets] == [name]]
+    if not values or len(_binds(fn, name)) != 1 or len([n for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id == name]) != 2:
+        raise _Unread(fn)
+    return values[0]
+
+
+def _function(tree, name: str):
+    """The module's top-level function of this name, undecorated and bound once, or None."""
+    return next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name and not n.decorator_list
+                 and len(_binds(tree, name)) == 1), None)
+
+
+def _handed(fn, name: str, given) -> bool:
+    """Whether a call in `fn` hands a name `_roles` trusts the value `fn` has under that name, bound once: its
+    parameter, the configuration's Intents, or a reason or its evidence, also as an item so named."""
+    said, bound = ast.unparse(given), _binds(fn, name)
+    # Limits: where a reason or its evidence, bound once, comes from is unseen.
+    if name in ("evidence", "reason"):
+        return said == name and len(bound) == 1 or bool(re.fullmatch(r"\w+\['%s'\]" % name, said))
+    return name not in ("config", "intents") or said == name and len(bound) == 1 and (isinstance(bound[0], ast.arg) or any(
+        n.targets == bound and ast.unparse(n.value) == "config['issues'].get('intents')"
+        for n in ast.walk(fn) if isinstance(n, ast.Assign)))
+
+
+def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
+    """Each Run an expression of `fn` may give, as (function, tuple), through each arm, each value of a name and each
+    return of a function here. Null, a Decision and a brake given `_decision` to Hold with give none."""
+    def each(nodes, where=fn):
+        return [run for one in nodes for run in _wanted_runs(where, one, tree, brakes, seen)]
+    if isinstance(node, ast.Tuple):
+        return [(fn, node)]
+    if node is None or isinstance(node, ast.Constant) and node.value is None:
+        return []
+    if isinstance(node, ast.IfExp):
+        return each([node.body, node.orelse])
+    if isinstance(node, ast.BoolOp):
+        return each(node.values)
+    if isinstance(node, ast.Name):
+        bound = _binds(fn, node.id)
+        given = [n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) and len(n.targets) == 1 and n.targets[0] in bound]
+        if (fn.name, node.id) in seen:
+            return []
+        if bound and len(given) == len(bound):
+            seen.append((fn.name, node.id))
+            return each(given)
+    if isinstance(node, ast.Call):
+        called = ast.unparse(node.func)
+        if called == "_decision":
+            return []
+        inner = _function(tree, called)
+        taken = [n.arg for n in ast.walk(inner.args) if isinstance(n, ast.arg)] if inner else []
+        if inner and len(node.args) == len(taken) and all(_handed(fn, *pair) for pair in zip(taken, node.args)):
+            if called in seen:
+                return []
+            seen.append(called)
+            return each([n.value for n in ast.walk(inner) if isinstance(n, ast.Return)], inner)
+        brake = _function(brakes, called[len("brakes."):]) if called.startswith("brakes.") else None
+        if brake and node.args and ast.unparse(node.args[0]) == "_decision":
+            # A tuple compared with, unpacked into, or given `isinstance` as its types is no Run. Limits: a Run given as a
+            # list, or taken from a helper, a constant or an argument, is unseen.
+            compared = {part for n in ast.walk(brake) if isinstance(n, ast.Compare) for part in ast.walk(n)}
+            types = {n.args[1] for n in ast.walk(brake) if isinstance(n, ast.Call) and ast.unparse(n.func) == "isinstance" and n.args[1:]}
+            if not any(isinstance(n, ast.Tuple) and isinstance(n.ctx, ast.Load) and n not in compared | types for n in ast.walk(brake)):
+                return []
+    raise _Unread(node)
+
+
+def _roles(fn, run, tree) -> tuple:
+    """Where the configuration holds the Role, or the Roles, of a Run's first part: `config["<key>"]`; `who["role"]`, of
+    the last `who = intents[<Intent>]` before it; or `evidence[0]`, a model Lens where the reason is `awaiting_review`."""
+    role, (tests, before) = run.elts[0], _way(fn, run)
+    said = ast.unparse(role)
+    if re.fullmatch(r"config\['\w+'\]", said) and len(_binds(fn, "config")) == 1:
+        return (role.slice.value,)
+    if said == "evidence[0]" and len(_binds(fn, "evidence")) == 1 == len(_binds(fn, "reason")) and any(
+            isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And)
+            and "reason == 'awaiting_review'" in [ast.unparse(part) for part in test.values] for test in tests):
+        return ("required_lenses", "model")
+    if said == "who['role']" and len(_binds(fn, "intents")) == 1:
+        # The last in the text must be one that always runs: an assignment in a branch is unread.
+        # An import has no line before Python 3.10, and is taken as the last.
+        at = {n: (getattr(n, "lineno", run.lineno), getattr(n, "col_offset", run.col_offset)) for n in _binds(fn, "who")}
+        last = max((n for n in at if at[n][0] <= run.lineno), key=at.get, default=None)
+        given = [n.value for n in before if isinstance(n, ast.Assign) and n.targets == [last]]
+        if given and re.fullmatch(r"intents\[\w+\]", ast.unparse(given[0])):
+            return ("issues", "intents", _written(given[0].slice, (fn, tree)), "role")
+    raise _Unread(run)
+
+
+def _named(config: dict, path: tuple) -> list:
+    """The Roles at `path` in the configuration, none where it is null there. Raises KeyError where it holds no such."""
+    for part in path:
+        if config is None:
+            return []
+        config = config[part]
+    return [name for name in (config if isinstance(config, list) else [config]) if name is not None]
+
+
+def _admitted(fn, call, tree, brakes) -> list:
+    """The (line, `_roles`, Intent) of each Run a call given `admit=` in `fn` admits: a dict, or `dict(<a dict>, **more)`,
+    whose `role` and `intent` are the names one assignment unpacks from the Run wanted."""
+    admit = next(k.value for k in call.keywords if k.arg == "admit")
+    if isinstance(admit, ast.Name):
+        admit = _value(fn, admit.id)
+    more = []
+    if isinstance(admit, ast.Call) and ast.unparse(admit.func) == "dict" and len(admit.args) == 1 \
+            and not any(k.arg for k in admit.keywords):
+        admit, more = admit.args[0], [_binds(fn, ast.unparse(k.value)) for k in admit.keywords]
+    if not isinstance(admit, ast.Dict):
+        raise _Unread(call)
+    held = {ast.unparse(k): ast.unparse(v) for k, v in zip(admit.keys, admit.values) if isinstance(k, ast.Constant)}
+    pair = [_binds(fn, held.get("'%s'" % part, "")) for part in ("role", "intent")]
+    wanted = [n.value for n in ast.walk(fn) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Tuple)
+              and [[name] for name in n.targets[0].elts[:2]] == pair
+              and all(carried in [[name] for name in n.targets[0].elts[2:]] for carried in more)]
+    if len(held) != len(admit.keys) or not wanted:
+        raise _Unread(call)
+    out = []
+    for where, run in _wanted_runs(fn, wanted[0], tree, brakes, []):
+        intent = _written(run.elts[1], (where, tree)) if len(run.elts) > 1 else None
+        # What else an admission carries is written out, so that no part of it replaces the Role or the Intent.
+        more = [ast.unparse(k) if isinstance(k, ast.Constant) else "**" for part in run.elts[2:] for k in getattr(part, "keys", [None])]
+        if intent is None or HOLE in intent or {"**", "'role'", "'intent'"} & set(more):
+            raise _Unread(run)
+        out.append((run.lineno, _roles(where, run, tree), intent))
+    return out
+
+
+def _strays(tree) -> list:
+    """Each mention of the outcome `ADMIT` or the key `admit` that is no reading and no call given `admit=`: an
+    admission made another way. A reading compares it, or takes it by `.get` or an item nothing is set under."""
+    known, under = set(), set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Compare):
+            known |= {n.left, *n.comparators, *(part for one in n.comparators for part in getattr(one, "elts", []))}
+        elif isinstance(n, ast.Call) and (getattr(n.func, "attr", "") == "get" or "admit" in [k.arg for k in n.keywords]):
+            known |= set(n.args)
+        elif isinstance(n, ast.Subscript):
+            known.add(n.slice)
+            under |= set() if isinstance(n.ctx, ast.Load) else set(ast.walk(n))
+        elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and ast.unparse(n) == "ADMIT = 'admit'":
+            known |= {n.value, *n.targets}
+    return [n for n in ast.walk(tree) if (getattr(n, "value", None) == "admit" and isinstance(n, ast.Constant)
+                                          or "ADMIT" in (getattr(n, "attr", ""), getattr(n, "id", ""), getattr(n, "name", "")))
+            and (n not in known or n in under)]
+
+
+# Kept by the modules' text, as reading takes half a second. Limits: only forms the Kernel uses are known. What a
+# call does to a value is unseen; hundreds of chained names crash.
+ADMISSIONS = {}
+
+
+def _admissions(texts: tuple) -> tuple:
+    """Each admission of the Kernel's modules, given as (path, text), as (path, line, `_roles`, Intent); the (path,
+    line) of each this check cannot read; and the path of each module it cannot."""
+    trees = {}
+    for rel, text in texts:
+        try:
+            trees[rel] = None if text is None else walk.parse(text, rel)
+        except (SyntaxError, ValueError):
+            trees[rel] = None
+    closed = [rel for rel, tree in trees.items() if tree is None or _dynamic(tree)]
+    brakes = trees.get("kernel/brakes.py") or ast.Module([], [])
+    runs, unread = [], set()
+    for rel, tree in trees.items():
+        if rel in closed:
+            continue
+        unread |= {(rel, getattr(n, "lineno", 1)) for n in _strays(tree)}      # an import's has no line before Python 3.10
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call) or "admit" not in [k.arg for k in call.keywords]:
+                continue
+            fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and call in ast.walk(n)), None)
+            try:
+                if fn is None:
+                    raise _Unread(call)
+                runs += [(rel,) + run for run in _admitted(fn, call, tree, brakes)]
+            except _Unread as found:
+                unread.add((rel, found.args[0].lineno))
+    return runs, unread, closed
+
+
+def admission_problems(config: dict, roles: dict, root: pathlib.Path = None) -> list:
+    """Each Run the Kernel can admit under `config` whose Role's manifest declares no such Intent, and each admission in
+    a module of kernel/ this check cannot read (issue 2774). An act, as an approval is, admits no Run."""
+    root = ROOT if root is None else root
+    texts = tuple((path.relative_to(root).as_posix(), _text(path)) for path in walk.files(root, "kernel") if path.suffix == ".py")
+    if texts not in ADMISSIONS:
+        ADMISSIONS.clear()
+        ADMISSIONS[texts] = _admissions(texts)
+    runs, unread, closed = ADMISSIONS[texts]
+    problems, unread = [], set(unread)
+    for rel, line, path, intent in runs:
+        try:
+            names = _named(config, path)
+        except (KeyError, TypeError):
+            unread.add((rel, line))
+            continue
+        for role in names:
+            held = roles.get(role) if isinstance(role, str) else None
+            declared = held.get("intents") if isinstance(held, dict) else None
+            if intent not in [i.get("name") for i in (declared if isinstance(declared, list) else ()) if isinstance(i, dict)]:
+                problems.append("%s:%d admits a Run of the Role %r and the Intent %s, which its manifest in roles/ does not "
+                                "declare; declare it there, or admit no such Run (issue 2774)" % (rel, line, role, intent))
+    problems += ["%s:%d admits a Run in a form this check cannot read; write it as the Kernel's others are, or teach "
+                 "tools/check_authority.py the form (issue 2774)" % at for at in sorted(unread)]
+    problems += ["%s cannot be read, or may rebind a name unseen, so which Runs it admits cannot be told (issue 2774)" % rel
+                 for rel in closed]
+    return problems if runs or problems else ["kernel/ holds no admission this check can find (issue 2774)"]
+
+
 def _account(entry):
     """An account's (login, id), or None unless the login is a string and the id an int, not a bool, since True equals 1."""
     login, number = (entry.get("login"), entry.get("id")) if isinstance(entry, dict) else (None, None)
@@ -697,6 +927,7 @@ def run(authority: dict = None, config: dict = None, facts: dict = None, result:
     problems += eval_set_problems(c)
     problems += agent_problems(c, _read(ROOT / "config" / "controller.json") if controller is None else controller)
     problems += protection_problems(c, _text(ROOT / "config" / "hooks.json") if hooks is None else hooks)
+    problems += admission_problems(c, manifests() if roles is None else roles)
     if a["max_rounds"] != c["limits"]["max_rounds"]:
         problems.append("max_rounds differs between the authority table and the configuration")
     # A Lens or a check named twice, deterministic or model, could pin two Apps or be read as the other, and which one
