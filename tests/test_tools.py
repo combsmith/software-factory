@@ -620,6 +620,8 @@ class Examples(unittest.TestCase):
         wrong = (ROOT / "examples" / "invalid" / "facts.a-ruling-made-at-a-time-in-words.json").read_text()
         self.assertTrue(caught(check_examples.run(clone({"examples/facts.wrong.json": wrong})),
                                "facts.wrong.json: $.threads[0].ruled_at"))
+        # The example holds one that is a time, so a schema that takes null alone is caught (issue 2763).
+        self.assertIsNotNone(json.loads((ROOT / "examples" / "facts.json").read_text())["threads"][0]["ruled_at"])
         self.assertEqual([p for p in check_examples.run() if "facts." in p], [])
 
     def test_the_fields_the_org_reads_of_a_result_stand_as_published(self):  # issue 1707
@@ -2268,6 +2270,8 @@ def decide(facts, again, reason, config, evidence, intents):
         self.assertEqual(self.admitted(roles=declared), [])
         # A manifest's other Intents, and another Role's, are not the one admitted.
         self.assertSays(self.admitted(roles=dict(declared, judge=declared["fixer"])), self.undeclared(self.PAIRS[2]))
+        swapped = dict(declared, judge=declared["fixer"], fixer=declared["judge"])      # each declares the other's (issue 2763)
+        self.assertSays(self.admitted(roles=swapped), self.undeclared(*self.PAIRS[2:4]))
         # A Role the configuration leaves null admits nothing.
         null = {"author_role": None, "issues": {"intents": {"judge-readiness": None, "open-pull-request": None}}}
         self.assertSays(self.admitted(config=null), self.undeclared(*self.PAIRS[:2]))
@@ -2341,9 +2345,9 @@ def decide(facts, again, reason, config, evidence, intents):
                 self.assertEqual(self.ADMITS.count(old), 1)
                 self.assertTrue(caught(self.admitted(self.ADMITS.replace(old, new)), "in a form this check cannot read"))
         for body in ("return ('x', 'y')", "return ('x', 'y') if _decision else None", "run: tuple = ('x', 'y')\n    return run",
-                     "return isinstance(run := ('x', 'y'), tuple) and run"):
+                     "return isinstance(run := ('x', 'y'), tuple) and run", "for x in (1, 2):\n        return None"):
             unread = self.admitted(self.ADMITS, "def rounds(_decision):\n    %s\n" % body)
-            self.assertSays(unread, ["kernel/decide.py:20 admits a Run in a form this check cannot read"], body)
+            self.assertSays(unread, ["kernel/brakes.py:2 admits a Run in a form this check cannot read"], body)
         # A name a Role is read by, handed on as another value, or as the item of its name.
         for passed, read in (("again['reason'], config, again['evidence'], intents", True),
                             ("reason, dict(config), evidence, intents", False), ("reason, config, [facts], intents", False),
@@ -2362,6 +2366,23 @@ def decide(facts, again, reason, config, evidence, intents):
         for name in ("config", "evidence", "intents", "reason"):
             self.assertSays(self.admitted(self.ADMITS.replace("    wanted = None", "    %s = facts\n    wanted = None" % name)),
                             ["in a form this check cannot read"], name)
+        # Bound once, but to another value than the configuration or its Intents (issue 2763): handed on, and read.
+        for name in ("config", "intents"):
+            source = self.ADMITS.replace("config, evidence, intents):\n    wanted", "%s):\n    %s = facts\n    wanted" % (
+                "evidence, intents" if name == "config" else "config, evidence", name))
+            self.assertIn("    %s = facts\n" % name, source)
+            self.assertSays(self.admitted(source), ["in a form this check cannot read"], name)
+        ours = "intents = config['issues'].get('intents')"
+        for takes, binds, role, read in (
+                ("config", ours, "who['role']", True), ("config", "pass", "config['author_role']", True),
+                ("facts", "config = facts", "config['author_role']", False), ("facts", "intents = facts", "who['role']", False),
+                ("facts", ours.replace("config", "facts"), "who['role']", False),
+                ("facts", "config = facts\n    " + ours, "who['role']", False)):
+            source = ("JUDGE = 'judge-readiness'\n\ndef decide(%s):\n    %s\n%s    wanted = (%s, JUDGE)\n    role, intent = wanted\n"
+                      "    return _decision('admit', admit={'role': role, 'intent': intent})\n") % (
+                          takes, binds, "    who = intents[JUDGE]\n" if "who" in role else "", role)
+            said = self.undeclared(("judge" if "who" in role else "fixer", "judge-readiness"))
+            self.assertSays(self.admitted(source), said if read else ["in a form this check cannot read"], source)
         only = self.ADMITS.replace("evidence, intents):\n    if facts", "evidence, *, intents):\n    if facts")
         self.assertSays(self.admitted(only.replace("evidence, intents)\n", "evidence, intents=facts)\n")), ["in a form this check cannot read"])
         # An admission built by `dict(<a dict>, **more)`, under a name given once, is read.
@@ -2380,7 +2401,21 @@ def decide(facts, again, reason, config, evidence, intents):
         self.assertNotEqual(handed, built)
         self.assertSays(self.admitted(handed), ["in a form this check cannot read"])
         who = "    who = intents[JUDGE]\n"
-        self.assertSays(self.admitted(self.ADMITS.replace(who, who + "    from kernel import terms as who\n")), ["in a form this check cannot read"])
+        under = self.ADMITS.replace(who, who + "    from kernel import terms as who\n")
+        self.assertSays(self.admitted(under), ["in a form this check cannot read"])
+        # So is each import on any Python: before 3.10 none has a line (issue 2763).
+        parse = walk.parse
+
+        def no_line(text, rel):
+            tree = parse(text, rel)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.alias):
+                    for at in ("lineno", "col_offset"):
+                        vars(node).pop(at, None)
+            return tree
+        for source, more in ((under, None), (self.ADMITS, {"kernel/issue.py": "from kernel.terms import ADMIT as A\n"})):
+            with mock.patch.object(walk, "parse", no_line), mock.patch.dict(check_authority.ADMISSIONS, clear=True):
+                self.assertTrue(caught(self.admitted(source, more=more), "in a form this check cannot read"), more)
 
     def test_a_value_held_twice_must_agree(self):
         self.table["max_rounds"] = 9

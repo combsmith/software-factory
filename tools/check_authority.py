@@ -532,7 +532,8 @@ def protection_problems(config: dict, hooks) -> list:
 
 
 class _Unread(Exception):
-    """Syntax of an admission that this check does not know: a problem, never a pass."""
+    """Syntax of an admission that this check does not know, and its module's path where that is another than the
+    admission's: a problem, never a pass."""
 
 
 def _way(fn, node) -> tuple:
@@ -563,16 +564,23 @@ def _function(tree, name: str):
                  and len(_binds(tree, name)) == 1), None)
 
 
-def _handed(fn, name: str, given) -> bool:
-    """Whether a call in `fn` hands a name `_roles` trusts the value `fn` has under that name, bound once: its
-    parameter, the configuration's Intents, or a reason or its evidence, also as an item so named."""
-    said, bound = ast.unparse(given), _binds(fn, name)
-    # Limits: where a reason or its evidence, bound once, comes from is unseen.
-    if name in ("evidence", "reason"):
-        return said == name and len(bound) == 1 or bool(re.fullmatch(r"\w+\['%s'\]" % name, said))
-    return name not in ("config", "intents") or said == name and len(bound) == 1 and (isinstance(bound[0], ast.arg) or any(
+def _held(fn, name: str) -> bool:
+    """Whether `config`, or its `intents`, is in `fn` what the Kernel was given under that name: bound once, as a
+    parameter, or the Intents as `intents = config['issues'].get('intents')`."""
+    bound = _binds(fn, name)
+    return len(bound) == 1 and (isinstance(bound[0], ast.arg) or name == "intents" and _held(fn, "config") and any(
         n.targets == bound and ast.unparse(n.value) == "config['issues'].get('intents')"
         for n in ast.walk(fn) if isinstance(n, ast.Assign)))
+
+
+def _handed(fn, name: str, given) -> bool:
+    """Whether a call in `fn` hands a name `_roles` trusts the value `fn` has under that name: the configuration or its
+    Intents (`_held`), or a reason or its evidence, bound once, also as an item so named."""
+    said = ast.unparse(given)
+    # Limits: where a reason or its evidence, bound once, comes from is unseen.
+    if name in ("evidence", "reason"):
+        return said == name and len(_binds(fn, name)) == 1 or bool(re.fullmatch(r"\w+\['%s'\]" % name, said))
+    return name not in ("config", "intents") or said == name and _held(fn, name)
 
 
 def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
@@ -613,8 +621,10 @@ def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
             # list, or taken from a helper, a constant or an argument, is unseen.
             compared = {part for n in ast.walk(brake) if isinstance(n, ast.Compare) for part in ast.walk(n)}
             types = {n.args[1] for n in ast.walk(brake) if isinstance(n, ast.Call) and ast.unparse(n.func) == "isinstance" and n.args[1:]}
-            if not any(isinstance(n, ast.Tuple) and isinstance(n.ctx, ast.Load) and n not in compared | types for n in ast.walk(brake)):
-                return []
+            maybe = [n for n in ast.walk(brake) if isinstance(n, ast.Tuple) and isinstance(n.ctx, ast.Load) and n not in compared | types]
+            if maybe:
+                raise _Unread(maybe[0], "kernel/brakes.py")
+            return []
     raise _Unread(node)
 
 
@@ -623,13 +633,13 @@ def _roles(fn, run, tree) -> tuple:
     the last `who = intents[<Intent>]` before it; or `evidence[0]`, a model Lens where the reason is `awaiting_review`."""
     role, (tests, before) = run.elts[0], _way(fn, run)
     said = ast.unparse(role)
-    if re.fullmatch(r"config\['\w+'\]", said) and len(_binds(fn, "config")) == 1:
+    if re.fullmatch(r"config\['\w+'\]", said) and _held(fn, "config"):
         return (role.slice.value,)
     if said == "evidence[0]" and len(_binds(fn, "evidence")) == 1 == len(_binds(fn, "reason")) and any(
             isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And)
             and "reason == 'awaiting_review'" in [ast.unparse(part) for part in test.values] for test in tests):
         return ("required_lenses", "model")
-    if said == "who['role']" and len(_binds(fn, "intents")) == 1:
+    if said == "who['role']" and _held(fn, "intents"):
         # The last in the text must be one that always runs: an assignment in a branch is unread.
         # An import has no line before Python 3.10, and is taken as the last.
         at = {n: (getattr(n, "lineno", run.lineno), getattr(n, "col_offset", run.col_offset)) for n in _binds(fn, "who")}
@@ -728,7 +738,7 @@ def _admissions(texts: tuple) -> tuple:
                     raise _Unread(call)
                 runs += [(rel,) + run for run in _admitted(fn, call, tree, brakes)]
             except _Unread as found:
-                unread.add((rel, found.args[0].lineno))
+                unread.add(((found.args[1:] or [rel])[0], found.args[0].lineno))
     return runs, unread, closed
 
 

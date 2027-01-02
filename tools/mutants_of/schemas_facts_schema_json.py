@@ -38,6 +38,9 @@ MUTANTS = [
      'absent reads the same",\n            "type": [\n              "string",\n              "null"\n            ],\n            "pattern": "^',
      'absent reads the same",\n            "type": [\n              "string",\n              "null"\n            ],\n            "pattern": "^yesterday$|^',
      ("tests.test_tools.Examples.test_when_a_thread_was_ruled_on_is_a_time",)),
+    ("a ruling's time may only be null", "schemas/facts.schema.json",
+     'absent reads the same",\n            "type": [\n              "string",\n', 'absent reads the same",\n            "type": [\n',
+     ("tests.test_tools.Examples.test_when_a_thread_was_ruled_on_is_a_time",)),
     # Issue 1674: no score reaches the Kernel; the facts have no field for one.
     ("the facts may carry a score", "schemas/facts.schema.json",
      '  "properties": {\n    "schema": {\n      "const": "facts/1"\n    },\n',
