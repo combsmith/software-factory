@@ -378,8 +378,8 @@ class Simulation(unittest.TestCase):
 
     @staticmethod
     def rests_on_a_ruling(w: World, last: dict) -> bool:
-        """The one wait for a person `settle` leaves standing: it resolves each person's thread, so the Factory's own item
-        resting on one, or on a conflict, is work lost (issue 2763)."""
+        """The one wait for a person `settle` leaves standing: it resolves each person's thread, and the world makes
+        no conflict, so the Factory's own item resting on either is work lost (issue 2763)."""
         return w.waits_for_a_person(last) and last["reason"] == "adjudication_needs_person"
 
     def rests_on_its_bound(self, world: dict, reason: str):
@@ -1669,12 +1669,13 @@ class Simulation(unittest.TestCase):
         th = {"id": "A", "resolved": False, "opened_by": lens, "category": "functional", "severity": "major",
               "resolved_by": None, "opened_at": w.at(10), "ruling": None, "ruled_at": None}
         other = dict(lens, name="another-lens")
-        # L opened once the first review had read its input, so that review says nothing of it; E in the
-        # minute it started, so it does (issue 2763).
+        # E opened while the first review was queued, in the minute its job began and read its input, so that review
+        # rules on it; L opened later, so it says nothing of it (issue 2763).
         w.threads = [th, dict(th, id="B", opened_by=other), dict(th, id="S", category="security"),
-                     dict(th, id="L", opened_at=w.at(26)), dict(th, id="E", opened_at=w.at(25))]
+                     dict(th, id="L", opened_at=w.at(27)), dict(th, id="E", opened_at=w.at(26))]
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
-                  "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
+                  "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25),
+                  "began_at": w.at(26)}
 
         def ends(run):
             with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
@@ -1683,11 +1684,12 @@ class Simulation(unittest.TestCase):
         first = ends(review)
         for ruled in ("A", "E"):
             self.assertIn(first[ruled][0], ("accepted", "rejected"))
-        # Each ruling says when its Run started (issue 2756).
+        # Each ruling says when its Run was made, not when its job began (issue 2756).
         self.assertEqual(first, {"A": (first["A"][0], w.at(25)), "E": (first["E"][0], w.at(25)), "B": (None, None),
                                  "S": (None, None), "L": (None, None)})
         # Another Lens's review rules on its own thread, and leaves the first ruling as it was (issue 2763).
-        second = ends(dict(review, run="rb", role="another-lens", status="in_progress", conclusion=None, started_at=w.at(28)))
+        second = ends(dict(review, run="rb", role="another-lens", status="in_progress", conclusion=None,
+                           started_at=w.at(28), began_at=w.at(29)))
         self.assertIn(second["B"][0], ("accepted", "rejected"))
         self.assertEqual(second, dict(first, B=(second["B"][0], w.at(28))))
 

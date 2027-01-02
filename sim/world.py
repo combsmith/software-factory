@@ -1239,10 +1239,10 @@ class World:
         run["conclusion"] = "success"
         if run["intent"] == "review-change":
             # A review rules on each open thread of its Lens it is shown, any but a security one, or `apply` refuses it
-            # (harness/apply.py's `shown`, issue 2724). One opened since the Run started was not there to be shown.
+            # (harness/apply.py's `shown`, issue 2724). One opened after its job began was not shown.
             for th in self.threads:
                 if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] \
-                        and th["opened_at"] <= run["started_at"] \
+                        and th["opened_at"] <= run["began_at"] \
                         and th["category"] != "security":
                     th["ruling"] = "accepted" if self.rules_on.random() < 0.7 else "rejected"
                     th["ruled_at"] = run["started_at"]

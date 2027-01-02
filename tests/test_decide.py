@@ -4240,7 +4240,7 @@ class Ceilings(unittest.TestCase):
                          run(content="sha256:0001", at=at(23), name="o1")]
         f = facts(**OURS, content_id="sha256:0001", threads=[rejected])
         d = go(f, REVIEWED + runs, cfg=cfg)
-        self.assertEqual((d["outcome"], d["admit"]["intent"]), ("admit", "fix-findings"))
+        self.assertEqual((d["outcome"], d["reason"]), ("admit", "findings_open"))
         # Another Lens's review, or one that failed, is no round of the owner's, and a fix for any other reason meets
         # none: it answers no ruling.
         limits, f = dict(LIMITS, max_rounds=1), facts(threads=[thread()])
