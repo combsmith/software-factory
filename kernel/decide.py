@@ -219,8 +219,8 @@ def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> d
     mine = runs_on(runs, facts)
     wanted = _wanted_run(facts, state, reason, config, evidence)
     if in_progress(mine):
-        # No Run in flight lowers a count: attempts, rounds and the Run ceiling count completed Runs, and only a
-        # writer's action renews them. So a count the completed Runs have spent holds the item, whatever Run waits and
+        # No Run in flight lowers a count: attempts and the Run ceiling count completed Runs, and only a
+        # writer's action renews them. So either, once spent, holds the item, whatever Run waits and
         # whatever would defer, a Pause among them: the ceilings are asked alone (decision 0003). The act ceiling is
         # not, since it counts acts and stops nothing but an act, and none is decided while a Run is seen to wait. One
         # listed before its name is not seen, so an enqueue can go ahead beside it; I-38 bounds that (decision 0036).
