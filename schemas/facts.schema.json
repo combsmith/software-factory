@@ -370,6 +370,14 @@
               "rejected",
               null
             ]
+          },
+          "ruled_at": {
+            "description": "When the Run that made the thread's ruling started; null where it has none. A ruling no later than the author's last answer judged no answer, so it hands the thread back to nobody; absent reads the same",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
           }
         }
       }

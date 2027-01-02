@@ -72,9 +72,9 @@ def _finding(found: dict):
 
 def recorded(transport, repo: str, runs, numbers: list, lenses: set, authority: dict) -> dict:
     """`{number: (threads, whole, read)}` for each open pull request numbered: `threads` maps each thread a Lens
-    recorded to `{lens, category, severity, runs, ruling}`, the category and severity null unless one Finding of that
+    recorded to `{lens, category, severity, runs, ruling, ruled_at}`, the category and severity null unless one Finding of that
     Lens alone names it and the authority table gives the Lens that category, `lens` null when two Lenses recorded it,
-    `runs` the Runs that recorded it, and `ruling` the Lens's latest (the module's rules); `read` is each Lens Run
+    `runs` the Runs that recorded it, `ruling` the Lens's latest and `ruled_at` its Run's start; `read` is each Lens Run
     whose `applied/1` was read whole, `{lens, run, content_id, started_at, reviewed}`, `reviewed` whether it is a
     review that succeeded, which `held` reads for a later review, and `expired` true on one whose record is past the
     artifact retention, which the snapshot names so that its Lens's review is asked for again (issue 346). `runs` is the records port's list, `lenses` the model Lenses' names, `authority`
@@ -137,13 +137,12 @@ def recorded(transport, repo: str, runs, numbers: list, lenses: set, authority: 
             category, severity = (held[0][2], held[0][3]) if len(held) == 1 else (None, None)
             if category is not None and (owners.get(category) or {}).get("owner") != lens:
                 category, severity = None, None
+            # A security Finding is never accepted before the author's proposal can be read, so none of its threads has a
+            # ruling the queue App could close it on (decision 0086).
+            ruling, ruled_at = _ruling([r for r in ruled[number].get(key, []) if r[4] in {h[5] for h in held}], lens) \
+                if category not in (None, "security") else (None, None)
             threads[key] = {"lens": lens, "category": category, "severity": severity,
-                            "runs": sorted({h[4] for h in held}),
-                            # A security Finding is never accepted before the author's proposal can be read, so
-                            # none of its threads has a ruling the queue App could close it on (decision 0086).
-                            "ruling": _ruling([r for r in ruled[number].get(key, []) if r[4] in {h[5] for h in held}],
-                                              lens)
-                            if category not in (None, "security") else None}
+                            "runs": sorted({h[4] for h in held}), "ruling": ruling, "ruled_at": ruled_at}
         out[number] = (threads, True, read[number])
     return out
 
@@ -160,15 +159,15 @@ def _start(when):
 
 
 def _ruling(rulings: list, lens):
-    """The result of `lens`'s latest Run that ruled on a thread's Finding, of `rulings`, `(lens, run, started_at, result,
-    finding)`, each on the Finding the thread holds; None
-    where it made none, where its latest Run ruled twice, or where any of its starts cannot be read."""
+    """`(result, started_at)` of `lens`'s latest Run that ruled on a thread's Finding, of `rulings`, `(lens, run,
+    started_at, result, finding)`, each on its Finding; `(None, None)` where it made none, where its latest Run ruled
+    twice, or where any of its starts cannot be read."""
     mine = [r for r in rulings if r[0] == lens]
     if not mine or any(_start(r[2]) is None for r in mine):
-        return None
+        return None, None
     latest = max(r[2] for r in mine)
     last = [r for r in mine if r[2] == latest]
-    return last[0][3] if len(last) == 1 else None
+    return (last[0][3], latest) if len(last) == 1 else (None, None)
 
 
 def superseded(read: list, content_id) -> set:
@@ -205,7 +204,8 @@ def held(found: list, whole: bool, recorded_: tuple, content_id=None) -> tuple:
     for th in found:
         finding = threads.get(th["id"])
         if th["opened_by"]["kind"] == "lens" and finding is not None and finding["lens"] == th["opened_by"]["name"]:
-            th = dict(th, category=finding["category"], severity=finding["severity"], ruling=finding.get("ruling"))
+            th = dict(th, category=finding["category"], severity=finding["severity"], ruling=finding.get("ruling"),
+                      ruled_at=finding.get("ruled_at"))
         joined.append(th)
     return joined, whole
 

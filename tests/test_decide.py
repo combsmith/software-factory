@@ -1307,6 +1307,15 @@ class OnlyAPersonEnds(unittest.TestCase):
                 self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), th)
         self.assertEqual(go(facts(threads=[dict(resolved, ruling=None)]), REVIEWED)["reason"], "findings_open")
 
+    def test_a_thread_whose_rulings_time_cannot_be_read_defers(self):  # issue 2756
+        # The time decides whose turn it is, so one that is no moment admits nothing. None, or no field, says no time.
+        for at in ("yesterday", "", "2026-02-30T00:00:00Z", 12345, False, []):
+            d = go(facts(**OURS, threads=[thread(ruling="rejected", ruled_at=at)]), REVIEWED)
+            self.assertEqual((d["state"], d["reason"], d["evidence"]), (None, "thread_unreadable", ["T1"]), at)
+        undated = thread(ruling="rejected")
+        for th in (undated, {k: v for k, v in undated.items() if k != "ruled_at"}):
+            self.assertEqual(go(facts(**OURS, threads=[th]), REVIEWED)["reason"], "findings_open")
+
     def test_two_threads_with_one_id_defer_as_unreadable(self):  # issue 2150
         # A gate is matched to its thread by id, so a second thread of that id could hide it: neither is read.
         stuck = thread(tid="T3", category="security", resolved=True, resolved_by=QUEUE_APP, ruling="accepted")
@@ -2466,8 +2475,10 @@ class Convergence(unittest.TestCase):
         # No adjudication follows a fix: the Lens's review of the new content rules on its thread, and one it rejected
         # is the author's again. The review must have succeeded after the answer, and be the thread's Lens's own.
         fixed = [run(), run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2")]
+        # Ruled after every answer, so the review alone decides.
+        rejected = thread(ruling="rejected", ruled_at="2026-10-11T12:50:00Z")
         again = run(content="sha256:bbbb", at="2026-10-11T12:30:00Z", name="r3")
-        d = go(facts(**OURS, content_id="sha256:bbbb", threads=[thread(ruling="rejected")]), fixed + [again])
+        d = go(facts(**OURS, content_id="sha256:bbbb", threads=[rejected]), fixed + [again])
         self.assertEqual((d["state"], d["reason"], d["evidence"], d["admit"]["role"], d["admit"]["intent"]),
                          ("addressing", "findings_open", ["T1"], "dev-lead", "fix-findings"))
         # A review before the answer, though on its content, ruled on no answer; nor does another Lens's, or one that
@@ -2475,18 +2486,36 @@ class Convergence(unittest.TestCase):
         before = dict(again, started_at="2026-10-11T12:19:00Z")
         for other in ([], [dict(again, started_at="2026-10-11T12:20:00Z")], [dict(again, role="other-lens")],
                       [dict(again, conclusion="failure")]):
-            d = go(facts(**OURS, content_id="sha256:bbbb", threads=[thread(ruling="rejected")]), fixed + [before] + other)
+            d = go(facts(**OURS, content_id="sha256:bbbb", threads=[rejected]), fixed + [before] + other)
             self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"), other)
         # A review between two answers ruled on the first alone.
         late = run(role="dev-lead", intent="fix-findings", content="sha256:bbbb", at="2026-10-11T12:40:00Z", name="r4")
-        d = go(facts(**OURS, content_id="sha256:bbbb", threads=[thread(ruling="rejected")]), fixed + [again, late])
+        d = go(facts(**OURS, content_id="sha256:bbbb", threads=[rejected]), fixed + [again, late])
         self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"))
         # A ruling of none stays the owner's, and one accepted is the Kernel's to resolve. A review is never shown a
         # security Finding, so a ruling on one is no review's, whatever the facts carry.
-        for th, reason in ((thread(ruling=None), "proposals_await_owner"), (thread(ruling="accepted"), "resolve_due"),
-                           (thread(category="security", ruling="rejected"), "proposals_await_owner")):
+        for th, reason in ((dict(rejected, ruling=None), "proposals_await_owner"), (thread(ruling="accepted"), "resolve_due"),
+                           (dict(rejected, category="security"), "proposals_await_owner")):
             d = go(facts(**OURS, content_id="sha256:bbbb", threads=[th]), fixed + [again])
             self.assertEqual(d["reason"], reason, th)
+
+    def test_a_ruling_from_before_the_last_answer_hands_no_thread_back(self):  # issue 2756
+        # A thread resolved, then reopened before its Lens's next review, was not shown to it: its ruling is an older Run's.
+        fixed = [run(), run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2"),
+                 run(content="sha256:bbbb", at="2026-10-11T12:30:00Z", name="r3")]
+        twice = fixed[:2] + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:25:00Z", name="r4"), fixed[2]]
+        undated = thread(ruling="rejected")
+        del undated["ruled_at"]
+
+        def turn(runs, th):
+            d = go(facts(**OURS, content_id="sha256:bbbb", threads=[th]), runs)
+            return d["state"], d["reason"]
+        for runs, at in ((fixed, "2026-10-11T12:20:01Z"), (fixed, "2026-10-11T12:30:00Z"), (twice, "2026-10-11T12:25:01Z")):
+            self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("addressing", "findings_open"), at)
+        for runs, at in ((fixed, "2026-10-11T12:16:00Z"), (fixed, "2026-10-11T12:20:00Z"), (twice, "2026-10-11T12:22:00Z"),
+                         (fixed, None)):
+            self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("adjudicating", "proposals_await_owner"), at)
+        self.assertEqual(turn(fixed, undated), ("adjudicating", "proposals_await_owner"))
 
     def test_an_answered_human_thread_waits_for_that_person(self):
         runs = REVIEWED + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2")]
@@ -4138,6 +4167,7 @@ class Ceilings(unittest.TestCase):
 
     def test_the_laps_of_a_lenss_rejecting_reviews_are_held_at_max_rounds(self):  # issue 2724, I-14
         # Each review of the owner Role after a fix is a round; the one before the first fix is none.
+        rejected = thread(ruling="rejected", ruled_at=at(50))  # the last review's, after every answer
         for rounds, other in ((2, 5), (5, 2)):  # the rounds key set apart from the implementing rounds' key
             cfg = copy.deepcopy(CONFIG)
             cfg["limits"].update(max_rounds=rounds, max_implementing_rounds=other, max_runs_per_item=20)
@@ -4149,23 +4179,23 @@ class Ceilings(unittest.TestCase):
                     out.append(run(content="sha256:%04d" % i, at=at(21 + 2 * i), name="o%d" % i))
                 return out, "sha256:%04d" % (n - 1)
             runs, content = laps(rounds)
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"], d["evidence"]), ("hold", "max_rounds", ["T1"]), rounds)
             # A count spent holds under a Pause, or one unread, as without one: a Hold is a reading (issue 169).
             for paused in (True, None):
-                d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs,
+                d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs,
                        ctx=context(paused=paused), cfg=cfg)
                 self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), paused)
             runs, content = laps(rounds + 1)    # a count past the ceiling holds too
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("hold", "max_rounds"), rounds)
             runs, content = laps(rounds - 1)
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual(d["admit"]["intent"], "fix-findings", rounds)
             # Only a successful fix starts them: the reviews after one that failed are none.
             failed = [run(role="dev-lead", intent="fix-findings", at=at(20), name="a0", conclusion="failure", outcome="item")]
             runs = failed + [run(content=content, at=at(21 + i), name="o%d" % i) for i in range(rounds)]
-            d = go(facts(**OURS, content_id=content, threads=[thread(ruling="rejected")]), REVIEWED + runs, cfg=cfg)
+            d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("admit", "findings_open"), rounds)
         # Another Lens's review, or one that failed, is no round of the owner's, and a fix for any other reason meets
         # none: it answers no ruling.

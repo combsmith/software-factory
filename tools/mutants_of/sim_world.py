@@ -443,4 +443,10 @@ MUTANTS = [
      ' and th["opened_by"]["name"] == run["role"] \\\n', ' \\\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
     ("a review rules on a security thread", 'sim/world.py',
      '                        and th["category"] != "security":\n', '                        :\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
+    ("a review's ruling says no time", 'sim/world.py',
+     'self.rules_on.random() < 0.7 else "rejected"\n                    th["ruled_at"] = run["started_at"]\n',
+     'self.rules_on.random() < 0.7 else "rejected"\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
+    ("an adjudication's ruling says no time", 'sim/world.py',
+     'self.rng.random() < 0.7 else "rejected"\n                    th["ruled_at"] = run["started_at"]\n',
+     'self.rng.random() < 0.7 else "rejected"\n', ('tests.test_simulator.Simulation.test_a_review_rules_on_its_own_lenss_threads_alone',)),
 ]

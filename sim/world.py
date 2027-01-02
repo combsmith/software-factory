@@ -1242,6 +1242,7 @@ class World:
                 if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] \
                         and th["category"] != "security":
                     th["ruling"] = "accepted" if self.rules_on.random() < 0.7 else "rejected"
+                    th["ruled_at"] = run["started_at"]
             if self.rng.random() < 0.5:
                 # GitHub: a_lens_review_opens_a_thread
                 category, severity = self.pick(["functional", "security", "architecture"]), \
@@ -1253,7 +1254,7 @@ class World:
                     self.threads.append({"id": "T%d" % len(self.threads), "resolved": False,
                                          "opened_by": {"kind": "lens", "name": "pr-review", "can_write": True},
                                          "category": category, "severity": severity, "resolved_by": None,
-                                         "opened_at": self.now(), "ruling": None})
+                                         "opened_at": self.now(), "ruling": None, "ruled_at": None})
         elif run["intent"] == "fix-findings":
             # GitHub: an_app_pushes_to_the_head
             self.push("combsmith-sf-dev-lead[bot]", writer=False)
@@ -1263,6 +1264,7 @@ class World:
             for th in self.threads:
                 if not th["resolved"] and th["opened_by"]["kind"] == "lens":
                     th["ruling"] = "accepted" if self.rng.random() < 0.7 else "rejected"
+                    th["ruled_at"] = run["started_at"]
         self.note("run %s: applied" % run["run"])
 
     # ---- the platform and the people
@@ -1668,7 +1670,7 @@ class World:
         self.threads.append({"id": "T%d" % len(self.threads), "resolved": False,
                              "opened_by": {"kind": "human", "name": "don-petry", "can_write": True},
                              "category": "human", "severity": None, "resolved_by": None, "opened_at": self.now(),
-                             "ruling": None})
+                             "ruling": None, "ruled_at": None})
         self.writer_acted()
         self.note("maintainer opened a thread")
 

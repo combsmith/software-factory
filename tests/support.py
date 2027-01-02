@@ -332,7 +332,8 @@ QUEUE_APP = {"kind": "queue", "name": "combsmith-sf-queue[bot]", "can_write": Fa
 
 
 def thread(tid="T1", kind="lens", name="pr-review", can_write=True, severity="major", resolved=False,
-           at="2026-10-11T12:15:00Z", category=BY_KIND, resolved_by=BY_OPENER, ruling=BY_RESOLUTION) -> dict:
+           at="2026-10-11T12:15:00Z", category=BY_KIND, resolved_by=BY_OPENER, ruling=BY_RESOLUTION,
+           ruled_at=None) -> dict:
     """A thread as GitHub holds it. A person's is a `human` Finding; by default a Lens's is a `functional` one.
 
     A resolved thread says who resolved it, by default whoever closes it: a person's, that person, and a Lens's, the
@@ -346,7 +347,7 @@ def thread(tid="T1", kind="lens", name="pr-review", can_write=True, severity="ma
     if ruling == BY_RESOLUTION:
         ruling = "accepted" if kind == "lens" and resolved_by == QUEUE_APP else None
     return {"id": tid, "resolved": resolved, "opened_by": opener, "category": category, "severity": severity,
-            "resolved_by": resolved_by, "opened_at": at, "ruling": ruling}
+            "resolved_by": resolved_by, "opened_at": at, "ruling": ruling, "ruled_at": ruled_at}
 
 
 def labelled(label: str, by=None, at="2026-10-11T12:01:00Z", action="labeled") -> dict:

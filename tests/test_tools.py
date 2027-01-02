@@ -616,6 +616,12 @@ class Examples(unittest.TestCase):
         thread = json.loads((ROOT / "schemas" / "facts.schema.json").read_text())["properties"]["threads"]["items"]
         self.assertEqual((thread["additionalProperties"], "dropped" in thread["properties"]), (False, False))
 
+    def test_when_a_thread_was_ruled_on_is_a_time(self):  # issue 2756
+        wrong = (ROOT / "examples" / "invalid" / "facts.a-ruling-made-at-a-time-in-words.json").read_text()
+        self.assertTrue(caught(check_examples.run(clone({"examples/facts.wrong.json": wrong})),
+                               "facts.wrong.json: $.threads[0].ruled_at"))
+        self.assertEqual([p for p in check_examples.run() if "facts." in p], [])
+
     def test_the_fields_the_org_reads_of_a_result_stand_as_published(self):  # issue 1707
         # The org's pipeline reads these under the const; a change to one is result/2, so edit this pin only with that.
         text, null, num = ("string", False), ("string", True), ("integer", True)

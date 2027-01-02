@@ -112,7 +112,7 @@ def thread(node: dict, accounts: timeline.Accounts) -> dict:
     human = opened_by["kind"] == "human"
     # A Lens's ruling is its own record's, joined by `adapters/applied.held`; GitHub holds none (issue 389).
     return {"id": ident, "resolved": resolved, "opened_by": opened_by, "category": "human" if human else None,
-            "severity": None, "resolved_by": resolved_by, "opened_at": opened_at, "ruling": None}
+            "severity": None, "resolved_by": resolved_by, "opened_at": opened_at, "ruling": None, "ruled_at": None}
 
 
 def read(transport, pull: dict, accounts: timeline.Accounts, kept=None) -> tuple:

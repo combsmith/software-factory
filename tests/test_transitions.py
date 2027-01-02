@@ -493,12 +493,13 @@ def fix_ends(pr: dict) -> dict:
 
 
 def ruling_ends(pr: dict, accepts: bool) -> dict:
+    started = [r["started_at"] for r in pr["runs"] if r["status"] != "completed"]
     if applies(pr, "adjudicate-findings") is None:
         return None
     # The owner rules on each Lens thread still open; resolving one it accepted is the Kernel's act (issue 389).
     for th in pr["facts"]["threads"]:
         if th["opened_by"]["kind"] == "lens" and not th["resolved"]:
-            th["ruling"] = "accepted" if accepts else "rejected"
+            th.update(ruling="accepted" if accepts else "rejected", ruled_at=started[0])
     return pr
 
 
