@@ -1,4 +1,4 @@
-# 9000. The release timer cuts the commit the eval timer judged
+# 2785. The release timer cuts the commit the eval timer judged
 
 Status: accepted. 2027-01-02, the Solution Architect and the Factory Builder; issue 2657, part 3 of issue 2654. Amends decisions 0076 and 2113: a scheduled cut is of the eval's commit.
 
@@ -19,7 +19,7 @@ release.yml keeps its schedule and its condition. On the schedule, `release/move
 Limits:
 - The timer waits on no eval. A later start than any measured leaves that commit uncut.
 - A list GitHub answers late can name the run before; the gate still judges its commit for the next patch.
-- A Release tagged between the scheduled eval's start and its plan is not seen: an older commit could then be cut as the newer Release.
+- A Release tagged between the scheduled eval's start and its plan is not seen: an older commit could then be cut as the newer Release. The gate refuses every later tag.
 - A gate set is judged by dispatches alone, so once one is named no scheduled cut passes (decision 2717).
 
 ## Why

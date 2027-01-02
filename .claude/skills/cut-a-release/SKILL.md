@@ -21,7 +21,7 @@ are those of "Release: cut an immutable tag, move next, and roll back in one act
   this repo alone, checks out the commit the run is of, `main`'s head, and runs `python3 -m release.move`. A dispatch
   cuts that commit. The schedule cuts the one the newest scheduled eval passed on, and then the notes have no index
   (`index_of_another_commit`) where `main` has moved on. With nothing to cut it writes nothing and its run is red:
-  `eval_gate_closed` or `already_released` (record 9000). Until the App is registered and its key is in the
+  `eval_gate_closed` or `already_released` (record 2785). Until the App is registered and its key is in the
   environment, nothing can cut.
 - **The eval is eval.yml's**, dispatched by the Maintainer before a cut, or run on its weekday schedule once he sets
   `FACTORY_RELEASE_AUTO` to `true` and no Pause is set. A scheduled run names the next patch itself and stops before
