@@ -3196,9 +3196,11 @@ class Job(unittest.TestCase):
             # An adjudication reviews nothing, so it is held to no rubric.
             def given():
                 return self.go(res, task=task, records=records, facts=facts, config=dict(self.CONFIG, rubric=None))
-            # The Kernel admits no ruling Run (decision 2776), so as asked again it refuses one, and nothing is recorded.
+            # The Kernel admits no ruling Run (decision 2776), so as asked again it refuses one: nothing is recorded or
+            # written, and no token is minted. `reasked` tells this refusal from any other that ends `not_admitted`.
             record, ended, calls = given()
             self.assertEqual((record["rulings"], ended["outcome"], ended["reason"]), ([], "superseded", "not_admitted"))
+            self.assertEqual((record["reasked"], calls["written"], calls["mint"]), ("adjudication_needs_person", [], []))
             with unittest.mock.patch.object(apply, "_superseded", return_value=None):    # one it still admitted
                 record, ended, calls = given()
             self.assertEqual((record["rulings"], ended["outcome"]), (ruled, None), (effects, ended))

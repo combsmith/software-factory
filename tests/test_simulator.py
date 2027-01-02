@@ -1582,8 +1582,10 @@ class Simulation(unittest.TestCase):
         waiting = {"state": terms.ADDRESSING, "reason": "human_finding", "outcome": terms.NOTHING}
         for off in (dict(waiting, state=terms.HELD), dict(waiting, outcome=terms.ADMIT)):
             self.assertFalse(agent.waits_for_a_person(off), off)
-        while not agent.runs:
-            agent.step()
+        for _ in range(150):
+            if not agent.runs:
+                agent.step()
+        self.assertTrue(agent.runs, "no Run in 150 steps")
         agent.runs = [dict(r, status="completed") for r in agent.runs]
         self.assertTrue(agent.waits_for_a_person(waiting))
         agent.runs.append(dict(agent.runs[0], run="open", status="in_progress"))
@@ -1855,15 +1857,16 @@ class Simulation(unittest.TestCase):
             for _ in range(400):
                 w.step()
             last = w.settle()
-            # Where an answer waits for its ruling, a person rules (issue 2771): they resolve the threads the evidence
-            # names, once and nothing else, and the world then merges or stops as any other does.
-            if (last["state"], last["reason"]) == (terms.ADJUDICATING, "adjudication_needs_person"):
+            # Where an answer waits for its ruling, a person rules (issue 2771): they resolve one thread the evidence
+            # names, and the Kernel is asked again. Once each is resolved, the world merges or stops.
+            for _ in range(20):
+                if (last["state"], last["reason"]) != (terms.ADJUDICATING, "adjudication_needs_person"):
+                    break
                 named = [th for th in w.threads if th["id"] in last["evidence"]]
                 self.assertTrue(named and len(named) == len(last["evidence"]), "seed %d names no thread" % seed)
                 ruled.add(seed)
                 w.minute += 1
-                for th in named:
-                    th.update(resolved=True, resolved_by=dict(world.MAINTAINER))
+                named[0].update(resolved=True, resolved_by=dict(world.MAINTAINER))
                 w.caused("human")
                 for _ in range(400):
                     w.step()

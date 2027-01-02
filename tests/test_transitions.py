@@ -236,6 +236,10 @@ BASES = {
                                               threads=[PERSONS_THREAD]),
     "resolve_due at the bound apart": base([reviewed(), fix(), ruling()] + unstarted(LIMITS["max_environment_runs_per_item"]),
                                            threads=[thread(ruling="accepted")]),
+    # Once the queue App resolves the first, the Lens's second thread, opened after the fix, asks for the next fix.
+    "resolve_due at the bound apart, with a thread opened since the fix": base(
+        [reviewed(), fix(), ruling()] + unstarted(LIMITS["max_environment_runs_per_item"]),
+        threads=[thread(ruling="accepted"), thread("T2", at=at(50))]),
     "approved at the bound apart": base([reviewed()] + unstarted(LIMITS["max_environment_runs_per_item"]), reviews=APPROVED),
     "in_merge_queue at the bound apart": base([reviewed()] + unstarted(LIMITS["max_environment_runs_per_item"]),
                                               reviews=APPROVED, queue=True, acts_since_writer=2),
@@ -1022,14 +1026,12 @@ UNREACHED = {
     (t.HELD, t.CONVERGED, "platform"): "a conflict asks for no Run until issue 2723 builds its fix (issue 2735)",
     (t.HELD, t.ADJUDICATING, "platform"): "the same",
 }
-# Holds the Lifecycle declares that no one but a person makes and nothing here reaches, each with why it is kept.
+# Holds the Lifecycle declares for the platform that nothing here makes, each with why it is kept.
 HOLDS_UNREACHED = {(start, t.HELD, "platform", bound): UNREACHED[(t.HELD, t.CONVERGED, "platform")]
                    for start, bound in ((t.VERIFYING, "max_runs_per_item"), (t.VERIFYING, "max_environment_runs_per_item"),
                                         (t.ADJUDICATING, "max_environment_runs_per_item"),
                                         (t.CONVERGED, "max_environment_runs_per_item"),
                                         (t.QUEUED, "max_environment_runs_per_item"))}
-HOLDS_UNREACHED[(t.ADJUDICATING, t.HELD, "factory", "max_environment_runs_per_item")] = \
-    "no Role declares the ruling Run, so its owner's turn asks for no Run (issue 2771)"
 
 
 def entered_through_a_person(lifecycle: dict) -> set:
@@ -1154,7 +1156,9 @@ class Transitions(unittest.TestCase):
             self.assertEqual(readings[-2:], [(t.ADDRESSING, "conflict")] * 2, steps)
         held = (t.ADDRESSING, t.HELD, "lens", "max_runs_per_item")
         start = {k: BASES[k] for k in ("awaiting_review at the Run ceiling, with a review Run",)}
-        self.assertNotIn(held, holds_made_by_no_person(explore(start, MOVES)[0]))
+        # The conflict's own steps alone: another move from here may make that Hold for a reason of its own.
+        steps = [moves[step] for step in sorted(set(at_once + through))]
+        self.assertNotIn(held, holds_made_by_no_person(explore(start, steps, depth=len(through))[0]))
         start = {k: BASES[k] for k in ("check_failed at the Run ceiling, with a review Run",)}
         self.assertIn(held, holds_made_by_no_person(explore(start, MOVES)[0]))
         # From a merge state not worked out, the move is not made: that is the slow way, through unknown.
@@ -1178,6 +1182,8 @@ class Transitions(unittest.TestCase):
             found = set(explore(start, MOVES)[0])
             without = set(explore(start, [m for m in MOVES if m.name != clears])[0])
             self.assertEqual(sorted(k for k in found - without if k[0] == t.HELD), [], base)
+            # The explorer does make the clearing move: it alone takes the item from its conflict back to where it was.
+            self.assertIn((t.ADDRESSING, key[1], "platform"), found - without, base)
             self.assertIn(key, UNREACHED)
             self.assertIn(key, check_lifecycle.declared(LIFECYCLE))
         # From a merge state not worked out, or one that merges, the move is not made; from a conflict it changes the
