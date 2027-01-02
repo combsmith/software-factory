@@ -91,6 +91,10 @@ MUTANTS = [
      'ENDED_PERSON = "person"', 'ENDED_PERSON = "item"', ('tests.test_decide.Ceilings.test_a_run_that_ended_person_holds_the_item_and_calls_a_person_and_spends_no_attempt', 'tests.test_issue.Investigation.test_an_issues_run_that_ended_person_holds_the_issue_and_calls_a_person_and_spends_no_attempt')),
     # Issue 2078: on a queued item a security thread the queue App resolved is an open gate like any other.
     ("a security thread the queue App resolved is no open gate on a queued item", "kernel/terms.py",
-     '"proposals_await_owner",\n                "security_thread_needs_person")', '"proposals_await_owner")',
+     '"adjudication_needs_person",\n                "security_thread_needs_person")', '"adjudication_needs_person")',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
+    # Issue 2771: so is a thread that waits for a person to rule on its author's answer.
+    ("a thread that waits for a ruling is no open gate on a queued item", "kernel/terms.py",
+     '"awaiting_human", "adjudication_needs_person",\n', '"awaiting_human",\n',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
 ]

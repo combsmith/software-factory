@@ -619,12 +619,12 @@ receives them.
 {
   "schema": "decision/1",
   "item": { "repo": "combsmith/software-factory", "type": "pull_request", "number": 42 },
-  "state": "adjudicating",
-  "reason": "findings_proposed",
-  "evidence": ["PRRT_kw7", "r_01JA6Z"],
+  "state": "verifying",
+  "reason": "awaiting_review",
+  "evidence": ["pr-review"],
   "attention": "review",
   "outcome": "admit",
-  "admit": { "role": "pr-review", "intent": "adjudicate-findings", "content_id": "sha256:5d0c" }
+  "admit": { "role": "pr-review", "intent": "review-change", "content_id": "sha256:5d0c" }
 }
 ```
 
@@ -1267,7 +1267,7 @@ stateDiagram-v2
 | `draft` | Not ready. The pull request's Lifecycle does nothing. If it is linked to an issue, that issue's Lifecycle governs it (below) | Human, or the issue's actors | 24 h |
 | `verifying` | Waiting for required Lenses to report on the current content | Lenses, with deadlines | 30 min |
 | `addressing` | Blocking Findings are open | Author Role | 30 min |
-| `adjudicating` | Proposals await the owning Roles | Owner Roles | 30 min |
+| `adjudicating` | An accepted thread awaits its resolution, or an answer awaits a ruling no Role declares a Run for | The queue App, or a person (decision 2776) | 30 min |
 | `converged` | Convergence holds for this content; approval may issue | Reviewer | 15 min |
 | `queued` | In the merge queue | GitHub | 15 min |
 | `held` | A Hold is in place, human or automatic | As the Hold states | 24 h, or the Hold's own time |
@@ -1377,9 +1377,9 @@ such as `max_diff_lines`, or on the whole org, such as `org_max_active_runs`, bo
 | `addressing`, `adjudicating` and `converged → verifying` by `factory`: a fix Run pushed | `max_runs_per_item` | The author Role's Run that pushed |
 | `addressing → verifying` by `platform`: a dependency bot's rebase, or another App's check | `max_runs_per_item` | The work the Factory does on the lap: a fix Run for what failed |
 | `converged → verifying` by `platform`: a dependency bot's rebase | `max_acts_per_item` | The Maintainer's ruling of 2026-10-15. Each lap needs a fresh approval act on the new content (decision 0007), which the act ceiling counts (decision 0003). No Run is made, so the Run ceiling never advances on it |
-| `adjudicating → addressing` and `adjudicating → converged` by `factory`, and `adjudicating → verifying` by `platform` | `max_rounds` | The owner Role's adjudicating Run that each follows, or that the lap calls for |
+| `adjudicating → addressing` and `adjudicating → converged` by `factory`, and `adjudicating → verifying` by `platform` | `max_rounds` | The owner Role's successful review after a fix (decision 2751). Its adjudicating Runs count apart, and none is admitted (decision 2776) |
 | `addressing → adjudicating` by `factory`: the author's Run answers with no push | `max_runs_per_item` | That Run. `max_attempts` counts only Runs that failed, so it does not advance here |
-| `addressing → adjudicating` by the platform | `max_runs_per_item` | A conflict clears, and the work is then the owner's ruling Run |
+| `addressing → adjudicating` by the platform | `max_runs_per_item` | A conflict clears, and the answer waits again; a person rules on it (decision 2776) |
 | Any transition a Lens's App makes by resolving its own threads, marking them unresolved, or dismissing the approval | `max_runs_per_item` | The reviewer's App is a Role's App, which writes only inside a Run (decision 0005). Its resolution closes nothing (decision 0086) |
 | `addressing → converged` by `platform`: a conflict that a later move of the base clears | `max_acts_per_item` | The act the Factory makes each time the lap reaches `converged` |
 | `converged → queued`: enqueued | `max_acts_per_item` | The enqueue, an act (§3.10). A queue that ejects every time comes to rest here |
@@ -1784,7 +1784,7 @@ sequenceDiagram
   Rv-->>K: its own Findings, some adopted
   K->>Au: admit: address open Findings (one Run)
   Au-->>K: proposals, plus a commit bundle
-  K->>Ow: admit: adjudicate (one Run per owner per content version)
+  K->>Ow: admit: adjudicate (one Run per owner per content version; until a Role declares it, a person rules, decision 2776)
   Ow-->>K: accepted or rejected, per Finding
   K->>G: the queue App resolves each accepted thread, the Kernel's act
   K->>K: Convergence?
@@ -2675,7 +2675,7 @@ Attention classes, in the order the page lists them:
 
 | Class | Meaning | From |
 |---|---|---|
-| `needs_you` | A decision, an approval or an answer is required of the Maintainer | A Hold that needs a decision; an open `human` Finding; a conflict on a pull request the Factory opened; a `security` Finding awaiting Override; an `outside` pull request awaiting admission; an issue assigned to the Maintainer |
+| `needs_you` | A decision, an approval or an answer is required of the Maintainer | A Hold that needs a decision; an open `human` Finding; a conflict on a pull request the Factory opened; an author's answer that waits for a ruling (decision 2776); a `security` Finding awaiting Override; an `outside` pull request awaiting admission; an issue assigned to the Maintainer |
 | `failed` | Verification failed and no Run is addressing it | `addressing` with attempts exhausted, or a required check red |
 | `review` | Waiting on Lenses or owners | `verifying`, `adjudicating` |
 | `ready` | Converged and approved, or in the queue | `converged`, `queued` |

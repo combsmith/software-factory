@@ -580,7 +580,7 @@ class HumanControl(unittest.TestCase):
         asked = review(state="changes_requested", **MAINTAINER)
         f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry")])
         d = go(f, ANSWERED)
-        self.assertEqual((d["reason"], d["evidence"]), ("proposals_await_owner", ["don-petry"]))
+        self.assertEqual((d["reason"], d["evidence"]), ("adjudication_needs_person", ["don-petry"]))
         # A thread opened after the answer is the author's again, and a Lens's: no person's Finding is told.
         f = facts(**AGENT, reviews=[asked], threads=[thread(tid="don-petry", at="2026-10-11T12:25:00Z")])
         d = go(f, ANSWERED)
@@ -1267,9 +1267,9 @@ class OnlyAPersonEnds(unittest.TestCase):
                 self.assertEqual(feed.asked(d, table)["choices"], ["resolve_thread", "close"])
         d = go(facts(**OURS, queue=True, reviews=APPROVED, threads=stuck), REVIEWED)
         self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T3", "T2"], "dequeue"))
-        # Beside it, a gate that is a Role's turn is worked first, alone, and a person's answered thread is named with it.
+        # Beside it, the author's turn or the owner's is told first, alone, and a person's answered thread is named with it.
         lens = thread(tid="T1")
-        for runs, reason in ((REVIEWED, "findings_open"), (fixed, "proposals_await_owner")):
+        for runs, reason in ((REVIEWED, "findings_open"), (fixed, "adjudication_needs_person")):
             d = go(facts(**OURS, threads=stuck + [lens]), runs)
             self.assertEqual((d["reason"], d["evidence"]), (reason, ["T1"]))
         person = thread(tid="T1", kind="human", name="don-petry", severity=None)
@@ -2454,7 +2454,38 @@ class Convergence(unittest.TestCase):
     def test_after_the_author_it_is_the_owners_turn(self):
         runs = REVIEWED + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2")]
         d = go(facts(threads=[thread()]), runs)
-        self.assertEqual((d["state"], d["admit"]["intent"]), ("adjudicating", "adjudicate-findings"))
+        self.assertEqual((d["state"], d["reason"]), ("adjudicating", "adjudication_needs_person"))
+
+    def test_the_owners_turn_calls_a_person_and_admits_no_run(self):  # issue 2771
+        # Whoever opened the pull request, under a Pause or none, and at counts a Run would be held at.
+        table = json.loads((ROOT / "config" / "feed.json").read_text())
+        many = LIMITS["max_runs_per_item"]
+        spent = [run(conclusion="failure", outcome="capacity", at=at(30 + i), name="e%d" % i) for i in range(many)]
+        rounds = [r for i in range(LIMITS["max_rounds"]) for r in (
+            run(intent="adjudicate-findings", at=at(21 + 2 * i), name="o%d" % i),
+            run(role="dev-lead", intent="fix-findings", at=at(22 + 2 * i), name="a%d" % i))]
+        threads = [thread(), thread(tid="T2", category="security")]
+        for whose in (OURS, AGENT, {}):
+            for runs in (ANSWERED, ANSWERED + spent, ANSWERED + rounds):
+                for paused in (False, True, None):
+                    d = go(facts(**whose, threads=threads), runs, ctx=context(paused=paused))
+                    self.assertEqual((d["state"], d["reason"], d["evidence"], d["outcome"], d["attention"], "admit" in d),
+                                     ("adjudicating", "adjudication_needs_person", ["T1", "T2"], "nothing", "needs_you", False),
+                                     (whose, runs, paused))
+                    self.assertEqual(feed.next_actor(d, table), "maintainer")
+                    self.assertEqual(feed.asked(d, table)["choices"], ["resolve_thread", "close"])
+        # The author's turn comes first, a person's stuck thread after; and a queued item leaves the queue for it.
+        d = go(facts(**OURS, threads=threads + [thread(tid="T3", at=at(25))]), ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"], d["outcome"]), ("findings_open", ["T3"], "admit"))
+        d = go(facts(**OURS, queue=True, reviews=APPROVED, threads=threads), ANSWERED)
+        self.assertEqual((d["reason"], d["evidence"], d.get("action")), ("gate_open", ["T1", "T2"], "dequeue"))
+        # Each act offered ends it, on a thread of either kind.
+        for th in threads:
+            done = dict(th, resolved=True, resolved_by=MAINTAINER)
+            self.assertEqual(go(facts(**OURS, threads=[done]), ANSWERED)["reason"], "approval_due", th)
+            self.assertEqual(go(facts(**OURS, threads=[th], state="closed"), ANSWERED)["state"], "closed", th)
+        # A ruling the Lens accepted is still the Kernel's to resolve.
+        self.assertEqual(go(facts(**OURS, threads=[thread(ruling="accepted")]), ANSWERED)["reason"], "resolve_due")
 
     def test_an_answer_that_is_new_content_still_goes_to_the_owner(self):
         # Found by the simulator: the fix pushes new content, so "the last Run on this content"
@@ -2463,7 +2494,7 @@ class Convergence(unittest.TestCase):
                 run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2"),
                 run(content="sha256:bbbb", at="2026-10-11T12:30:00Z", name="r3")]
         d = go(facts(content_id="sha256:bbbb", threads=[thread()]), runs)
-        self.assertEqual((d["state"], d["admit"]["intent"]), ("adjudicating", "adjudicate-findings"))
+        self.assertEqual((d["state"], d["reason"]), ("adjudicating", "adjudication_needs_person"))
 
     def test_a_rejected_answer_returns_to_the_author(self):
         runs = REVIEWED + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2"),
@@ -2487,15 +2518,15 @@ class Convergence(unittest.TestCase):
         for other in ([], [dict(again, started_at="2026-10-11T12:20:00Z")], [dict(again, role="other-lens")],
                       [dict(again, conclusion="failure")]):
             d = go(facts(**OURS, content_id="sha256:bbbb", threads=[rejected]), fixed + [before] + other)
-            self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"), other)
+            self.assertEqual((d["state"], d["reason"]), ("adjudicating", "adjudication_needs_person"), other)
         # A review between two answers ruled on the first alone.
         late = run(role="dev-lead", intent="fix-findings", content="sha256:bbbb", at="2026-10-11T12:40:00Z", name="r4")
         d = go(facts(**OURS, content_id="sha256:bbbb", threads=[rejected]), fixed + [again, late])
-        self.assertEqual((d["state"], d["reason"]), ("adjudicating", "proposals_await_owner"))
+        self.assertEqual((d["state"], d["reason"]), ("adjudicating", "adjudication_needs_person"))
         # A ruling of none stays the owner's, and one accepted is the Kernel's to resolve. A review is never shown a
         # security Finding, so a ruling on one is no review's, whatever the facts carry.
-        for th, reason in ((dict(rejected, ruling=None), "proposals_await_owner"), (thread(ruling="accepted"), "resolve_due"),
-                           (dict(rejected, category="security"), "proposals_await_owner")):
+        for th, reason in ((dict(rejected, ruling=None), "adjudication_needs_person"), (thread(ruling="accepted"), "resolve_due"),
+                           (dict(rejected, category="security"), "adjudication_needs_person")):
             d = go(facts(**OURS, content_id="sha256:bbbb", threads=[th]), fixed + [again])
             self.assertEqual(d["reason"], reason, th)
 
@@ -2514,8 +2545,8 @@ class Convergence(unittest.TestCase):
             self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("addressing", "findings_open"), at)
         for runs, at in ((fixed, "2026-10-11T12:16:00Z"), (fixed, "2026-10-11T12:20:00Z"), (twice, "2026-10-11T12:22:00Z"),
                          (fixed, None)):
-            self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("adjudicating", "proposals_await_owner"), at)
-        self.assertEqual(turn(fixed, undated), ("adjudicating", "proposals_await_owner"))
+            self.assertEqual(turn(runs, thread(ruling="rejected", ruled_at=at)), ("adjudicating", "adjudication_needs_person"), at)
+        self.assertEqual(turn(fixed, undated), ("adjudicating", "adjudication_needs_person"))
 
     def test_an_answered_human_thread_waits_for_that_person(self):
         runs = REVIEWED + [run(role="dev-lead", intent="fix-findings", at="2026-10-11T12:20:00Z", name="r2")]
@@ -3778,24 +3809,24 @@ class Ceilings(unittest.TestCase):
                          ("converged", "approved", "nothing", "working"))
 
     def test_spent_rounds_hold_the_item_while_a_run_waits(self):  # I-14
-        # An item whose owner's rulings are at `max_rounds` is held while another Run is queued or in progress, as with
-        # none in flight. One round short, the Run in flight keeps it working.
+        # A ruling Run whose rounds are at `max_rounds` is held, and one round short is not. decide.py wants none,
+        # so with a Run in flight the spent rounds hold nothing: decision 2776 amends 0003's row, which names this test.
         rounds = LIMITS["max_rounds"]
         laps = [r for i in range(rounds) for r in (run(intent="adjudicate-findings", at=at(20 + 2 * i), name="o%d" % i),
                                                    run(role="dev-lead", intent="fix-findings", at=at(21 + 2 * i),
                                                        name="a%d" % i))]
         short = [r for r in laps if r["run"] not in ("o%d" % (rounds - 1), "a%d" % (rounds - 1))]
+        f = facts(threads=[thread()])
+        d = brakes.run_ceilings(_decision, f, ["T1"], "adjudicate-findings", REVIEWED + laps, LIMITS)
+        self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"], d["evidence"]),
+                         ("held", "max_rounds", "hold", "needs_you", ["T1"]))
+        self.assertIsNone(brakes.run_ceilings(_decision, f, ["T1"], "adjudicate-findings", REVIEWED + short, LIMITS))
         for status in ("queued", "in_progress"):
             waiting = dict(run(intent="adjudicate-findings", status="in_progress", at=at(40), name="o9"), status=status)
-            d = go(facts(threads=[thread()]), REVIEWED + laps + [waiting])
-            self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
-                             ("held", "max_rounds", "hold", "needs_you"), status)
-            d = go(facts(threads=[thread()]), REVIEWED + short + [waiting])
-            self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
-                             ("adjudicating", "proposals_await_owner", "nothing", "working"), status)
-        # The other side of the Run in flight: with none, the same rounds hold it and one short admits a ruling.
-        self.assertEqual(go(facts(threads=[thread()]), REVIEWED + laps)["reason"], "max_rounds")
-        self.assertEqual(go(facts(threads=[thread()]), REVIEWED + short)["admit"]["intent"], "adjudicate-findings")
+            for runs in (laps, short):
+                d = go(f, REVIEWED + runs + [waiting])
+                self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
+                                 ("adjudicating", "adjudication_needs_person", "nothing", "working"), status)
 
     def test_a_run_in_flight_is_held_by_the_completed_runs_alone(self):  # I-8
         # The Run ceiling counts the Runs that completed: the tenth Run, admitted with nine completed, is not held at
@@ -3836,8 +3867,8 @@ class Ceilings(unittest.TestCase):
             d = ruling(laps)
             self.assertEqual((d["state"], d["reason"], d["outcome"], d["attention"]),
                              ("held", "max_rounds", "hold", "needs_you"), paused)
-            for d in (ruling(short), go(facts(threads=[thread()]), REVIEWED + short, ctx=context(paused=paused))):
-                self.assertEqual((d["state"], d["reason"], d["outcome"]), ("adjudicating", why, "defer"), paused)
+            d = ruling(short)
+            self.assertEqual((d["state"], d["reason"], d["outcome"]), ("adjudicating", why, "defer"), paused)
 
     def test_under_a_pause_a_spent_run_ceiling_holds_the_item(self):  # I-8, FR-39, decision 0003
         ceiling = LIMITS["max_runs_per_item"]
@@ -4393,10 +4424,10 @@ class Ceilings(unittest.TestCase):
         before = facts(threads=[thread()])
         del before["opened_for"]
         self.assertEqual((go(before, REVIEWED)["reason"], go(before, REVIEWED)["outcome"]), ("findings_open", "nothing"))
-        # It reaches the fix alone: anyone's pull request is reviewed, and its Findings adjudicated.
+        # It reaches the fix alone: anyone's pull request is reviewed, and an answer to its Findings awaits a person.
         self.assertEqual(go(facts())["admit"], {"role": "pr-review", "intent": "review-change", "content_id": "sha256:aaaa"})
-        answered = go(facts(threads=[thread()]), ANSWERED)
-        self.assertEqual((answered["state"], answered["admit"]["intent"]), ("adjudicating", "adjudicate-findings"))
+        for whose in ({}, OURS):
+            self.assertNotIn("admit", go(facts(**whose, threads=[thread()]), ANSWERED))
         # No Run is wanted, so the Run ceiling, spent, holds no such item, with a Run waiting or none: the ceiling
         # bounds model spend, and the author who mends it is a person.
         ceiling = LIMITS["max_runs_per_item"]

@@ -45,6 +45,15 @@ MUTANTS = [
      '"reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n',
      '"reason": "security_thread_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "close"\n',
      ("tests.test_decide.OnlyAPersonEnds.test_a_security_thread_the_queue_app_resolved_waits_on_a_person_who_resolves_it_again",)),
+    # Issue 2771: the ruling on an author's answer asks a person to resolve the thread or close.
+    ("the feed asks nothing of a thread that waits for a ruling", 'config/feed.json',
+     '    {\n      "reason": "adjudication_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n      ]\n    },\n',
+     '',
+     ('tests.test_tools.Examples.test_every_reason_that_needs_a_person_says_what_is_asked',)),
+    ("a person is offered no way to resolve a thread that waits for a ruling", 'config/feed.json',
+     '"reason": "adjudication_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "resolve_thread",\n        "close"\n',
+     '"reason": "adjudication_needs_person",\n      "question": "a_person_is_asked",\n      "choices": [\n        "close"\n',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
     # Issue 2766: a conflict on a pull request the Factory opened asks a person to resolve it or close.
     ('the feed asks nothing of a conflict', 'config/feed.json',
      '    {\n      "reason": "conflict",\n      "question": "conflict_needs_you",\n      "choices": [\n        "fix_the_source",\n        "close"\n      ]\n    },\n',

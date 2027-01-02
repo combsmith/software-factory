@@ -67,6 +67,8 @@ ISSUE = 7     # the issue the Factory opened an agent's pull request for; the Ma
 MENDS = ("check_failed", "findings_open", "human_finding", "conflict", "acceptance_failed")
 # What no fix is built for yet, so the Factory's own item waits for a person on it too (issue 2735).
 UNBUILT = ("human_finding", "conflict")
+# Where the Factory's own item waits for a person: for those, and for the ruling no Role declares a Run for (issue 2771).
+PERSONS = tuple((t.ADDRESSING, reason) for reason in UNBUILT) + ((t.ADJUDICATING, "adjudication_needs_person"),)
 # How many times a person mends what waits for its author once the faults stop, in the check that drives such a world
 # on (issue 861): each time a push as a writer and the Lens's threads resolved by that person's hand, and then the
 # contract approved again at the mended head by its person.
@@ -714,9 +716,9 @@ class World:
             and decision["outcome"] == t.NOTHING and all(r["status"] == "completed" for r in self.runs)
 
     def waits_for_a_person(self, decision: dict) -> bool:
-        """Whether the Factory's own item rests on a person: in addressing for what no fix is built for yet, with nothing
-        admitted and no Run of its open."""
-        return self.opened_for is not None and decision["state"] == t.ADDRESSING and decision["reason"] in UNBUILT \
+        """Whether the Factory's own item rests on a person: for what no fix is built for yet, or for a ruling on the
+        author's answer, with nothing admitted and no Run of its open."""
+        return self.opened_for is not None and (decision["state"], decision["reason"]) in PERSONS \
             and decision["outcome"] == t.NOTHING and not [r for r in self.runs if r["status"] != "completed"]
 
     def check(self, ok: bool, invariant: str):

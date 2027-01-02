@@ -15,8 +15,9 @@ MUTANTS = [
      '    "description_unreadable",\n', ('tests.test_decide.Convergence.test_a_description_edited_after_the_approval_holds_until_a_person_approves',)),
     # Issue 389, decision 0086: a thread its Lens accepted is resolved by the Kernel's act.
     ('a resolve act is held at the Run ceiling', 'kernel/decide.py',
-     '    if state == t.ADJUDICATING and reason != "resolve_due":',
-     '    if state == t.ADJUDICATING:', ('tests.test_decide.OnlyAPersonEnds',)),
+     '        return (config["author_role"], "fix-findings")\n    return None\n',
+     '        return (config["author_role"], "fix-findings")\n    if reason == "resolve_due":\n'
+     '        return (config["owner_role"], "adjudicate-findings")\n    return None\n', ('tests.test_decide.OnlyAPersonEnds',)),
     # A thread that cannot be read calls the Maintainer.
     ("an unreadable thread is not the Maintainer's to see", "kernel/decide.py",
      '"review_unreadable", "thread_unreadable",', '"review_unreadable",', ("tests.test_decide.OnlyAPersonEnds",)),
@@ -139,8 +140,18 @@ MUTANTS = [
      '    if state == t.VERIFYING and reason == "awaiting_review":\n',
      '    if state == t.VERIFYING and reason == "awaiting_review" and opened_for_an_issue(facts):\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
     ("an adjudication is admitted only on a pull request the Factory opened", "kernel/decide.py",
-     '    if state == t.ADJUDICATING and reason != "resolve_due":\n',
-     '    if state == t.ADJUDICATING and reason != "resolve_due" and opened_for_an_issue(facts):\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
+     '        return (config["author_role"], "fix-findings")\n    return None\n',
+     '        return (config["author_role"], "fix-findings")\n    if state == t.ADJUDICATING and reason != "resolve_due" and opened_for_an_issue(facts):\n'
+     '        return (config["owner_role"], "adjudicate-findings")\n    return None\n', ("tests.test_decide.Ceilings.test_the_authors_fix_is_admitted_only_on_a_pull_request_the_factory_opened",)),
+    # Issue 2771: no Role declares the ruling Run, so the owner's turn admits none and calls a person.
+    ("the owner's turn admits a ruling Run", "kernel/decide.py",
+     '        return (config["author_role"], "fix-findings")\n    return None\n',
+     '        return (config["author_role"], "fix-findings")\n    if state == t.ADJUDICATING and reason != "resolve_due":\n'
+     '        return (config["owner_role"], "adjudicate-findings")\n    return None\n',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
+    ("the owner's turn calls nobody", "kernel/decide.py",
+     '    "adjudication_needs_person",\n', '',
+     ("tests.test_decide.Convergence.test_the_owners_turn_calls_a_person_and_admits_no_run",)),
     # Issue 2735: no fix is admitted for what the Harness builds none for.
     ("a conflict admits the author's fix", "kernel/decide.py",
      '    if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed"):\n',
@@ -380,9 +391,6 @@ MUTANTS = [
      "held = brakes.approval_ceilings(_decision, facts, done, config[\"limits\"], t.ISSUE_APPROVAL)",
      "held = brakes.on_act(_decision, facts, state, evidence, context, _action(reason), done, config[\"limits\"],"
      " acted_since_writer(mine, facts))",
-     ("tests.test_decide.Ceilings",)),
-    ("spent rounds wait behind a Run in flight", "kernel/decide.py",
-     'wanted[1], done, config["limits"])', 'wanted[1], done, dict(config["limits"], max_rounds=len(done) + 1))',
      ("tests.test_decide.Ceilings",)),
     ("a deferral hides a spent count of Runs while a Run waits", "kernel/decide.py",
      "held = brakes.run_ceilings(_decision, facts, evidence, wanted[1], done, config[\"limits\"])",

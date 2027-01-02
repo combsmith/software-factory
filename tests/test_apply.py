@@ -3194,8 +3194,13 @@ class Job(unittest.TestCase):
             res = result(dispositions=[{"finding": fid, "decision": {"result": "accepted"}}], findings=[],
                          effects=effects, coverage=[], shown=showing(fid))
             # An adjudication reviews nothing, so it is held to no rubric.
-            record, ended, calls = self.go(res, task=task, records=records, facts=facts,
-                                           config=dict(self.CONFIG, rubric=None))
+            def given():
+                return self.go(res, task=task, records=records, facts=facts, config=dict(self.CONFIG, rubric=None))
+            # The Kernel admits no ruling Run (decision 2776), so as asked again it refuses one, and nothing is recorded.
+            record, ended, calls = given()
+            self.assertEqual((record["rulings"], ended["outcome"], ended["reason"]), ([], "superseded", "not_admitted"))
+            with unittest.mock.patch.object(apply, "_superseded", return_value=None):    # one it still admitted
+                record, ended, calls = given()
             self.assertEqual((record["rulings"], ended["outcome"]), (ruled, None), (effects, ended))
 
     def test_a_result_is_taken_by_the_digest_run_reported_and_held_to_its_schema(self):  # section 3.6

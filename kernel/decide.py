@@ -29,6 +29,7 @@ NEEDS_YOU_REASONS = frozenset({
     "run_needs_person",
     "security_thread_needs_person",
     "closes_another_issue",
+    "adjudication_needs_person",
     "facts_incomplete_lasting",
 })
 
@@ -74,18 +75,16 @@ def _decision(facts, state, reason, evidence, outcome, working=False, **extra) -
 
 
 def _wanted_run(facts: dict, state: str, reason: str, config: dict, evidence: list):
-    """The Run this State calls for, as (role, intent), or None. A review is the one of the Lens the evidence names, which
-    derive takes from the model Lenses the configuration requires: with two, the second once the first has reviewed
-    (issue 855). A fix is the author Role's push, wanted only on a pull request the Factory opened (decision 0216), and
-    never for a conflict or a person's Finding, which no fix is built for yet (issue 2735)."""
+    """The Run this State calls for, as (role, intent), or None. A review is of the Lens the evidence names: with
+    two, the second once the first has reviewed (issue 855). A fix is the author Role's push, wanted only on a pull
+    request the Factory opened (decision 0216), and never for a conflict or a person's Finding, which no fix is built
+    for yet (issue 2735). An answer that awaits its owner wants none (issue 2771)."""
     if state == t.VERIFYING and reason == "awaiting_review":
         return (evidence[0], "review-change")
     if state == t.ADDRESSING and reason in ("check_failed", "findings_open", "acceptance_failed"):
         if config["author_role"] is None or not opened_for_an_issue(facts):
             return None
         return (config["author_role"], "fix-findings")
-    if state == t.ADJUDICATING and reason != "resolve_due":
-        return (config["owner_role"], "adjudicate-findings")
     return None
 
 
@@ -220,8 +219,8 @@ def _decide(facts: dict, runs: list, context: dict, config: dict, now: str) -> d
     mine = runs_on(runs, facts)
     wanted = _wanted_run(facts, state, reason, config, evidence)
     if in_progress(mine):
-        # No Run in flight lowers a count: attempts, rounds and the Run ceiling count completed Runs, and only a
-        # writer's action renews them. So a count the completed Runs have spent holds the item, whatever Run waits and
+        # No Run in flight lowers a count: attempts and the Run ceiling count completed Runs, and only a
+        # writer's action renews them. So either, once spent, holds the item, whatever Run waits and
         # whatever would defer, a Pause among them: the ceilings are asked alone (decision 0003). The act ceiling is
         # not, since it counts acts and stops nothing but an act, and none is decided while a Run is seen to wait. One
         # listed before its name is not seen, so an enqueue can go ahead beside it; I-38 bounds that (decision 0036).
