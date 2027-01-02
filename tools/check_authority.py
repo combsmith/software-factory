@@ -565,12 +565,11 @@ def _function(tree, name: str):
 
 
 def _held(fn, name: str) -> bool:
-    """Whether `config`, or its `intents`, is in `fn` what the Kernel was given under that name: bound once, as a
-    parameter, or the Intents as `intents = config['issues'].get('intents')`."""
-    bound = _binds(fn, name)
-    return len(bound) == 1 and (isinstance(bound[0], ast.arg) or name == "intents" and _held(fn, "config") and any(
-        n.targets == bound and ast.unparse(n.value) == "config['issues'].get('intents')"
-        for n in ast.walk(fn) if isinstance(n, ast.Assign)))
+    """Whether `config`, or its `intents`, is in `fn` what the Kernel was given under that name: bound once, as its own
+    parameter, or the Intents as `intents = config['issues'].get('intents')` in its own body."""
+    return _parameter(ast.Name(name), (fn,)) or name == "intents" and _held(fn, "config") and any(
+        n.targets == _binds(fn, name) and ast.unparse(n.value) == "config['issues'].get('intents')"
+        for n in fn.body if isinstance(n, ast.Assign))
 
 
 def _handed(fn, name: str, given) -> bool:

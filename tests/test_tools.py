@@ -2377,7 +2377,10 @@ def decide(facts, again, reason, config, evidence, intents):
                 ("config", ours, "who['role']", True), ("config", "pass", "config['author_role']", True),
                 ("facts", "config = facts", "config['author_role']", False), ("facts", "intents = facts", "who['role']", False),
                 ("facts", ours.replace("config", "facts"), "who['role']", False),
-                ("facts", "config = facts\n    " + ours, "who['role']", False)):
+                ("facts", "config = facts\n    " + ours, "who['role']", False),
+                # Bound in a function inside, or to what is left of the arguments: another value again.
+                ("facts", "again = lambda config: 0", "config['author_role']", False), ("*config", "pass", "config['author_role']", False),
+                ("config", "def again():\n        " + ours, "who['role']", False)):
             source = ("JUDGE = 'judge-readiness'\n\ndef decide(%s):\n    %s\n%s    wanted = (%s, JUDGE)\n    role, intent = wanted\n"
                       "    return _decision('admit', admit={'role': role, 'intent': intent})\n") % (
                           takes, binds, "    who = intents[JUDGE]\n" if "who" in role else "", role)
