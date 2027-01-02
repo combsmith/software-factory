@@ -28,6 +28,7 @@ VERIFY = "verify"                   # the check run `verify.yml`'s job reports, 
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"    # the one workflow whose `verify` counts, as the Kernel's Lens reads it
 EVAL_WORKFLOW = "eval.yml"
 EVAL_EVENTS = ("workflow_dispatch", "schedule")
+NEWEST = 10                         # the scheduled runs a timed cut reads, to find the newest
 REPORT, MEMBER = "eval-report", "eval-report.json"
 SET = "evals/pr-review/cases.json"
 # The configuration at the commit that may name a gate set, whose dispatches the gate pools (issue 613): until it names
@@ -191,6 +192,31 @@ def runs_beside(transport, repo: str, commit: str, own: int):
     if own not in [r["id"] for r in runs]:
         return None
     return len([r for r in runs if r["id"] != own])
+
+
+def timed_head(transport, repo: str):
+    """The commit the eval job's newest scheduled run judged, where that run succeeded on its first attempt (issue 2657);
+    "" where it did not, still runs, or there is none, never an older run's; None where the list is not read."""
+    if not _repo(repo):
+        return None
+    try:
+        answer = transport.send(request("GET", "/repos/%s/actions/workflows/%s/runs?event=schedule&per_page=%d"
+                                               % (repo, EVAL_WORKFLOW, NEWEST)))
+    except Unanswered:
+        return None
+    body = answer["body"]
+    runs = body.get("workflow_runs") if answer["status"] == 200 and isinstance(body, dict) else None
+    # The list grows by one each weekday, so its first page is read, full to its bound or to the list's end.
+    if not isinstance(runs, list) or type(body.get("total_count")) is not int \
+            or len(runs) != min(body["total_count"], NEWEST):
+        return None
+    if not all(isinstance(r, dict) and r.get("event") == "schedule" and type(r.get("run_number")) is int
+               and r.get("path") == ".github/workflows/%s" % EVAL_WORKFLOW and cut.sha(r.get("head_sha"))
+               and type(r.get("run_attempt")) is int for r in runs):
+        return None
+    newest = max(runs, key=lambda r: r["run_number"], default={})
+    passed = newest.get("status") == "completed" and newest.get("conclusion") == "success" and newest["run_attempt"] == 1
+    return newest["head_sha"] if passed else ""
 
 
 def _dispatches(transport, repo: str, commit: str):

@@ -36,5 +36,5 @@ read by `adapters/tags.py`; `fixtures/` keeps what GitHub answered a Release's r
 | A Deployment counts only as one of the commit moved to, its status success | `tests/test_release_step.py::test_a_deployment_of_next_is_recorded_with_its_status` |
 | Only `.github/workflows/release.yml` runs the step, held to its shape (decisions 0076 and 2113): its dispatcher the Maintainer, a first attempt | `tests/test_release_workflow.py::test_each_counter_example_is_refused_for_its_one_fault` |
 | No other workflow names the release job's environment, key, token or step | `tests/test_release_workflow.py::test_only_release_yml_names_the_release_jobs_environment_key_token_or_step` |
-| A cut asked with no version, as the schedule asks one, is of the next patch of its major | `tests/test_release_workflow.py::test_a_cut_asked_with_no_version_is_of_the_next_patch_or_the_majors_first` |
+| A cut with no version is of the next patch of its major; the schedule's, of its newest eval's commit (decision 9000) | `tests/test_release_step.py::test_the_schedules_cut_is_of_the_commit_the_newest_scheduled_eval_judged` |
 | The step keeps its exchanges held to lists and redacted, never changing what it does | `tests/test_release_exchanges.py::test_the_leak_surface_is_left_out`, `tests/test_release_exchanges.py::test_a_step_that_stops_or_fails_still_keeps_what_it_sent` |

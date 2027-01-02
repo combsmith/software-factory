@@ -36,6 +36,7 @@ RAW = {
     "adapters.acceptance.labelled": {"issues": R},
     "adapters.contract._entry": {"contents": R},    # the approved contract and what it protects, at a commit (0184)
     "adapters.artifacts._listed": {"actions": R}, "adapters.artifacts.read": {"actions": R},
+    "adapters.candidate.timed_head": {"actions": R},   # the eval's scheduled runs, for a timed cut (issue 2657)
     # A work branch's pull requests, by the head filter, then the next opening's branch by its ref (issue 1059).
     "adapters.branches._opened": {"pull_requests": R}, "adapters.branches.work_head": {"contents": R},
     # The head's rollup, with each check suite's App and workflow run, and the pull request's place in the queue.
@@ -124,6 +125,7 @@ SITES = {
     "adapters.contract._entry": 1,
     "adapters.artifacts._listed": 1,
     "adapters.artifacts.read": 1,
+    "adapters.candidate.timed_head": 1,
     "adapters.branches._opened": 1,
     "adapters.closed._closed_page": 1,
     "adapters.closed._commit": 1,

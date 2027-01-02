@@ -104,7 +104,7 @@ class Shape(unittest.TestCase):
             "a machine of its own": (LIVE.replace("runs-on: ubuntu-24.04", "runs-on: linux-1"),
                                      "runs on GitHub's own runner"),
             "a longer run": (LIVE.replace("timeout-minutes: 15", "timeout-minutes: 120"), "runs on GitHub's own runner"),
-            "another schedule": (LIVE.replace('"41 6 * * 1-5"', '"41 * * * *"'), "runs on workflow_dispatch, with the inputs"),
+            "another schedule": (LIVE.replace('"41 6 * * 2-6"', '"41 * * * *"'), "runs on workflow_dispatch, with the inputs"),
             "another name": (LIVE.replace("name: sf-release", "name: factory"), "it holds name: sf-release"),
             "a step with a key more": (LIVE.replace("      - run: python3 -m release.move\n",
                                                     "      - run: python3 -m release.move\n        shell: bash\n"),
