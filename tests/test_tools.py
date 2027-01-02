@@ -2280,8 +2280,10 @@ def decide(facts, again, reason, config, evidence, intents):
                          ('again.get("outcome") == t.ADMIT', 'again.get("outcome") in (t.ADMIT, t.HOLD)')):
             self.assertEqual(self.ADMITS.count(old), 1)
             self.assertSays(self.admitted(self.ADMITS.replace(old, new)), self.undeclared(*self.PAIRS), new)
-        compares = "def rounds(_decision):\n    return _decision('hold') if _decision in (1, 2) else None\n"
-        self.assertSays(self.admitted(brakes=compares), self.undeclared(*self.PAIRS))
+        for body in ("return _decision('hold') if _decision in (1, 2) else None", "a, c = _decision",
+                     "return _decision('hold') if isinstance(_decision, (int, float)) else None",
+                     "for k, v in _decision.items():\n        return _decision('hold')"):
+            self.assertSays(self.admitted(brakes="def rounds(_decision):\n    %s\n" % body), self.undeclared(*self.PAIRS), body)
         # Any module of the Kernel may admit, and none that does is no Kernel this check can read.
         none = "def decide():\n    return None\n"
         self.assertSays(self.admitted(none, more={"kernel/issue.py": self.ADMITS}), self.undeclared(*self.PAIRS))
@@ -2337,7 +2339,8 @@ def decide(facts, again, reason, config, evidence, intents):
             with self.subTest(old=old, new=new):
                 self.assertEqual(self.ADMITS.count(old), 1)
                 self.assertTrue(caught(self.admitted(self.ADMITS.replace(old, new)), "in a form this check cannot read"))
-        for body in ("return ('x', 'y')", "return ('x', 'y') if _decision else None", "run: tuple = ('x', 'y')\n    return run"):
+        for body in ("return ('x', 'y')", "return ('x', 'y') if _decision else None", "run: tuple = ('x', 'y')\n    return run",
+                     "return isinstance(run := ('x', 'y'), tuple) and run"):
             unread = self.admitted(self.ADMITS, "def rounds(_decision):\n    %s\n" % body)
             self.assertSays(unread, ["kernel/decide.py:20 admits a Run in a form this check cannot read"], body)
         # A name a Role is read by, handed on as another value, or as the item of its name.
