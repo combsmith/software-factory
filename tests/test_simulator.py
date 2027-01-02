@@ -1669,20 +1669,23 @@ class Simulation(unittest.TestCase):
         th = {"id": "A", "resolved": False, "opened_by": lens, "category": "functional", "severity": "major",
               "resolved_by": None, "opened_at": w.at(10), "ruling": None, "ruled_at": None}
         other = dict(lens, name="another-lens")
-        # L opened once the first review had read its input, so that review says nothing of it (issue 2763).
+        # L opened once the first review had read its input, so that review says nothing of it; E in the
+        # minute it started, so it does (issue 2763).
         w.threads = [th, dict(th, id="B", opened_by=other), dict(th, id="S", category="security"),
-                     dict(th, id="L", opened_at=w.at(26))]
+                     dict(th, id="L", opened_at=w.at(26)), dict(th, id="E", opened_at=w.at(25))]
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
                   "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
 
         def ends(run):
             with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
                 w.ending(run)
-            return {x["id"]: (x["ruling"], x["ruled_at"]) for x in w.threads if x["id"] in "ABSL"}
+            return {x["id"]: (x["ruling"], x["ruled_at"]) for x in w.threads if x["id"] in "ABSLE"}
         first = ends(review)
-        self.assertIn(first["A"][0], ("accepted", "rejected"))
+        for ruled in ("A", "E"):
+            self.assertIn(first[ruled][0], ("accepted", "rejected"))
         # Each ruling says when its Run started (issue 2756).
-        self.assertEqual(first, {"A": (first["A"][0], w.at(25)), "B": (None, None), "S": (None, None), "L": (None, None)})
+        self.assertEqual(first, {"A": (first["A"][0], w.at(25)), "E": (first["E"][0], w.at(25)), "B": (None, None),
+                                 "S": (None, None), "L": (None, None)})
         # Another Lens's review rules on its own thread, and leaves the first ruling as it was (issue 2763).
         second = ends(dict(review, run="rb", role="another-lens", status="in_progress", conclusion=None, started_at=w.at(28)))
         self.assertIn(second["B"][0], ("accepted", "rejected"))
