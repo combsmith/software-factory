@@ -1239,9 +1239,10 @@ class World:
         run["conclusion"] = "success"
         if run["intent"] == "review-change":
             # A review rules on each open thread of its Lens it is shown, any but a security one, or `apply` refuses it
-            # (harness/apply.py's `shown`, issue 2724).
+            # (harness/apply.py's `shown`, issue 2724). One opened after its job began was not shown.
             for th in self.threads:
                 if not th["resolved"] and th["opened_by"]["kind"] == "lens" and th["opened_by"]["name"] == run["role"] \
+                        and th["opened_at"] <= run["began_at"] \
                         and th["category"] != "security":
                     th["ruling"] = "accepted" if self.rules_on.random() < 0.7 else "rejected"
                     th["ruled_at"] = run["started_at"]
@@ -1260,13 +1261,8 @@ class World:
         elif run["intent"] == "fix-findings":
             # GitHub: an_app_pushes_to_the_head
             self.push("combsmith-sf-dev-lead[bot]", writer=False)
-        elif run["intent"] == "adjudicate-findings":
-            # The owner rules on each Lens thread still open, in its own record; resolving one it accepted is the
-            # Kernel's act, which the queue App carries out (issue 389).
-            for th in self.threads:
-                if not th["resolved"] and th["opened_by"]["kind"] == "lens":
-                    th["ruling"] = "accepted" if self.rng.random() < 0.7 else "rejected"
-                    th["ruled_at"] = run["started_at"]
+        else:
+            self.check(False, "the world has no end for %s" % run["intent"])
         self.note("run %s: applied" % run["run"])
 
     # ---- the platform and the people
