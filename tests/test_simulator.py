@@ -352,7 +352,7 @@ class Simulation(unittest.TestCase):
             stuck = last["reason"] == "check_unreadable" and last["attention"] == "needs_you"
             # A pull request the Factory did not open waits for its author, a person, to mend it (issue 824).
             resting = last["state"] in ("merged", "held") or stuck or world.waits_for_its_author(last) \
-                or world.waits_for_a_person(last)
+                or self.rests_on_a_ruling(world, last)
             self.assertTrue(resting, "seed %d rests in %s (%s)\n%s" % (
                 seed, last["state"], last["reason"], "\n".join(world.trace[-15:])))
 
@@ -376,6 +376,12 @@ class Simulation(unittest.TestCase):
     def test_a_queue_that_ejects_every_time_is_bounded(self):  # I-8
         self.rests_on_its_bound(dict(queue_merges=False), "act_ceiling")
 
+    @staticmethod
+    def rests_on_a_ruling(w: World, last: dict) -> bool:
+        """The one wait for a person `settle` leaves standing: it resolves each person's thread, so the Factory's own item
+        resting on one, or on a conflict, is work lost (issue 2763)."""
+        return w.waits_for_a_person(last) and last["reason"] == "adjudication_needs_person"
+
     def rests_on_its_bound(self, world: dict, reason: str):
         """A world that never ends on its own stops on its bound, or earlier on the Run ceiling. One the Factory did not
         open may wait for its author instead, who acts no more once the faults stop (issue 824)."""
@@ -385,7 +391,7 @@ class Simulation(unittest.TestCase):
             for _ in range(250):
                 w.step()
             last = w.settle()
-            if w.waits_for_its_author(last) or w.waits_for_a_person(last):
+            if w.waits_for_its_author(last) or self.rests_on_a_ruling(w, last):
                 continue
             self.assertEqual((w.pr_state, last["state"]), ("open", "held"), "seed %d: %s\n%s" % (
                 seed, last["reason"], "\n".join(w.trace[-15:])))
@@ -1662,20 +1668,35 @@ class Simulation(unittest.TestCase):
         lens = {"kind": "lens", "name": "pr-review", "can_write": True}
         th = {"id": "A", "resolved": False, "opened_by": lens, "category": "functional", "severity": "major",
               "resolved_by": None, "opened_at": w.at(10), "ruling": None, "ruled_at": None}
-        w.threads = [th, dict(th, id="B", opened_by=dict(lens, name="another-lens")), dict(th, id="S", category="security")]
+        other = dict(lens, name="another-lens")
+        # L opened once the first review had read its input, so that review says nothing of it (issue 2763).
+        w.threads = [th, dict(th, id="B", opened_by=other), dict(th, id="S", category="security"),
+                     dict(th, id="L", opened_at=w.at(26))]
         review = {"run": "rv", "item": dict(world.ITEM), "role": "pr-review", "intent": "review-change",
                   "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
-        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
-            w.ending(review)
-        rulings = {x["id"]: x["ruling"] for x in w.threads}
-        self.assertIn(rulings["A"], ("accepted", "rejected"))
-        self.assertEqual((rulings["B"], rulings["S"]), (None, None))
-        # Each ruling says when its Run started, a review's or an adjudication's (issue 2756).
-        self.assertEqual({x["id"]: x["ruled_at"] for x in w.threads}, {"A": w.at(25), "B": None, "S": None})
-        owner = dict(review, run="ow", intent="adjudicate-findings", status="in_progress", conclusion=None, started_at=w.at(28))
-        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
-            w.ending(owner)
-        self.assertEqual({x["ruled_at"] for x in w.threads if x["ruling"]}, {w.at(28)})
+
+        def ends(run):
+            with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True):
+                w.ending(run)
+            return {x["id"]: (x["ruling"], x["ruled_at"]) for x in w.threads if x["id"] in "ABSL"}
+        first = ends(review)
+        self.assertIn(first["A"][0], ("accepted", "rejected"))
+        # Each ruling says when its Run started (issue 2756).
+        self.assertEqual(first, {"A": (first["A"][0], w.at(25)), "B": (None, None), "S": (None, None), "L": (None, None)})
+        # Another Lens's review rules on its own thread, and leaves the first ruling as it was (issue 2763).
+        second = ends(dict(review, run="rb", role="another-lens", status="in_progress", conclusion=None, started_at=w.at(28)))
+        self.assertIn(second["B"][0], ("accepted", "rejected"))
+        self.assertEqual(second, dict(first, B=(second["B"][0], w.at(28))))
+
+    def test_a_run_of_an_intent_the_world_does_not_model_breaks_it(self):  # issue 2763
+        # No Role declares an adjudication yet (issue 2771), so the world ends none: whoever declares one writes its end.
+        w = World(2)
+        w.faults = False
+        run = {"run": "ow", "item": dict(world.ITEM), "role": "pr-review", "intent": "adjudicate-findings",
+               "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
+        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True), \
+                self.assertRaisesRegex(world.Broken, "no end for adjudicate-findings"):
+            w.ending(run)
 
     def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
         w = World(2)

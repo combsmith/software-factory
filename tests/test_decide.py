@@ -4232,6 +4232,15 @@ class Ceilings(unittest.TestCase):
             runs = failed + [run(content=content, at=at(21 + i), name="o%d" % i) for i in range(rounds)]
             d = go(facts(**OURS, content_id=content, threads=[rejected]), REVIEWED + runs, cfg=cfg)
             self.assertEqual((d["outcome"], d["reason"]), ("admit", "findings_open"), rounds)
+        # Nor are they once a later fix succeeds: the laps start at the first that did (issue 2763).
+        cfg = copy.deepcopy(CONFIG)
+        cfg["limits"].update(max_rounds=2, max_implementing_rounds=5, max_runs_per_item=20)
+        runs = failed + [run(content="sha256:0000", at=at(21), name="o0"),
+                         run(role="dev-lead", intent="fix-findings", at=at(22), name="a1"),
+                         run(content="sha256:0001", at=at(23), name="o1")]
+        f = facts(**OURS, content_id="sha256:0001", threads=[rejected])
+        d = go(f, REVIEWED + runs, cfg=cfg)
+        self.assertEqual((d["outcome"], d["admit"]["intent"]), ("admit", "fix-findings"))
         # Another Lens's review, or one that failed, is no round of the owner's, and a fix for any other reason meets
         # none: it answers no ruling.
         limits, f = dict(LIMITS, max_rounds=1), facts(threads=[thread()])
@@ -4470,7 +4479,8 @@ class Queue(unittest.TestCase):
             d = go(facts(reviews=APPROVED, mergeable=False, **whose), REVIEWED)
             self.assertEqual((d["state"], d["reason"], d["outcome"]), ("addressing", "conflict", "nothing"), whose)
         d = go(facts(reviews=APPROVED, queue=True, mergeable=False), REVIEWED)
-        self.assertEqual((d["state"], d["reason"], d["outcome"], d["action"]), ("addressing", "conflict", "act", "dequeue"))
+        self.assertEqual((d["state"], d["reason"], d["outcome"], d["action"], d["attention"]),
+                         ("addressing", "conflict", "act", "dequeue", "failed"))
         d = go(facts(reviews=APPROVED, queue=True, mergeable=None), REVIEWED)
         self.assertEqual((d["state"], d["reason"], d["outcome"]), ("queued", "in_merge_queue", "nothing"))
 
