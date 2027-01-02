@@ -1697,11 +1697,12 @@ class Simulation(unittest.TestCase):
         # No Role declares an adjudication yet (issue 2771), so the world ends none: whoever declares one writes its end.
         w = World(2)
         w.faults = False
-        run = {"run": "ow", "item": dict(world.ITEM), "role": "pr-review", "intent": "adjudicate-findings",
-               "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
-        with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True), \
-                self.assertRaisesRegex(world.Broken, "no end for adjudicate-findings"):
-            w.ending(run)
+        for intent in ("adjudicate-findings", "an-intent-no-world-models"):
+            run = {"run": "ow", "item": dict(world.ITEM), "role": "pr-review", "intent": intent,
+                   "content_id": w.cid(), "status": "in_progress", "conclusion": None, "started_at": w.at(25)}
+            with mock.patch.object(World, "held", lambda self: False), mock.patch.object(World, "agreed", lambda self: True), \
+                    self.assertRaisesRegex(world.Broken, "no end for " + intent):
+                w.ending(run)
 
     def test_the_queue_app_resolves_no_thread_behind_a_persons_gate(self):  # issue 1979
         w = World(2)
@@ -1888,7 +1889,7 @@ class Simulation(unittest.TestCase):
             for _ in range(20):
                 if (last["state"], last["reason"]) != (terms.ADJUDICATING, "adjudication_needs_person"):
                     break
-                named = [th for th in w.threads if th["id"] in last["evidence"]]
+                named = [th for th in w.threads if th["id"] in last["evidence"] and not th["resolved"]]
                 self.assertTrue(named and len(named) == len(last["evidence"]), "seed %d names no thread" % seed)
                 ruled.add(seed)
                 w.minute += 1

@@ -1158,7 +1158,9 @@ class Transitions(unittest.TestCase):
         start = {k: BASES[k] for k in ("awaiting_review at the Run ceiling, with a review Run",)}
         # The conflict's own steps alone: another move from here may make that Hold for a reason of its own.
         steps = [moves[step] for step in sorted(set(at_once + through))]
-        self.assertNotIn(held, holds_made_by_no_person(explore(start, steps, depth=len(through))[0]))
+        made = explore(start, steps, depth=len(through))[0]
+        self.assertIn((t.VERIFYING, t.ADDRESSING, "platform"), made)        # it did reach the conflict
+        self.assertNotIn(held, holds_made_by_no_person(made))
         start = {k: BASES[k] for k in ("check_failed at the Run ceiling, with a review Run",)}
         self.assertIn(held, holds_made_by_no_person(explore(start, MOVES)[0]))
         # From a merge state not worked out, the move is not made: that is the slow way, through unknown.

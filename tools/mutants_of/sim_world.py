@@ -463,4 +463,7 @@ MUTANTS = [
     ("a Run of an Intent the world does not model succeeds in silence", 'sim/world.py',
      '            self.check(False, "the world has no end for %s" % run["intent"])\n', '            pass\n',
      ('tests.test_simulator.Simulation.test_a_run_of_an_intent_the_world_does_not_model_breaks_it',)),
+    ("the world breaks on an adjudication alone, and ends any other Intent it does not model", 'sim/world.py',
+     '        else:\n            self.check(False, "the world has no end', '        elif run["intent"] == "adjudicate-findings":\n            self.check(False, "the world has no end',
+     ('tests.test_simulator.Simulation.test_a_run_of_an_intent_the_world_does_not_model_breaks_it',)),
 ]

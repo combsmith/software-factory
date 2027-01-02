@@ -107,8 +107,8 @@
       "severity": "major",
       "resolved_by": null,
       "opened_at": "2026-10-11T12:15:00Z",
-      "ruling": null,
-      "ruled_at": null
+      "ruling": "accepted",
+      "ruled_at": "2026-10-11T12:30:00Z"
     },
     {
       "id": "PRRT_kw1",
