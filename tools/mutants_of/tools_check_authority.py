@@ -572,6 +572,8 @@ MUTANTS = [
      'return _parameter(ast.Name(name), (fn,)) or name == "intents"', 'return _parameter(ast.Name(name), (fn,)) or False and name == "intents"', UNREAD),
     ("a parameter of a function inside, or one that takes the rest, is the configuration", "tools/check_authority.py",
      'return _parameter(ast.Name(name), (fn,)) or', 'return [type(n) for n in _binds(fn, name)] == [ast.arg] or', UNREAD),
+    ("the Intents taken from the configuration, then bound again, are the configuration's", "tools/check_authority.py",
+     'n.targets == _binds(fn, name) and ast.unparse(n.value)', 'ast.unparse(n.value)', UNREAD),
     ("the Intents a function inside takes are its outer one's", "tools/check_authority.py",
      'for n in fn.body if isinstance(n, ast.Assign))\n', 'for n in ast.walk(fn) if isinstance(n, ast.Assign))\n', UNREAD),
     ("a Role under a key the configuration lacks is none", "tools/check_authority.py",

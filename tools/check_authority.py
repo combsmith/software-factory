@@ -617,7 +617,7 @@ def _wanted_runs(fn, node, tree, brakes, seen: list) -> list:
         brake = _function(brakes, called[len("brakes."):]) if called.startswith("brakes.") else None
         if brake and node.args and ast.unparse(node.args[0]) == "_decision":
             # A tuple compared with, unpacked into, or given `isinstance` as its types is no Run. Limits: a Run given as a
-            # list, or taken from a helper, a constant or an argument, is unseen.
+            # list, bound by `:=` in a comparison, or taken from a helper, a constant or an argument, is unseen.
             compared = {part for n in ast.walk(brake) if isinstance(n, ast.Compare) for part in ast.walk(n)}
             types = {n.args[1] for n in ast.walk(brake) if isinstance(n, ast.Call) and ast.unparse(n.func) == "isinstance" and n.args[1:]}
             maybe = [n for n in ast.walk(brake) if isinstance(n, ast.Tuple) and isinstance(n.ctx, ast.Load) and n not in compared | types]
@@ -707,8 +707,8 @@ def _strays(tree) -> list:
             and (n not in known or n in under)]
 
 
-# Kept by the modules' text, as reading takes half a second. Limits: only forms the Kernel uses are known. What a
-# call does to a value is unseen; hundreds of chained names crash.
+# Kept by the modules' text: reading takes half a second. Limits: only the Kernel's forms are known. What a
+# call does to a value, or gives as `config` to a helper that admits, is unseen; hundreds of chained names crash.
 ADMISSIONS = {}
 
 
